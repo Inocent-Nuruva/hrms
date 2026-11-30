@@ -2,11 +2,18 @@
 
 import * as React from "react"
 import { Tab, TabList } from "@fluentui/react-components"
-import { Grid20Regular, TextBulletListLtr20Regular } from "@fluentui/react-icons"
+import {
+  CheckmarkCircle16Regular,
+  ChevronRight16Regular,
+  Grid20Regular,
+  TextBulletListLtr20Regular,
+  Warning16Regular,
+} from "@fluentui/react-icons"
 import {
   ArrowRightLeftIcon,
   AwardIcon,
   BriefcaseBusinessIcon,
+  CalendarClockIcon,
   FileSignatureIcon,
   HistoryIcon,
   MailIcon,
@@ -28,6 +35,7 @@ import { Input } from "@/components/ui/input"
 import { CountryFlag } from "@/components/country-flag"
 import { findCountryOption } from "@/components/dashboard/employee-profile/profile-shared"
 import { readStorage, subscribeStorage, writeStorageBatch } from "@/lib/local-storage-store"
+import { cn } from "@/lib/utils"
 
 export type ProfileRecordView = "cards" | "list"
 
@@ -77,6 +85,12 @@ export function ProfileRecordViewToggle({
 }
 
 const SECTION_ICONS: Array<[RegExp, LucideIcon]> = [
+  [/next of kin/, UsersIcon],
+  [/personal/, UserRoundIcon],
+  [/tax|social security|pension/, IdCardIcon],
+  [/schedule|shift/, CalendarClockIcon],
+  [/request|history/, HistoryIcon],
+  [/employment details/, BriefcaseBusinessIcon],
   [/contact/, PhoneIcon],
   [/address/, HomeIcon],
   [/relative|family|next of kin|dependant|dependent/, UsersIcon],
@@ -291,14 +305,23 @@ export function ProfileSectionHeader({
 }
 
 /** Outlined "+ Add" button used in every section header. */
-export function ProfileAddButton({ onClick, label = "Add" }: { onClick: () => void; label?: string }) {
+export function ProfileAddButton({
+  onClick,
+  label = "Add",
+  icon,
+}: {
+  onClick: () => void
+  label?: string
+  /** Replaces the "+" icon (e.g. a pencil for "Request change"). */
+  icon?: React.ReactNode
+}) {
   return (
     <button
       type="button"
       className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/[0.03]"
       onClick={onClick}
     >
-      <PlusIcon className="size-4" aria-hidden="true" />
+      {icon ?? <PlusIcon className="size-4" aria-hidden="true" />}
       {label}
     </button>
   )
@@ -468,7 +491,7 @@ export function ProfileRecordCollection({
 }) {
   const [query, setQuery] = React.useState("")
   const searchable = records.length > SEARCH_THRESHOLD
-  const terms = query.trim().toLowerCase().split(/s+/).filter(Boolean)
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const visible =
     searchable && terms.length
       ? records.filter((record) => {
@@ -527,4 +550,133 @@ export function ExpiryTag({ date }: { date?: string | null }) {
     return <RecordTag tone="warning">{`Expires in ${days} day${days === 1 ? "" : "s"}`}</RecordTag>
   }
   return null
+}
+
+/** "Profile completeness" bar used on the HR and self-service overviews. */
+export function ProfileCompletenessBar({
+  percent,
+  missingCount,
+  missingLabel = "expected record type",
+  completeMessage = "Every expected record is on file.",
+}: {
+  percent: number
+  missingCount: number
+  missingLabel?: string
+  completeMessage?: string
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-foreground">Profile completeness</p>
+        <p className="text-xs text-muted-foreground">
+          {missingCount === 0
+            ? completeMessage
+            : `${missingCount} ${missingLabel}${missingCount === 1 ? " is" : "s are"} still empty.`}
+        </p>
+      </div>
+      <div className="flex items-center gap-3 sm:w-64">
+        <div
+          className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Profile completeness"
+        >
+          <div
+            className={cn(
+              "h-full rounded-full",
+              percent === 100 ? "bg-emerald-500" : percent >= 70 ? "bg-primary" : "bg-amber-500",
+            )}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <span className="w-10 text-right text-sm font-semibold tabular-nums text-foreground">{percent}%</span>
+      </div>
+    </div>
+  )
+}
+
+export type ProfileGroupCardSection = {
+  key: string
+  label: string
+  count?: number
+  missing?: boolean
+}
+
+/** Overview tile for one profile group: icon, chips per section, missing hint. */
+export function ProfileGroupCard({
+  label,
+  description,
+  icon: Icon,
+  sections,
+  onOpen,
+  footerText,
+}: {
+  label: string
+  description: string
+  icon: React.ComponentType<{ className?: string }>
+  sections: ProfileGroupCardSection[]
+  onOpen: () => void
+  /** Overrides the "N records on file" line. */
+  footerText?: string
+}) {
+  const missing = sections.filter((section) => section.missing)
+  const records = sections.reduce((total, section) => total + (section.count ?? 0), 0)
+  const hasMissing = missing.length > 0
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "group flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-primary",
+        hasMissing ? "border-amber-300 dark:border-amber-800/70" : "border-border",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn(
+              "inline-flex size-9 shrink-0 items-center justify-center rounded-md",
+              hasMissing ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "bg-primary/10 text-primary",
+            )}
+          >
+            <Icon className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">{label}</p>
+            <p className="truncate text-xs text-muted-foreground">{description}</p>
+          </div>
+        </div>
+        <ChevronRight16Regular className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      </div>
+      {sections.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {sections.map((section) => (
+            <span
+              key={section.key}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
+                section.missing
+                  ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
+                  : "border-border bg-muted/40 text-muted-foreground",
+              )}
+            >
+              {section.label}
+              {typeof section.count === "number" ? <span className="font-semibold tabular-nums">{section.count}</span> : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <p className={cn("flex items-center gap-1 text-xs", hasMissing ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+        {hasMissing ? <Warning16Regular className="size-3.5" /> : <CheckmarkCircle16Regular className="size-3.5 text-emerald-600" />}
+        {footerText ??
+          (hasMissing
+            ? `Missing ${missing.map((section) => section.label.toLowerCase()).join(", ")}`
+            : records > 0
+              ? `${records} record${records === 1 ? "" : "s"} on file`
+              : "Open section")}
+      </p>
+    </button>
+  )
 }

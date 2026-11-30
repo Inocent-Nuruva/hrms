@@ -9,13 +9,11 @@ import { fluentForm } from "@/components/ui/fluent-dialog-service";
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import { EmployeeProfileRequiredState } from "@/components/dashboard/employee-profile-required-state"
 import * as React from "react"
-import { BankSelect } from "@/components/common/bank-select"
 import { motion } from "framer-motion"
 import {
   Badge as FluentBadge,
   Button as FluentButton,
   Card as FluentCard,
-  CardFooter as FluentCardFooter,
   Dialog as FluentDialog,
   DialogActions as FluentDialogActions,
   DialogBody as FluentDialogBody,
@@ -24,12 +22,8 @@ import {
   DialogTitle as FluentDialogTitle,
   Dropdown as FluentDropdown,
   Option as FluentOption,
-  makeStyles,
-  Persona,
   PresenceBadge,
   ProgressBar,
-  Tab,
-  TabList,
   Table as FluentTable,
   TableBody as FluentTableBody,
   TableCell as FluentTableCell,
@@ -54,10 +48,7 @@ import {
   Calendar20Regular,
   Person20Regular,
   Location20Regular,
-  Briefcase20Color,
-  Building20Color,
   CalendarClock20Color,
-  CalendarSync20Color,
   ArrowClockwiseRegular as PayrollRefreshIcon,
   ArrowDownloadRegular as PayrollDownloadIcon,
   CalendarLtrRegular as PayrollCalendarIcon,
@@ -71,36 +62,26 @@ import {
   ReceiptMoney20Regular,
   Savings20Regular,
   ShieldCheckmark20Regular,
-  Camera20Color,
-  ContactCard20Color,
-  ContactCard20Regular,
-  Edit16Regular,
-  LocationAdd20Regular,
-  PeopleAdd20Regular,
   PeopleTeam20Color,
-  Person20Color,
   ArrowSync20Regular,
   Send20Regular,
   Dismiss20Regular,
   Save20Regular,
 } from "@fluentui/react-icons"
-import { ArrowLeft, ArrowRightIcon, CheckCircle2, PencilIcon, RefreshCwIcon } from "lucide-react"
+import { ArrowLeft, ArrowRightIcon, CheckCircle2, RefreshCwIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Textarea } from "@/components/ui/textarea"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
-import { HeroBand, heroGhostButtonClass, heroPanelClass, pageBleedClass } from "@/components/dashboard/talent-visuals"
+import { HeroBand, heroGhostButtonClass, pageBleedClass } from "@/components/dashboard/talent-visuals"
 
 import {
   acknowledgeMyMovement,
   cancelMyProfileUpdateRequest,
   getEmployeeDashboard,
   getMyAttendanceAssignments,
-  getMyAttendanceOverview,
-  getMyAttendanceToday,
   getMyDashboard,
   getMyMovement,
-  getMyStatus,
   createMyLeaveRequest,
   uploadMyLeaveRequestDocument,
   getCurrentEmployee,
@@ -111,20 +92,17 @@ import {
   listDepartments,
   listEmployees,
   listMyAttendanceCorrectionRequests,
-  listMyAttendancePunches,
   listMyLeaveBalances,
   listMyMovements,
   listLeavePolicies,
   listMyLeaveRequests,
   listLeaveTypes,
   createMyProfileChangeRequest,
-  createMyEmployeeSectionItem,
   getMyProfileChangeRequest,
   submitMyProfileChangeRequest,
   cancelMyProfileChangeRequest,
   getMyProfileUpdateRequest,
   listMyProfileUpdateRequests,
-  listMyTeamAttendance,
   submitMyProfileUpdateRequest,
   cancelMyLeaveRequest,
   downloadMyLeaveRequestPdf,
@@ -175,11 +153,14 @@ import { LeaveRequestPreviewPanel, useLeaveRequestPreview } from "@/components/l
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications"
 import { movementAcknowledgement } from "@/lib/movement-acknowledgement"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
-import { AddProfileRecordButton, MyProfileRecordHistory, ProfileRecordActions } from "@/components/dashboard/profile-records/profile-records"
-import { MyDocumentsSection } from "@/components/dashboard/profile-records/my-documents-section"
+import {
+  SelfProfileWorkspace,
+  resolveSelfProfileTab,
+  type SelfProfileEditorTarget,
+  type SelfProfileTab,
+} from "@/components/dashboard/self-profile/self-profile-workspace"
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
 import { FormField } from "@/components/ui/form-field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
@@ -197,17 +178,6 @@ function BackToSettingsLink() {
 }
 
 type SelfLeaveTab = "requests" | "balances" | "holidays" | "policies"
-type SelfProfileTab = "summary" | "assignments" | "personal" | "records" | "updates"
-
-const useProfileNavigationStyles = makeStyles({
-  tabList: {
-    minWidth: "max-content",
-  },
-  tab: {
-    fontSize: "10.72px",
-    lineHeight: "16px",
-  },
-})
 
 type EmployeeSelfServiceLeaveViewProps = {
   tab: SelfLeaveTab
@@ -284,385 +254,23 @@ function formatDate(value: unknown) {
   return parsed.toLocaleDateString()
 }
 
-function formatTimeValue(value: unknown) {
-  if (typeof value !== "string" || !value.trim()) {
-    return "-"
-  }
-  const [hours, minutes] = value.split(":")
-  const parsedHours = Number(hours)
-  const parsedMinutes = Number(minutes)
-  if (!Number.isFinite(parsedHours) || !Number.isFinite(parsedMinutes)) {
-    return value
-  }
-
-  const date = new Date()
-  date.setHours(parsedHours, parsedMinutes, 0, 0)
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date)
-}
 
 /** Coerce API punch times (ISO, HH:mm, unix ms/s, nested objects) to a display clock. */
-function coerceAttendancePunchValue(value: unknown): string {
-  if (value == null || value === "" || value === "-" || value === "—") {
-    return ""
-  }
 
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const ms = value > 1e12 ? value : value > 1e9 ? value * 1000 : NaN
-    if (Number.isFinite(ms)) {
-      return new Intl.DateTimeFormat("en-GB", {
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(new Date(ms))
-    }
-    return ""
-  }
 
-  if (typeof value === "string") {
-    const trimmed = value.trim()
-    if (!trimmed || trimmed === "-" || trimmed === "—") {
-      return ""
-    }
-    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
-      return formatTimeValue(trimmed)
-    }
-    const parsed = new Date(trimmed)
-    if (!Number.isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat("en-GB", {
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(parsed)
-    }
-    return trimmed
-  }
 
-  const record = asRecord(value)
-  if (record) {
-    return (
-      coerceAttendancePunchValue(record.punched_at) ||
-      coerceAttendancePunchValue(record.punchedAt) ||
-      coerceAttendancePunchValue(record.punch_time) ||
-      coerceAttendancePunchValue(record.punchTime) ||
-      coerceAttendancePunchValue(record.punch_at) ||
-      coerceAttendancePunchValue(record.punchAt) ||
-      coerceAttendancePunchValue(record.time) ||
-      coerceAttendancePunchValue(record.at) ||
-      coerceAttendancePunchValue(record.timestamp) ||
-      coerceAttendancePunchValue(record.datetime) ||
-      coerceAttendancePunchValue(record.created_at) ||
-      coerceAttendancePunchValue(record.createdAt)
-    )
-  }
 
-  return ""
-}
 
-function readAttendanceTimeValue(
-  record: AdminRecord | null | undefined,
-  keys: string[],
-  fallbackRecord?: AdminRecord | null | undefined
-) {
-  if (record) {
-    for (const key of keys) {
-      const formatted = coerceAttendancePunchValue(record[key])
-      if (formatted) return formatted
-    }
-  }
-  if (fallbackRecord) {
-    for (const key of keys) {
-      const formatted = coerceAttendancePunchValue(fallbackRecord[key])
-      if (formatted) return formatted
-    }
-  }
-  return ""
-}
 
-const PROFILE_CHECK_IN_KEYS = [
-  "checkInAt",
-  "check_in_at",
-  "firstCheckInAt",
-  "first_check_in_at",
-  "first_punch",
-  "first_punch_at",
-  "firstPunchAt",
-  "check_in_time",
-  "checkInTime",
-  "check_in",
-  "checkIn",
-  "clock_in_at",
-  "clockInAt",
-  "clock_in",
-  "clockIn",
-  "in_time",
-  "inTime",
-  "actual_check_in_at",
-  "actualCheckInAt",
-]
-
-const PROFILE_CHECK_OUT_KEYS = [
-  "checkOutAt",
-  "check_out_at",
-  "lastCheckOutAt",
-  "last_check_out_at",
-  "last_punch",
-  "last_punch_at",
-  "lastPunchAt",
-  "check_out_time",
-  "checkOutTime",
-  "check_out",
-  "checkOut",
-  "clock_out_at",
-  "clockOutAt",
-  "clock_out",
-  "clockOut",
-  "out_time",
-  "outTime",
-  "actual_check_out_at",
-  "actualCheckOutAt",
-]
-
-function profilePunchType(row: AdminRecord): "CHECK_IN" | "CHECK_OUT" | "" {
-  const raw = String(
-    row.punch_type ??
-      row.punchType ??
-      row.type ??
-      row.direction ??
-      row.event_type ??
-      row.eventType ??
-      row.in_out ??
-      row.inOut ??
-      ""
-  )
-    .trim()
-    .toUpperCase()
-    .replace(/[\s-]+/g, "_")
-
-  if (!raw) return ""
-  if (raw.includes("OUT") || raw === "CHECKOUT" || raw.endsWith("_OUT")) return "CHECK_OUT"
-  if (raw.includes("IN") || raw === "CHECKIN" || raw.endsWith("_IN")) return "CHECK_IN"
-  return ""
-}
-
-function profilePunchSortKey(row: AdminRecord): number {
-  const candidates = [
-    row.punched_at,
-    row.punchedAt,
-    row.punch_time,
-    row.punchTime,
-    row.punch_at,
-    row.punchAt,
-    row.timestamp,
-    row.created_at,
-    row.createdAt,
-    row.time,
-    row.at,
-  ]
-  for (const value of candidates) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      return value > 1e12 ? value : value > 1e9 ? value * 1000 : value
-    }
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Date.parse(value)
-      if (!Number.isNaN(parsed)) return parsed
-      const match = value.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/)
-      if (match) {
-        return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] || 0)
-      }
-    }
-  }
-  return 0
-}
-
-function profilePunchTimeRaw(row: AdminRecord): string {
-  return (
-    coerceAttendancePunchValue(row.punched_at) ||
-    coerceAttendancePunchValue(row.punchedAt) ||
-    coerceAttendancePunchValue(row.punch_time) ||
-    coerceAttendancePunchValue(row.punchTime) ||
-    coerceAttendancePunchValue(row.punch_at) ||
-    coerceAttendancePunchValue(row.punchAt) ||
-    coerceAttendancePunchValue(row.time) ||
-    coerceAttendancePunchValue(row.at) ||
-    coerceAttendancePunchValue(row.timestamp) ||
-    coerceAttendancePunchValue(row.created_at) ||
-    coerceAttendancePunchValue(row.createdAt)
-  )
-}
 
 /** First check-in / last check-out from punch history (dashboard source of truth). */
-function punchTimesFromHistory(punches: AdminRecord[] | undefined): { first: string; last: string } {
-  if (!Array.isArray(punches) || punches.length === 0) {
-    return { first: "", last: "" }
-  }
 
-  const sorted = [...punches].sort((a, b) => profilePunchSortKey(a) - profilePunchSortKey(b))
-  const checkIns = sorted.filter((row) => profilePunchType(row) === "CHECK_IN")
-  const checkOuts = sorted.filter((row) => profilePunchType(row) === "CHECK_OUT")
 
-  let first = checkIns.length > 0 ? profilePunchTimeRaw(checkIns[0]!) : ""
-  let last = checkOuts.length > 0 ? profilePunchTimeRaw(checkOuts[checkOuts.length - 1]!) : ""
 
-  if (!first || !last) {
-    const allTimes = sorted.map(profilePunchTimeRaw).filter(Boolean)
-    if (!first && allTimes.length > 0) first = allTimes[0] ?? ""
-    if (!last && allTimes.length > 1) last = allTimes[allTimes.length - 1] ?? ""
-  }
 
-  if (first && last && first === last && sorted.length === 1) {
-    last = ""
-  }
 
-  return { first, last }
-}
 
-function localDateIso(date = new Date()): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
 
-function isPunchOnLocalDate(row: AdminRecord, dateIso: string): boolean {
-  const candidates = [
-    row.attendance_date,
-    row.attendanceDate,
-    row.work_date,
-    row.workDate,
-    row.date,
-    row.punched_at,
-    row.punchedAt,
-    row.created_at,
-    row.createdAt,
-  ]
-  for (const value of candidates) {
-    if (typeof value !== "string" || !value.trim()) continue
-    if (value.slice(0, 10) === dateIso) return true
-    const parsed = new Date(value)
-    if (!Number.isNaN(parsed.getTime())) {
-      if (localDateIso(parsed) === dateIso) return true
-    }
-  }
-  return false
-}
-
-function resolveTodayPunchTimes(
-  today: AdminRecord | null | undefined,
-  punchesToday?: AdminRecord[]
-): { first: string; last: string } {
-  const summary = today
-    ? asRecord(today.summary) ??
-      asRecord(today.daily_summary) ??
-      asRecord(today.dailySummary) ??
-      asRecord(today.attendance)
-    : null
-
-  const fromHistory = punchTimesFromHistory(punchesToday)
-
-  let first =
-    fromHistory.first ||
-    readAttendanceTimeValue(today, PROFILE_CHECK_IN_KEYS, summary)
-
-  let last =
-    fromHistory.last ||
-    readAttendanceTimeValue(today, PROFILE_CHECK_OUT_KEYS, summary)
-
-  // Nested punch lists on the today payload (same as dashboard home).
-  if (today && (!first || !last)) {
-    const listCandidates = [
-      today.punches,
-      today.punch_logs,
-      today.punchLogs,
-      today.events,
-      today.attendance_logs,
-      today.attendanceLogs,
-      summary?.punches,
-      summary?.punch_logs,
-      summary?.events,
-    ]
-    for (const candidate of listCandidates) {
-      if (!Array.isArray(candidate) || candidate.length === 0) continue
-      const nested = punchTimesFromHistory(
-        candidate
-          .map((entry) => asRecord(entry))
-          .filter((entry): entry is AdminRecord => entry !== null)
-      )
-      if (!first && nested.first) first = nested.first
-      if (!last && nested.last) last = nested.last
-      if (first && last) break
-    }
-  }
-
-  if (first && last && first === last) {
-    const onlyOneHistory = Array.isArray(punchesToday) && punchesToday.length === 1
-    if (onlyOneHistory) {
-      last = ""
-    }
-  }
-
-  return { first, last }
-}
-
-function formatMinutesDuration(value: unknown) {
-  const minutes = readNumberish(value)
-  if (minutes === null) {
-    return "-"
-  }
-  const hours = Math.floor(minutes / 60)
-  const remainingMinutes = minutes % 60
-  return `${hours}h ${remainingMinutes.toString().padStart(2, "0")}m`
-}
-
-function formatUnknownValue(value: unknown) {
-  if (value === null || value === undefined) {
-    return "-"
-  }
-  if (typeof value === "boolean") {
-    return value ? "Yes" : "No"
-  }
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? String(value) : "-"
-  }
-  if (typeof value === "string") {
-    return value.trim() || "-"
-  }
-  return "-"
-}
-
-function readAttendanceValue(
-  record: AdminRecord | null | undefined,
-  keys: string[],
-  fallbackRecord?: AdminRecord | null | undefined,
-  fallback = ""
-) {
-  const direct = readString(record ?? null, keys, "")
-  if (direct) {
-    return direct
-  }
-  const next = readString(fallbackRecord ?? null, keys, "")
-  if (next) {
-    return next
-  }
-  return fallback
-}
-
-function resolveProfileAttendanceState(rawState: string, firstPunch: string, lastPunch: string) {
-  const normalized = formatPunchState(rawState)
-  const lower = normalized.trim().toLowerCase()
-  const hasFirstPunch = firstPunch !== "-"
-  const hasLastPunch = lastPunch !== "-"
-
-  if (hasLastPunch && (lower === "not checked in" || lower === "no activity")) {
-    return "Checked out"
-  }
-
-  if (hasFirstPunch && !hasLastPunch && (lower === "not checked in" || lower === "no activity")) {
-    return "Checked in"
-  }
-
-  return normalized
-}
 
 function formatLeaveBalanceValue(value: unknown) {
   const numeric = readNumberish(value)
@@ -994,63 +602,8 @@ function downloadLocalBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
-function formatEmploymentType(value: unknown) {
-  if (typeof value !== "string" || !value.trim()) {
-    return "-"
-  }
-  return value
-    .split("_")
-    .filter(Boolean)
-    .map((item) => item[0]?.toUpperCase() + item.slice(1))
-    .join(" ")
-}
 
-function formatPunchState(value: unknown): string {
-  if (!value) return "No activity";
-  const str = String(value).trim();
-  if (!str) return "No activity";
 
-  const lower = str.toLowerCase().replace(/[- ]/g, "_");
-
-  const semanticMap: Record<string, string> = {
-    not_checked_in: "Not checked in",
-    no_activity: "No activity",
-    checked_in: "Checked in",
-    checked_out: "Checked out",
-    on_break: "On break",
-    present: "Present",
-    absent: "Absent",
-    late: "Late",
-    half_day: "Half day",
-    off_day: "Off day",
-    holiday: "Holiday",
-    on_leave: "On leave",
-  };
-
-  if (semanticMap[lower]) {
-    return semanticMap[lower];
-  }
-
-  // Fallback: make it title case
-  return str
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function formatProcessingState(value: unknown): string {
-  if (!value) return "";
-  const str = String(value).trim();
-  if (!str) return "";
-  const lower = str.toLowerCase().replace(/[- ]/g, "_");
-  const map: Record<string, string> = {
-    pending: "Pending",
-    processed: "Processed",
-    recalculating: "Recalculating",
-    in_progress: "In progress",
-  };
-  if (map[lower]) return map[lower];
-  return str.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 function readStoredToken() {
   if (typeof window === "undefined") {
@@ -1163,38 +716,7 @@ function resolveEmployeeId(...sources: Array<AdminRecord | null>) {
   return null
 }
 
-function readNestedUserValue(currentUser: AdminRecord | null, keys: string[], fallback = "") {
-  if (!currentUser) {
-    return fallback
-  }
-  const direct = readString(currentUser, keys, "")
-  if (direct) {
-    return direct
-  }
 
-  const nestedUser = asRecord(currentUser.user)
-  const nestedUserValue = readString(nestedUser, keys, "")
-  if (nestedUserValue) {
-    return nestedUserValue
-  }
-
-  const companies = Array.isArray(currentUser.companies) ? currentUser.companies : []
-  for (const company of companies) {
-    const value = readString(asRecord(company), keys, "")
-    if (value) {
-      return value
-    }
-  }
-
-  return fallback
-}
-
-function readNestedEmployeeNumber(currentUser: AdminRecord | null) {
-  return (
-    readNestedUserValue(currentUser, ["employee_no", "employeeNo", "user_no"], "") ||
-    readNestedUserValue(currentUser, ["employee_id", "employeeId"], "")
-  )
-}
 
 function readNestedEmployeeId(currentUser: AdminRecord | null) {
   const direct = readNumber(currentUser, ["employee_id", "employeeId"])
@@ -1651,43 +1173,10 @@ function readArray(value: unknown) {
   return Array.isArray(value) ? value : []
 }
 
-function formatDateTime(value: unknown) {
-  if (typeof value !== "string" || !value.trim()) {
-    return "-"
-  }
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) {
-    return value
-  }
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(parsed)
-}
 
 
 
-function resolveDisplayName(currentUser: AdminRecord | null, employee: AdminRecord | null) {
-  const fromUser = [readString(currentUser, ["first_name"], ""), readString(currentUser, ["last_name"], "")]
-    .filter(Boolean)
-    .join(" ")
-  const fromEmployee = [readString(employee, ["first_name"], ""), readString(employee, ["last_name"], "")]
-    .filter(Boolean)
-    .join(" ")
-  return fromUser || fromEmployee || "You"
-}
 
-function resolveEmployeeNumber(currentUser: AdminRecord | null, employee: AdminRecord | null) {
-  return (
-    readString(currentUser, ["user_no", "employee_no", "employeeNo"], "") ||
-    readString(employee, ["employee_no", "employee_number", "employee_code", "user_no"], "") ||
-    readNestedEmployeeNumber(currentUser) ||
-    "-"
-  )
-}
 
 function resolveProfilePhotoUrl(
   currentUser: AdminRecord | null,
@@ -1822,7 +1311,6 @@ function readProfileUpdateRequestId(row: AdminRecord | null | undefined) {
   return readNumber(row, ["id", "request_id", "profile_update_request_id", "profileUpdateRequestId"])
 }
 
-type DoodleVariant = "doodle-circles" | "doodle-curves" | "doodle-grass"
 
 function AssignmentField({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -1833,247 +1321,6 @@ function AssignmentField({ label, value }: { label: string; value: React.ReactNo
       <span className="min-w-0 text-right text-sm font-medium text-foreground break-words sm:text-left">
         {value}
       </span>
-    </div>
-  )
-}
-
-function AssignmentBadge({
-  children,
-  tone = "primary",
-}: {
-  children: React.ReactNode
-  tone?: "primary" | "success" | "muted" | "amber" | "violet"
-}) {
-  const toneClass =
-    tone === "success"
-      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-      : tone === "amber"
-        ? "bg-amber-500/12 text-amber-800 dark:text-amber-300"
-        : tone === "violet"
-          ? "bg-violet-500/12 text-violet-700 dark:text-violet-300"
-          : tone === "muted"
-            ? "bg-muted text-muted-foreground"
-            : "bg-primary/10 text-primary"
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-        toneClass
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
-function EmptyAssignmentState({ message }: { message: string }) {
-  return (
-    <div className="px-3 py-4 text-sm text-muted-foreground">{message}</div>
-  )
-}
-
-const assignmentsStagger = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.06, delayChildren: 0.04 },
-  },
-}
-
-const assignmentsItem = {
-  hidden: { opacity: 0, y: 10, scale: 0.99 },
-  show: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { type: "spring" as const, stiffness: 380, damping: 28, mass: 0.7 },
-  },
-}
-
-function SelfServiceSectionCard({
-  title,
-  children,
-  count,
-  subtitle,
-  action,
-  barClassName = "bg-primary",
-}: {
-  title: string
-  children: React.ReactNode
-  count?: number
-  subtitle?: string
-  action?: React.ReactNode
-  /** @deprecated kept for call-site compatibility */
-  doodle?: DoodleVariant
-  barClassName?: string
-}) {
-  return (
-    <section className="min-w-0 max-w-full border-b border-border/60 pb-4 last:border-b-0 last:pb-0">
-      <div className="flex min-w-0">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-          <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <span className={cn("size-1.5 shrink-0 rounded-full", barClassName)} aria-hidden="true" />
-              {title}
-            </h3>
-            {subtitle ? (
-              <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {typeof count === "number" ? (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
-                {count}
-              </span>
-            ) : null}
-            {action}
-          </div>
-        </div>
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
-  )
-}
-
-function ProfileDataField({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-foreground break-words">{value}</p>
-    </div>
-  )
-}
-
-function ProfileDataItem({
-  title,
-  badge,
-  fields,
-  barClassName = "bg-primary",
-  persona,
-  actions,
-}: {
-  title?: string
-  badge?: React.ReactNode
-  actions?: React.ReactNode
-  fields: Array<{ label: string; value: React.ReactNode }>
-  barClassName?: string
-  persona?: { name: string; secondaryText?: string }
-}) {
-  return (
-    <div className="min-w-0 border-b border-border/40 py-3 last:border-b-0">
-      <div className="min-w-0 px-3">
-        {title || badge || persona || actions ? (
-          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-            {persona ? (
-              <Persona
-                name={persona.name}
-                secondaryText={persona.secondaryText}
-                avatar={{ initials: persona.name.slice(0, 2).toUpperCase(), color: "colorful" }}
-                size="small"
-                className="[&_.fui-Persona__primaryText]:font-medium [&_.fui-Persona__secondaryText]:text-muted-foreground"
-              />
-            ) : title ? <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><span className={cn("size-1.5 rounded-full", barClassName)} aria-hidden="true" />{title}</p> : <span />}
-            <span className="flex items-center gap-1.5">{badge}{actions}</span>
-          </div>
-        ) : null}
-        <div className="grid gap-2.5 sm:grid-cols-2">{fields.map((field) => (
-          <ProfileDataField key={field.label} label={field.label} value={field.value} />
-        ))}</div>
-      </div>
-    </div>
-  )
-}
-
-function ProfileEmptyRow({
-  message,
-  actionLabel,
-  icon,
-  onAction,
-}: {
-  message: string
-  actionLabel?: string
-  icon?: React.ReactElement
-  onAction?: () => void
-}) {
-  return (
-    <div className="flex min-h-32 flex-col items-center justify-center gap-3 px-3 py-6 text-center">
-      {icon ? (
-        <span className="grid size-10 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
-          {icon}
-        </span>
-      ) : null}
-      <p className="text-sm text-muted-foreground">{message}</p>
-      {actionLabel && onAction ? (
-        <FluentButton appearance="primary" size="small" icon={icon} onClick={onAction}>
-          {actionLabel}
-        </FluentButton>
-      ) : null}
-    </div>
-  )
-}
-
-function requestStatusTone(status: string) {
-  const key = status.toLowerCase()
-  if (key.includes("approv") || key.includes("complete") || key === "done") {
-    return {
-      bar: "bg-emerald-500",
-      badge: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-    }
-  }
-  if (key.includes("reject") || key.includes("cancel") || key.includes("denied")) {
-    return {
-      bar: "bg-rose-500",
-      badge: "bg-rose-500/12 text-rose-700 dark:text-rose-300",
-    }
-  }
-  if (key.includes("pend") || key.includes("submit") || key.includes("review") || key.includes("progress")) {
-    return {
-      bar: "bg-amber-500",
-      badge: "bg-amber-500/12 text-amber-800 dark:text-amber-300",
-    }
-  }
-  if (key.includes("draft")) {
-    return {
-      bar: "bg-slate-400",
-      badge: "bg-muted text-muted-foreground",
-    }
-  }
-  return {
-    bar: "bg-primary",
-    badge: "bg-primary/10 text-primary",
-  }
-}
-
-function ProfileRequestRow({
-  title,
-  status,
-  dateLabel,
-  detail,
-}: {
-  title: string
-  status: string
-  dateLabel: string
-  detail?: string
-}) {
-  const tone = requestStatusTone(status)
-  return (
-    <div className="flex min-w-0 bg-background">
-      <div className={cn("w-1 shrink-0", tone.bar)} />
-      <div className="flex min-w-0 flex-1 items-start justify-between gap-2 px-3 py-2.5 sm:gap-3">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate text-sm font-semibold text-foreground">{title}</p>
-          <p className="text-[11px] text-muted-foreground">{dateLabel}</p>
-          {detail ? <p className="line-clamp-2 break-words text-xs text-muted-foreground">{detail}</p> : null}
-        </div>
-        <span
-          className={cn(
-            "inline-flex max-w-[40%] shrink-0 items-center truncate rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-            tone.badge
-          )}
-        >
-          {status}
-        </span>
-      </div>
     </div>
   )
 }
@@ -2096,1776 +1343,10 @@ const profileTabItem = {
   },
 }
 
-const SELF_SERVICE_SECTION_TAB_LABELS: Record<string, string> = {
-  contacts: "Contacts",
-  documents: "Documents",
-  addresses: "Addresses",
-  relatives: "Relatives",
-  identifications: "IDs",
-  bank_accounts: "Banks",
-  departments: "Depts",
-  academic_qualifications: "Academic",
-  professional_qualifications: "Professional",
-  experience_details: "Experience",
-  company_user: "User",
-}
-
-function SelfServiceProfileSectionTabs({
-  sections,
-  initialSectionId,
-}: {
-  sections: Array<{
-    id: string
-    title: string
-    count: number
-    content: React.ReactNode
-  }>
-  initialSectionId?: string
-}) {
-  const [activeId, setActiveId] = React.useState(
-    sections.some((section) => section.id === initialSectionId)
-      ? initialSectionId ?? ""
-      : sections[0]?.id ?? ""
-  )
-  const active = sections.find((section) => section.id === activeId) ?? sections[0]
-
-  React.useEffect(() => {
-    if (initialSectionId && sections.some((section) => section.id === initialSectionId)) {
-      setActiveId(initialSectionId)
-      return
-    }
-    if (!sections.some((section) => section.id === activeId) && sections[0]) {
-      setActiveId(sections[0].id)
-    }
-  }, [activeId, initialSectionId, sections])
-
-  if (!active) return null
-
-  return (
-    <div className="space-y-3">
-      <div className="tab-rail-scroll" role="tablist" aria-label="Personal profile sections">
-        <div className="inline-flex min-w-full items-center gap-1 border-b border-border/80">
-          {sections.map((section) => {
-            const isActive = section.id === active.id
-            const tabLabel = SELF_SERVICE_SECTION_TAB_LABELS[section.id] ?? section.title
-            return (
-              <button
-                key={section.id}
-                type="button"
-                role="tab"
-                title={`${section.title} (${section.count})`}
-                aria-label={`${section.title}, ${section.count} items`}
-                aria-selected={isActive}
-                onClick={() => setActiveId(section.id)}
-                className={cn(
-                  "shrink-0 border-b-2 px-1.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-200",
-                  isActive
-                    ? "border-[var(--primary)] text-[var(--primary)]"
-                    : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                )}
-              >
-                {tabLabel}
-                <span
-                  className={cn(
-                    "ml-1 tabular-nums opacity-70",
-                    section.count === 0 && !isActive
-                      ? "text-rose-600 opacity-100 dark:text-rose-400"
-                      : null
-                  )}
-                >
-                  {section.count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      <motion.div
-        key={active.id}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: "easeOut" }}
-      >
-        {active.content}
-      </motion.div>
-    </div>
-  )
-}
-
-function AssignmentSection({
-  title,
-  subtitle,
-  icon: Icon,
-  count,
-  children,
-  barClassName = "bg-primary",
-}: {
-  title: string
-  subtitle?: string
-  icon?: React.ComponentType<{ className?: string }>
-  count?: number
-  children: React.ReactNode
-  barClassName?: string
-}) {
-  return (
-    <section className="min-w-0 border-b border-border/60 pb-4 last:border-b-0 last:pb-0">
-      <div className="flex">
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            {Icon ? <Icon className="size-5 shrink-0" /> : <span className={cn("size-1.5 shrink-0 rounded-full", barClassName)} />}
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-              {subtitle ? (
-                <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>
-              ) : null}
-            </div>
-          </div>
-          {typeof count === "number" ? (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
-              {count}
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <div>{children}</div>
-    </section>
-  )
-}
-
-function AssignmentItemCard({
-  title,
-  badge,
-  barClassName = "bg-primary",
-  children,
-}: {
-  title: string
-  badge?: React.ReactNode
-  barClassName?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="min-w-0 border-b border-border/40 py-3 last:border-b-0">
-      <div className="min-w-0 px-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><span className={cn("size-1.5 rounded-full", barClassName)} aria-hidden="true" />{title}</p>
-          {badge}
-        </div>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
-      </div>
-    </div>
-  )
-}
-
-type ProfileAssignmentsTabProps = {
-  employee: AdminRecord
-  assignmentSummaryRows: Array<{ label: string; value: string }>
-  scheduleDays: AdminRecord[]
-}
-
-function ProfileAssignmentsTab({ employee, assignmentSummaryRows, scheduleDays }: ProfileAssignmentsTabProps) {
-  const departments = Array.isArray(employee.departments) ? employee.departments : []
-  const positionAssignments = Array.isArray(employee.position_assignments)
-    ? employee.position_assignments
-    : []
-  const previewDays = scheduleDays.slice(0, 7)
-  const offDaysCount = previewDays.filter(
-    (day) => day.is_off_day === true || day.is_off_day === "true"
-  ).length
-
-  const snapshotChips = [
-    { key: "dept", label: "Departments", value: String(departments.length) },
-    { key: "pos", label: "Positions", value: String(positionAssignments.length) },
-    { key: "sched", label: "Schedule days", value: String(previewDays.length) },
-    {
-      key: "off",
-      label: "Off days",
-      value: String(offDaysCount),
-      highlight: offDaysCount > 0,
-    },
-  ]
-
-  return (
-    <FluentCard appearance="outline" size="small" className={cn(pageBleedClass, "!flex-col !items-stretch !gap-5 !rounded-none !border-x-0 !border-border/70 !bg-card !p-4 shadow-sm sm:!border-x sm:!p-5")}>
-    <motion.div
-      className="space-y-4"
-      variants={assignmentsStagger}
-      initial="hidden"
-      animate="show"
-    >
-      {/* Snapshot chips */}
-      <motion.div
-        variants={assignmentsItem}
-        className="inline-flex max-w-full flex-nowrap items-stretch overflow-x-auto border-b border-border/60"
-      >
-        {snapshotChips.map((chip, index, arr) => (
-          <div
-            key={chip.key}
-            className={cn(
-              "flex min-w-[5.5rem] shrink-0 flex-col justify-center px-3 py-2",
-              chip.highlight ? "bg-violet-500/10" : "bg-background",
-              index < arr.length - 1 ? "border-r border-border/60" : null
-            )}
-          >
-            <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {chip.label}
-            </span>
-            <span
-              className={cn(
-                "text-base font-semibold tabular-nums leading-tight",
-                chip.highlight
-                  ? "text-violet-700 dark:text-violet-300"
-                  : "text-primary"
-              )}
-            >
-              {chip.value}
-            </span>
-          </div>
-        ))}
-      </motion.div>
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <motion.div variants={assignmentsItem}>
-          <AssignmentSection
-            title="Department"
-            subtitle="Your org placement"
-            icon={Building20Color}
-            count={departments.length}
-          >
-            {departments.length ? (
-              departments.map((entry, index) => {
-                const record = asRecord(entry)
-                const department = asRecord(record?.department)
-                const branch = asRecord(department?.branch)
-                const departmentName = readString(
-                  department,
-                  ["name", "department_name"],
-                  "Department"
-                )
-                const isPrimary = formatUnknownValue(record?.is_primary) === "Yes"
-                return (
-                  <AssignmentItemCard
-                    key={`department-${index}`}
-                    title={departmentName}
-                    barClassName={isPrimary ? "bg-primary" : "bg-slate-300 dark:bg-slate-600"}
-                    badge={isPrimary ? <AssignmentBadge tone="success">Primary</AssignmentBadge> : null}
-                  >
-                    <AssignmentField label="Code" value={readString(department, ["code"], "—")} />
-                    <AssignmentField
-                      label="Branch"
-                      value={readString(branch, ["name", "branch_name"], "—")}
-                    />
-                    <AssignmentField
-                      label="Status"
-                      value={readString(department, ["status"], "—")}
-                    />
-                  </AssignmentItemCard>
-                )
-              })
-            ) : (
-              <EmptyAssignmentState message="No department assigned." />
-            )}
-          </AssignmentSection>
-        </motion.div>
-
-        <motion.div variants={assignmentsItem}>
-          <AssignmentSection
-            title="Position"
-            subtitle="Role assignment"
-            icon={Briefcase20Color}
-            count={positionAssignments.length}
-          >
-            {positionAssignments.length ? (
-              positionAssignments.map((entry, index) => {
-                const record = asRecord(entry)
-                const position = asRecord(record?.position)
-                const positionName = readString(position, ["name", "position_name"], "Position")
-                const status = readString(record, ["status"], "active")
-                const isActive = status.toLowerCase() === "active"
-                return (
-                  <AssignmentItemCard
-                    key={`position-assignment-${index}`}
-                    title={positionName}
-                    barClassName={isActive ? "bg-emerald-500" : "bg-primary"}
-                    badge={
-                      <AssignmentBadge tone={isActive ? "success" : "muted"}>
-                        {status}
-                      </AssignmentBadge>
-                    }
-                  >
-                    <AssignmentField
-                      label="Type"
-                      value={readString(record, ["assignment_type"], "—")}
-                    />
-                    <AssignmentField
-                      label="Primary"
-                      value={formatUnknownValue(record?.is_primary)}
-                    />
-                    <AssignmentField label="Start" value={formatDate(record?.start_date)} />
-                    <AssignmentField label="End" value={formatDate(record?.end_date)} />
-                    <AssignmentField label="Notes" value={readString(record, ["notes"], "—")} />
-                  </AssignmentItemCard>
-                )
-              })
-            ) : (
-              <EmptyAssignmentState message="No position assigned." />
-            )}
-          </AssignmentSection>
-        </motion.div>
-      </div>
-
-      <motion.div variants={assignmentsItem}>
-        <AssignmentSection
-          title="Attendance assignment"
-          subtitle="Shifts, timetables, and overrides"
-          icon={CalendarClock20Color}
-          count={assignmentSummaryRows.length}
-        >
-          {assignmentSummaryRows.length ? (
-            <div className="inline-flex max-w-full flex-nowrap items-stretch overflow-x-auto">
-              {assignmentSummaryRows.map((row, index, arr) => (
-                <div
-                  key={row.label}
-                  className={cn(
-                    "flex min-w-[7rem] shrink-0 flex-col justify-center px-3 py-2.5",
-                    index < arr.length - 1 ? "border-r border-border/60" : null
-                  )}
-                >
-                  <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {row.label}
-                  </span>
-                  <span className="mt-0.5 truncate text-base font-semibold tabular-nums text-primary">
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyAssignmentState message="No attendance assignment summary is available yet." />
-          )}
-        </AssignmentSection>
-      </motion.div>
-
-      <motion.div variants={assignmentsItem}>
-        <AssignmentSection
-          title="Upcoming schedule"
-          subtitle="Next published work days"
-          icon={CalendarSync20Color}
-          count={previewDays.length}
-          barClassName="bg-sky-500"
-        >
-          {previewDays.length ? (
-            <div className="divide-y divide-border/70">
-              {previewDays.map((day, index) => {
-                const shift = asRecord(day.shift)
-                const timetable = asRecord(day.timetable)
-                const isOffDay = day.is_off_day === true || day.is_off_day === "true"
-                const shiftName = isOffDay
-                  ? "Off Day"
-                  : readString(shift, ["name", "code"], "—")
-                const startTime =
-                  !shift || isOffDay ? "—" : formatTimeValue(shift.start_time)
-                const endTime =
-                  !shift || isOffDay ? "—" : formatTimeValue(shift.end_time)
-                const expectedWork = isOffDay
-                  ? "—"
-                  : formatMinutesDuration(shift?.expected_work_minutes)
-                const source = readString(day, ["source"], "—")
-                const timetableName = readString(timetable, ["name", "code"], "—")
-
-                return (
-                  <motion.div
-                    key={String(day.date ?? index)}
-                    className="flex bg-background"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.28 + index * 0.05, duration: 0.28 }}
-                  >
-                    <div
-                      className={cn(
-                        "w-1 shrink-0",
-                        isOffDay ? "bg-violet-500" : "bg-primary"
-                      )}
-                    />
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap">
-                      <div className="w-[7.5rem] shrink-0">
-                        <div className="text-xs font-semibold text-foreground">
-                          {formatDate(day.date)}
-                        </div>
-                        <div
-                          className={cn(
-                            "mt-0.5 text-[11px] font-semibold",
-                            isOffDay
-                              ? "text-violet-700 dark:text-violet-300"
-                              : "text-muted-foreground"
-                          )}
-                        >
-                          {shiftName}
-                        </div>
-                      </div>
-                      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Start
-                          </div>
-                          <div
-                            className={cn(
-                              "text-base font-semibold tabular-nums leading-tight sm:text-lg",
-                              startTime === "—"
-                                ? "text-muted-foreground/45"
-                                : "text-primary"
-                            )}
-                          >
-                            {startTime}
-                          </div>
-                        </div>
-                        <div className="text-muted-foreground/40" aria-hidden>
-                          →
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            End
-                          </div>
-                          <div
-                            className={cn(
-                              "text-base font-semibold tabular-nums leading-tight sm:text-lg",
-                              endTime === "—"
-                                ? "text-muted-foreground/45"
-                                : "text-primary"
-                            )}
-                          >
-                            {endTime}
-                          </div>
-                        </div>
-                        <div className="hidden min-w-[5.5rem] shrink-0 text-right sm:block">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Work
-                          </div>
-                          <div className="text-sm font-semibold tabular-nums text-foreground">
-                            {expectedWork}
-                          </div>
-                        </div>
-                        <div className="hidden min-w-[6rem] shrink-0 text-right md:block">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Timetable
-                          </div>
-                          <div className="truncate text-sm font-medium text-foreground">
-                            {timetableName}
-                          </div>
-                        </div>
-                      </div>
-                      {isOffDay ? (
-                        <AssignmentBadge tone="violet">Off</AssignmentBadge>
-                      ) : source !== "—" ? (
-                        <span className="hidden text-[11px] text-muted-foreground lg:inline">
-                          {source}
-                        </span>
-                      ) : null}
-                    </div>
-                  </motion.div>
-                )
-              })}
-            </div>
-          ) : (
-            <EmptyAssignmentState message="No schedule preview has been published yet." />
-          )}
-        </AssignmentSection>
-      </motion.div>
-    </motion.div>
-    </FluentCard>
-  )
-}
-
 function asRecordList(value: unknown): AdminRecord[] {
   if (!Array.isArray(value)) return []
   return value.map((entry) => asRecord(entry)).filter((entry): entry is AdminRecord => entry !== null)
 }
-
-function ProfilePersonalTab({
-  employee,
-  onRequestAdd,
-  token,
-  onRefresh,
-}: {
-  employee: AdminRecord
-  onRequestAdd: (kind: "contact" | "address" | "relative") => void
-  token: string
-  onRefresh: () => Promise<void>
-}) {
-  const contacts = asRecordList(employee.contacts)
-  const addresses = asRecordList(employee.addresses)
-  const relatives = asRecordList(employee.relatives)
-
-  return (
-    <FluentCard appearance="outline" size="small" className={cn(pageBleedClass, "!flex-col !items-stretch !gap-5 !rounded-none !border-x-0 !border-border/70 !bg-card !p-4 shadow-sm sm:!border-x sm:!p-5")}>
-    <motion.div className="space-y-4" variants={profileTabStagger} initial="hidden" animate="show">
-      <motion.div
-        variants={profileTabItem}
-        className="inline-flex max-w-full flex-nowrap items-stretch overflow-x-auto border-b border-border/60"
-      >
-        {[
-          { label: "Contacts", value: contacts.length },
-          { label: "Addresses", value: addresses.length },
-          { label: "Relatives", value: relatives.length },
-        ].map((chip, index, arr) => (
-          <div
-            key={chip.label}
-            className={cn(
-              "flex min-w-[5.5rem] shrink-0 flex-col justify-center bg-background px-3 py-2",
-              index < arr.length - 1 ? "border-r border-border/60" : null
-            )}
-          >
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {chip.label}
-            </span>
-            <span className="text-base font-semibold tabular-nums text-primary">{chip.value}</span>
-          </div>
-        ))}
-      </motion.div>
-
-      <motion.div variants={profileTabItem}>
-        <SelfServiceProfileSectionTabs
-          sections={[
-            {
-              id: "contacts",
-              title: "Contacts",
-              count: contacts.length,
-              content: (
-                <SelfServiceSectionCard title="Contacts" count={contacts.length} action={<AddProfileRecordButton type="contact" token={token} onChanged={onRefresh} />} subtitle="Phone and email">
-                  {contacts.length ? (
-                    contacts.map((record, index) => {
-                      const isPrimary = formatUnknownValue(record.is_primary) === "Yes"
-                      return (
-                        <ProfileDataItem
-                          key={`contact-${index}`}
-                          actions={<ProfileRecordActions type="contact" record={record} token={token} onChanged={onRefresh} />}
-                          persona={{
-                            name: readString(record, ["contact_type"], "Contact"),
-                            secondaryText: readString(record, ["email", "phone_number", "phone"], ""),
-                          }}
-                          barClassName={isPrimary ? "bg-primary" : "bg-slate-300 dark:bg-slate-600"}
-                          badge={
-                            isPrimary ? (
-                              <AssignmentBadge tone="success">Primary</AssignmentBadge>
-                            ) : null
-                          }
-                          fields={[
-                            {
-                              label: "Phone",
-                              value: readString(record, ["phone_number", "phone"], "—"),
-                            },
-                            { label: "Email", value: readString(record, ["email"], "—") },
-                            {
-                              label: "Verified",
-                              value: formatUnknownValue(record.is_verified),
-                            },
-                            { label: "Notes", value: readString(record, ["notes"], "—") },
-                          ]}
-                        />
-                      )
-                    })
-                  ) : (
-                    <ProfileEmptyRow
-                      message="No contacts available yet. Send the details to HR for approval."
-                      actionLabel="Add contact"
-                      icon={<ContactCard20Regular />}
-                      onAction={() => onRequestAdd("contact")}
-                    />
-                  )}
-                </SelfServiceSectionCard>
-              ),
-            },
-            {
-              id: "addresses",
-              title: "Addresses",
-              count: addresses.length,
-              content: (
-                <SelfServiceSectionCard title="Addresses" count={addresses.length} action={<AddProfileRecordButton type="address" token={token} onChanged={onRefresh} />} subtitle="Home and work">
-                  {addresses.length ? (
-                    addresses.map((record, index) => (
-                      <ProfileDataItem
-                        key={`address-${index}`}
-                          actions={<ProfileRecordActions type="address" record={record} token={token} onChanged={onRefresh} />}
-                        title={readString(record, ["address_type", "type"], "Address")}
-                        fields={[
-                          {
-                            label: "Address",
-                            value: [readString(record, ["address_line_1", "address_line", "address"], ""), readString(record, ["address_line_2"], "")].filter(Boolean).join(", ") || "—",
-                          },
-                          { label: "City", value: readString(record, ["city"], "—") },
-                          { label: "Country", value: readString(record, ["country"], "—") },
-                          {
-                            label: "State / region",
-                            value: readString(record, ["state", "region", "province"], "—"),
-                          },
-                        ]}
-                      />
-                    ))
-                  ) : (
-                    <ProfileEmptyRow
-                      message="No addresses available yet. Send an address to HR for approval."
-                      actionLabel="Add address"
-                      icon={<LocationAdd20Regular />}
-                      onAction={() => onRequestAdd("address")}
-                    />
-                  )}
-                </SelfServiceSectionCard>
-              ),
-            },
-            {
-              id: "relatives",
-              title: "Relatives",
-              count: relatives.length,
-              content: (
-                <SelfServiceSectionCard
-                  title="Relatives" action={<AddProfileRecordButton type="relative" token={token} onChanged={onRefresh} />}
-                  count={relatives.length}
-                  subtitle="Emergency contacts"
-                >
-                  {relatives.length ? (
-                    relatives.map((record, index) => (
-                      <ProfileDataItem
-                        key={`relative-${index}`}
-                          actions={<ProfileRecordActions type="relative" record={record} token={token} onChanged={onRefresh} />}
-                        title={readString(record, ["full_name", "name"], "Relative")}
-                        fields={[
-                          {
-                            label: "Relationship",
-                            value: readString(record, ["relationship"], "—"),
-                          },
-                          {
-                            label: "Phone",
-                            value: readString(record, ["phone_number", "phone"], "—"),
-                          },
-                          { label: "Email", value: readString(record, ["email"], "—") },
-                        ]}
-                      />
-                    ))
-                  ) : (
-                    <ProfileEmptyRow
-                      message="No relatives available yet. Send an emergency contact to HR for approval."
-                      actionLabel="Add relative"
-                      icon={<PeopleAdd20Regular />}
-                      onAction={() => onRequestAdd("relative")}
-                    />
-                  )}
-                </SelfServiceSectionCard>
-              ),
-            },
-          ]}
-        />
-      </motion.div>
-    </motion.div>
-    </FluentCard>
-  )
-}
-
-function ProfileRecordsTab({
-  employee,
-  correctionRequests,
-  teamAttendance,
-  initialSectionId,
-  token,
-  onRefresh,
-}: {
-  employee: AdminRecord | null
-  correctionRequests: AdminRecord[]
-  teamAttendance: AdminRecord[]
-  initialSectionId?: string
-  token: string
-  onRefresh: () => Promise<void>
-}) {
-  const identifications = asRecordList(employee?.identifications)
-  const bankAccounts = asRecordList(employee?.bank_accounts)
-  const academic = asRecordList(employee?.academic_qualifications)
-  const professional = asRecordList(employee?.professional_qualifications)
-  const experience = asRecordList(employee?.experience_details)
-  const documents = asRecordList(employee?.documents)
-  const [bankDialogOpen, setBankDialogOpen] = React.useState(false)
-  const [bankSaving, setBankSaving] = React.useState(false)
-  const [bankError, setBankError] = React.useState("")
-  const [bankDraft, setBankDraft] = React.useState({
-    bank_name: "",
-    account_name: "",
-    account_number: "",
-    branch_name: "",
-    account_currency: "TZS",
-    is_primary: false,
-  })
-
-
-  async function saveBankAccount() {
-    if (!bankDraft.bank_name.trim() || !bankDraft.account_number.trim()) {
-      setBankError("Bank name and account number are required.")
-      return
-    }
-    if (!token) {
-      setBankError("Your session has expired. Please sign in again.")
-      return
-    }
-    setBankSaving(true)
-    setBankError("")
-    try {
-      await createMyEmployeeSectionItem(token, "bank-accounts", {
-        bank_name: bankDraft.bank_name.trim(),
-        account_name: bankDraft.account_name.trim() || undefined,
-        account_number: bankDraft.account_number.trim(),
-        branch_name: bankDraft.branch_name.trim() || undefined,
-        account_currency: bankDraft.account_currency.trim().toUpperCase() || "TZS",
-        is_primary: bankDraft.is_primary,
-      })
-      await onRefresh()
-      setBankDialogOpen(false)
-      setBankDraft({
-        bank_name: "",
-        account_name: "",
-        account_number: "",
-        branch_name: "",
-        account_currency: "TZS",
-        is_primary: false,
-      })
-    } catch (errorObject) {
-      setBankError(errorObject instanceof Error ? errorObject.message : "Could not add the bank account.")
-    } finally {
-      setBankSaving(false)
-    }
-  }
-
-  const pendingCorrections = correctionRequests.filter((row) => {
-    const status = readString(row, ["status"], "").toLowerCase()
-    return status && !status.includes("cancel") && !status.includes("reject") && status !== "approved"
-  }).length
-
-  return (
-    <FluentCard appearance="outline" size="small" className={cn(pageBleedClass, "!flex-col !items-stretch !gap-5 !rounded-none !border-x-0 !border-border/70 !bg-card !p-4 shadow-sm sm:!border-x sm:!p-5")}>
-    <motion.div className="flex flex-col gap-4" variants={profileTabStagger} initial="hidden" animate="show">
-      <div className="divide-y divide-border/70">
-        <motion.div variants={profileTabItem} className="py-4 first:pt-0">
-          <SelfServiceSectionCard
-            title="Attendance corrections"
-            count={correctionRequests.length}
-            subtitle="Your correction requests"
-            barClassName="bg-amber-500"
-          >
-            {correctionRequests.length === 0 ? (
-              <ProfileEmptyRow message="No attendance correction requests found." />
-            ) : (
-              <div role="list" aria-label="Attendance correction requests" className="max-h-64 divide-y divide-border/50 overflow-y-auto overscroll-contain">
-              {correctionRequests.map((row, index) => {
-                const titleText =
-                  readString(row, ["title", "request_no", "leave_no", "reference_no", "reference"], "") ||
-                  readString(row, ["reason", "request_type", "change_type"], "Correction request")
-                const createdAt =
-                  formatDateTime(row.created_at) !== "-"
-                    ? formatDateTime(row.created_at)
-                    : formatDate(row.date)
-                return (
-                  <div key={String(row.id ?? index)} role="listitem" className="py-1">
-                  <ProfileRequestRow
-                    title={titleText}
-                    status={readString(row, ["status"], "draft")}
-                    dateLabel={createdAt}
-                  />
-                  </div>
-                )
-              })
-              }
-              </div>
-            )}
-          </SelfServiceSectionCard>
-        </motion.div>
-
-      </div>
-
-
-      {employee ? (
-        <motion.div variants={profileTabItem} className="order-first">
-          <SelfServiceProfileSectionTabs
-            initialSectionId={initialSectionId}
-            sections={[
-              {
-                id: "identifications",
-                title: "Identifications",
-                count: identifications.length,
-                content: (
-                  <SelfServiceSectionCard title="Identifications" count={identifications.length} action={<AddProfileRecordButton type="identification" token={token} onChanged={onRefresh} />}>
-                    {identifications.length ? (
-                      identifications.map((record, index) => (
-                        <ProfileDataItem
-                          key={`identification-${index}`}
-                          actions={<ProfileRecordActions type="identification" record={record} token={token} onChanged={onRefresh} />}
-                          title={readString(record, ["identification_type", "type"], "ID")}
-                          fields={[
-                            {
-                              label: "Number",
-                              value: readString(record, ["identification_number", "number", "id_number"], "—"),
-                            },
-                            { label: "Issue date", value: formatDate(record.issue_date) },
-                            { label: "Expiry date", value: formatDate(record.expiry_date) },
-                          ]}
-                        />
-                      ))
-                    ) : (
-                      <ProfileEmptyRow message="No identifications available." />
-                    )}
-                  </SelfServiceSectionCard>
-                ),
-              },
-              {
-                id: "bank_accounts",
-                title: "Bank Accounts",
-                count: bankAccounts.length,
-                content: (
-                  <div className="space-y-3">
-                    <SelfServiceSectionCard title="Bank Accounts" count={bankAccounts.length} action={<AddProfileRecordButton type="bank_account" token={token} onChanged={onRefresh} />}>
-                    {bankAccounts.length ? (
-                      bankAccounts.map((record, index) => (
-                        <ProfileDataItem
-                          key={`bank-${index}`}
-                          actions={<ProfileRecordActions type="bank_account" record={record} token={token} onChanged={onRefresh} />}
-                          title={readString(record, ["bank_name"], "Bank account")}
-                          fields={[
-                            {
-                              label: "Account name",
-                              value: readString(record, ["account_name"], "—"),
-                            },
-                            {
-                              label: "Account number",
-                              value: readString(record, ["account_number"], "—"),
-                            },
-                            { label: "Currency", value: readString(record, ["account_currency", "currency"], "—") },
-                            { label: "Status", value: readString(record, ["verification_status"], "Pending") },
-                          ]}
-                        />
-                      ))
-                    ) : (
-                      <ProfileEmptyRow message="No bank accounts available." />
-                    )}
-                    </SelfServiceSectionCard>
-                  </div>
-                ),
-              },
-              {
-                id: "academic_qualifications",
-                title: "Academic Qualifications",
-                count: academic.length,
-                content: (
-                  <SelfServiceSectionCard title="Academic Qualifications" count={academic.length} action={<AddProfileRecordButton type="academic_qualification" token={token} onChanged={onRefresh} />}>
-                    {academic.length ? (
-                      academic.map((record, index) => (
-                        <ProfileDataItem
-                          key={`academic-${index}`}
-                          actions={<ProfileRecordActions type="academic_qualification" record={record} token={token} onChanged={onRefresh} />}
-                          title={readString(record, ["degree_or_certificate", "qualification", "name"], "Qualification")}
-                          fields={[
-                            {
-                              label: "Institution",
-                              value: readString(record, ["institution_name", "institution"], "—"),
-                            },
-                            { label: "Field of study", value: readString(record, ["field_of_study"], "—") },
-                            { label: "Completed", value: formatDate(record.end_date) },
-                          ]}
-                        />
-                      ))
-                    ) : (
-                      <ProfileEmptyRow message="No academic qualifications available." />
-                    )}
-                  </SelfServiceSectionCard>
-                ),
-              },
-              {
-                id: "professional_qualifications",
-                title: "Professional Qualifications",
-                count: professional.length,
-                content: (
-                  <SelfServiceSectionCard
-                    title="Professional Qualifications" action={<AddProfileRecordButton type="professional_qualification" token={token} onChanged={onRefresh} />}
-                    count={professional.length}
-                  >
-                    {professional.length ? (
-                      professional.map((record, index) => (
-                        <ProfileDataItem
-                          key={`professional-${index}`}
-                          actions={<ProfileRecordActions type="professional_qualification" record={record} token={token} onChanged={onRefresh} />}
-                          title={readString(record, ["programme_name", "qualification", "name"], "Qualification")}
-                          fields={[
-                            {
-                              label: "Issuer",
-                              value: readString(record, ["issuing_organization", "institution_name", "issuer"], "—"),
-                            },
-                            { label: "Issued", value: formatDate(record.issue_date) },
-                          ]}
-                        />
-                      ))
-                    ) : (
-                      <ProfileEmptyRow message="No professional qualifications available." />
-                    )}
-                  </SelfServiceSectionCard>
-                ),
-              },
-              {
-                id: "experience_details",
-                title: "Experience Details",
-                count: experience.length,
-                content: (
-                  <SelfServiceSectionCard title="Experience Details" count={experience.length} action={<AddProfileRecordButton type="experience" token={token} onChanged={onRefresh} />}>
-                    {experience.length ? (
-                      experience.map((record, index) => (
-                        <ProfileDataItem
-                          key={`experience-${index}`}
-                          actions={<ProfileRecordActions type="experience" record={record} token={token} onChanged={onRefresh} />}
-                          title={readString(record, ["company_name", "company"], "Experience")}
-                          fields={[
-                            {
-                              label: "Role",
-                              value: readString(record, ["job_title", "role", "position"], "—"),
-                            },
-                            { label: "Start", value: formatDate(record.start_date) },
-                            { label: "End", value: formatDate(record.end_date) },
-                          ]}
-                        />
-                      ))
-                    ) : (
-                      <ProfileEmptyRow message="No experience details available." />
-                    )}
-                  </SelfServiceSectionCard>
-                ),
-              },
-              {
-                id: "change_history",
-                title: "Change history",
-                count: 0,
-                content: (
-                  <SelfServiceSectionCard
-                    title="Change history"
-                    subtitle="Every add, edit and delete is kept here. Ask HR to roll back a change if needed."
-                  >
-                    <MyProfileRecordHistory token={token} onChanged={onRefresh} />
-                  </SelfServiceSectionCard>
-                ),
-              },
-              {
-                id: "documents",
-                title: "Documents",
-                count: documents.length,
-                content: (
-                  <MyDocumentsSection token={token} />
-                ),
-              },
-            ]}
-          />
-        </motion.div>
-      ) : null}
-    </motion.div>
-      <Dialog open={bankDialogOpen} onOpenChange={setBankDialogOpen}>
-        <DialogPopup from="bottom" className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Add bank account</DialogTitle>
-            <DialogDescription>Add the account used for payroll. HR must verify it before payroll can use it.</DialogDescription>
-          </DialogHeader>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            {[
-              ["bank_name", "Bank name *"],
-              ["account_name", "Account name"],
-              ["account_number", "Account number *"],
-              ["branch_name", "Branch name"],
-              ["account_currency", "Currency"],
-            ].map(([field, label]) => (
-              <div key={field} className={cn("min-w-0 space-y-1", field === "account_number" && "sm:col-span-2")}>
-                <Label htmlFor={`bank-${field}`}>{label}</Label>
-                {field === "bank_name" ? (
-                  <BankSelect
-                    id="bank-bank_name"
-                    value={bankDraft.bank_name}
-                    onChange={(name) => setBankDraft((current) => ({ ...current, bank_name: name }))}
-                  />
-                ) : (
-                  <Input
-                    id={`bank-${field}`}
-                    value={String(bankDraft[field as keyof typeof bankDraft])}
-                    onChange={(event) => setBankDraft((current) => ({ ...current, [field]: event.target.value }))}
-                  />
-                )}
-              </div>
-            ))}
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <Checkbox
-                checked={bankDraft.is_primary}
-                onCheckedChange={(checked) => setBankDraft((current) => ({ ...current, is_primary: Boolean(checked) }))}
-              />
-              Make this my primary bank account
-            </label>
-            {bankError ? <p className="text-sm text-destructive sm:col-span-2">{bankError}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={bankSaving} onClick={() => setBankDialogOpen(false)}>Cancel</Button>
-            <Button type="button" disabled={bankSaving} onClick={() => void saveBankAccount()}>
-              {bankSaving ? <FluentLoadingIndicator className="mr-1 size-4 animate-spin" /> : null}
-              Add account
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </FluentCard>
-  )
-}
-
-function UpdateActionTile({
-  title,
-  description,
-  icon: Icon,
-  onClick,
-}: {
-  title: string
-  description: string
-  icon: React.ComponentType<{ className?: string }>
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`Request ${title.toLowerCase()} update`}
-      className="group flex min-h-[4.75rem] min-w-0 items-center gap-3 border border-border/70 bg-background px-3 py-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-    >
-      <Icon className="size-6 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold leading-5 text-foreground">{title}</span>
-        <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{description}</span>
-      </span>
-      <ArrowRightIcon className="size-4 shrink-0 text-primary/70 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-    </button>
-  )
-}
-
-function ProfileUpdatesTab({
-  profileUpdateRequests,
-  openSectionEditor,
-  onSubmitRequest,
-  onCancelRequest,
-  loading,
-}: {
-  profileUpdateRequests: AdminRecord[]
-  openSectionEditor: (key: string, title: string, fields: EditableUserField[]) => void
-  onSubmitRequest: (id: number | string, requestType?: string) => Promise<void>
-  onCancelRequest: (id: number | string, requestType?: string) => Promise<void>
-  loading: boolean
-}) {
-  const statusCounts = React.useMemo(() => {
-    let pending = 0
-    let approved = 0
-    let other = 0
-    for (const row of profileUpdateRequests) {
-      const status = readString(row, ["status"], "").toLowerCase()
-      if (status.includes("approv") || status.includes("complete")) approved += 1
-      else if (
-        status.includes("pend") ||
-        status.includes("submit") ||
-        status.includes("review") ||
-        status.includes("draft")
-      ) {
-        pending += 1
-      } else {
-        other += 1
-      }
-    }
-    return { pending, approved, other, total: profileUpdateRequests.length }
-  }, [profileUpdateRequests])
-
-  const updateActions = [
-    {
-      key: "personal-details",
-      title: "Personal details",
-      description: "Name, email, phone, and city",
-      fields: ["first_name", "last_name", "email", "phone", "city"] as EditableUserField[],
-      label: "Personal Details",
-      icon: Person20Color,
-    },
-    {
-      key: "contact-details",
-      title: "Contact details",
-      description: "Email, phone, and city",
-      fields: ["email", "phone", "city"] as EditableUserField[],
-      label: "Contact Details",
-      icon: ContactCard20Color,
-    },
-    {
-      key: "profile-photo",
-      title: "Profile photo",
-      description: "Change your picture",
-      fields: ["profile_photo_url"] as EditableUserField[],
-      label: "Profile Picture",
-      icon: Camera20Color,
-    },
-  ]
-
-  return (
-    <FluentCard appearance="outline" size="small" className={cn(pageBleedClass, "!flex-col !items-stretch !gap-5 !rounded-none !border-x-0 !border-border/70 !bg-card !p-4 shadow-sm sm:!border-x sm:!p-5")}>
-    <motion.div
-      className="w-full min-w-0 max-w-full space-y-4"
-      variants={profileTabStagger}
-      initial="hidden"
-      animate="show"
-    >
-      {/* Primary actions */}
-      <motion.div
-        variants={profileTabItem}
-        className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div className="min-w-0 max-w-full">
-          <h2 className="text-base font-semibold text-foreground">Update requests</h2>
-          <p className="text-sm text-muted-foreground">
-            Submit a change for HR approval, or track requests you already sent.
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 w-full shrink-0 bg-primary !text-white hover:bg-primary/90 sm:w-auto"
-          onClick={() =>
-            openSectionEditor("personal-details", "Personal Details", [
-              "first_name",
-              "last_name",
-              "email",
-              "phone",
-              "city",
-            ])
-          }
-        >
-          <PencilIcon className="mr-1.5 size-3.5" />
-          Request update
-        </Button>
-      </motion.div>
-
-      <motion.div
-        variants={profileTabItem}
-        className="flex max-w-full min-w-0 flex-nowrap items-stretch overflow-x-auto overscroll-x-contain border-b border-border/60"
-      >
-        {[
-          { label: "All", value: String(statusCounts.total), className: "text-primary" },
-          {
-            label: "Open",
-            value: String(statusCounts.pending),
-            className:
-              statusCounts.pending > 0
-                ? "text-amber-700 dark:text-amber-300"
-                : "text-foreground",
-          },
-          {
-            label: "Approved",
-            value: String(statusCounts.approved),
-            className: "text-emerald-700 dark:text-emerald-300",
-          },
-          { label: "Other", value: String(statusCounts.other), className: "text-foreground" },
-        ].map((chip, index, arr) => (
-          <div
-            key={chip.label}
-            className={cn(
-              "flex min-w-0 flex-1 basis-0 flex-col justify-center bg-background px-2.5 py-2 sm:min-w-[5.5rem] sm:flex-none sm:basis-auto sm:px-3",
-              index < arr.length - 1 ? "border-r border-border/60" : null
-            )}
-          >
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {chip.label}
-            </span>
-            <span className={cn("text-base font-semibold tabular-nums", chip.className)}>
-              {chip.value}
-            </span>
-          </div>
-        ))}
-      </motion.div>
-
-      {/* Quick update types */}
-      <motion.div variants={profileTabItem} className="min-w-0 max-w-full">
-        <section aria-labelledby="profile-update-actions-title">
-          <div className="mb-3">
-            <h3 id="profile-update-actions-title" className="text-sm font-semibold text-foreground">
-              What do you want to change?
-            </h3>
-            <p className="text-[11px] text-muted-foreground">
-              Each request is sent to HR for approval.
-            </p>
-          </div>
-          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {updateActions.map((action) => (
-              <UpdateActionTile
-                key={action.key}
-                title={action.title}
-                description={action.description}
-                icon={action.icon}
-                onClick={() => openSectionEditor(action.key, action.label, action.fields)}
-              />
-            ))}
-          </div>
-        </section>
-      </motion.div>
-
-      <motion.div variants={profileTabItem}>
-        <SelfServiceSectionCard
-          title="Your requests"
-          count={profileUpdateRequests.length}
-          subtitle="History of submitted profile changes"
-          action={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 px-2 text-xs"
-              onClick={() =>
-                openSectionEditor("personal-details", "Personal Details", [
-                  "first_name",
-                  "last_name",
-                  "email",
-                  "phone",
-                  "city",
-                ])
-              }
-            >
-              <PencilIcon className="mr-1 size-3.5" />
-              New request
-            </Button>
-          }
-        >
-          {profileUpdateRequests.length === 0 ? (
-            <div className="space-y-3 px-3 py-5 text-center">
-              <p className="text-sm text-muted-foreground">
-                You have not submitted any profile update requests yet.
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                className="h-9 bg-primary !text-white hover:bg-primary/90"
-                onClick={() =>
-                  openSectionEditor("personal-details", "Personal Details", [
-                    "first_name",
-                    "last_name",
-                    "email",
-                    "phone",
-                    "city",
-                  ])
-                }
-              >
-                <PencilIcon className="mr-1.5 size-3.5" />
-                Request an update
-              </Button>
-            </div>
-          ) : (
-            profileUpdateRequests.map((row, index) => {
-              const requestId = readProfileUpdateRequestId(row)
-              const status = readString(row, ["status"], "draft").toLowerCase()
-              const titleText =
-                readString(row, ["title", "request_no", "reference_no", "reference"], "") ||
-                readString(row, ["reason", "request_type", "change_type"], "Profile update")
-              const createdAt =
-                formatDateTime(row.created_at) !== "-"
-                  ? formatDateTime(row.created_at)
-                  : formatDate(row.date)
-              const canSubmit = requestId !== null && status === "draft"
-              const canCancel = requestId !== null && status !== "cancelled" && status !== "approved" && status !== "rejected"
-              return (
-                <motion.div
-                  key={String(requestId ?? row.id ?? index)}
-                  initial={{ opacity: 0, x: 8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.08 + index * 0.04, duration: 0.25 }}
-                >
-                  <div className="overflow-hidden">
-                    <ProfileRequestRow
-                      title={titleText}
-                      status={readString(row, ["status"], "draft")}
-                      dateLabel={createdAt}
-                      detail={readString(row, ["reason"], "") || undefined}
-                    />
-                    {canSubmit || canCancel ? (
-                      <div className="flex flex-wrap gap-1.5 border-t border-border/70 bg-background px-3 py-2">
-                        {canSubmit ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="h-7 bg-primary px-2 text-[10px] font-semibold uppercase tracking-wide !text-white"
-                            disabled={loading}
-                            onClick={() => void onSubmitRequest(requestId, readString(row, ["request_type"], ""))}
-                          >
-                            Submit
-                          </Button>
-                        ) : null}
-                        {canCancel ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 border-rose-300 px-2 text-[10px] font-semibold uppercase tracking-wide text-rose-700 hover:bg-rose-50 hover:text-rose-700"
-                            disabled={loading}
-                            onClick={() => void onCancelRequest(requestId, readString(row, ["request_type"], ""))}
-                          >
-                            Cancel
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                </motion.div>
-              )
-            })
-          )}
-        </SelfServiceSectionCard>
-      </motion.div>
-    </motion.div>
-    </FluentCard>
-  )
-}
-
-type ProfileSummaryTabProps = {
-  currentUser: AdminRecord | null
-  employee: AdminRecord | null
-  attendanceTodayRecord: AdminRecord | null
-  attendancePunchesToday?: AdminRecord[]
-  dashboardLeave: AdminRecord | null
-  employmentStatus: AdminRecord | null
-  scheduleDays: AdminRecord[]
-  correctionRequests: AdminRecord[]
-  profileUpdateRequests: AdminRecord[]
-  openSectionEditor: (key: string, title: string, fields: EditableUserField[]) => void
-}
-
-function profilePunchStatusTone(punchState: string) {
-  const key = punchState.toLowerCase()
-  if (key.includes("checked out") || key === "present") {
-    return {
-      bar: "bg-emerald-500",
-      label: "text-emerald-700 dark:text-emerald-300",
-      chip: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
-    }
-  }
-  if (key.includes("checked in") || key.includes("on break")) {
-    return {
-      bar: "bg-sky-500",
-      label: "text-sky-700 dark:text-sky-300",
-      chip: "bg-sky-500/10 text-sky-800 dark:text-sky-200",
-    }
-  }
-  if (key.includes("late") || key.includes("half day")) {
-    return {
-      bar: "bg-amber-500",
-      label: "text-amber-700 dark:text-amber-300",
-      chip: "bg-amber-500/10 text-amber-800 dark:text-amber-200",
-    }
-  }
-  if (key.includes("absent")) {
-    return {
-      bar: "bg-rose-500",
-      label: "text-rose-700 dark:text-rose-300",
-      chip: "bg-rose-500/10 text-rose-800 dark:text-rose-200",
-    }
-  }
-  if (key.includes("leave") || key.includes("holiday") || key.includes("off")) {
-    return {
-      bar: "bg-violet-500",
-      label: "text-violet-700 dark:text-violet-300",
-      chip: "bg-violet-500/10 text-violet-800 dark:text-violet-200",
-    }
-  }
-  return {
-    bar: "bg-primary",
-    label: "text-primary",
-    chip: "bg-primary/10 text-primary",
-  }
-}
-
-function ProfileSummaryFieldRow({
-  label,
-  value,
-}: {
-  label: string
-  value: React.ReactNode
-}) {
-  return (
-    <div className="grid min-h-10 grid-cols-[minmax(6.5rem,0.9fr)_minmax(0,1.1fr)] items-center gap-3 py-1.5">
-      <FluentText size={100} weight="semibold" className="truncate uppercase tracking-wide text-muted-foreground">
-        {label}
-      </FluentText>
-      <FluentText size={300} className="min-w-0 text-right text-foreground [overflow-wrap:anywhere]">{value}</FluentText>
-    </div>
-  )
-}
-
-function ProfileSummarySection({
-  title,
-  subtitle,
-  icon: Icon,
-  action,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  icon: React.ComponentType<{ className?: string }>
-  action?: React.ReactElement | null
-  children: React.ReactNode
-}) {
-  return (
-    <section className="min-w-0">
-      <div className="mb-2 flex min-h-11 min-w-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-3">
-          <Icon className="size-5 shrink-0 text-primary" />
-          <div className="min-w-0">
-            <FluentText size={300} weight="semibold" className="block" truncate>{title}</FluentText>
-            {subtitle ? <FluentText size={200} className="block truncate text-muted-foreground">{subtitle}</FluentText> : null}
-          </div>
-        </div>
-        {action}
-      </div>
-      <div>{children}</div>
-    </section>
-  )
-}
-
-function ProfileSummaryTab({
-  currentUser,
-  employee,
-  attendanceTodayRecord,
-  attendancePunchesToday = [],
-  dashboardLeave,
-  correctionRequests,
-  profileUpdateRequests,
-  openSectionEditor,
-}: ProfileSummaryTabProps) {
-  const { url: myProfilePhotoUrl } = useMyProfilePhoto()
-  const displayName = resolveDisplayName(currentUser, employee)
-  const employeeNumber = resolveEmployeeNumber(currentUser, employee)
-  const profilePhotoUrl = resolveProfilePhotoUrl(currentUser, employee, myProfilePhotoUrl)
-  const initials = displayName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("")
-  const employmentStatusLabel = readString(employee, ["employment_status", "status"], "Active")
-  const employmentTypeLabel = formatEmploymentType(employee?.employment_type)
-  const hireDateLabel = formatDate(employee?.hire_date)
-  const positionLabel =
-    readString(asRecord(employee?.primary_position), ["name", "position_name"], "") ||
-    readString(asRecord(employee?.position), ["name", "position_name"], "") ||
-    "Position"
-  const departmentLabel =
-    resolveDepartmentNameFromEmployee(employee) ||
-    readString(asRecord(employee?.primary_department), ["name", "department_name"], "") ||
-    readString(employee, ["department_name", "department"], "") ||
-    "Department"
-  const branchLabel =
-    resolveBranchNameFromEmployee(employee) ||
-    readString(asRecord(employee?.branch), ["name", "branch_name"], "") ||
-    readString(employee, ["branch_name", "branch"], "-")
-  const manager = resolveManagerDisplay(employee)
-  const pendingCorrections = correctionRequests.filter(
-    (row) => readString(row, ["status"], "").toLowerCase() !== "cancelled"
-  ).length
-  const pendingProfileUpdates = profileUpdateRequests.filter(
-    (row) => readString(row, ["status"], "").toLowerCase() !== "cancelled"
-  ).length
-  const pendingLeave = readArray(dashboardLeave?.pending_requests).length
-  const leaveBalancesCount = readArray(dashboardLeave?.balances).length
-  const attendanceTodaySummary =
-    asRecord(attendanceTodayRecord?.summary) ??
-    asRecord(attendanceTodayRecord?.daily_summary) ??
-    asRecord(attendanceTodayRecord?.dailySummary) ??
-    asRecord(attendanceTodayRecord?.attendance) ??
-    null
-  const rawPunchState = readAttendanceValue(
-    attendanceTodayRecord,
-    ["punch_state", "punchState", "status"],
-    attendanceTodaySummary
-  )
-  const processingState = formatProcessingState(
-    readAttendanceValue(attendanceTodayRecord, ["processing_state", "processingState"], attendanceTodaySummary)
-  )
-
-  const email = readString(currentUser, ["email"], "-")
-  const phone =
-    readString(employee, ["phone", "phone_number"], "") ||
-    readString(currentUser, ["phone", "phone_number"], "-")
-  const empId = readString(employee, ["id", "employee_id", "employeeId"], "-")
-
-  // Same sources as the employee dashboard: today payload + punch history.
-  const punchTimes = resolveTodayPunchTimes(attendanceTodayRecord, attendancePunchesToday)
-  const firstPunch = punchTimes.first || "—"
-  const lastPunch = punchTimes.last || "—"
-  const punchState = resolveProfileAttendanceState(rawPunchState, firstPunch, lastPunch)
-  const punchTone = profilePunchStatusTone(punchState)
-  const todayDateLabel = formatDate(attendanceTodayRecord?.date) || "Today"
-  const openRequestsTotal = pendingLeave + pendingCorrections + pendingProfileUpdates
-
-  return (
-    <div className="space-y-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
-      <div
-        className={cn(
-          heroPanelClass,
-          pageBleedClass,
-          "!rounded-none border border-border/70 !bg-card !py-4 !text-foreground shadow-sm sm:!px-5",
-        )}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex h-1 overflow-hidden" aria-hidden>
-          <span className="w-1/4 bg-[#f25022]" />
-          <span className="w-1/4 bg-[#7fba00]" />
-          <span className="w-1/4 bg-[#00a4ef]" />
-          <span className="w-1/4 bg-[#ffb900]" />
-        </div>
-        <div className="relative z-10 space-y-4 pt-1">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-            <Persona
-              name={displayName}
-              secondaryText={positionLabel}
-              avatar={{
-                image: profilePhotoUrl ? { src: profilePhotoUrl, alt: displayName } : undefined,
-                initials: initials || "ME",
-              }}
-              size="large"
-              className="min-w-0 [&_.fui-Persona__primaryText]:font-semibold [&_.fui-Persona__secondaryText]:text-muted-foreground"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center border border-primary/15 bg-primary/5 px-2 py-0.5 text-[11px] font-medium capitalize text-primary">
-                {employmentStatusLabel}
-              </span>
-              <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 shrink-0 border-border bg-background px-2.5 text-xs text-foreground hover:bg-muted"
-                  onClick={() =>
-                    openSectionEditor("profile-photo", "Profile Picture", ["profile_photo_url"])
-                  }
-              >
-                Change photo
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3 lg:grid-cols-5">
-            {[
-              { label: "Employee no.", value: employeeNumber },
-              { label: "Department", value: departmentLabel },
-              { label: "Branch", value: branchLabel },
-              { label: "Employment", value: employmentTypeLabel },
-              { label: "Joined", value: hireDateLabel },
-            ].map((field) => (
-              <div key={field.label} className="min-w-0">
-                <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {field.label}
-                </p>
-                <p className="truncate text-xs font-semibold text-foreground">{field.value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Today's attendance detail row */}
-      <div className={cn(
-        pageBleedClass,
-        "divide-y divide-border overflow-hidden border-y border-border sm:border-x"
-      )}>
-        <div className="flex bg-background">
-          <div className={cn("w-1 shrink-0", punchTone.bar)} />
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap">
-            <div className="w-[7.5rem] shrink-0">
-              <div className="text-xs font-semibold text-foreground">Today</div>
-              <div className={cn("mt-0.5 text-[11px] font-semibold capitalize", punchTone.label)}>
-                {punchState}
-              </div>
-            </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Check in
-                </div>
-                <div
-                  className={cn(
-                    "text-base font-semibold tabular-nums leading-tight sm:text-lg",
-                    firstPunch === "—" ? "text-muted-foreground/45" : "text-primary"
-                  )}
-                >
-                  {firstPunch}
-                </div>
-              </div>
-              <div className="text-muted-foreground/40" aria-hidden>
-                →
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Check out
-                </div>
-                <div
-                  className={cn(
-                    "text-base font-semibold tabular-nums leading-tight sm:text-lg",
-                    lastPunch === "—" ? "text-muted-foreground/45" : "text-primary"
-                  )}
-                >
-                  {lastPunch}
-                </div>
-              </div>
-              <div className="hidden min-w-[6.5rem] shrink-0 text-right sm:block">
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Processing
-                </div>
-                <div className="truncate text-sm font-medium text-foreground">
-                  {processingState || todayDateLabel}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex bg-background">
-          <div
-            className={cn(
-              "w-1 shrink-0",
-              "bg-primary"
-            )}
-          />
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5">
-            <div className="w-[7.5rem] shrink-0">
-              <div className="text-xs font-semibold text-foreground">Requests</div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">Open items</div>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1">
-              <div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Leave
-                </div>
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {pendingLeave}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Corrections
-                </div>
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {pendingCorrections}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Profile
-                </div>
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {pendingProfileUpdates}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Leave types
-                </div>
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {leaveBalancesCount}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Open requests
-                </div>
-                <div className="text-sm font-semibold tabular-nums text-muted-foreground">
-                  {openRequestsTotal}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* One Fluent surface keeps the summary aligned without nested cards or heavy dividers. */}
-      <FluentCard
-        appearance="outline"
-        size="small"
-        className={cn(
-          pageBleedClass,
-          "min-w-0 !gap-0 !rounded-none !border-x-0 !border-border/70 !bg-card !p-4 shadow-sm sm:!border-x sm:!p-5"
-        )}
-      >
-      <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2">
-        <ProfileSummarySection
-          title="Contact"
-          subtitle="Personal details"
-          icon={Person20Color}
-          action={
-            <FluentButton
-              type="button"
-              appearance="subtle"
-              size="small"
-              icon={<Edit16Regular />}
-              onClick={() =>
-                openSectionEditor("contact-details", "Contact Details", [
-                  "first_name",
-                  "last_name",
-                  "email",
-                  "phone",
-                ])
-              }
-            >
-              Edit
-            </FluentButton>
-          }
-        >
-          <ProfileSummaryFieldRow label="Email" value={email} />
-          <ProfileSummaryFieldRow label="Phone" value={phone} />
-          <ProfileSummaryFieldRow label="Employee ID" value={empId} />
-          <FluentCardFooter className="mt-2 flex flex-wrap items-center gap-1 !px-0 !py-0">
-            <FluentButton
-              type="button"
-              appearance="subtle"
-              size="small"
-              onClick={() =>
-                openSectionEditor("profile-photo", "Profile Picture", ["profile_photo_url"])
-              }
-            >
-              Change Photo
-            </FluentButton>
-          </FluentCardFooter>
-        </ProfileSummarySection>
-
-        <ProfileSummarySection
-          title="Organization"
-          subtitle="Work placement"
-          icon={Building20Color}
-        >
-          <ProfileSummaryFieldRow label="Branch" value={branchLabel} />
-          <ProfileSummaryFieldRow label="Department" value={departmentLabel} />
-          <ProfileSummaryFieldRow label="Position" value={positionLabel} />
-        </ProfileSummarySection>
-
-        <ProfileSummarySection title="Reporting" subtitle="Manager chain" icon={PeopleTeam20Color}>
-          <ProfileSummaryFieldRow label="Reports to" value={manager.name || "—"} />
-          <ProfileSummaryFieldRow label="Manager no." value={manager.employeeNo || "—"} />
-          <ProfileSummaryFieldRow label="Full name" value={displayName} />
-        </ProfileSummarySection>
-
-        <ProfileSummarySection
-          title="Employment"
-          subtitle="Status & tenure"
-          icon={Briefcase20Color}
-        >
-          <ProfileSummaryFieldRow
-            label="Status"
-            value={
-              <span
-                className={cn(
-                  "font-semibold",
-                  employmentStatusLabel.toLowerCase() === "active"
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-foreground"
-                )}
-              >
-                {employmentStatusLabel}
-              </span>
-            }
-          />
-          <ProfileSummaryFieldRow label="Type" value={employmentTypeLabel} />
-          <ProfileSummaryFieldRow label="Hired" value={hireDateLabel} />
-        </ProfileSummarySection>
-      </div>
-      </FluentCard>
-    </div>
-  )
-}
-
 
 export function EmployeeSelfServiceProfileView() {
   const { loading, error, token, currentUser, employee, refresh } = useSelfEmployeeData()
@@ -3873,19 +1354,11 @@ export function EmployeeSelfServiceProfileView() {
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
-  const profileNavigationStyles = useProfileNavigationStyles()
-  const activeTab = (searchParams?.get("tab") as SelfProfileTab) || "summary"
+  const activeTab = resolveSelfProfileTab(searchParams?.get("tab"), searchParams?.get("section"))
   const editTarget = searchParams?.get("edit") ?? ""
   const autoOpenedEditTargetRef = React.useRef("")
   const [message, setMessage] = React.useState<string | null>(null)
   useFluentToastState(message, setMessage, "success")
-  const tabs: Array<{ key: SelfProfileTab; label: string }> = [
-    { key: "summary", label: "Summary" },
-    { key: "assignments", label: "Assignments" },
-    { key: "personal", label: "Personal" },
-    { key: "records", label: "Records" },
-    { key: "updates", label: "Update Requests" },
-  ]
   const [sectionEditor, setSectionEditor] = React.useState<SectionEditorState | null>(null)
   const [sectionSaving, setSectionSaving] = React.useState(false)
   const [sectionError, setSectionError] = React.useState<string | null>(null)
@@ -3899,12 +1372,7 @@ export function EmployeeSelfServiceProfileView() {
     null
   )
   const [dashboardOverview, setDashboardOverview] = React.useState<AdminRecord | null>(null)
-  const [employmentStatus, setEmploymentStatus] = React.useState<AdminRecord | null>(null)
-  const [attendanceOverview, setAttendanceOverview] = React.useState<AdminRecord | null>(null)
-  const [attendanceTodayDirect, setAttendanceTodayDirect] = React.useState<AdminRecord | null>(null)
-  const [attendancePunchesToday, setAttendancePunchesToday] = React.useState<AdminRecord[]>([])
   const [attendanceAssignments, setAttendanceAssignments] = React.useState<AdminRecord | null>(null)
-  const [teamAttendance, setTeamAttendance] = React.useState<AdminRecord[]>([])
   const [correctionRequests, setCorrectionRequests] = React.useState<AdminRecord[]>([])
   const [profileUpdateRequests, setProfileUpdateRequests] = React.useState<AdminRecord[]>([])
   const [sectionValues, setSectionValues] = React.useState<Record<EditableUserField, string>>({
@@ -4379,7 +1847,6 @@ export function EmployeeSelfServiceProfileView() {
 
   React.useEffect(() => {
     if (
-      activeTab !== "summary" ||
       editTarget !== "profile-photo" ||
       sectionEditor ||
       autoOpenedEditTargetRef.current === editTarget
@@ -4388,7 +1855,25 @@ export function EmployeeSelfServiceProfileView() {
     }
     autoOpenedEditTargetRef.current = editTarget
     openSectionEditor("profile-photo", "Profile Picture", ["profile_photo_url"])
-  }, [activeTab, editTarget, openSectionEditor, sectionEditor])
+  }, [editTarget, openSectionEditor, sectionEditor])
+
+  const openEditor = React.useCallback(
+    (target: SelfProfileEditorTarget) => {
+      if (target === "profile-photo") {
+        openSectionEditor("profile-photo", "Profile Picture", ["profile_photo_url"])
+        return
+      }
+      openSectionEditor("personal-details", "Personal Details", ["first_name", "last_name", "email", "phone", "city"])
+    },
+    [openSectionEditor],
+  )
+
+  const changeTab = React.useCallback(
+    (tab: SelfProfileTab) => {
+      router.push(`${pathname}?tab=${tab}`, { scroll: false })
+    },
+    [pathname, router],
+  )
 
   const handleSubmitProfileUpdateRequest = React.useCallback(async (id: number | string, requestType = "") => {
     if (!token) {
@@ -4447,78 +1932,29 @@ export function EmployeeSelfServiceProfileView() {
   React.useEffect(() => {
     if (!token) {
       setDashboardOverview(null)
-      setEmploymentStatus(null)
-      setAttendanceOverview(null)
-      setAttendanceTodayDirect(null)
-      setAttendancePunchesToday([])
       setAttendanceAssignments(null)
-      setTeamAttendance([])
       setCorrectionRequests([])
       setProfileUpdateRequests([])
       return
     }
 
     let cancelled = false
-    const todayIso = localDateIso()
     const dashboardOverviewRequest = getEmployeeDashboard(token).catch(() => getMyDashboard(token))
 
     void Promise.allSettled([
       dashboardOverviewRequest,
-      getMyStatus(token),
-      getMyAttendanceOverview(token, { page: 1, limit: 20, sortBy: "created_at", sortOrder: "DESC" }),
-      // Same endpoints the employee dashboard uses for check-in / check-out times.
-      getMyAttendanceToday(token),
-      listMyAttendancePunches(token, { page: 1, limit: 50, sortBy: "created_at", sortOrder: "DESC" }),
       getMyAttendanceAssignments(token),
-      listMyTeamAttendance(token, { page: 1, limit: 5 }),
-      listMyAttendanceCorrectionRequests(token, { page: 1, limit: 5, sortBy: "created_at", sortOrder: "DESC" }),
-      listMyProfileUpdateRequests(token, { page: 1, limit: 5 }),
+      listMyAttendanceCorrectionRequests(token, { page: 1, limit: 20, sortBy: "created_at", sortOrder: "DESC" }),
+      listMyProfileUpdateRequests(token, { page: 1, limit: 20 }),
     ]).then((results) => {
       if (cancelled) {
         return
       }
-
-      const [
-        dashboardResult,
-        statusResult,
-        overviewResult,
-        todayResult,
-        punchesResult,
-        assignmentsResult,
-        teamResult,
-        correctionsResult,
-        profileUpdatesResult,
-      ] = results
-
+      const [dashboardResult, assignmentsResult, correctionsResult, profileUpdatesResult] = results
       setDashboardOverview(dashboardResult.status === "fulfilled" ? asRecord(dashboardResult.value) : null)
-      setEmploymentStatus(statusResult.status === "fulfilled" ? asRecord(statusResult.value) : null)
-      setAttendanceOverview(overviewResult.status === "fulfilled" ? asRecord(overviewResult.value) : null)
-      setAttendanceTodayDirect(
-        todayResult.status === "fulfilled" ? asRecord(todayResult.value) : null
-      )
-
-      if (punchesResult.status === "fulfilled") {
-        const allPunches = punchesResult.value.rows
-        const todayPunches = allPunches.filter((row) => isPunchOnLocalDate(row, todayIso))
-        setAttendancePunchesToday(todayPunches.length > 0 ? todayPunches : allPunches)
-      } else {
-        setAttendancePunchesToday([])
-      }
-
       setAttendanceAssignments(assignmentsResult.status === "fulfilled" ? asRecord(assignmentsResult.value) : null)
-      setTeamAttendance(teamResult.status === "fulfilled" ? teamResult.value.rows : [])
-
-      if (correctionsResult.status === "fulfilled") {
-        setCorrectionRequests(correctionsResult.value.rows)
-      } else {
-        setCorrectionRequests([])
-      }
-
-      if (profileUpdatesResult.status === "fulfilled") {
-        setProfileUpdateRequests(profileUpdatesResult.value.rows)
-      } else {
-        setProfileUpdateRequests([])
-      }
+      setCorrectionRequests(correctionsResult.status === "fulfilled" ? correctionsResult.value.rows : [])
+      setProfileUpdateRequests(profileUpdatesResult.status === "fulfilled" ? profileUpdatesResult.value.rows : [])
     })
 
     return () => {
@@ -4526,16 +1962,11 @@ export function EmployeeSelfServiceProfileView() {
     }
   }, [token])
 
-  const attendanceTodayRecord = React.useMemo(
-    () =>
-      // Prefer dedicated /me/attendance/today (same as dashboard home).
-      attendanceTodayDirect ??
-      asRecord(attendanceOverview?.today) ??
-      asRecord(dashboardOverview?.attendance_today) ??
-      asRecord(dashboardOverview?.attendance_overview),
-    [attendanceOverview, attendanceTodayDirect, dashboardOverview]
-  )
-  const dashboardLeave = React.useMemo(() => asRecord(dashboardOverview?.leave), [dashboardOverview])
+  const pendingLeaveCount = readArray(asRecord(dashboardOverview?.leave)?.pending_requests).length
+  const pendingCorrectionsCount = correctionRequests.filter((row) => {
+    const status = readString(row, ["status"], "").toLowerCase()
+    return Boolean(status) && !["cancelled", "rejected", "approved", "completed"].some((closed) => status.includes(closed))
+  }).length
   const scheduleDays = React.useMemo(
     () =>
       readArray(asRecord(dashboardOverview?.schedule_preview)?.days)
@@ -4543,169 +1974,64 @@ export function EmployeeSelfServiceProfileView() {
         .filter((entry): entry is AdminRecord => entry !== null),
     [dashboardOverview]
   )
-  const assignmentSummaryRows = React.useMemo(() => {
+  const scheduleSummary = React.useMemo(() => {
     if (!attendanceAssignments) {
       return [] as Array<{ label: string; value: string }>
     }
-
     const defaultTimetable = asRecord(attendanceAssignments.default_timetable)
     const defaultShift = asRecord(attendanceAssignments.default_shift)
-
     return [
-      { label: "Default Timetable", value: readString(defaultTimetable, ["name", "code"], "-") },
-      { label: "Default Shift", value: readString(defaultShift, ["name", "code"], "-") },
-      { label: "Shift Assignments", value: String(readArray(attendanceAssignments.shift_assignments).length) },
-      { label: "Timetable Assignments", value: String(readArray(attendanceAssignments.timetable_assignments).length) },
-      { label: "Schedule Overrides", value: String(readArray(attendanceAssignments.schedule_overrides).length) },
+      { label: "Default shift", value: readString(defaultShift, ["name", "code"], "-") },
+      { label: "Default timetable", value: readString(defaultTimetable, ["name", "code"], "-") },
+      { label: "Shift assignments", value: String(readArray(attendanceAssignments.shift_assignments).length) },
+      { label: "Timetable assignments", value: String(readArray(attendanceAssignments.timetable_assignments).length) },
+      { label: "Schedule overrides", value: String(readArray(attendanceAssignments.schedule_overrides).length) },
     ]
   }, [attendanceAssignments])
 
   const openedFromSettings = editTarget === "profile-photo"
 
   return (
-    <div className="grid gap-4">
+    <div className="min-w-0">
       {openedFromSettings ? (
-        <div>
+        <div className="pt-4">
           <BackToSettingsLink />
         </div>
       ) : null}
-      <DoodleSprites />
-      <div className="tab-rail-scroll border-b border-border/80">
-        <TabList
-          aria-label="Profile sections"
-          size="small"
-          selectedValue={activeTab}
-          onTabSelect={(_event, data) => {
-            const nextTab = String(data.value)
-            if (tabs.some((tab) => tab.key === nextTab)) {
-              router.push(`${pathname}?tab=${nextTab}`, { scroll: false })
-            }
-          }}
-          className={profileNavigationStyles.tabList}
-        >
-          {tabs.map((tab) => {
-            return (
-              <Tab
-                key={tab.key}
-                value={tab.key}
-                className={profileNavigationStyles.tab}
-              >
-                {tab.label}
-              </Tab>
-            )
-          })}
-        </TabList>
-      </div>
-
       {loading ? (
         <div className="flex flex-col items-center justify-center gap-4 py-10">
           <FluentLoadingIndicator size="large" />
           <p className="text-sm text-muted-foreground">Loading your profile...</p>
         </div>
       ) : null}
-      {!loading && error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {!loading && !error && !(currentUser || employee) ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          We signed you in, but we could not load your employee workspace yet. Refresh once, and if it still stays empty, check that your public app URL and API URL point to the same reachable backend.
+      {!loading && error ? <p className="py-4 text-sm text-red-600">{error}</p> : null}
+      {!loading && !error && !employee ? (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {currentUser
+            ? "Your account is not linked to an employee record yet, so there is no employee profile to show. Ask HR to link your account."
+            : "We signed you in, but we could not load your employee workspace yet. Refresh once, and if it still stays empty, check that your public app URL and API URL point to the same reachable backend."}
         </div>
       ) : null}
-      {!loading && !error && (currentUser || employee) ? (
-        <div key={activeTab} className="grid gap-4 animate-in slide-in-from-right-2 fade-in-0 duration-300">
-          {activeTab === "summary" ? (
-            <ProfileSummaryTab
-              currentUser={currentUser}
-              employee={employee}
-              attendanceTodayRecord={attendanceTodayRecord}
-              attendancePunchesToday={attendancePunchesToday}
-              dashboardLeave={dashboardLeave}
-              employmentStatus={employmentStatus}
-              scheduleDays={scheduleDays}
-              correctionRequests={correctionRequests}
-              profileUpdateRequests={profileUpdateRequests}
-              openSectionEditor={openSectionEditor}
-            />
-          ) : null}
-
-          {activeTab === "assignments" && employee ? (
-            <ProfileAssignmentsTab
-              employee={employee}
-              assignmentSummaryRows={assignmentSummaryRows}
-              scheduleDays={scheduleDays}
-            />
-          ) : null}
-
-          {activeTab === "personal" && employee ? (
-            <ProfilePersonalTab
-              employee={employee}
-              token={token}
-              onRefresh={refresh}
-              onRequestAdd={(kind) => {
-                if (kind === "contact") {
-                  openSectionEditor(
-                    "add-contact",
-                    "Contact",
-                    ["personal_phone_number", "personal_email"],
-                    "CONTACT_INFORMATION",
-                  )
-                  return
-                }
-                if (kind === "address") {
-                  openSectionEditor(
-                    "add-address",
-                    "Address",
-                    [
-                      "address_line_1",
-                      "address_line_2",
-                      "city",
-                      "state",
-                      "postal_code",
-                      "country",
-                    ],
-                    "ADDRESS_INFORMATION",
-                  )
-                  return
-                }
-                openSectionEditor(
-                  "add-relative",
-                  "Emergency Contact",
-                  [
-                    "emergency_contact_name",
-                    "emergency_contact_relationship",
-                    "emergency_contact_phone",
-                    "emergency_contact_email",
-                    "emergency_contact_address",
-                    "emergency_contact_occupation",
-                  ],
-                  "EMERGENCY_CONTACT",
-                )
-              }}
-            />
-          ) : null}
-
-          {activeTab === "records" ? (
-            <ProfileRecordsTab
-              employee={employee}
-              correctionRequests={correctionRequests}
-              teamAttendance={teamAttendance}
-              initialSectionId={searchParams?.get("section") ?? undefined}
-              token={token}
-              onRefresh={refresh}
-            />
-          ) : null}
-
-          {activeTab === "updates" ? (
-            <ProfileUpdatesTab
-              profileUpdateRequests={profileUpdateRequests}
-              openSectionEditor={openSectionEditor}
-              onSubmitRequest={handleSubmitProfileUpdateRequest}
-              onCancelRequest={handleCancelProfileUpdateRequest}
-              loading={sectionSaving}
-            />
-          ) : null}
-
-
-          </div>
-        ) : null}
+      {!loading && !error && employee ? (
+        <SelfProfileWorkspace
+          employee={employee}
+          currentUser={currentUser}
+          token={token}
+          photoUrl={resolveProfilePhotoUrl(currentUser, employee, myProfilePhotoUrl)}
+          activeTab={activeTab}
+          onTabChange={changeTab}
+          onRefresh={refresh}
+          openEditor={openEditor}
+          profileUpdateRequests={profileUpdateRequests}
+          onSubmitRequest={handleSubmitProfileUpdateRequest}
+          onCancelRequest={handleCancelProfileUpdateRequest}
+          requestBusy={sectionSaving}
+          pendingLeaveCount={pendingLeaveCount}
+          pendingCorrectionsCount={pendingCorrectionsCount}
+          scheduleSummary={scheduleSummary}
+          scheduleDays={scheduleDays}
+        />
+      ) : null}
           <Dialog open={Boolean(sectionEditor)} onOpenChange={(open) => (!open ? setSectionEditor(null) : undefined)}>
             <DialogPopup from="bottom" className="sm:max-w-xl">
               <DialogHeader>
@@ -5789,7 +3115,7 @@ export function EmployeePayrollView() {
             </div>
             <div className="mt-4 grid gap-2">
               <FluentButton className="!justify-start !px-3 !py-2.5" data-dashboard-action="true" appearance="primary" icon={latestPayslip && downloadingId === latestPayslipId ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <PayrollDownloadIcon />} disabled={!latestPayslip || downloadingId === latestPayslipId} onClick={() => latestPayslip && void handleDownloadPayslip(latestPayslip)}>Download latest payslip</FluentButton>
-              <FluentButton as="a" href="/dashboard/me/profile?tab=records&section=bank_accounts" className="!justify-start !px-3 !py-2.5" data-dashboard-action="true" appearance="subtle" icon={<PayrollWalletIcon />}>Manage bank account</FluentButton>
+              <FluentButton as="a" href="/dashboard/me/profile?tab=financial" className="!justify-start !px-3 !py-2.5" data-dashboard-action="true" appearance="subtle" icon={<PayrollWalletIcon />}>Manage bank account</FluentButton>
               <FluentButton className="!justify-start !px-3 !py-2.5" data-dashboard-action="true" appearance="subtle" icon={<PayrollDocumentIcon />} disabled={!latestPayslip} onClick={() => latestPayslip && void openPayslipDetail(latestPayslip)}>View latest payslip</FluentButton>
             </div>
             <div className="mt-5 border-t border-border pt-4 text-sm">

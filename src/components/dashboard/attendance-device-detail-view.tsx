@@ -3,7 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
-import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
+import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 
 import * as React from "react";
 import { Switch } from "@/components/ui/switch";
@@ -3467,10 +3467,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 onClick={async () => {
                   const token = readStoredToken();
-                  const date = await fluentPrompt(
-                    "Attendance date (YYYY-MM-DD)",
-                    new Date().toISOString().slice(0, 10),
+                  const result = await fluentForm(
+                    [{ name: "date", label: "Attendance date", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) }],
+                    { title: "Pull attendance logs", confirmLabel: "Pull logs" },
                   );
+                  const date = result?.date;
                   if (!token || !date) return;
                   void syncHikvisionAttendanceByDate(token, deviceId, { date })
                     .then(() =>

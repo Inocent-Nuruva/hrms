@@ -1,16 +1,28 @@
 "use client"
 
 import * as React from "react"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { DownloadIcon, EyeIcon, PencilIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { useRecordForm, type RecordFormField } from "@/components/dashboard/profile-records/record-form-dialog"
+import {
+  ExpiryTag,
+  ProfileAddButton,
+  ProfileRecordCollection,
+  ProfileRecordEmpty,
+  ProfileSectionHeader,
+  RecordActionButton,
+  RecordBadges,
+  RecordTag,
+  useProfileRecordView,
+  type ProfileRecordDisplay,
+} from "@/components/dashboard/employee-profile/profile-record-views"
 import { adminRequest, buildUrl, fileToBase64UploadDto, type AdminRecord } from "@/lib/admin-api"
 import { toast } from "@/components/ui/fluent-toast-store"
 
 // Employee's own documents. The server resolves the employee from the session
-// and only lists that employee's documents; edit/delete are allowed only on
-// documents the employee uploaded (`can_modify`). HR-added documents are
-// read-only here.
+// and only lists that employee's documents; edit/replace/delete are allowed
+// only on documents the employee uploaded (`can_modify`). HR-added documents
+// and issued letters are read-only here.
 
 // Same fields and inputs as HR's document form: "type" renders the document
 // type select and "expiry_date" the date picker (via renderEntryInput). The
@@ -23,6 +35,7 @@ const DOCUMENT_FIELDS: RecordFormField[] = [
 ]
 
 const ACCEPTED_FILES = ".pdf,.png,.jpg,.jpeg,.doc,.docx"
+const PREVIEWABLE = /\.(pdf|png|jpe?g|gif|webp)$/i
 
 function expiryOf(record: AdminRecord) {
   const metadata = record.metadata as { expiry_date?: unknown } | null | undefined
@@ -70,6 +83,14 @@ async function uploadMyDocument(token: string, file: File, meta: AdminRecord) {
   })
 }
 
+async function replaceMyDocumentFile(token: string, id: number, file: File) {
+  return adminRequest<unknown>(`/api/employees/me/documents/${id}/replace`, {
+    method: "POST",
+    token,
+    body: { file: await fileToBase64UploadDto(file) },
+  })
+}
+
 function updateMyDocument(token: string, id: number, data: AdminRecord) {
   return adminRequest<unknown>(`/api/employees/me/documents/${id}`, { method: "PATCH", token, body: data })
 }
@@ -78,14 +99,18 @@ function deleteMyDocument(token: string, id: number) {
   return adminRequest<unknown>(`/api/employees/me/documents/${id}`, { method: "DELETE", token })
 }
 
-async function downloadMyDocument(token: string, id: number, fileName: string, isLetter = false) {
+async function fetchMyDocumentBlob(token: string, id: number, isLetter = false) {
   const path = isLetter ? `/api/me/documents/${id}/download` : `/api/employees/me/documents/${id}/download`
   const response = await fetch(buildUrl(path), {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   })
   if (!response.ok) throw new Error("Could not download this document.")
-  const url = URL.createObjectURL(await response.blob())
+  return response.blob()
+}
+
+async function downloadMyDocument(token: string, id: number, fileName: string, isLetter = false) {
+  const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLetter))
   const link = document.createElement("a")
   link.href = url
   link.download = fileName
@@ -95,11 +120,38 @@ async function downloadMyDocument(token: string, id: number, fileName: string, i
   URL.revokeObjectURL(url)
 }
 
-export function MyDocumentsSection({ token }: { token: string }) {
+/** Opens the file in a new tab; PDFs and images preview in the browser. */
+async function previewMyDocument(token: string, id: number, isLetter = false) {
+  // Open the tab during the click so pop-up blockers allow it.
+  const tab = window.open("", "_blank")
+  try {
+    const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLetter))
+    if (tab) tab.location.href = url
+    else window.location.assign(url)
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (error) {
+    tab?.close()
+    throw error
+  }
+}
+
+export function MyDocumentsSection({
+  token,
+  onCountChange,
+}: {
+  token: string
+  /** Reports the number of documents after each load (tab and overview counts). */
+  onCountChange?: (count: number) => void
+}) {
   const [documents, setDocuments] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const [view, setView] = useProfileRecordView()
   const form = useRecordForm()
+  const countRef = React.useRef(onCountChange)
+  React.useEffect(() => {
+    countRef.current = onCountChange
+  }, [onCountChange])
 
   const load = React.useCallback(async () => {
     if (!token) return
@@ -118,7 +170,9 @@ export function MyDocumentsSection({ token }: { token: string }) {
         uploaded_at: record.created_at,
         can_modify: false,
       }))
-      setDocuments([...profileDocuments, ...letters])
+      const next = [...profileDocuments, ...letters]
+      setDocuments(next)
+      countRef.current?.(next.length)
     } catch (error) {
       toast.error(errorText(error))
     } finally {
@@ -145,7 +199,7 @@ export function MyDocumentsSection({ token }: { token: string }) {
 
   const handleAdd = async () => {
     const result = await form.open(DOCUMENT_FIELDS, {
-      title: "Add Documents Record",
+      title: "Upload document",
       description: "Fill in the details and choose the file to upload.",
       confirmLabel: "Upload",
       file: { label: "Attachment", accept: ACCEPTED_FILES, hint: "PDF, image or Word file." },
@@ -161,10 +215,22 @@ export function MyDocumentsSection({ token }: { token: string }) {
         ...field,
         defaultValue: field.name === "expiry_date" ? expiryOf(record) : String(record[field.name] ?? ""),
       })),
-      { title: "Edit Documents Record", description: "Update the details of this document.", confirmLabel: "Save" },
+      { title: "Edit document details", description: "Update the details of this document.", confirmLabel: "Save" },
     )
     if (!result) return
     await run(() => updateMyDocument(token, id, documentPayload(result.values, true)), "Document updated.")
+  }
+
+  const handleReplace = async (record: AdminRecord, id: number) => {
+    const result = await form.open([], {
+      title: `Replace file: ${String(record.title ?? "document")}`,
+      description: "Choose the new file. The details stay the same and the old file is kept in your record history.",
+      confirmLabel: "Replace file",
+      file: { label: "New file", accept: ACCEPTED_FILES, hint: "PDF, image or Word file." },
+    })
+    if (!result?.file) return
+    const file = result.file
+    await run(() => replaceMyDocumentFile(token, id, file), "File replaced.")
   }
 
   const handleDelete = async (record: AdminRecord, id: number) => {
@@ -176,83 +242,114 @@ export function MyDocumentsSection({ token }: { token: string }) {
     await run(() => deleteMyDocument(token, id), "Document removed.")
   }
 
+  const reportError = (error: unknown) => toast.error(errorText(error))
+
+  const records: ProfileRecordDisplay[] = documents.flatMap((record) => {
+    const id = Number(record.id)
+    if (!Number.isFinite(id) || id <= 0) return []
+    const isLetter = record.is_employee_letter === true
+    const name = String(record.title ?? record.original_file_name ?? "Document")
+    const fileName = String(record.original_file_name ?? name)
+    const expiry = expiryOf(record)
+    const canPreview = isLetter || PREVIEWABLE.test(fileName)
+    const fields = [
+      record.type ? { label: "Type", value: String(record.type).replace(/_/g, " ").toLowerCase() } : null,
+      record.original_file_name ? { label: "File", value: String(record.original_file_name) } : null,
+      expiry ? { label: "Expiry date", value: new Date(expiry).toLocaleDateString() } : null,
+      record.uploaded_at ? { label: "Uploaded", value: new Date(String(record.uploaded_at)).toLocaleDateString() } : null,
+      record.notes ? { label: "Notes", value: String(record.notes) } : null,
+    ].filter((entry): entry is { label: string; value: string } => entry !== null)
+    const download = () => void downloadMyDocument(token, id, fileName, isLetter).catch(reportError)
+    return [
+      {
+        key: `${isLetter ? "letter" : "profile"}-${id}`,
+        heading: (
+          <button type="button" title="Download" className="max-w-full text-left break-words hover:underline" onClick={download}>
+            {name}
+          </button>
+        ),
+        searchText: [name, ...fields.map((entry) => entry.value)].join(" "),
+        badges: (
+          <RecordBadges inline>
+            {record.can_modify ? (
+              <RecordTag tone="primary">Uploaded by you</RecordTag>
+            ) : (
+              <RecordTag>{isLetter ? "Issued letter" : "Added by HR"}</RecordTag>
+            )}
+            <ExpiryTag date={expiry || null} />
+          </RecordBadges>
+        ),
+        fields,
+        actions: (
+          <span className="inline-flex flex-wrap items-center gap-0.5">
+            {canPreview ? (
+              <RecordActionButton
+                label="Preview"
+                icon={<EyeIcon className="size-3.5" />}
+                onClick={() => void previewMyDocument(token, id, isLetter).catch(reportError)}
+                iconOnly
+              />
+            ) : null}
+            <RecordActionButton label="Download" icon={<DownloadIcon className="size-3.5" />} onClick={download} iconOnly />
+            {record.can_modify ? (
+              <>
+                <RecordActionButton
+                  label="Replace file"
+                  icon={<RefreshCwIcon className="size-3.5" />}
+                  disabled={busy}
+                  onClick={() => void handleReplace(record, id)}
+                  iconOnly
+                />
+                <RecordActionButton
+                  label="Edit"
+                  ariaLabel="Edit document"
+                  icon={<PencilIcon className="size-3.5" />}
+                  disabled={busy}
+                  onClick={() => void handleEdit(record, id)}
+                  iconOnly
+                />
+                <RecordActionButton
+                  label="Delete"
+                  ariaLabel="Delete document"
+                  tone="danger"
+                  icon={<Trash2Icon className="size-3.5" />}
+                  disabled={busy}
+                  onClick={() => void handleDelete(record, id)}
+                  iconOnly
+                />
+              </>
+            ) : null}
+          </span>
+        ),
+      },
+    ]
+  })
+
   return (
-    <div className="space-y-2">
+    <section className="min-w-0">
       {form.dialog}
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold">Documents ({documents.length})</p>
-        <button
-          type="button"
-          onClick={() => void handleAdd()}
-          disabled={busy || !token}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
-        >
-          <PlusIcon className="size-3.5" aria-hidden="true" />
-          Add
-        </button>
-      </div>
+      <ProfileSectionHeader
+        title="Documents"
+        count={loading ? undefined : records.length}
+        description={loading ? "Loading…" : undefined}
+        view={view}
+        onViewChange={setView}
+        actions={token ? <ProfileAddButton label="Upload" onClick={() => void handleAdd()} /> : null}
+      />
       {loading ? (
-        <p className="py-4 text-center text-xs text-muted-foreground">Loading…</p>
-      ) : documents.length ? (
-        <ul className="divide-y divide-border rounded-md border border-border">
-          {documents.map((record) => {
-            const id = Number(record.id)
-            if (!Number.isFinite(id) || id <= 0) return null
-            const name = String(record.title ?? record.original_file_name ?? "Document")
-            const meta = [
-              record.type ? String(record.type).replace(/_/g, " ") : null,
-              expiryOf(record) ? `Expires ${new Date(expiryOf(record)).toLocaleDateString()}` : null,
-              record.uploaded_at ? new Date(String(record.uploaded_at)).toLocaleDateString() : null,
-              record.can_modify ? null : "Added by HR",
-            ].filter(Boolean)
-            return (
-              <li key={`${record.is_employee_letter ? "letter" : "profile"}-${id}`} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    title="Download"
-                    className="block max-w-full truncate text-left text-sm font-medium hover:underline"
-                    onClick={() =>
-                      void downloadMyDocument(token, id, String(record.original_file_name ?? name), record.is_employee_letter === true).catch((error) =>
-                        toast.error(errorText(error)),
-                      )
-                    }
-                  >
-                    {name}
-                  </button>
-                  <p className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</p>
-                </div>
-                {record.can_modify ? (
-                  <span className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Edit document"
-                      title="Edit"
-                      disabled={busy}
-                      onClick={() => void handleEdit(record, id)}
-                      className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                    >
-                      <PencilIcon className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete document"
-                      title="Delete"
-                      disabled={busy}
-                      onClick={() => void handleDelete(record, id)}
-                      className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50"
-                    >
-                      <Trash2Icon className="size-3.5" />
-                    </button>
-                  </span>
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
+        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+          Loading documents…
+        </p>
+      ) : records.length ? (
+        <ProfileRecordCollection title="Documents" view={view} records={records} />
       ) : (
-        <p className="py-4 text-center text-xs text-muted-foreground">No documents yet.</p>
+        <ProfileRecordEmpty
+          title="Documents"
+          message="Upload copies of your ID, certificates and other supporting files."
+          actionLabel="Upload document"
+          onAction={() => void handleAdd()}
+        />
       )}
-    </div>
+    </section>
   )
 }

@@ -113,8 +113,20 @@ export function EmployeeProfileHero({
   searchSlot,
   onUpdateProfile,
   onUpdateStatus,
+  showNavigation = true,
+  photoOverride,
+  actions,
+  footer,
 }: {
   employee: AdminRecord
+  /** False on the self-service profile: no Back button or Employees breadcrumb. */
+  showNavigation?: boolean
+  /** Photo URL to show instead of the one on the record (e.g. the live self photo). */
+  photoOverride?: string | null
+  /** Extra header buttons, shown before Update status / Update profile. */
+  actions?: React.ReactNode
+  /** Content under the facts row (e.g. profile completeness). */
+  footer?: React.ReactNode
   searchSlot?: React.ReactNode
   /** Omitted when the viewer lacks employees:update; the button is hidden. */
   onUpdateProfile?: () => void
@@ -135,8 +147,9 @@ export function EmployeeProfileHero({
   const contact = getEmployeeDirectoryContactSummary(employee) ?? {}
   const email = typeof contact.email === "string" ? contact.email : null
   const phone = typeof contact.phone_number === "string" ? contact.phone_number : null
-  const photo = photoUrl(employee)
+  const photo = photoOverride || photoUrl(employee)
   const [photoFailed, setPhotoFailed] = React.useState(false)
+  React.useEffect(() => setPhotoFailed(false), [photo])
   const [copied, setCopied] = React.useState(false)
 
   const goBack = () => {
@@ -158,7 +171,7 @@ export function EmployeeProfileHero({
 
   return (
     <div className="border-b border-border">
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-[var(--hrms-control-radius)] border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur sm:px-6">
+      <div hidden={!showNavigation} className="sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-[var(--hrms-control-radius)] border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -240,8 +253,9 @@ export function EmployeeProfileHero({
             </div>
           </div>
         </div>
-        {onUpdateStatus || onUpdateProfile ? (
-          <div className="flex shrink-0 items-center gap-2">
+        {actions || onUpdateStatus || onUpdateProfile ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
             {onUpdateStatus ? (
               <FluentButton appearance="secondary" onClick={onUpdateStatus}>
                 Update status
@@ -272,6 +286,7 @@ export function EmployeeProfileHero({
           hint={`Updated ${formatDateTime(employee.updated_at ?? employee.updatedAt)}`}
         />
       </dl>
+      {footer}
     </div>
   )
 }

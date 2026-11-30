@@ -14,8 +14,6 @@ import {
 import {
   Briefcase20Regular,
   CalendarLtr20Regular,
-  CheckmarkCircle16Regular,
-  ChevronRight16Regular,
   DocumentText20Regular,
   Grid20Regular,
   HatGraduation20Regular,
@@ -120,6 +118,7 @@ import {
   DepartmentAssignmentFormState,
 } from "@/components/dashboard/employee-profile/profile-shared"
 import { Section } from "@/components/dashboard/employee-profile/profile-record-section"
+import { ProfileCompletenessBar, ProfileGroupCard } from "@/components/dashboard/employee-profile/profile-record-views"
 import { PAGE_SHELL_WIDTH, PageShell } from "@/components/dashboard/page-shell"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
 import { EmployeeLettersSection } from "@/components/dashboard/letters/employee-letters-section"
@@ -439,87 +438,24 @@ function ProfileSectionsTabs({
 
   const overview = (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">Profile completeness</p>
-          <p className="text-xs text-muted-foreground">
-            {totalMissing === 0
-              ? "Every expected record is on file."
-              : `${totalMissing} expected record type${totalMissing === 1 ? " is" : "s are"} still empty.`}
-          </p>
-        </div>
-        <div className="flex items-center gap-3 sm:w-64">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={completeness} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness">
-            <div
-              className={cn("h-full rounded-full", completeness === 100 ? "bg-emerald-500" : completeness >= 70 ? "bg-primary" : "bg-amber-500")}
-              style={{ width: `${completeness}%` }}
-            />
-          </div>
-          <span className="w-10 text-right text-sm font-semibold tabular-nums text-foreground">{completeness}%</span>
-        </div>
-      </div>
+      <ProfileCompletenessBar percent={completeness} missingCount={totalMissing} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {groupSummaries.map(({ group, missing, records, sections: groupSections }) => {
-          const Icon = group.icon
-          const hasMissing = missing.length > 0
-          return (
-            <button
-              key={group.key}
-              type="button"
-              onClick={() => selectGroup(group.key, missing[0]?.title)}
-              className={cn(
-                "group flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-primary",
-                hasMissing ? "border-amber-300 dark:border-amber-800/70" : "border-border"
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "inline-flex size-9 shrink-0 items-center justify-center rounded-md",
-                      hasMissing ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "bg-primary/10 text-primary"
-                    )}
-                  >
-                    <Icon className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">{group.label}</p>
-                    <p className="truncate text-xs text-muted-foreground">{group.description}</p>
-                  </div>
-                </div>
-                <ChevronRight16Regular className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {groupSections.map((section) => {
-                  const isMissing = missing.includes(section)
-                  return (
-                    <span
-                      key={section.routeKey}
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
-                        isMissing
-                          ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
-                          : "border-border bg-muted/40 text-muted-foreground"
-                      )}
-                    >
-                      {section.tabLabel}
-                      {section.hideCount ? null : <span className="font-semibold tabular-nums">{section.count}</span>}
-                    </span>
-                  )
-                })}
-              </div>
-              <p className={cn("flex items-center gap-1 text-xs", hasMissing ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
-                {hasMissing ? <Warning16Regular className="size-3.5" /> : <CheckmarkCircle16Regular className="size-3.5 text-emerald-600" />}
-                {hasMissing
-                  ? `Missing ${missing.map((section) => section.tabLabel.toLowerCase()).join(", ")}`
-                  : records > 0
-                    ? `${records} record${records === 1 ? "" : "s"} on file`
-                    : "Open section"}
-              </p>
-            </button>
-          )
-        })}
+        {groupSummaries.map(({ group, missing, sections: groupSections }) => (
+          <ProfileGroupCard
+            key={group.key}
+            label={group.label}
+            description={group.description}
+            icon={group.icon}
+            onOpen={() => selectGroup(group.key, missing[0]?.title)}
+            sections={groupSections.map((section) => ({
+              key: section.routeKey,
+              label: section.tabLabel,
+              count: section.hideCount ? undefined : section.count,
+              missing: missing.includes(section),
+            }))}
+          />
+        ))}
       </div>
     </div>
   )

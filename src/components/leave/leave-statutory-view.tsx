@@ -351,10 +351,10 @@ export function LeaveStatutoryView() {
                     size="sm"
                     disabled={busy || (!set.is_test_configuration && set.verification_status !== "verified")}
                     title={!set.is_test_configuration && set.verification_status !== "verified" ? "Record a legal verification first" : undefined}
-                    onClick={() => {
-                      const from = window.prompt("Effective from (YYYY-MM-DD)", new Date().toISOString().slice(0, 10))
-                      if (!from) return
-                      void run("Rule set activated", () => activateStatutoryRuleSet(token(), set.id, { effective_from: from }))
+                    onClick={async () => {
+                      const result = await fluentForm([{ name: "effective_from", label: "Effective from", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) }], { title: "Activate rule set", confirmLabel: "Activate" })
+                      if (!result) return
+                      void run("Rule set activated", () => activateStatutoryRuleSet(token(), set.id, { effective_from: result.effective_from }))
                     }}
                   >
                     Activate

@@ -756,8 +756,8 @@ const SECTION_FIELDS: Record<AttendanceSectionKey, FieldConfig[]> = {
       type: "select",
       options: ["APPROVED", "REJECTED", "PENDING_OVERRIDE", "OVERRIDE_APPROVED", "OVERRIDE_REJECTED"],
     },
-    { key: "dateFrom", label: "Date From", type: "text", placeholder: "YYYY-MM-DD" },
-    { key: "dateTo", label: "Date To", type: "text", placeholder: "YYYY-MM-DD" },
+    { key: "dateFrom", label: "Date From", type: "date", placeholder: "YYYY-MM-DD" },
+    { key: "dateTo", label: "Date To", type: "date", placeholder: "YYYY-MM-DD" },
   ],
   "holiday-groups": [
     { key: "name", label: "Name", type: "text", required: true },
