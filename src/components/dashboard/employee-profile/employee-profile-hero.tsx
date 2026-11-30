@@ -81,7 +81,8 @@ function statusPillClass(status: string) {
   return "border-border bg-muted text-muted-foreground"
 }
 
-function Fact({
+/** One labelled fact in the header strip (icon, label, value, hint). */
+export function ProfileFact({
   icon,
   label,
   value,
@@ -105,6 +106,20 @@ function Fact({
         {hint ? <dd className="truncate text-xs text-muted-foreground">{hint}</dd> : null}
       </div>
     </div>
+  )
+}
+
+/** The facts strip under a header: 1 / 2 / 4 columns by screen width. */
+export function ProfileFactRow({ children, columns = 4 }: { children: React.ReactNode; columns?: 2 | 3 | 4 }) {
+  return (
+    <dl
+      className={cn(
+        "grid grid-cols-1 divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-y-0",
+        columns === 4 ? "lg:grid-cols-4 lg:divide-x" : columns === 3 ? "lg:grid-cols-3 lg:divide-x" : "sm:divide-x",
+      )}
+    >
+      {children}
+    </dl>
   )
 }
 
@@ -270,22 +285,22 @@ export function EmployeeProfileHero({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-1 divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <Fact
+      <ProfileFactRow>
+        <ProfileFact
           icon={<CalendarLtr16Regular />}
           label="Hired"
           value={formatProfileDate(hireValue)}
           hint={tenureLabel(hireValue)}
         />
-        <Fact icon={<Briefcase16Regular />} label="Employment type" value={employmentType} hint={position !== "-" ? position : null} />
-        <Fact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
-        <Fact
+        <ProfileFact icon={<Briefcase16Regular />} label="Employment type" value={employmentType} hint={position !== "-" ? position : null} />
+        <ProfileFact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
+        <ProfileFact
           icon={<Person16Regular />}
           label="Reports to"
           value={manager && manager !== "-" ? manager : "Not set"}
           hint={`Updated ${formatDateTime(employee.updated_at ?? employee.updatedAt)}`}
         />
-      </dl>
+      </ProfileFactRow>
       {footer}
     </div>
   )

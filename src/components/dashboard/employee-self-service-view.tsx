@@ -962,7 +962,7 @@ async function fetchEmployeeFromUrl(token: string, employeeUrl: string) {
   return record && typeof record === "object" ? (record as AdminRecord) : null
 }
 
-function useSelfEmployeeData() {
+export function useSelfEmployeeData() {
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [token, setToken] = React.useState("")
@@ -2211,81 +2211,6 @@ export function EmployeeSelfServiceProfileView() {
           </Dialog>
 
     </div>
-  )
-}
-
-export function EmployeeOrganizationView() {
-  const { loading, error, employee } = useSelfEmployeeData()
-  const branchRecords = [
-    asRecord(employee?.primary_branch),
-    asRecord(employee?.branch),
-    ...(Array.isArray(employee?.departments) ? employee.departments.map((assignment) => {
-      const record = asRecord(assignment)
-      return asRecord(asRecord(record?.department)?.branch) ?? asRecord(record?.branch)
-    }) : []),
-  ]
-  const workLocation = branchRecords
-    .map((branch) => readString(branch, ["city", "address", "country"], ""))
-    .find(Boolean) || readString(employee, ["work_location", "workLocation"], "")
-  const manager = resolveManagerDisplay(employee)
-  const supervisor = asRecord(employee?.supervisor)
-  const supervisorName = manager.name !== "-" ? manager.name : (
-    readString(supervisor, ["full_name", "name"], "") ||
-    [readString(supervisor, ["first_name"], ""), readString(supervisor, ["last_name"], "")].filter(Boolean).join(" ") ||
-    readString(supervisor, ["email"], "")
-  )
-  const status = employee ? readString(employee, ["employment_status", "status"]) : ""
-
-  return (
-    <section className={cn(pageBleedClass, "px-4 py-4 sm:px-5")} aria-labelledby="organization-details-title">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Building20Regular aria-hidden="true" className="shrink-0 text-primary" />
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 id="organization-details-title" className="text-base font-semibold text-foreground">My Organization Details</h1>
-              {!loading && !error && employee && status ? (
-                <FluentBadge
-                  appearance="tint"
-                  color={status.toLowerCase() === "active" ? "success" : "informative"}
-                  icon={<PresenceBadge status={status.toLowerCase() === "active" ? "available" : "away"} />}
-                  className="capitalize"
-                  aria-label={`Employment status: ${status}`}
-                >
-                  {status}
-                </FluentBadge>
-              ) : null}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Your workplace, role, and reporting line</p>
-          </div>
-        </div>
-        <FluentBadge appearance="outline" color="subtle">Read only</FluentBadge>
-      </div>
-      {loading ? (
-        <div className="flex items-center justify-center gap-3 py-10" role="status">
-          <FluentLoadingIndicator />
-          <p className="text-sm text-muted-foreground">Loading organization details…</p>
-        </div>
-      ) : error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : employee ? (
-        <>
-          <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { label: "Branch", value: resolveBranchNameFromEmployee(employee), icon: Building20Regular },
-              { label: "Department", value: resolveDepartmentNameFromEmployee(employee), icon: PeopleTeam20Regular },
-              { label: "Position", value: readString(asRecord(employee.primary_position), ["name", "position_name"], "") || readString(asRecord(employee.position), ["name", "position_name"], "") || readString(employee, ["position_name"], ""), icon: Briefcase20Regular },
-              { label: "Date joined", value: formatDate(employee["hire_date"] ?? employee["joining_date"]), icon: Calendar20Regular },
-              { label: "Supervisor", value: supervisorName, icon: Person20Regular },
-              { label: "Work location", value: workLocation, icon: Location20Regular },
-            ].map(({ label, value, icon: Icon }) => (
-              <div key={label} className="border-t border-border pt-3">
-                <dt className="flex items-center gap-2 text-xs text-muted-foreground"><Icon aria-hidden="true" className="shrink-0 text-primary" />{label}</dt>
-                <dd className="mt-2 break-words text-sm font-medium text-foreground">{value && value !== "-" && value !== "—" ? value : <span className="font-normal text-muted-foreground">Not provided</span>}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      ) : <p className="mt-5 text-sm text-muted-foreground">Organization details are not available yet.</p>}
-    </section>
   )
 }
 

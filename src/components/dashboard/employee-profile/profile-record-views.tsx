@@ -13,8 +13,11 @@ import {
   ArrowRightLeftIcon,
   AwardIcon,
   BriefcaseBusinessIcon,
+  CalendarCheckIcon,
   CalendarClockIcon,
+  CalendarDaysIcon,
   FileSignatureIcon,
+  LogOutIcon,
   HistoryIcon,
   MailIcon,
   Building2Icon,
@@ -85,6 +88,12 @@ export function ProfileRecordViewToggle({
 }
 
 const SECTION_ICONS: Array<[RegExp, LucideIcon]> = [
+  [/attendance/, CalendarCheckIcon],
+  [/leave/, CalendarDaysIcon],
+  [/resignation/, LogOutIcon],
+  [/recommend/, AwardIcon],
+  [/reporting|team|direct report|member/, UsersIcon],
+  [/placement|organi[sz]ation/, Building2Icon],
   [/next of kin/, UsersIcon],
   [/personal/, UserRoundIcon],
   [/tax|social security|pension/, IdCardIcon],
@@ -483,13 +492,17 @@ export function ProfileRecordCollection({
   view,
   records,
   moreHint,
+  pageSize,
 }: {
   title: string
   view: ProfileRecordView
   records: ProfileRecordDisplay[]
   moreHint?: string
+  /** Shows this many records first, then a "Show more" button. */
+  pageSize?: number
 }) {
   const [query, setQuery] = React.useState("")
+  const [limit, setLimit] = React.useState(pageSize ?? Infinity)
   const searchable = records.length > SEARCH_THRESHOLD
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const visible =
@@ -519,7 +532,23 @@ export function ProfileRecordCollection({
         </div>
       ) : null}
       {visible.length ? (
-        <RecordCollectionBody title={title} view={view} records={visible} moreHint={moreHint} />
+        <>
+          <RecordCollectionBody title={title} view={view} records={visible.slice(0, limit)} moreHint={moreHint} />
+          {visible.length > limit ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span aria-live="polite">
+                Showing {Math.min(limit, visible.length)} of {visible.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLimit((current) => current + (pageSize ?? visible.length))}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Show more
+              </button>
+            </div>
+          ) : null}
+        </>
       ) : (
         <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
           No {title.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.

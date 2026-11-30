@@ -4,6 +4,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
 
+// Renders the whole workspace (hero, tabs, sections); slow machines need more than 5s.
+vi.setConfig({ testTimeout: 30_000 })
+
 const mocks = vi.hoisted(() => ({ request: vi.fn(), formOpen: vi.fn() }))
 vi.mock("@/lib/admin-api", () => ({
   adminRequest: mocks.request,

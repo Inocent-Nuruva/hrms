@@ -130,3 +130,13 @@ export function ContractPdfViewer({
     </div>
   )
 }
+
+/** Plain-language contract status (shared tag styling picks the colour). */
+export function contractStatusLabel(status: ContractStatus) {
+  return STATUS[status]?.label ?? status
+}
+
+/** Plain-language validity (Active, Expiring soon, ...). */
+export function contractValidityLabel(validity?: ContractValidity) {
+  return validity ? (VALIDITY[validity]?.label ?? validity) : ""
+}

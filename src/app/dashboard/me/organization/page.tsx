@@ -1,5 +1,5 @@
-import { EmployeeOrganizationView } from "@/components/dashboard/employee-self-service-view"
+import { MyOrganizationView } from "@/components/dashboard/self-service/my-organization-view"
 
-export default function DashboardSelfOrganizationPage() {
-  return <EmployeeOrganizationView />
+export default function MyOrganizationPage() {
+  return <MyOrganizationView />
 }

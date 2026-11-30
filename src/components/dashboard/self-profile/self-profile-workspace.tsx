@@ -12,7 +12,7 @@ import {
   Person20Regular,
   Wallet20Regular,
 } from "@fluentui/react-icons"
-import { EyeIcon, LockIcon, PencilIcon, RotateCcwIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react"
+import { EyeIcon, PencilIcon, RotateCcwIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react"
 
 import { PageShell, PageShellBody, PageShellTabs } from "@/components/dashboard/page-shell"
 import { EmployeeProfileHero } from "@/components/dashboard/employee-profile/employee-profile-hero"
@@ -52,6 +52,12 @@ import {
   useMyProfileRecordEditor,
   type ProfileRecordType,
 } from "@/components/dashboard/profile-records/profile-records"
+import {
+  ProfileInfoCard,
+  ProfileReadOnlyCollection,
+  ProfileReadOnlyNote,
+} from "@/components/dashboard/employee-profile/profile-kit"
+import { SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
 import { MyDocumentsSection } from "@/components/dashboard/profile-records/my-documents-section"
 import type { AdminRecord } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
@@ -358,38 +364,8 @@ function buildPendingState(changes: AdminRecord[]): PendingState {
 
 type ViewPanelState = { title: string; heading: string; fields: RecordFieldEntry[]; note?: string } | null
 
-/** A bordered information card (key facts), the same card style as record cards. */
-function InfoCard({
-  title,
-  description,
-  actions,
-  children,
-}: {
-  title: string
-  description?: React.ReactNode
-  actions?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <section className="min-w-0 rounded-lg border border-border bg-background p-4">
-      <ProfileSectionHeader title={title} description={description} actions={actions} />
-      {children}
-    </section>
-  )
-}
 
-function ReadOnlyNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-3 flex items-start gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-      <LockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span>{children}</span>
-    </p>
-  )
-}
 
-function SectionStack({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-w-0 flex-col gap-8">{children}</div>
-}
 
 function RecordSection({
   config,
@@ -645,7 +621,7 @@ export function SelfProfileWorkspace({
   )
 
   const renderOverview = () => (
-    <SectionStack>
+    <SelfServiceStack>
       <div className="flex flex-col gap-4">
         <ProfileCompletenessBar
           percent={completeness}
@@ -746,12 +722,12 @@ export function SelfProfileWorkspace({
           footerText={pendingTotal ? `${pendingTotal} waiting for HR` : "Nothing waiting for HR"}
         />
       </div>
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const renderPersonal = () => (
-    <SectionStack>
-      <InfoCard
+    <SelfServiceStack>
+      <ProfileInfoCard
         title="Personal details"
         description="Name and identity details on your HR file"
         actions={
@@ -774,17 +750,17 @@ export function SelfProfileWorkspace({
         <p className="mt-3 text-xs text-muted-foreground">
           Gender, date of birth, marital status and nationality are updated by HR. Contact HR if they are wrong.
         </p>
-      </InfoCard>
+      </ProfileInfoCard>
       <RecordSection config={CONTACTS} {...sectionProps} />
       <RecordSection config={ADDRESSES} {...sectionProps} />
       <RecordSection config={RELATIVES} {...sectionProps} />
       <RecordSection config={IDENTIFICATIONS} {...sectionProps} />
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const renderEmployment = () => (
-    <SectionStack>
-      <InfoCard
+    <SelfServiceStack>
+      <ProfileInfoCard
         title="Employment details"
         description="Your current placement and key dates"
         actions={
@@ -798,10 +774,10 @@ export function SelfProfileWorkspace({
           </span>
         }
       >
-        <ReadOnlyNote>Employment details are managed by HR. Contact HR if something here is not right.</ReadOnlyNote>
+        <ProfileReadOnlyNote>Employment details are managed by HR. Contact HR if something here is not right.</ProfileReadOnlyNote>
         <RecordFieldGrid fields={employmentFields} />
-      </InfoCard>
-      <ReadOnlyCollection
+      </ProfileInfoCard>
+      <ProfileReadOnlyCollection
         title="Departments"
         emptyMessage="No department has been assigned yet."
         records={departments.map((entry, index) => {
@@ -819,7 +795,7 @@ export function SelfProfileWorkspace({
           }
         })}
       />
-      <ReadOnlyCollection
+      <ProfileReadOnlyCollection
         title="Positions"
         emptyMessage="No position has been assigned yet."
         records={positions.map((entry, index) => {
@@ -854,7 +830,7 @@ export function SelfProfileWorkspace({
             ))}
           </dl>
         ) : null}
-        <ReadOnlyCollection
+        <ProfileReadOnlyCollection
           title="Schedule"
           hideHeader
           emptyMessage="No schedule has been published yet."
@@ -877,19 +853,19 @@ export function SelfProfileWorkspace({
           })}
         />
       </section>
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const renderQualifications = () => (
-    <SectionStack>
+    <SelfServiceStack>
       <RecordSection config={ACADEMIC} {...sectionProps} />
       <RecordSection config={PROFESSIONAL} {...sectionProps} />
       <RecordSection config={EXPERIENCE} {...sectionProps} />
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const renderFinancial = () => (
-    <SectionStack>
+    <SelfServiceStack>
       <RecordSection config={BANK_ACCOUNTS} {...sectionProps} />
       <RecordSection config={TAX_IDS} {...sectionProps} />
       <p className="text-xs text-muted-foreground">
@@ -899,7 +875,7 @@ export function SelfProfileWorkspace({
         </Link>
         .
       </p>
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const legacyRecords: ProfileRecordDisplay[] = profileUpdateRequests.map((row, index) => {
@@ -946,7 +922,7 @@ export function SelfProfileWorkspace({
   })
 
   const renderRequests = () => (
-    <SectionStack>
+    <SelfServiceStack>
       <section className="min-w-0">
         <ProfileSectionHeader
           title="Personal details and photo requests"
@@ -986,7 +962,7 @@ export function SelfProfileWorkspace({
         <Link href="/dashboard/me/requests/timeline" className="font-medium text-primary hover:underline">My request history</Link>
         {" "}({pendingCorrectionsCount} corrections).
       </p>
-    </SectionStack>
+    </SelfServiceStack>
   )
 
   const content: Record<SelfProfileTab, () => React.ReactNode> = {
@@ -1084,31 +1060,3 @@ function AttentionRow({
   )
 }
 
-/** Read-only records (assignments, schedule) with the shared Card/List switch. */
-function ReadOnlyCollection({
-  title,
-  records,
-  emptyMessage,
-  hideHeader = false,
-}: {
-  title: string
-  records: ProfileRecordDisplay[]
-  emptyMessage: string
-  hideHeader?: boolean
-}) {
-  const [view, setView] = useProfileRecordView()
-  return (
-    <section className="min-w-0">
-      {hideHeader ? null : (
-        <ProfileSectionHeader title={title} count={records.length} view={view} onViewChange={setView} />
-      )}
-      {records.length ? (
-        <ProfileRecordCollection title={title} view={view} records={records} />
-      ) : (
-        <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
-          {emptyMessage}
-        </p>
-      )}
-    </section>
-  )
-}
