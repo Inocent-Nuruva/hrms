@@ -184,7 +184,7 @@ for (const [device, width, height] of [
         waitUntil: "domcontentloaded",
       })
       await expect(
-        page.getByRole("heading", { name: "Team recommendations", exact: true })
+        page.getByRole("heading", { name: "My Team Recommendations", exact: true })
       ).toBeVisible()
       await page.getByRole("combobox", { name: "Team member" }).click()
       await page.getByRole("option", { name: "Robin Vale (E014)", exact: true }).click()
