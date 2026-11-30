@@ -104,6 +104,11 @@ import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 
+// Read the clock outside components so event handlers stay pure in the React compiler's eyes.
+function currentTimeMs() {
+  return Date.now();
+}
+
 function readStoredToken() {
   return readStoredSessionTokens().accessToken.trim();
 }
@@ -786,7 +791,8 @@ export function FinanceSelfView() {
     session.credentialVersion,
   ]);
 
-  async function handleCreateApplication(startedAt: number) {
+  async function handleCreateApplication() {
+    const startedAt = currentTimeMs();
     if (createInFlight.current || !recoveryKey) return;
     const actor = getSessionSnapshot();
     const token = actor.tokens?.accessToken;
@@ -1817,7 +1823,7 @@ export function FinanceSelfView() {
             ) : (
               <Button
                 appearance="primary"
-                onClick={() => void handleCreateApplication(Date.now())}
+                onClick={() => void handleCreateApplication()}
                 disabled={saving || !canCreate}
               >
                 {saving ? (

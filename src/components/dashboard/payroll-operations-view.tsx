@@ -90,6 +90,7 @@ import {
   generatePayrollPayslipsForRun,
   generatePayrollPeriod,
   getPayrollReport,
+  downloadPayrollReport,
   calculatePayrollFinalSettlement,
   payrollFinalSettlementAction,
   downloadPayrollFinalSettlementStatement,
@@ -139,7 +140,6 @@ import {
   runPayrollReconciliation,
   runPayrollRunVariance,
   reviewPayrollVariance,
-  simulatePayrollRunPayment,
   type AdminRecord,
   upsertEmployeePayrollProfile,
 } from "@/lib/admin-api";
@@ -169,6 +169,9 @@ import {
 } from "@/components/dashboard/contracts/payroll-contract-warnings-dialog";
 import type { PayrollContractWarnings } from "@/lib/contracts-api";
 
+import { PayrollRemittanceForm } from "./payroll-remittance-form";
+import { PayrollSetupWizard } from "./payroll-setup-wizard";
+
 type PayrollTab =
   | "overview"
   | "runs"
@@ -182,6 +185,7 @@ type PayrollTab =
   | "configuration";
 
 type PayrollConfigTab =
+  | "setup"
   | "components"
   | "calendars"
   | "structures"
@@ -229,6 +233,7 @@ const TABS: Array<{ id: PayrollTab; label: string }> = [
 ];
 
 const CONFIG_TABS: Array<{ id: PayrollConfigTab; label: string }> = [
+  { id: "setup", label: "Setup wizard" },
   { id: "components", label: "Components" },
   { id: "calendars", label: "Calendars" },
   { id: "structures", label: "Structures" },
@@ -271,10 +276,14 @@ const PAYROLL_REPORT_CODES = [
   "loan",
   "advance",
   "payroll-run-reconciliation",
+  "statutory-liabilities",
+  "closure-archive",
   "employer-contributions",
   "tax",
   "pension",
   "wcf",
+  "sdl",
+  "health-insurance",
   "bank-payment",
   "payroll-journal",
   "payroll-cost",
@@ -853,10 +862,11 @@ function emptyComponentForm() {
     healthInsuranceApplicable: "false",
     includedInGross: "true",
     includedInNet: "true",
-    includedInEmployerCost: "false",
+    includedInEmployerCost: "true",
     subjectToProration: "false",
     allowManualInput: "true",
     calculationOrder: "1",
+    baseComponent: "", minimumAmount: "", maximumAmount: "", employmentType: "", departmentId: "", effectiveFrom: "", effectiveTo: "",
   };
 }
 
@@ -866,6 +876,7 @@ function emptyCalendarForm() {
     name: "",
     cutoffDay: "25",
     paymentDay: "28",
+    paymentDayAdjustment: "NONE",
     timezone: "Africa/Dar_es_Salaam",
     currency: "TZS",
     isDefault: "false",
@@ -917,6 +928,7 @@ function emptyRuleForm() {
     calculationMethod: "FIXED_AMOUNT",
     employeeRate: "",
     employerRate: "",
+    minimumBasis: "",
     maximumBasis: "",
     deductEmployeeBeforeTax: "false",
     effectiveFrom: "",
@@ -952,6 +964,14 @@ function emptyMappingForm() {
   };
 }
 
+const unpaidLeaveTreatments = [
+  { value: "AFTER_TAX_DEDUCTION", label: "Deduct from pay after tax" },
+  {
+    value: "REDUCE_BASIC_BEFORE_TAX",
+    label: "Reduce basic pay before pension and tax",
+  },
+];
+
 function emptyAdvancedPayrollForm() {
   const today = new Date().toISOString().slice(0, 10);
   return {
@@ -982,6 +1002,7 @@ function emptyAdvancedPayrollForm() {
     adjustmentType: "ADJUSTMENT",
     effectivePeriodCode: "",
     correctionOfRunId: "",
+    automaticStatutory: "false",
     autoApprove: "true",
     reportCode: "",
     reportRunId: "",
@@ -1007,6 +1028,7 @@ function emptyAdvancedPayrollForm() {
     calculatedAmount: "",
     payrollGroupId: "",
     leaveTypeCode: "",
+    unpaidTreatment: "AFTER_TAX_DEDUCTION",
     paidPercentage: "100",
     paidDaysCap: "",
     halfPayAfterDays: "",
@@ -2181,8 +2203,6 @@ export function PayrollOperationsView() {
   const pendingLockRow = React.useRef<AdminRecord | null>(null);
   const [validatingRunId, setValidatingRunId] = React.useState("");
   const [paidRunId, setPaidRunId] = React.useState("");
-  const [simulatingPaymentRunId, setSimulatingPaymentRunId] =
-    React.useState("");
   const [closingRunId, setClosingRunId] = React.useState("");
   const [reconcilingRunId, setReconcilingRunId] = React.useState("");
   const [payslipRunId, setPayslipRunId] = React.useState("");
@@ -2580,6 +2600,7 @@ export function PayrollOperationsView() {
       name: readString(row, ["name"]),
       cutoffDay: readString(row, ["cutoffDay", "cutoff_day"], "20"),
       paymentDay: readString(row, ["paymentDay", "payment_day"], "28"),
+      paymentDayAdjustment: readString(row, ["paymentDayAdjustment", "payment_day_adjustment"], "NONE"),
       timezone: readString(row, ["timezone"], "Africa/Dar_es_Salaam"),
       currency: readString(row, ["currency"], "TZS"),
       isDefault: readBoolean(row, ["isDefault", "is_default"])
@@ -2980,60 +3001,6 @@ export function PayrollOperationsView() {
                 >
                   View
                 </button>
-                {canMutatePayroll ? (
-                  <button
-                    type="button"
-                    className={actionButtonClass}
-                    disabled={simulatingPaymentRunId === id}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void onSimulateRunPayment(row, "SUCCESS", 1);
-                    }}
-                  >
-                    {simulatingPaymentRunId === id ? (
-                      <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                    ) : (
-                      "Simulate payment"
-                    )}
-                  </button>
-                ) : null}
-                {canMutatePayroll ? (
-                  <>
-                    <button
-                      type="button"
-                      className={actionButtonClass}
-                      disabled={simulatingPaymentRunId === id}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void onSimulateRunPayment(row, "PENDING", 1);
-                      }}
-                    >
-                      Pending demo
-                    </button>
-                    <button
-                      type="button"
-                      className={actionButtonClass}
-                      disabled={simulatingPaymentRunId === id}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void onSimulateRunPayment(row, "FAILED", 1);
-                      }}
-                    >
-                      Failed demo
-                    </button>
-                    <button
-                      type="button"
-                      className={actionButtonClass}
-                      disabled={simulatingPaymentRunId === id}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void onSimulateRunPayment(row, "SUCCESS", 2);
-                      }}
-                    >
-                      Retry demo
-                    </button>
-                  </>
-                ) : null}
                 {canMutatePayroll ? (
                   <button
                     type="button"
@@ -4296,6 +4263,27 @@ export function PayrollOperationsView() {
             `${readString(row, ["paid_percentage", "paidPercentage"], "100")}% paid, half after ${readString(row, ["half_pay_after_days", "halfPayAfterDays"], "-")}`,
         },
         {
+          key: "unpaidTreatment",
+          label: "Unpaid leave treatment",
+          render: (row) => {
+            const value = readString(
+              row,
+              ["unpaid_treatment", "unpaidTreatment"],
+              "AFTER_TAX_DEDUCTION",
+            );
+            return unpaidLeaveTreatments.find((option) => option.value === value)?.label ?? value;
+          },
+        },
+        {
+          key: "leaveRuleDates",
+          label: "Effective dates",
+          render: (row) => {
+            const from = formatAdminValue(row.effective_from ?? row.effectiveFrom);
+            const to = row.effective_to ?? row.effectiveTo;
+            return to ? `${from} – ${formatAdminValue(to)}` : `From ${from}`;
+          },
+        },
+        {
           key: "caps",
           label: "Caps",
           render: (row) =>
@@ -4479,42 +4467,6 @@ export function PayrollOperationsView() {
       );
     } finally {
       setPaidRunId("");
-    }
-  }
-
-  async function onSimulateRunPayment(
-    row: AdminRecord,
-    outcome: "SUCCESS" | "PENDING" | "FAILED",
-    attempt: number,
-  ) {
-    const token = readStoredToken();
-    const id = rowId(row);
-    if (!token || !id) return;
-    setSimulatingPaymentRunId(id);
-    try {
-      const result = await simulatePayrollRunPayment(
-        token,
-        id,
-        outcome,
-        attempt,
-      );
-      const recordedStatus = readString(
-        asRecord(asRecord(result)?.import),
-        ["status"],
-        outcome,
-      );
-      toast.success(
-        `Demo payment result recorded (${recordedStatus}). No external transfer was sent.`,
-      );
-      await loadRows({ refreshLookups: true });
-    } catch (errorObject) {
-      toast.error(
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Demo payment simulation failed.",
-      );
-    } finally {
-      setSimulatingPaymentRunId("");
     }
   }
 
@@ -4774,7 +4726,7 @@ export function PayrollOperationsView() {
     }
   }
 
-  async function onExportReportCsv(rows: AdminRecord[]) {
+  async function onExportReport(rows: AdminRecord[], format: "csv" | "pdf" | "xlsx" = "csv") {
     if (reportKind !== "report") {
       downloadBlob(
         new Blob([reportRowsToCsv(rows)], { type: "text/csv;charset=utf-8" }),
@@ -4787,7 +4739,7 @@ export function PayrollOperationsView() {
     if (!token || !reportCode) return;
     setReportBusy("report-export");
     try {
-      const payload = await getPayrollReport(token, reportCode, {
+      const filters = {
         payroll_run_id: advancedForm.reportRunId
           ? Number(advancedForm.reportRunId)
           : undefined,
@@ -4799,7 +4751,13 @@ export function PayrollOperationsView() {
         page: 1,
         limit: 50,
         export_all: true,
-      });
+      };
+      if (format !== "csv") {
+        const file = await downloadPayrollReport(token, reportCode, format, filters);
+        downloadBlob(file.blob, file.filename);
+        return;
+      }
+      const payload = await getPayrollReport(token, reportCode, filters);
       const allRows = asRecordArray(asRecord(payload)?.rows);
       downloadBlob(
         new Blob([reportRowsToCsv(allRows)], {
@@ -4908,7 +4866,7 @@ export function PayrollOperationsView() {
   }
 
   async function onFinalSettlementAction(
-    action: "submit" | "decision" | "simulate-payment" | "reconcile" | "close",
+    action: "submit" | "decision" | "reconcile" | "close",
     body?: Record<string, unknown>,
   ) {
     const token = readStoredToken();
@@ -5571,6 +5529,14 @@ export function PayrollOperationsView() {
           subject_to_proration: componentForm.subjectToProration === "true",
           allow_manual_input: componentForm.allowManualInput === "true",
           calculation_order: Number(componentForm.calculationOrder) || 1,
+          calculation_configuration: componentForm.frequency !== "RECURRING" ? undefined : { recurring_policy: {
+            base_component: componentForm.baseComponent.trim().toUpperCase() || undefined,
+            minimum_amount: componentForm.minimumAmount || undefined,
+            maximum_amount: componentForm.maximumAmount || undefined,
+            employment_type: componentForm.employmentType.trim().toUpperCase() || undefined,
+            department_id: componentForm.departmentId ? Number(componentForm.departmentId) : undefined,
+            effective_from: componentForm.effectiveFrom || undefined, effective_to: componentForm.effectiveTo || undefined,
+          } },
         });
       } else if (createMode === "calendar") {
         if (editingCalendar) {
@@ -5581,6 +5547,7 @@ export function PayrollOperationsView() {
             name: calendarForm.name.trim(),
             cutoff_day: Number(calendarForm.cutoffDay),
             payment_day: Number(calendarForm.paymentDay),
+            payment_day_adjustment: calendarForm.paymentDayAdjustment,
             timezone: calendarForm.timezone.trim(),
             currency: calendarForm.currency.trim(),
             is_default: calendarForm.isDefault === "true",
@@ -5595,6 +5562,7 @@ export function PayrollOperationsView() {
             name: calendarForm.name.trim(),
             cutoff_day: Number(calendarForm.cutoffDay) || undefined,
             payment_day: Number(calendarForm.paymentDay) || undefined,
+            payment_day_adjustment: calendarForm.paymentDayAdjustment,
             timezone: calendarForm.timezone.trim() || undefined,
             currency: calendarForm.currency.trim() || undefined,
             is_default: calendarForm.isDefault === "true",
@@ -5838,6 +5806,7 @@ export function PayrollOperationsView() {
           code: advancedForm.code.trim(),
           name: advancedForm.name.trim(),
           leave_type_code: advancedForm.leaveTypeCode.trim(),
+          unpaid_treatment: advancedForm.unpaidTreatment,
           paid_percentage: advancedForm.paidPercentage.trim() || undefined,
           paid_days_cap: advancedForm.paidDaysCap.trim() || undefined,
           half_pay_after_days:
@@ -5868,6 +5837,7 @@ export function PayrollOperationsView() {
           adjustment_type: advancedForm.adjustmentType,
           effective_period_code:
             advancedForm.effectivePeriodCode.trim() || undefined,
+          automatic_statutory: Boolean(advancedForm.correctionOfRunId) && advancedForm.automaticStatutory === "true",
           correction_of_run_id: advancedForm.correctionOfRunId
             ? Number(advancedForm.correctionOfRunId)
             : undefined,
@@ -6022,6 +5992,7 @@ export function PayrollOperationsView() {
         calculation_method: ruleForm.calculationMethod,
         employee_rate: ruleForm.employeeRate.trim() || undefined,
         employer_rate: ruleForm.employerRate.trim() || undefined,
+        minimum_basis: ruleForm.minimumBasis.trim() || undefined,
         maximum_basis: ruleForm.maximumBasis.trim() || undefined,
         deduct_employee_before_tax: ruleForm.deductEmployeeBeforeTax === "true",
         effective_from: ruleForm.effectiveFrom,
@@ -6785,6 +6756,21 @@ export function PayrollOperationsView() {
               placeholder="Only for corrections of paid payroll"
             />
           </FluentField>
+          {advancedForm.correctionOfRunId && (
+            <FluentField label="Correction tax treatment">
+              <select
+                className="w-full rounded border bg-background px-2 py-1.5"
+                value={advancedForm.automaticStatutory}
+                onChange={(event) => setAdvancedForm((current) => ({
+                  ...current,
+                  automaticStatutory: event.target.value,
+                }))}
+              >
+                <option value="false">Enter reviewed statutory differences</option>
+                <option value="true">Calculate an underpayment using historical rules</option>
+              </select>
+            </FluentField>
+          )}
           <FluentField label="Reason" className="md:col-span-2">
             <Textarea
               formatting
@@ -7576,6 +7562,18 @@ export function PayrollOperationsView() {
               }
             />
           </Field>
+          {componentForm.frequency === "RECURRING" && <fieldset className="col-span-full grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 font-medium">Recurring component rules</legend>
+            {([
+              ["baseComponent","Percentage basis component code","text"],
+              ["minimumAmount","Minimum monthly amount","number"], ["maximumAmount","Maximum monthly amount","number"],
+              ["employmentType","Eligible employment type","text"], ["departmentId","Eligible department ID","number"],
+              ["effectiveFrom","Rule effective from","date"], ["effectiveTo","Rule effective to","date"],
+            ] as const).map(([key,label,type]) => <Field key={key} label={label}>
+              <Input type={type} value={componentForm[key]}
+                onChange={event => setComponentForm(current => ({ ...current, [key]: event.target.value }))}/>
+            </Field>)}
+          </fieldset>}
           {[
             ["pensionable", "Pensionable"],
             ["healthInsuranceApplicable", "Health insurance applicable"],
@@ -7657,6 +7655,15 @@ export function PayrollOperationsView() {
                 }))
               }
             />
+          </Field>
+          <Field label="When payday is a weekend or holiday">
+            <FluentSelect aria-label="Payday adjustment" value={calendarForm.paymentDayAdjustment}
+              onChange={(paymentDayAdjustment) => setCalendarForm(current => ({ ...current, paymentDayAdjustment }))}
+              options={[
+                { value: "NONE", label: "Keep the scheduled date" },
+                { value: "PREVIOUS_WORKDAY", label: "Previous working day" },
+                { value: "NEXT_WORKDAY", label: "Next working day" },
+              ]} />
           </Field>
           <Field label="Timezone">
             <Input
@@ -8452,6 +8459,17 @@ export function PayrollOperationsView() {
                 }))
               }
               placeholder="SICK, MATERNITY, ANNUAL"
+            />
+          </Field>
+          <Field label="Unpaid leave treatment">
+            <FluentSelect
+              ariaLabel="Unpaid leave treatment"
+              className="w-full"
+              value={advancedForm.unpaidTreatment}
+              onChange={(unpaidTreatment) =>
+                setAdvancedForm((current) => ({ ...current, unpaidTreatment }))
+              }
+              options={unpaidLeaveTreatments}
             />
           </Field>
           <Field label="Paid percentage">
@@ -9457,7 +9475,6 @@ export function PayrollOperationsView() {
                             onClick={() =>
                               void onFinalSettlementAction("decision", {
                                 decision: "APPROVE",
-                                comments: "Demo Finance approval",
                               })
                             }
                           >
@@ -9470,39 +9487,12 @@ export function PayrollOperationsView() {
                             onClick={() =>
                               void onFinalSettlementAction("decision", {
                                 decision: "REJECT",
-                                comments: "Returned for demo correction",
                               })
                             }
                           >
                             Reject
                           </button>
                         </>
-                      ) : null}
-                      {readString(reportResult, ["status"], "") ===
-                        "APPROVED" ||
-                      readString(reportResult, ["status"], "").startsWith(
-                        "PAYMENT_",
-                      ) ? (
-                        <button
-                          type="button"
-                          className={actionButtonClass}
-                          disabled={reportBusy === "settlement-action"}
-                          onClick={() =>
-                            void onFinalSettlementAction("simulate-payment", {
-                              outcome: "SUCCESS",
-                              attempt:
-                                readString(reportResult, ["status"], "") ===
-                                "APPROVED"
-                                  ? 1
-                                  : 2,
-                            })
-                          }
-                        >
-                          {readString(reportResult, ["status"], "") ===
-                          "APPROVED"
-                            ? "Simulate payment"
-                            : "Retry simulated payment"}
-                        </button>
                       ) : null}
                       {readString(reportResult, ["status"], "") === "PAID" ? (
                         <button
@@ -9540,8 +9530,7 @@ export function PayrollOperationsView() {
                       ) : null}
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Payments are simulated only when backend
-                      PAYROLL_DEMO_MODE=true. Finance approval requires a
+                      Finance approval requires a
                       different user from the preparer.
                     </p>
                   </div>
@@ -10734,6 +10723,8 @@ export function PayrollOperationsView() {
                     ) : null}
                     {reportRows && reportRows.length > 0 ? (
                       <div className="space-y-2">
+                        {reportKind === "report" && reportResult.code === "statutory-liabilities" && canPostAccounting &&
+                          <PayrollRemittanceForm rows={reportRows} getToken={readStoredToken} refresh={() => onRunCatalogReport("statutory-liabilities")}/>}
                         <div className="flex items-center justify-between gap-3">
                           {(() => {
                             const pagination = asRecord(
@@ -10792,10 +10783,17 @@ export function PayrollOperationsView() {
                             type="button"
                             className={secondaryButtonClass}
                             disabled={reportBusy === "report-export"}
-                            onClick={() => void onExportReportCsv(reportRows)}
+                            onClick={() => void onExportReport(reportRows)}
                           >
                             Export CSV
                           </button>
+                          {reportKind === "report" && (["xlsx", "pdf"] as const).map(format => (
+                            <button key={format} type="button" className={secondaryButtonClass}
+                              disabled={reportBusy === "report-export"}
+                              onClick={() => void onExportReport(reportRows, format)}>
+                              Export {format === "xlsx" ? "Excel" : "PDF"}
+                            </button>
+                          ))}
                         </div>
                         <div className="overflow-x-auto rounded-lg border border-border">
                           <StandardTable className="min-w-full divide-y divide-border text-xs">
@@ -10912,6 +10910,15 @@ export function PayrollOperationsView() {
           canApprove={canApproveRecoveries}
           canAccounting={canPostAccounting}
         />
+      ) : tab === "configuration" && configTab === "setup" ? (
+        <PayrollSetupWizard getToken={readStoredToken}
+          canManage={canPerformPermission(actor.permissionLabels, "payroll:config")}
+          onConfigure={(step) => {
+            const config: Partial<Record<number, PayrollConfigTab>> = { 1: "calendars", 3: "schemes", 4: "components", 5: "structures", 6: "leaveRules", 7: "bonus", 8: "approvalWorkflows", 10: "mappings" };
+            const section = config[step];
+            if (section) setConfigTab(section);
+            else setTab(step === 2 ? "periods" : step === 12 ? "runs" : "profiles");
+          }} />
       ) : tab === "configuration" && configTab === "approvalWorkflows" ? (
         <PayrollApprovalWorkflowsPanel canManage={canMutatePayroll} />
       ) : tab === "configuration" && configTab === "attendanceDeductions" ? (
@@ -11836,6 +11843,11 @@ export function PayrollOperationsView() {
                   />
                 </Field>
               ) : null}
+              <Field label="Minimum basis">
+                <Input value={ruleForm.minimumBasis} onChange={(event) =>
+                  setRuleForm((current) => ({ ...current, minimumBasis: event.target.value }))
+                } />
+              </Field>
               <Field label="Maximum basis">
                 <Input
                   value={ruleForm.maximumBasis}

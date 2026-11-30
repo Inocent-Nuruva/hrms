@@ -18018,7 +18018,7 @@ export async function calculatePayrollFinalSettlement(
 export async function payrollFinalSettlementAction(
   token: string,
   settlementId: string | number,
-  action: "submit" | "decision" | "simulate-payment" | "reconcile" | "close",
+  action: "submit" | "decision" | "reconcile" | "close",
   body?: Record<string, unknown>,
 ) {
   return adminRequest<unknown>(
@@ -18491,6 +18491,28 @@ export async function createPayrollComponent(token: string, data: AdminRecord) {
   });
 }
 
+export type PayrollSetup = {
+  progress: { current_step: number; requires_activation: boolean; activated_at: string | null; activated_run_id: number | null } | null;
+  checks: { title: string; ok: boolean; detail: string }[];
+  rehearsal: { id: number; run_no: string; calculation_hash: string | null } | null;
+};
+
+export async function getPayrollSetup(token: string): Promise<PayrollSetup> {
+  const payload = await adminRequest<unknown>("/api/payroll/configuration/setup", { token });
+  const envelope = asRecord(payload);
+  const result = asRecord(envelope?.data) ?? envelope;
+  if (!Array.isArray(result?.checks)) throw new Error("Payroll setup could not be loaded.");
+  return result as unknown as PayrollSetup;
+}
+
+export function savePayrollSetup(token: string, step: number) {
+  return adminRequest("/api/payroll/configuration/setup", { token, method: "PATCH", body: { step } });
+}
+
+export function activatePayrollSetup(token: string, run_id: number, calculation_hash: string) {
+  return adminRequest("/api/payroll/configuration/setup/activate", { token, method: "POST", body: { run_id, calculation_hash } });
+}
+
 export async function listPayrollCalendars(token: string) {
   const payload = await adminRequest<unknown>(
     "/api/payroll/configuration/calendars",
@@ -18919,22 +18941,6 @@ export async function getPayrollPaymentHistory(
   });
 }
 
-export async function simulatePayrollRunPayment(
-  token: string,
-  runId: string | number,
-  outcome: "SUCCESS" | "PENDING" | "FAILED" = "SUCCESS",
-  attempt = 1,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/banking/runs/${runId}/simulate-payment`,
-    {
-      method: "POST",
-      token,
-      body: { outcome, attempt },
-    },
-  );
-}
-
 export async function downloadPayrollBankingBatch(
   token: string,
   batchId: string | number,
@@ -19140,6 +19146,14 @@ export async function getPayrollReadiness(token: string) {
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 
+export function recordPayrollRemittance(token: string, runId: number, data: AdminRecord) {
+  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, {token, method:"POST", body:data});
+}
+
+export function downloadPayrollReport(token: string, code: string, format: "xlsx" | "pdf", params: PayrollListParams & { payroll_run_id?: number; year?: number }) {
+  return downloadAdminBlob(`/api/payroll/reports/${encodeURIComponent(code)}/export/${format}${buildPayrollQuery(params)}`, token, `payroll-${code}.${format}`);
+}
+
 export async function getPayrollReport(
   token: string,
   code: string,
@@ -19151,7 +19165,8 @@ export async function getPayrollReport(
       token,
     },
   );
-  return normalizeSingle(payload) ?? asRecord(payload);
+  const root = asRecord(payload);
+  return asRecord(root?.data) ?? asRecord(root?.result) ?? root;
 }
 
 export async function getPayrollRunReconciliation(

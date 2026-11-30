@@ -262,7 +262,7 @@ for (const [device, width, height] of [
         "/dashboard/employees/profile-update-approvals?highlight=61",
         { waitUntil: "domcontentloaded" }
       )
-      const dialog = page.getByRole("alertdialog", { name: "PR-61" })
+      const dialog = page.getByRole("dialog", { name: "PR-61" })
       await expect(
         dialog.getByRole("button", { name: "Reject", exact: true })
       ).toBeVisible()

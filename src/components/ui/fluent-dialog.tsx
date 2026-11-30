@@ -166,6 +166,30 @@ export function DialogSurface({
   ...props
 }: DrawerSurfaceProps) {
   const { modalType, open, setOpen } = useFluentDialogContext()
+
+  // Fluent hides everything behind a modal drawer with aria-hidden. When a
+  // drawer stacked on top of another closes, the one underneath is left
+  // hidden, so screen readers lose it. Un-hide the new topmost drawer.
+  const wasOpen = React.useRef(open)
+  React.useEffect(() => {
+    if (!wasOpen.current || open) {
+      wasOpen.current = open
+      return
+    }
+    wasOpen.current = open
+    const restoreTopmost = () => {
+      const drawers = document.querySelectorAll<HTMLElement>('.fui-OverlayDrawer[data-app-drawer="true"]')
+      const topmost = drawers[drawers.length - 1]
+      if (!topmost) return
+      topmost.removeAttribute("aria-hidden")
+      for (let node = topmost.parentElement; node && node !== document.body; node = node.parentElement) {
+        node.removeAttribute("aria-hidden")
+      }
+    }
+    const timers = [0, 150, 400].map((delay) => window.setTimeout(restoreTopmost, delay))
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [open])
+
   const drawerSize: NonNullable<OverlayDrawerProps["size"]> =
     dataSize === "full"
       ? "full"
