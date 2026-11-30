@@ -629,7 +629,7 @@ export function SelfProfileWorkspace({
           missingLabel="profile item"
           completeMessage="Your profile is complete. Thank you!"
         />
-        {missing.length || pendingTotal || rejectedLegacy.length || pending.rejected.length ? (
+        {pendingTotal || rejectedLegacy.length || pending.rejected.length ? (
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background" aria-label="Needs your attention">
             {pendingTotal ? (
               <AttentionRow
@@ -647,15 +647,6 @@ export function SelfProfileWorkspace({
                 onAction={() => onTabChange("requests")}
               />
             ) : null}
-            {missing.map((section) => (
-              <AttentionRow
-                key={section.key}
-                tone="neutral"
-                text={section.key === "photo" ? "Add a profile photo so colleagues can recognise you." : `${section.label}: nothing added yet.`}
-                actionLabel={section.key === "photo" ? "Add photo" : "Add"}
-                onAction={() => (section.key === "photo" ? openEditor("profile-photo") : onTabChange(section.tab))}
-              />
-            ))}
           </ul>
         ) : null}
       </div>
