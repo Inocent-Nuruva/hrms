@@ -6533,7 +6533,7 @@ export function OnboardingView() {
       ) : null}
 
       {error ? (
-        <div role="alert" className="mx-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:mx-6">
+        <div role="alert" className="mx-4 mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300 sm:mx-6">
           {error}
         </div>
       ) : null}
@@ -7052,7 +7052,7 @@ export function OnboardingView() {
 
                   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                     <div className="w-full space-y-5">
-                      <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 shadow-sm sm:grid-cols-2">
+                      <div className="grid gap-4 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
                         <div className="flex items-center gap-3 border-b border-slate-200 pb-3 sm:col-span-2">
                           <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                             1
@@ -7319,7 +7319,7 @@ export function OnboardingView() {
                         </label>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 shadow-sm">
+                      <div className="rounded-lg border border-border bg-background p-4">
                         <div className="flex items-center gap-2">
                           <span className="mr-1 flex size-7 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700">
                             4
@@ -8090,7 +8090,7 @@ export function OnboardingView() {
               >
                 ← Back to onboarding
               </FluentButton>
-              <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/15 p-4">
+              <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-background p-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-3">
                     <FluentAvatar
@@ -8226,14 +8226,14 @@ export function OnboardingView() {
                     ) ?? [];
                     const completedWorkflowSteps = requestTimelineNodes.filter((node) => /complete|approved|done|verified/.test(node.status)).length;
                     return <section aria-label="Onboarding workflow and pending steps" className="space-y-4 p-3 sm:p-4">
-                      <div className="rounded-xl border border-border/80 bg-background p-4">
+                      <div className="rounded-lg border border-border bg-background p-4">
                         <h2 className="text-lg font-semibold">Onboarding workflow</h2>
                         <p className="mt-1 text-sm text-muted-foreground">{resolveWorkflowLabel(workflowId)}</p>
                         <p className="mt-3 text-sm font-medium">{completedWorkflowSteps} of {requestTimelineNodes.length} assigned workflow steps complete</p>
                         <p className="mt-1 text-xs text-muted-foreground">These are the tasks assigned by this workflow. Activation checks below must also be completed before the employee can become active.</p>
                         <div className="mt-3"><OnboardingWorkflowMap nodes={requestTimelineNodes} pendingApprovers={approvalSummary.pendingLabels} /></div>
                       </div>
-                      <div className="rounded-xl border border-border/80 bg-background">
+                      <div className="rounded-lg border border-border bg-background">
                         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/25 px-4 py-3"><div><h3 className="text-sm font-semibold">Activation checks still needed</h3><p className="text-xs text-muted-foreground">Open the relevant workspace for each check. The assigned owner completes it there.</p></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-800">{pendingRequirements.length} remaining</span></header>
                         {!selectedRequestReadiness ? <p className="px-4 py-3 text-sm text-muted-foreground">Readiness information is unavailable. Refresh the workspace to try again.</p> : pendingRequirements.length ? <><div className="divide-y divide-border/70 md:hidden">{pendingRequirements.map((item) => <article key={item.id} className="space-y-2 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><h4 className="min-w-0 break-words text-sm font-semibold">{item.label}</h4><span className={item.status === "blocked" ? "text-sm font-medium text-rose-700" : "text-sm font-medium text-amber-800"}>{item.status === "blocked" ? "Needs attention" : "Awaiting"}</span></div><p className="text-sm text-muted-foreground">Responsible: {item.owner}</p>{item.waiting_reason ? <p className="text-sm text-muted-foreground">Waiting on: {item.waiting_reason}</p> : null}<FluentButton appearance="primary" onClick={() => openWorkspaceRequirement(item.action, item.id)} aria-label={`${requirementActionLabel(item)} for ${item.label}`}>{requirementActionLabel(item)}</FluentButton></article>)}</div><div className="hidden max-w-full overflow-x-auto md:block"><StandardTable className="w-full min-w-[720px] border-collapse text-left text-sm"><caption className="sr-only">Pending activation checks and actions</caption><StandardTableHeader className="bg-muted/20 text-xs text-muted-foreground"><StandardTableRow><StandardTableHead scope="col" className="px-4 py-2 font-semibold">Requirement</StandardTableHead><StandardTableHead scope="col" className="px-3 py-2 font-semibold">Responsible</StandardTableHead><StandardTableHead scope="col" className="px-3 py-2 font-semibold">Status</StandardTableHead><StandardTableHead scope="col" className="px-4 py-2 text-right font-semibold">Action</StandardTableHead></StandardTableRow></StandardTableHeader><StandardTableBody className="divide-y divide-border/70">{pendingRequirements.map((item) => <StandardTableRow key={item.id} className="hover:bg-muted/20"><StandardTableHead scope="row" className="px-4 py-2 text-left font-medium">{item.label}{item.waiting_reason ? <span className="block text-xs font-normal text-muted-foreground">Waiting on: {item.waiting_reason}</span> : null}</StandardTableHead><StandardTableCell className="px-3 py-2 text-muted-foreground">{item.owner}</StandardTableCell><StandardTableCell className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${item.status === "blocked" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{item.status === "blocked" ? "Needs attention" : "Awaiting"}</span></StandardTableCell><StandardTableCell className="px-4 py-2 text-right"><FluentButton appearance="primary" size="small" onClick={() => openWorkspaceRequirement(item.action, item.id)} aria-label={`${requirementActionLabel(item)} for ${item.label}`}>{requirementActionLabel(item)}</FluentButton></StandardTableCell></StandardTableRow>)}</StandardTableBody></StandardTable></div></> : <p className="px-4 py-3 text-sm text-emerald-700">All visible activation requirements are complete.</p>}
                       </div>
@@ -9015,7 +9015,7 @@ export function OnboardingView() {
                       const plannedCompletion = toTimestamp(selectedRequestDetails?.planned_completion_date ?? selectedRequestRow?.planned_completion_date);
                       const workflowStage = isOnboardingDraftStatus(readString(request, ["status", "request_status"])) ? "Waiting for HR to start" : "Workflow started";
                       return <section hidden={workspaceTab !== "overview"} aria-label="Request details and workflow" className="bg-background p-3 xl:col-span-2">
-                        <div className="overflow-hidden rounded-xl border border-border/80 bg-background">
+                        <div className="overflow-hidden rounded-lg border border-border bg-background">
                           <header className="border-b border-border/70 bg-muted/25 px-4 py-3"><h2 className="text-sm font-semibold">Request details</h2></header>
                           <dl className="grid gap-x-8 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
                             <div><dt className="text-xs font-medium text-muted-foreground">Request code</dt><dd className="mt-1 text-sm font-semibold">{requestCode}</dd></div>
@@ -11208,7 +11208,7 @@ export function OnboardingView() {
                       </Button>
                     </div>
                     {workflowForm.step_checklist_items.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border bg-background px-3 py-4 text-center text-xs text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                         No checklist items yet. Add the first item to continue.
                       </div>
                     ) : (

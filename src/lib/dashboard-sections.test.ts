@@ -44,7 +44,7 @@ describe("attendance section selection", () => {
     // The reviewer queue lives under the sidebar "To do" approvals menu.
     expect(urls).not.toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
-      title: "Correction Requests",
+      title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",
     })
   })
@@ -55,7 +55,7 @@ describe("activity section navigation", () => {
     expect(activitySectionTabGroups).toHaveLength(1)
     expect(activitySectionTabGroups[0]?.title).toBeUndefined()
     expect(activitySectionTabGroups[0]?.items.map((item) => item.title)).toEqual([
-      "My activities",
+      "My Activities",
       "Team work",
       "Overview",
       "Reports",
@@ -107,7 +107,7 @@ describe("employee section navigation", () => {
       "Joining & onboarding",
     ])
     expect(employeeSectionTabGroups[0]?.items).toContainEqual({
-      title: "Profile",
+      title: "My Employee Profile",
       url: "/dashboard/me/profile",
     })
     expect(employeeSectionTabGroups[1]?.items).toContainEqual({

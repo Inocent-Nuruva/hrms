@@ -533,12 +533,12 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
           <div>
             <h1 className="text-xl font-semibold tracking-tight">
               {activeTab === "members"
-                ? "Team members"
+                ? "My Team Members"
                 : activeTab === "attendance"
-                  ? "Team attendance"
+                  ? "My Team Attendance"
                   : activeTab === "activity-summary"
-                    ? "Team activity summary"
-                    : "Action items"}
+                    ? "My Team Activity Summary"
+                    : "My Team Actions"}
             </h1>
             <p className="text-sm text-muted-foreground">
               {activeTab === "attendance"

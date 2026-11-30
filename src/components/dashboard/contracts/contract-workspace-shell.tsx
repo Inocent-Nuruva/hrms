@@ -737,7 +737,7 @@ export function ContractWorkspaceShell({
       {contract.status === "DRAFT" ? (
         <section
           id="contract-readiness"
-          className="rounded-xl border border-border bg-background p-4 shadow-xs"
+          className="rounded-lg border border-border bg-background p-4"
         >
           <h2 className="mb-2 text-sm font-semibold">{m.readiness}</h2>
           {!readiness ? (
@@ -754,7 +754,7 @@ export function ContractWorkspaceShell({
           )}
         </section>
       ) : null}
-      <section className="rounded-xl border border-border bg-background p-4 shadow-xs">
+      <section className="rounded-lg border border-border bg-background p-4">
         <h2 className="mb-2 text-sm font-semibold">
           {m.overrides} ({summaryOverrides.length})
         </h2>
@@ -920,9 +920,9 @@ export function ContractWorkspaceShell({
         readiness={readiness}
         onFocusField={focusField}
       />
-      <header className="rounded-xl border border-border bg-background shadow-sm">
+      <header className="-mx-4 -mt-5 border-b border-border sm:-mx-6 sm:-mt-6">
         {/* Row 1: breadcrumb + identity on the left, actions on the right */}
-        <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-6">
           <div className="grid min-w-0 gap-1">
             <Link
               href="/dashboard/employees/contracts"
@@ -932,7 +932,7 @@ export function ContractWorkspaceShell({
             </Link>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <FileText className="size-5 shrink-0 text-primary" aria-hidden />
-              <h1 className="truncate text-lg font-semibold leading-tight">
+              <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
                 {draft
                   ? ((legacy
                       ? direct.state?.legacyValues.title
@@ -1070,7 +1070,7 @@ export function ContractWorkspaceShell({
         </div>
 
         {/* Row 2: progress stepper + readiness */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <ol
             className="flex min-w-0 flex-1 flex-wrap items-center gap-y-2 text-xs sm:text-sm"
             aria-label={m.progress}
@@ -1254,7 +1254,7 @@ export function ContractWorkspaceShell({
         </p>
       ) : null}
       {contract.status === "DRAFT" && contract.particulars?.mode !== "live" ? (
-        <section className="rounded-xl border border-border bg-background p-4 shadow-xs">
+        <section className="rounded-lg border border-border bg-background p-4">
           <strong>{m.legacyDraft}</strong>
           <p>{m.legacyNotice}</p>
         </section>
@@ -1309,7 +1309,7 @@ export function ContractWorkspaceShell({
             <section
               key={group}
               id={`section-${group.replace(/[^a-z]+/gi, "-").toLowerCase()}`}
-              className="scroll-mt-4 rounded-xl border border-border bg-background p-5 shadow-xs"
+              className="scroll-mt-4 rounded-lg border border-border bg-background p-4"
             >
               <h2 className="mb-4 flex items-center gap-2 border-b border-border pb-3 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-primary" aria-hidden />{group}</h2>
               {group === "Parties" && draft && direct.state ? (

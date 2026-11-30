@@ -156,7 +156,7 @@ export function ContractWorkspaceClauses({
                 if (dragged !== null) move(dragged, index);
                 setDragged(null);
               }}
-              className={`group grid gap-2 rounded-lg border bg-background p-3 shadow-xs transition-shadow hover:shadow-sm ${section.enabled === false ? "border-dashed border-border opacity-70" : "border-border"}`}
+              className={`group grid gap-2 rounded-lg border bg-background p-4 transition-colors hover:border-primary/40 ${section.enabled === false ? "border-dashed border-border opacity-70" : "border-border"}`}
             >
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span

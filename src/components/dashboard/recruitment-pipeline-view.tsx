@@ -272,7 +272,7 @@ export function RecruitmentPipelineView() {
           </Button>
 
           <section className="rounded-lg border border-border bg-background">
-            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-semibold text-foreground">{value(request, "jobTitle")}</h3>
@@ -286,13 +286,13 @@ export function RecruitmentPipelineView() {
                 {requestStatus === "POSTED" ? <Button className="h-9" variant="outline" onClick={() => void command(`requests/${requestId}/close`)} disabled={busy}>Close vacancy</Button> : null}
               </div>
             </div>
-            <dl className="grid grid-cols-2 gap-4 border-b border-border p-4 sm:grid-cols-3 sm:p-5">
+            <dl className="grid grid-cols-2 gap-4 border-b border-border p-4 sm:grid-cols-3">
               <Fact label="Vacancies" value={value(request, "vacancies") || "1"} />
               <Fact label="Monthly budget" value={`TZS ${Number(request.budgetAmount ?? 0).toLocaleString()}`} />
               <Fact label="Posting closes" value={request.closesOn ? String(request.closesOn).slice(0, 10) : "Not set"} />
             </dl>
             {value(request, "jobDescription") ? (
-              <div className="p-4 sm:p-5">
+              <div className="p-4">
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">Job description</p>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{value(request, "jobDescription")}</p>
               </div>
@@ -333,7 +333,7 @@ export function RecruitmentPipelineView() {
 
           {candidate ? (
             <section aria-label="Candidate" className="rounded-lg border border-border bg-background">
-              <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
                   <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials(`${value(candidate, "firstName")} ${value(candidate, "lastName")}`)}</span>
                   <div className="min-w-0">
@@ -344,11 +344,11 @@ export function RecruitmentPipelineView() {
                 <StatusTag value={candidateStatus} />
               </div>
 
-              <div className="border-b border-border p-4 sm:p-5">
+              <div className="border-b border-border p-4">
                 <CandidateProgress status={candidateStatus} />
               </div>
 
-              <div className="flex flex-col gap-4 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 p-4">
                 {candidate.interview || candidate.checks || candidate.invitationId ? (
                   <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {candidate.interview ? <Fact label="Interview" value={[String((candidate.interview as AdminRecord).scheduled_at ?? "").replace("T", " ").slice(0, 16), String((candidate.interview as AdminRecord).location ?? "")].filter(Boolean).join(" · ")} /> : null}
@@ -405,7 +405,7 @@ export function RecruitmentPipelineView() {
               </div>
             </section>
           ) : candidates.length ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Select a candidate to see their progress and next steps.</p>
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">Select a candidate to see their progress and next steps.</p>
           ) : null}
         </> : (
           <EmptyState icon={<BriefcaseBusiness className="size-5" />} title="Select a hiring request" text="Its details, candidates and next steps appear here." />

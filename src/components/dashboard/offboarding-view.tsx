@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell";
 import { ResizableTable } from "@/components/ui/resizable-table";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, RefreshCw } from "lucide-react";
@@ -106,7 +106,6 @@ import { DatePickerPresets } from "@/components/ui/date-picker-presets";
 import { DateTimeInput } from "@/components/ui/date-time-input";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications";
-import { pageBleedClass } from "@/components/dashboard/talent-visuals";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -228,7 +227,7 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-border px-6 py-10 text-center">
+    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
       <p className="text-sm font-medium text-foreground">{title}</p>
       <p className="mt-1 max-w-md text-xs text-muted-foreground">
         {description}
@@ -2378,14 +2377,8 @@ export function OffboardingView() {
           ]) === selfEmployeeId)));
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "flex min-w-0 flex-col overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title={isEmployeeMode ? "My Offboarding" : "Offboarding"}
         description={
           canManage
@@ -2393,81 +2386,31 @@ export function OffboardingView() {
             : "Submit and track your exit request, plus any tasks or clearances assigned to you."
         }
         stats={[{ label: requests.length === 1 ? "Request" : "Requests", value: requests.length }]}
+        withTabs
       />
 
-      <div className="inline-flex w-full flex-wrap items-center gap-1 border-b border-border bg-muted/[0.12] px-3">
-        <button
-          type="button"
-          onClick={() => setTab("requests")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "requests"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {isEmployeeMode ? "My requests" : "Requests"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-approvals")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-approvals"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My approvals
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-tasks")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-tasks"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My tasks
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-clearances")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-clearances"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My clearances
-        </button>
-        {canViewWorkflows ? (
-          <button
-            type="button"
-            onClick={() => setTab("workflows")}
-            className={cn(
-              "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-              tab === "workflows"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            Workflows
-          </button>
-        ) : null}
-      </div>
+      <PageShellTabs
+        ariaLabel="Offboarding sections"
+        idPrefix="offboarding"
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "requests" as Tab, label: isEmployeeMode ? "My requests" : "Requests" },
+          { id: "my-approvals" as Tab, label: "My approvals" },
+          { id: "my-tasks" as Tab, label: "My tasks" },
+          { id: "my-clearances" as Tab, label: "My clearances" },
+          ...(canViewWorkflows ? [{ id: "workflows" as Tab, label: "Workflows" }] : []),
+        ]}
+      />
 
       {error ? (
-        <div className="border-b border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-xs text-destructive">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300 sm:px-6">
           {error}
         </div>
       ) : null}
 
       {tab === "requests" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               {isEmployeeMode
@@ -2879,7 +2822,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "my-approvals" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Approvals waiting on you
@@ -2999,7 +2942,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "my-tasks" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Tasks assigned to you
@@ -3092,7 +3035,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "my-clearances" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Clearances assigned to you
@@ -3166,7 +3109,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "workflows" && canViewWorkflows ? (
-        <div className="flex flex-col gap-4 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground">
@@ -3265,7 +3208,7 @@ export function OffboardingView() {
               </div>
 
               {/* Selected workflow detail */}
-              <div className="min-w-0 rounded-xl border border-border/70 bg-background">
+              <div className="min-w-0 rounded-lg border border-border bg-background">
                 {selectedWorkflow ? (
                   <div className="flex flex-col gap-4 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3">
@@ -3815,7 +3758,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-3">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4029,7 +3972,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4332,7 +4275,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4617,7 +4560,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Approvals
@@ -4734,7 +4677,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Audit log
@@ -4809,7 +4752,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4960,7 +4903,7 @@ export function OffboardingView() {
                   </div>
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5182,7 +5125,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5411,7 +5354,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5683,7 +5626,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Generated letters
@@ -5754,7 +5697,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -6026,6 +5969,6 @@ export function OffboardingView() {
           </DialogFooter>
         </DialogPopup>
       </Dialog>
-    </section>
+    </PageShell>
   );
 }

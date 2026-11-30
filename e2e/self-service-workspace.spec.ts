@@ -155,7 +155,7 @@ for (const [device, width, height] of [
       await expect(page).toHaveURL(/\/dashboard\/to-do$/)
       const queues = page.getByRole("navigation", { name: "To do queues" })
       await expect(
-        queues.getByRole("link", { name: "Employee Requests" })
+        queues.getByRole("link", { name: "Requests Awaiting My Action" })
       ).toBeVisible()
       await expect(
         queues.getByRole("link", { name: "Review recommendations" })

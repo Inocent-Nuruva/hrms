@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils"
  * The layout standard for HR workspace pages (invite, registration,
  * onboarding, contracts, letters, salary approvals, recruitment and the
  * employee profile). One width, one spacing scale, so every page lines up:
- * - card: max 80rem wide, centred, 2px-radius bordered card
+ * - card: 100% of the content width on every device, bordered card
  * - space below the section menu: 16px (phone) / 24px (tablet and up)
  * - space below the card: 24px (phone/tablet) / 40px (desktop)
  * - horizontal content padding: 16px (phone) / 24px (tablet and up)
  * Each page has exactly one home; pages are linked, never embedded in another.
  */
-export const PAGE_SHELL_WIDTH = "max-w-7xl"
+export const PAGE_SHELL_WIDTH = "max-w-full"
 
 export function PageShell({
   children,

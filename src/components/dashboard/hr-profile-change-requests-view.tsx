@@ -14,7 +14,6 @@ import {
   actionButtonClass,
   asRecord,
   formatDate,
-  pageBleedClass,
   prettify,
   readString,
   rowId,
@@ -53,7 +52,7 @@ import {
 import { useForbiddenRouteGuard, useLeaveIfForbidden } from "@/hooks/use-forbidden-route-guard"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { HrProfileRecordApprovals } from "@/components/dashboard/profile-records/profile-records"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 
 function readStoredToken() {
@@ -635,14 +634,8 @@ export function HrProfileChangeRequestsView() {
   if (!canAccess) return null
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "min-w-0 overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title="Profile changes"
         description="Review employee change requests and return incomplete submissions"
         actions={
@@ -690,7 +683,7 @@ export function HrProfileChangeRequestsView() {
           })}
         </div>
       </div>
-      <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-2">
+      <div className="flex items-center justify-end gap-2 border-b border-border px-4 py-2 sm:px-6">
         <SearchToggleField value={search} onChange={setSearch} placeholder="Search employee or change" active={Boolean(search.trim())} />
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -729,7 +722,7 @@ export function HrProfileChangeRequestsView() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {error ? <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">{error}</div> : null}
+      {error ? <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 sm:px-6 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">{error}</div> : null}
       <div className="min-w-0">
         <ResizableTable
           title="Profile change requests"
@@ -741,7 +734,7 @@ export function HrProfileChangeRequestsView() {
           storageKey="hr-profile-change-requests"
           compact
           modern
-          toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-3 py-2"
+          toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
           frameClassName="rounded-none border-0 shadow-none"
           onRowSelect={(_, row) => {
             if (!row) return
@@ -912,6 +905,6 @@ export function HrProfileChangeRequestsView() {
         </p>
         <HrProfileRecordApprovals token={readStoredToken()} />
       </div>
-    </section>
+    </PageShell>
   )
 }

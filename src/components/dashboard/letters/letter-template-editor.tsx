@@ -116,7 +116,9 @@ export function LetterTemplateEditor({
     if (Object.keys(next).length) return
     setBusy(true)
     try {
-      const saved = current ? await updateLetterTemplate(token, current.id, form) : await createLetterTemplate(token, form)
+      const update: LetterTemplateInput = { ...form }
+      delete update.letter_type
+      const saved = current ? await updateLetterTemplate(token, current.id, update) : await createLetterTemplate(token, form)
       setCurrent(saved)
       toast.success(current ? `Saved as version ${saved.current_version}` : "Template created")
       onSaved(saved)

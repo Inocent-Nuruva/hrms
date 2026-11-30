@@ -3910,7 +3910,7 @@ export function EmployeeRegisterForm() {
                 </div>
 
                 {isRegisteringOthers && !isInviteMode && canConfigureEmployeeProvisioning ? (
-                  <div className="mt-8 rounded-xl border border-border bg-muted/40 p-4 sm:p-5">
+                  <div className="mt-8 rounded-lg border border-border bg-background p-4">
                     <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex items-start gap-2">
                         <div>
@@ -4074,7 +4074,7 @@ export function EmployeeRegisterForm() {
 
                         {isOnboardingStatus ? (
                         <>
-                        <div className="grid gap-4 rounded-xl border border-border bg-card p-4 md:grid-cols-2">
+                        <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
                           <div className="md:col-span-2">
                             <p className="text-sm font-semibold text-foreground">Attendance assignment</p>
                             <p className="mt-1 text-xs text-muted-foreground">
@@ -4113,7 +4113,7 @@ export function EmployeeRegisterForm() {
                         </div>
 
                         {onboarding.attendanceMode === "shift" ? (
-                          <div className="grid gap-4 rounded-xl border border-border bg-card p-4 md:grid-cols-2">
+                          <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
                             <div className="md:col-span-2">
                               <p className="text-sm font-medium text-foreground">Shift assignment</p>
                               <p className="text-xs text-muted-foreground">
@@ -4208,7 +4208,7 @@ export function EmployeeRegisterForm() {
                         ) : null}
 
                         {onboarding.attendanceMode === "timetable" ? (
-                          <div className="grid gap-4 rounded-xl border border-border bg-card p-4 md:grid-cols-2">
+                          <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
                             <div className="md:col-span-2">
                               <p className="text-sm font-medium text-foreground">Timetable assignment</p>
                               <p className="text-xs text-muted-foreground">
@@ -4263,7 +4263,7 @@ export function EmployeeRegisterForm() {
                           </div>
                         ) : null}
 
-                        {canConfigureTechnicalAccess ? <div className="rounded-xl border border-border bg-card p-4">
+                        {canConfigureTechnicalAccess ? <div className="rounded-lg border border-border bg-background p-4">
                           <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
                             <div className="space-y-1">
                               <p className="text-sm font-medium text-foreground">Device and access control setup</p>
@@ -4522,7 +4522,7 @@ export function EmployeeRegisterForm() {
                   ) : null}
 
                   {contacts.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       <p className="text-sm text-muted-foreground">No contacts added.</p>
                       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={openAddContactDialog}>
                         <PlusIcon />
@@ -4532,7 +4532,7 @@ export function EmployeeRegisterForm() {
                   ) : (
                     <div className="grid gap-4">
                       {contacts.map((contact, index) => (
-                        <div key={`contact-${index}`} className="rounded-md border border-border/80 bg-card p-3">
+                        <div key={`contact-${index}`} className="rounded-lg border border-border bg-background p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="grid gap-1">
                               <div className="flex items-center gap-2">
@@ -4601,7 +4601,7 @@ export function EmployeeRegisterForm() {
                     ) : null}
                   </div>
                   {addresses.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       <p className="text-sm text-muted-foreground">No addresses added.</p>
                       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={addAddress}>
                         <PlusIcon />
@@ -4610,7 +4610,7 @@ export function EmployeeRegisterForm() {
                     </div>
                   ) : (
                     addresses.map((address, index) => (
-                      <div key={`address-${index}`} className="rounded-md border border-border/80 bg-card p-3">
+                      <div key={`address-${index}`} className="rounded-lg border border-border bg-background p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="grid gap-1">
                             <p className="text-sm font-medium">Address {index + 1}</p>
@@ -4673,7 +4673,7 @@ export function EmployeeRegisterForm() {
                     ) : null}
                   </div>
                   {relatives.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       <p className="text-sm text-muted-foreground">No relatives added.</p>
                       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={addRelative}>
                         <PlusIcon />
@@ -4682,7 +4682,7 @@ export function EmployeeRegisterForm() {
                     </div>
                   ) : (
                     relatives.map((relative, index) => (
-                      <div key={`relative-${index}`} className="rounded-md border border-border/80 bg-card p-3">
+                      <div key={`relative-${index}`} className="rounded-lg border border-border bg-background p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="grid gap-1">
                             <p className="text-sm font-medium">Relative {index + 1}</p>
@@ -4747,7 +4747,7 @@ export function EmployeeRegisterForm() {
                     ) : null}
                   </div>
                   {identifications.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       <p className="text-sm text-muted-foreground">No identifications added.</p>
                       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={addIdentification}>
                         <PlusIcon />
@@ -4756,7 +4756,7 @@ export function EmployeeRegisterForm() {
                     </div>
                   ) : (
                     identifications.map((idDoc, index) => (
-                      <div key={`id-doc-${index}`} className="rounded-md border border-border/80 bg-card p-3">
+                      <div key={`id-doc-${index}`} className="rounded-lg border border-border bg-background p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="grid gap-1">
                             <p className="text-sm font-medium">Identification {index + 1}</p>
@@ -4816,7 +4816,7 @@ export function EmployeeRegisterForm() {
                     ) : null}
                   </div>
                   {bankAccounts.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       <p className="text-sm text-muted-foreground">No bank accounts added.</p>
                       <Button type="button" size="sm" variant="outline" className="mt-3" onClick={addBankAccount}>
                         <PlusIcon />
@@ -4825,7 +4825,7 @@ export function EmployeeRegisterForm() {
                     </div>
                   ) : (
                     bankAccounts.map((bank, index) => (
-                      <div key={`bank-${index}`} className="rounded-md border border-border/80 bg-card p-3">
+                      <div key={`bank-${index}`} className="rounded-lg border border-border bg-background p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="grid gap-1">
                             <p className="text-sm font-medium">Bank Account {index + 1}</p>
@@ -4887,13 +4887,13 @@ export function EmployeeRegisterForm() {
                     </Button>
                   </div>
                   {academicQualifications.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       No academic qualifications. Add using the button above to include full details from the API
                       payload.
                     </div>
                   ) : (
                     academicQualifications.map((a, index) => (
-                      <div key={`acad-${index}`} className="rounded-md border border-border/80 bg-card p-3 text-sm">
+                      <div key={`acad-${index}`} className="rounded-lg border border-border bg-background p-4 text-sm">
                         <div className="flex justify-between">
                           <div>
                             <div className="font-medium">
@@ -4932,12 +4932,12 @@ export function EmployeeRegisterForm() {
                     </Button>
                   </div>
                   {professionalQualifications.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       No professional qualifications added.
                     </div>
                   ) : (
                     professionalQualifications.map((p, index) => (
-                      <div key={`prof-${index}`} className="rounded-md border border-border/80 bg-card p-3 text-sm">
+                      <div key={`prof-${index}`} className="rounded-lg border border-border bg-background p-4 text-sm">
                         <div className="flex justify-between">
                           <div>
                             <div className="font-medium">{p.programmeName || p.issuingOrganization || "Programme"}</div>
@@ -4972,12 +4972,12 @@ export function EmployeeRegisterForm() {
                     </Button>
                   </div>
                   {experienceDetails.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border/80 bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
                       No prior experience entries.
                     </div>
                   ) : (
                     experienceDetails.map((e, index) => (
-                      <div key={`exp-${index}`} className="rounded-md border border-border/80 bg-card p-3 text-sm">
+                      <div key={`exp-${index}`} className="rounded-lg border border-border bg-background p-4 text-sm">
                         <div className="flex justify-between">
                           <div>
                             <div className="font-medium">

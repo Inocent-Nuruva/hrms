@@ -1050,7 +1050,7 @@ export function EmployeeInviteView() {
       ) : null}
 
       {error ? (
-        <div role="alert" className="mx-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:mx-6">
+        <div role="alert" className="mx-4 mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300 sm:mx-6">
           {error}
         </div>
       ) : null}

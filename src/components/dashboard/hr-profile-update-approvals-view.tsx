@@ -22,7 +22,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   Select,
@@ -55,7 +55,6 @@ import { cn } from "@/lib/utils"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useForbiddenRouteGuard } from "@/hooks/use-forbidden-route-guard"
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
-import { pageBleedClass } from "@/components/dashboard/talent-visuals"
 
 type ChangeRow = {
   field: string
@@ -1023,14 +1022,8 @@ export function HrProfileUpdateApprovalsView() {
     : ""
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "min-w-0 overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title="Profile updates"
         description="Review employee updates before they are applied to official records"
         actions={
@@ -1048,13 +1041,13 @@ export function HrProfileUpdateApprovalsView() {
       />
 
       {error ? (
-        <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 sm:px-6 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
       <div className="min-w-0 max-w-full space-y-2 py-3">
-        <div className="flex min-w-0 max-w-full flex-col gap-2 px-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="flex min-w-0 max-w-full flex-col gap-2 px-4 sm:px-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
           <div className="min-w-0 max-w-full">
             <h3 className="text-sm font-semibold tracking-tight text-foreground">Requests</h3>
             <p className="text-xs text-muted-foreground">
@@ -1392,6 +1385,6 @@ export function HrProfileUpdateApprovalsView() {
           </div>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </PageShell>
   )
 }

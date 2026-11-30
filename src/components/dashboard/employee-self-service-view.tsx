@@ -5131,7 +5131,7 @@ export function EmployeePromotionView() {
       <HeroBand
         variant="dashboard"
         eyebrow="My movements"
-        title="Promotions & movements"
+        title="My Promotion"
         identityInline
         identity={(
           <div className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-sky-50 via-blue-50 to-violet-100 ring-1 ring-blue-100 dark:from-sky-950/40 dark:via-blue-950/40 dark:to-violet-950/50 dark:ring-blue-900">
@@ -5556,7 +5556,7 @@ export function EmployeePayrollView() {
             <PersonMoney20Regular className="size-9 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">My payroll</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">My Payroll</h1>
                 <FluentBadge
                   appearance="ghost"
                   color={latestStatus ? latestBadgeColor : "warning"}

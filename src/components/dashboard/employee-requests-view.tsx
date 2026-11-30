@@ -84,31 +84,31 @@ const TAB_COPY: Record<
   { title: string; description: string; empty: string; table: string }
 > = {
   actions: {
-    title: "Waiting on you",
+    title: "Requests Awaiting My Action",
     description: "Approvals, tasks, and follow-ups that need your attention.",
     empty: "Nothing is waiting on you right now.",
     table: "Your to-do list",
   },
   timeline: {
-    title: "Request history",
+    title: "My Request History",
     description: "Leave, documents, profile updates, and other requests you have sent.",
     empty: "You have not sent any requests yet.",
     table: "Your requests",
   },
   documents: {
-    title: "My documents",
+    title: "My Documents",
     description: "Keep copies of your ID, certificates, and other files HR may need.",
     empty: "No documents uploaded yet.",
     table: "Uploaded files",
   },
   "profile-changes": {
-    title: "Update my details",
+    title: "My Profile Changes",
     description: "Ask HR to change your name, phone, address, or emergency contact.",
     empty: "You have not asked HR to change your details yet.",
     table: "Change requests",
   },
   resignation: {
-    title: "Leave the company",
+    title: "My Resignation",
     description: "Tell HR your last working day. Someone will review this before it is final.",
     empty: "",
     table: "",

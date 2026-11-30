@@ -619,7 +619,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">My field work</p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight">
-            {activeTab === "visits" ? "Visits" : activeTab === "plans" ? "Visit plans" : "Follow-ups"}
+            {activeTab === "visits" ? "My Field Visits" : activeTab === "plans" ? "My Field Plans" : "My Field Follow-ups"}
           </h1>
           {activeTab !== "visits" ? (
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">

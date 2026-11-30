@@ -78,8 +78,9 @@ function deleteMyDocument(token: string, id: number) {
   return adminRequest<unknown>(`/api/employees/me/documents/${id}`, { method: "DELETE", token })
 }
 
-async function downloadMyDocument(token: string, id: number, fileName: string) {
-  const response = await fetch(buildUrl(`/api/employees/me/documents/${id}/download`), {
+async function downloadMyDocument(token: string, id: number, fileName: string, isLetter = false) {
+  const path = isLetter ? `/api/me/documents/${id}/download` : `/api/employees/me/documents/${id}/download`
+  const response = await fetch(buildUrl(path), {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   })
@@ -104,7 +105,20 @@ export function MyDocumentsSection({ token }: { token: string }) {
     if (!token) return
     setLoading(true)
     try {
-      setDocuments(await listMyDocuments(token))
+      const profileDocuments = await listMyDocuments(token)
+      let issuedDocuments: AdminRecord[] = []
+      try {
+        issuedDocuments = unwrapList(await adminRequest<unknown>("/api/me/documents", { token }))
+      } catch {
+        toast.error("Could not load issued letter documents.")
+      }
+      const letters = issuedDocuments.filter((record) => record.is_employee_letter === true).map((record) => ({
+        ...record,
+        type: record.document_type,
+        uploaded_at: record.created_at,
+        can_modify: false,
+      }))
+      setDocuments([...profileDocuments, ...letters])
     } catch (error) {
       toast.error(errorText(error))
     } finally {
@@ -192,14 +206,14 @@ export function MyDocumentsSection({ token }: { token: string }) {
               record.can_modify ? null : "Added by HR",
             ].filter(Boolean)
             return (
-              <li key={id} className="flex items-center gap-3 px-3 py-2">
+              <li key={`${record.is_employee_letter ? "letter" : "profile"}-${id}`} className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <button
                     type="button"
                     title="Download"
                     className="block max-w-full truncate text-left text-sm font-medium hover:underline"
                     onClick={() =>
-                      void downloadMyDocument(token, id, String(record.original_file_name ?? name)).catch((error) =>
+                      void downloadMyDocument(token, id, String(record.original_file_name ?? name), record.is_employee_letter === true).catch((error) =>
                         toast.error(errorText(error)),
                       )
                     }

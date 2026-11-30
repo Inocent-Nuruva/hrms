@@ -22,7 +22,7 @@ export default defineConfig({
     ? {
         command: useProductionServer
           ? "node .next/standalone/server.js"
-          : `npx next dev --webpack --disable-source-maps -p ${localURL.port || "3000"}`,
+          : `npx next dev ${process.env.PLAYWRIGHT_DEV_BUNDLER === "turbo" ? "--turbopack" : "--webpack"} --disable-source-maps -p ${localURL.port || "3000"}`,
         env: useProductionServer
           ? { PORT: localURL.port || "3000", HOSTNAME: localURL.hostname }
           : undefined,

@@ -1486,12 +1486,12 @@ function FloatingFlowPanel({
   return (
     <div
       className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl p-px shadow-lg dark:shadow-none",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg p-px",
         className,
       )}
     >
       <BorderBeam duration={5} colorFrom="#ffffff" colorTo="#a5b4fc" />
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[11px] bg-card text-card-foreground">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[7px] bg-card text-card-foreground">
         {children}
       </div>
     </div>
@@ -1926,7 +1926,7 @@ function BatchDetailsBody({
         className={cn(
           "min-w-0",
           dense
-            ? "space-y-1 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2"
+            ? "space-y-1 rounded-lg border border-border bg-muted/20 px-2.5 py-2"
             : "space-y-2 border-b border-border pb-4 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-5",
         )}
       >
@@ -3173,7 +3173,7 @@ export function EmployeeImportView() {
                       {/* Scrollable body: validation + rows */}
                       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5">
                         {(previewIssues.length > 0 || previewHasProblems) && (
-                          <div className="rounded-lg border border-border/60 bg-muted/15 px-2.5 py-2">
+                          <div className="rounded-lg border border-border bg-muted/15 px-2.5 py-2">
                             <IssueTable
                               issues={previewIssues}
                               emptyTitle="Looks good"
@@ -3264,7 +3264,7 @@ export function EmployeeImportView() {
                             </Select>
                           </div>
 
-                          <div className="max-h-[min(40vh,16rem)] overflow-auto rounded-lg border border-border/60">
+                          <div className="max-h-[min(40vh,16rem)] overflow-auto rounded-lg border border-border">
                             <StandardTable className="min-w-full text-[11px]">
                               <StandardTableHeader className="sticky top-0 z-[1] bg-muted/90 backdrop-blur">
                                 <StandardTableRow className="border-b border-border/60 text-left text-muted-foreground">
@@ -3584,7 +3584,7 @@ export function EmployeeImportView() {
                 <>
                   {loadingPreviewBatchId === viewedBatch.batchId ||
                   viewedPreviewDetails ? (
-                    <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                    <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-[11px] font-medium text-muted-foreground">
@@ -3639,7 +3639,7 @@ export function EmployeeImportView() {
                             emptyTone="success"
                           />
 
-                          <div className="max-h-64 overflow-auto rounded-xl border border-border/60">
+                          <div className="max-h-64 overflow-auto rounded-lg border border-border">
                             <StandardTable className="min-w-full text-xs">
                               <StandardTableHeader className="sticky top-0 bg-background/95 backdrop-blur">
                                 <StandardTableRow className="border-b border-border/60 text-left text-muted-foreground">

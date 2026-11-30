@@ -416,7 +416,7 @@ export function TeamRecommendationsView({
     <main className="min-w-0 space-y-5 p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">
-          {review ? "Review recommendations" : "Team recommendations"}
+          {review ? "Review recommendations" : "My Team Recommendations"}
         </h1>
         <Button variant="outline" onClick={() => refresh()}>
           Refresh

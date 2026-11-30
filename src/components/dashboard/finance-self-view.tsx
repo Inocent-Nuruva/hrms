@@ -1338,7 +1338,7 @@ export function FinanceSelfView() {
             <Wallet24Regular className="size-9 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Loans &amp; advances</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">My Loans &amp; Advances</h1>
                 <FluentBadge
                   appearance="ghost"
                   color="informative"

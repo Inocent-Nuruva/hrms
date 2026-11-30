@@ -32,6 +32,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
+import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/dashboard/employee-profile/profile-record-views";
+import { readStorage, subscribeStorage, writeStorageBatch } from "@/lib/local-storage-store";
 import {
   EmployeeAccessRemovalDialog,
   type EmployeeAccessRemovalTarget,
@@ -91,8 +93,7 @@ import {
   permanentDeleteSummary,
 } from "@/lib/employee-permanent-delete";
 import { toast } from "@/components/ui/fluent-toast-store";
-import { pageBleedClass } from "@/components/dashboard/talent-visuals";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell";
 import { cn } from "@/lib/utils";
 import { FormField } from "@/components/ui/form-field";
 
@@ -457,10 +458,30 @@ function writeSnapshot(cacheKey: string, snapshot: EmployeeListSnapshot) {
   } catch {}
 }
 
+const DIRECTORY_VIEW_STORAGE_KEY = "hrms.employees.directoryView";
+
+/** Card/List choice for the employee directory, remembered per browser. */
+function useDirectoryView(): [ProfileRecordView, (view: ProfileRecordView) => void] {
+  const view = React.useSyncExternalStore(
+    subscribeStorage,
+    () => (readStorage(DIRECTORY_VIEW_STORAGE_KEY) === "cards" ? "cards" : "list"),
+    () => "list" as const,
+  );
+  const setView = React.useCallback((next: ProfileRecordView) => {
+    try {
+      writeStorageBatch({ [DIRECTORY_VIEW_STORAGE_KEY]: next });
+    } catch {
+      // Storage blocked: the choice simply isn't remembered.
+    }
+  }, []);
+  return [view, setView];
+}
+
 export function EmployeesListView({
   directoryMode = "current",
 }: EmployeesListViewProps = {}) {
   const router = useRouter();
+  const [directoryView, setDirectoryView] = useDirectoryView();
   const actor = useDashboardActor();
   const [query, setQuery] = React.useState(DEFAULT_QUERY);
   const [rows, setRows] = React.useState<AdminRecord[]>([]);
@@ -1374,14 +1395,8 @@ export function EmployeesListView({
   );
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title={directoryMode === "inactive" ? "Inactive employees" : "All employees"}
         description={
           directoryMode === "inactive"
@@ -1404,7 +1419,7 @@ export function EmployeesListView({
       <p className="sr-only">{rows.length} shown</p>
 
       {error ? (
-        <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 sm:px-6 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -1455,7 +1470,7 @@ export function EmployeesListView({
           });
         }
         return (
-          <div className="border-b border-border bg-muted/[0.12] px-3 py-3">
+          <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
             <div className="rounded-md border border-border bg-background p-3 shadow-sm">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -1599,6 +1614,7 @@ export function EmployeesListView({
         onSelectedRowIdsChange={setSelectedEmployeeIds}
         loading={loading}
         storageKey="employees"
+        layout={directoryView === "cards" ? "cards" : "auto"}
         enableAnimations
         enableColumnVisibility
         compact
@@ -1609,7 +1625,7 @@ export function EmployeesListView({
         totalItems={total}
         onPageChange={setPage}
         className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-3 py-2"
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
         frameClassName="rounded-none border-0 shadow-none"
         fluent
         toolbarActions={
@@ -1629,6 +1645,7 @@ export function EmployeesListView({
                 Archive ({selectedEmployees.length})
               </Button>
             ) : null}
+            <ProfileRecordViewToggle view={directoryView} onChange={setDirectoryView} label="Employees" />
             <Button
               type="button"
               variant="outline"
@@ -1943,6 +1960,6 @@ export function EmployeesListView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </PageShell>
   );
 }

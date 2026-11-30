@@ -4,6 +4,7 @@ import * as React from "react"
 import { useParams } from "next/navigation"
 
 import { ContractDetailView } from "@/components/dashboard/contracts/contract-detail"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { readAccessToken } from "@/lib/contracts-api"
 
 /** HR contract detail: draft editing, signing, verification, renewals. */
@@ -15,7 +16,11 @@ export default function EmployeeContractDetailPage() {
   if (!token || !Number.isInteger(id)) return null
   return (
     <React.Suspense fallback={null}>
-      <ContractDetailView contractId={id} token={token} />
+      <PageShell>
+        <PageShellBody>
+          <ContractDetailView contractId={id} token={token} />
+        </PageShellBody>
+      </PageShell>
     </React.Suspense>
   )
 }

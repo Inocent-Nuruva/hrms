@@ -4,7 +4,7 @@
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
-    "dev": "next dev --webpack --disable-source-maps",
+    "dev": "next dev --turbopack --disable-source-maps",
     "dev:turbo": "next dev --turbopack --disable-source-maps",
     "dev:webpack": "next dev --webpack --disable-source-maps",
     "desktop": "electron .",
