@@ -357,6 +357,7 @@ export function EmployeeIdentitySheet({
     <ProfileSidePanel
       open={open}
       onOpenChange={onOpenChange}
+      busy={identitySubmitting}
       title="Update profile"
       description="Update account details and keep branch, department, position, manager, grade, and cost center in sync."
       footer={

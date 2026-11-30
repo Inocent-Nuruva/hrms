@@ -7,13 +7,10 @@ import {
   Input,
   MessageBar,
   MessageBarBody,
-  OverlayDrawer,
-  DrawerHeader,
-  DrawerHeaderTitle,
-  DrawerBody,
   Spinner,
   Switch,
 } from "@fluentui/react-components";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { DateInput } from "@/components/ui/date-input";
 import {
   listEmployeePayrollProfiles,
@@ -223,23 +220,33 @@ export function OnboardingPayrollDrawer({
     }
   };
   return (
-    <OverlayDrawer
+    <AppDrawer
       open
-      position="end"
-      size="medium"
-      onOpenChange={(_, data) => {
-        if (!data.open) void close();
+      size="md"
+      title="Payroll setup"
+      description={employeeName}
+      busy={saving}
+      onOpenChange={(next) => {
+        if (!next) void close();
       }}
+      bodyClassName="flex flex-col gap-4"
+      footer={
+        <>
+          <Button disabled={saving} onClick={() => void close()}>
+            Close
+          </Button>
+          {canEdit && !loading ? (
+            <Button
+              appearance="primary"
+              disabled={saving || !dirty}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save payroll setup"}
+            </Button>
+          ) : null}
+        </>
+      }
     >
-      <DrawerHeader>
-        <DrawerHeaderTitle
-          action={<Button onClick={() => void close()}>Close</Button>}
-        >
-          Payroll setup
-        </DrawerHeaderTitle>
-        <p>{employeeName}</p>
-      </DrawerHeader>
-      <DrawerBody className="flex flex-col gap-4 !pb-6">
         {error ? (
           <MessageBar intent="error">
             <MessageBarBody>
@@ -351,22 +358,11 @@ export function OnboardingPayrollDrawer({
                 Review bank details in employee profile (new tab)
               </a>
             ) : null}
-            {canEdit ? (
-              <Button
-                appearance="primary"
-                size="large"
-                className="min-h-10 w-full shrink-0"
-                disabled={saving || !dirty}
-                onClick={() => void save()}
-              >
-                {saving ? "Saving…" : "Save payroll setup"}
-              </Button>
-            ) : (
+            {canEdit ? null : (
               <p>Payroll management permission is required to edit.</p>
             )}
           </>
         )}
-      </DrawerBody>
-    </OverlayDrawer>
+    </AppDrawer>
   );
 }

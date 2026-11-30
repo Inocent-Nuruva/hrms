@@ -13,6 +13,7 @@ import {
   Input,
   Textarea,
 } from "@fluentui/react-components";
+import { AppDrawer } from "@/components/ui/app-drawer";
 
 export type FormField = {
   name: string;
@@ -160,82 +161,108 @@ export function FluentDialogService() {
   const setField = (name: string, value: string) =>
     setValues((prev) => ({ ...prev, [name]: value }));
 
+  const fieldsBody = (
+    <>
+      {request.message ? (
+        <p className="text-sm leading-6 text-muted-foreground">
+          {request.message}
+        </p>
+      ) : null}
+      {request.kind === "prompt" ? (
+        <Field label="Response">
+          <Input
+            autoFocus
+            value={input}
+            onChange={(_event, data) => setInput(data.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") submit();
+            }}
+          />
+        </Field>
+      ) : null}
+      {request.kind === "form"
+        ? (request.fields ?? []).map((f, index) => (
+            <Field
+              key={f.name}
+              label={f.label}
+              required={f.required}
+              hint={f.hint}
+            >
+              {f.type === "textarea" ? (
+                <Textarea
+                  autoFocus={index === 0}
+                  placeholder={f.placeholder}
+                  value={values[f.name] ?? ""}
+                  onChange={(_event, data) => setField(f.name, data.value)}
+                />
+              ) : (
+                <Input
+                  autoFocus={index === 0}
+                  type={f.type ?? "text"}
+                  placeholder={f.placeholder}
+                  value={values[f.name] ?? ""}
+                  onChange={(_event, data) => setField(f.name, data.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") submit();
+                  }}
+                />
+              )}
+            </Field>
+          ))
+        : null}
+    </>
+  );
+
+  const actions = (
+    <>
+      <Button
+        appearance="secondary"
+        onClick={() => finish(request.kind === "confirm" ? false : null)}
+      >
+        {request.cancelLabel}
+      </Button>
+      <Button
+        appearance="primary"
+        autoFocus={request.kind === "confirm"}
+        disabled={formMissing}
+        onClick={submit}
+      >
+        {request.confirmLabel}
+      </Button>
+    </>
+  );
+
+  if (request.kind !== "confirm") {
+    // Prompts and forms use the shared right-side drawer. No `dirty` here:
+    // AppDrawer's discard guard itself calls fluentConfirm.
+    return (
+      <AppDrawer
+        open
+        size="sm"
+        title={request.title}
+        onOpenChange={(open) => {
+          if (!open) finish(null);
+        }}
+        footer={actions}
+      >
+        <div className="space-y-4">{fieldsBody}</div>
+      </AppDrawer>
+    );
+  }
+
   return (
     <Dialog
       modalType="alert"
       open
       onOpenChange={(_event, data) => {
-        if (!data.open) finish(request.kind === "confirm" ? false : null);
+        if (!data.open) finish(false);
       }}
     >
       <DialogSurface className="!w-[min(28rem,calc(100vw-2rem))]">
         <DialogBody>
           <DialogTitle>{request.title}</DialogTitle>
-          <DialogContent className="space-y-4">
-            {request.message ? (
-              <p className="text-sm leading-6 text-muted-foreground">
-                {request.message}
-              </p>
-            ) : null}
-            {request.kind === "prompt" ? (
-              <Field label="Response">
-                <Input
-                  autoFocus
-                  value={input}
-                  onChange={(_event, data) => setInput(data.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") submit();
-                  }}
-                />
-              </Field>
-            ) : null}
-            {request.kind === "form"
-              ? (request.fields ?? []).map((f, index) => (
-                  <Field
-                    key={f.name}
-                    label={f.label}
-                    required={f.required}
-                    hint={f.hint}
-                  >
-                    {f.type === "textarea" ? (
-                      <Textarea
-                        autoFocus={index === 0}
-                        placeholder={f.placeholder}
-                        value={values[f.name] ?? ""}
-                        onChange={(_event, data) => setField(f.name, data.value)}
-                      />
-                    ) : (
-                      <Input
-                        autoFocus={index === 0}
-                        type={f.type ?? "text"}
-                        placeholder={f.placeholder}
-                        value={values[f.name] ?? ""}
-                        onChange={(_event, data) => setField(f.name, data.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") submit();
-                        }}
-                      />
-                    )}
-                  </Field>
-                ))
-              : null}
-          </DialogContent>
-          <DialogActions>
-            <Button
-              appearance="secondary"
-              onClick={() => finish(request.kind === "confirm" ? false : null)}
-            >
-              {request.cancelLabel}
-            </Button>
-            <Button
-              appearance="primary"
-              autoFocus={request.kind === "confirm"}
-              disabled={formMissing}
-              onClick={submit}
-            >
-              {request.confirmLabel}
-            </Button>
-          </DialogActions>
+          <DialogContent className="space-y-4">{fieldsBody}</DialogContent>
+          <DialogActions>{actions}</DialogActions>
         </DialogBody>
       </DialogSurface>
     </Dialog>

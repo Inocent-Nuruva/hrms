@@ -450,6 +450,7 @@ export function Section({
             setMutationError(null)
           }
         }}
+        busy={submitting}
         title={`Edit ${title} record`}
         description={`Update the selected ${title.toLowerCase()} information for this employee.`}
         footer={
@@ -687,6 +688,7 @@ export function Section({
             setMutationError(null)
           }
         }}
+        busy={submitting}
         title={`Add ${title} record`}
         description={`Fill in the details to create a new ${title.toLowerCase()} record.`}
         footer={

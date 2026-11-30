@@ -58,7 +58,6 @@ import {
   Send,
   ShieldAlert,
   Trash2,
-  X,
   RotateCcw,
 } from "lucide-react";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
@@ -184,24 +183,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { BadgeCheck } from "@/components/animate-ui/icons/badge-check";
 import { CircleX } from "@/components/animate-ui/icons/circle-x";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import {
   buildOnboardingProvisioningPayload,
   type OnboardingDeviceAssignmentDraft,
@@ -6600,28 +6584,52 @@ export function OnboardingView() {
               </button>
             }
           />
-          <Sheet
+          <AppDrawer
             open={selectedInvitation !== null}
             onOpenChange={(open) => {
               if (!open) setSelectedInvitation(null);
             }}
+            size="md"
+            title={invitationDisplayName(selectedInvitation)}
+            description="Invitation details and the latest result returned by each delivery channel."
+            footer={
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSelectedInvitation(null)}
+                >
+                  Close
+                </Button>
+                {canResendPendingInvitations && selectedInvitation ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      readNumber(selectedInvitation, [
+                        "id",
+                        "invitation_id",
+                      ]) === null ||
+                      resendingInvitationId ===
+                        readNumber(selectedInvitation, [
+                          "id",
+                          "invitation_id",
+                        ])
+                    }
+                    onClick={() =>
+                      void resendPendingInvitation(selectedInvitation)
+                    }
+                  >
+                    <Send className="mr-1.5 h-3.5 w-3.5" />
+                    Resend invitation
+                  </Button>
+                ) : null}
+              </>
+            }
           >
-            <SheetContent
-              side="right"
-              className="w-full overflow-y-auto data-[side=right]:w-full sm:data-[side=right]:w-[32rem] data-[side=right]:sm:max-w-none"
-            >
-              <SheetHeader>
-                <SheetTitle>
-                  {invitationDisplayName(selectedInvitation)}
-                </SheetTitle>
-                <SheetDescription>
-                  Invitation details and the latest result returned by each
-                  delivery channel.
-                </SheetDescription>
-              </SheetHeader>
-
               {selectedInvitation ? (
-                <div className="space-y-5 px-4 pb-6">
+                <div className="space-y-5">
                   <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
                     {[
                       [
@@ -6780,36 +6788,9 @@ export function OnboardingView() {
                     </Link>
                     .
                   </div>
-
-                  {canResendPendingInvitations ? (
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={
-                          readNumber(selectedInvitation, [
-                            "id",
-                            "invitation_id",
-                          ]) === null ||
-                          resendingInvitationId ===
-                            readNumber(selectedInvitation, [
-                              "id",
-                              "invitation_id",
-                            ])
-                        }
-                        onClick={() =>
-                          void resendPendingInvitation(selectedInvitation)
-                        }
-                      >
-                        <Send className="mr-1.5 h-3.5 w-3.5" />
-                        Resend invitation
-                      </Button>
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
-            </SheetContent>
-          </Sheet>
+          </AppDrawer>
         </div>
       ) : activeTab === "requests" && canViewOnboardingRequests ? (
         <div className="space-y-2">
@@ -6995,62 +6976,34 @@ export function OnboardingView() {
                 }
               />
             )}
-            <Sheet open={requestSheetOpen} onOpenChange={setRequestSheetOpen}>
-              <SheetContent
-                side="right"
-                showCloseButton={false}
-                className={cn(
-                  "gap-0 p-0",
-                  "data-[side=right]:w-[min(100vw-1rem,36rem)] data-[side=right]:max-w-[36rem]",
-                  "sm:data-[side=right]:max-w-[36rem]",
-                )}
-              >
-                <div className="flex h-full min-h-0 flex-col bg-background">
-                  <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <SheetTitle className="text-base font-semibold text-slate-900">
-                        Create Onboarding Request
-                      </SheetTitle>
-                      <SheetDescription className="sr-only">
-                        Start onboarding for an employee. Fill the basics first;
-                        add provisioning only if they need system access setup
-                        now.
-                      </SheetDescription>
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <button
-                              type="button"
-                              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                              aria-label="About create onboarding request"
-                            />
-                          }
-                        >
-                          <CircleHelp className="h-3.5 w-3.5" />
-                        </TooltipTrigger>
-                        <TooltipContent
-                          side="bottom"
-                          align="start"
-                          className="max-w-80 bg-slate-900 px-3 py-2 text-left text-xs leading-relaxed text-white"
-                        >
-                          Start onboarding for an employee. Fill the basics
-                          first; add provisioning only if they need system
-                          access setup now.
-                        </TooltipContent>
-                      </Tooltip>
-                    </div>
-                    <button
+            <AppDrawer
+              open={requestSheetOpen}
+              onOpenChange={setRequestSheetOpen}
+              size="md"
+              title="Create Onboarding Request"
+              description="Start onboarding for an employee. Fill the basics first; add provisioning only if they need system access setup now."
+              busy={saving}
+              footer={
+                <>
+                    <Button
                       type="button"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+                      variant="outline"
+                      className="h-9 px-3"
                       onClick={() => setRequestSheetOpen(false)}
-                      aria-label="Close"
-                      title="Close"
                     >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </header>
-
-                  <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      className="h-9 px-3"
+                      onClick={() => void submitRequest()}
+                      disabled={saving}
+                    >
+                      {saving ? "Creating…" : "Create Request"}
+                    </Button>
+                </>
+              }
+            >
                     <div className="w-full space-y-5">
                       <div className="grid gap-4 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
                         <div className="flex items-center gap-3 border-b border-slate-200 pb-3 sm:col-span-2">
@@ -8043,29 +7996,7 @@ export function OnboardingView() {
                         ) : null}
                       </div>
                     </div>
-                  </div>
-
-                  <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-background px-4 py-3 sm:px-6">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 px-3"
-                      onClick={() => setRequestSheetOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      className="h-9 px-3"
-                      onClick={() => void submitRequest()}
-                      disabled={saving}
-                    >
-                      {saving ? "Creating…" : "Create Request"}
-                    </Button>
-                  </footer>
-                </div>
-              </SheetContent>
-            </Sheet>
+            </AppDrawer>
           </div>
           <OverlayDrawer
             open={requestDetailsOpen}
@@ -10536,18 +10467,32 @@ export function OnboardingView() {
               />
             ) : null}
           </OverlayDrawer>
-          <Dialog
+          <AppDrawer
             open={changeWorkflowDialogOpen}
             onOpenChange={setChangeWorkflowDialogOpen}
+            size="md"
+            title="Change onboarding workflow"
+            description="Select the workflow that should replace the one currently attached to this request."
+              busy={saving}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setChangeWorkflowDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={saving || !replacementWorkflowId}
+                  onClick={saveRequestWorkflowChange}
+                >
+                  {saving ? "Changing…" : "Change Workflow"}
+                </Button>
+              </>
+            }
           >
-            <DialogPopup from="bottom" className="sm:max-w-[560px]">
-              <DialogHeader>
-                <DialogTitle>Change onboarding workflow</DialogTitle>
-                <DialogDescription>
-                  Select the workflow that should replace the one currently
-                  attached to this request.
-                </DialogDescription>
-              </DialogHeader>
               <div className="grid gap-4">
                 <div className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
                   <p className="font-medium text-foreground">
@@ -10600,40 +10545,45 @@ export function OnboardingView() {
                   </Select>
                 </label>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setChangeWorkflowDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={saving || !replacementWorkflowId}
-                  onClick={saveRequestWorkflowChange}
-                >
-                  {saving ? "Changing…" : "Change Workflow"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
 
-          <Dialog
+          <AppDrawer
             open={approvalAssignmentDialogOpen}
             onOpenChange={(open) => {
               setApprovalAssignmentDialogOpen(open);
               if (!open) setRequestDetailsOpen(true);
             }}
+            size="md"
+            title="Change approval assignee"
+            description="Replace the person assigned to this pending approval. The workflow template itself is not changed."
+              busy={saving}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setApprovalAssignmentDialogOpen(false);
+                    setRequestDetailsOpen(true);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    saving ||
+                    replacementApproverMembershipId === null ||
+                    replacementApproverMissingPermission ||
+                    !approvalReassignmentReason.trim()
+                  }
+                  onClick={saveApprovalAssignment}
+                >
+                  {saving ? "Changing…" : "Change Approver"}
+                </Button>
+              </>
+            }
           >
-            <DialogPopup from="bottom" className="sm:max-w-[600px]">
-              <DialogHeader>
-                <DialogTitle>Change approval assignee</DialogTitle>
-                <DialogDescription>
-                  Replace the person assigned to this pending approval. The
-                  workflow template itself is not changed.
-                </DialogDescription>
-              </DialogHeader>
               <div className="grid gap-4">
                 <label className="grid gap-1.5 text-sm font-medium text-foreground">
                   New approver
@@ -10707,32 +10657,7 @@ export function OnboardingView() {
                   />
                 </label>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setApprovalAssignmentDialogOpen(false);
-                    setRequestDetailsOpen(true);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={
-                    saving ||
-                    replacementApproverMembershipId === null ||
-                    replacementApproverMissingPermission ||
-                    !approvalReassignmentReason.trim()
-                  }
-                  onClick={saveApprovalAssignment}
-                >
-                  {saving ? "Changing…" : "Change Approver"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
         </div>
       ) : activeTab === "workflows" && canViewOnboardingWorkflows ? (
         <div className="space-y-2 px-4 pb-4">
@@ -10820,7 +10745,7 @@ export function OnboardingView() {
             }
           />
 
-          <Sheet
+          <AppDrawer
             open={workflowSheetOpen}
             onOpenChange={(open) => {
               setWorkflowSheetOpen(open);
@@ -10829,27 +10754,49 @@ export function OnboardingView() {
                 setEditingStepIndex(null);
               }
             }}
-          >
-            <SheetContent
-              side="right"
-              className="flex h-full w-full flex-col overflow-hidden data-[side=right]:w-full data-[side=right]:overflow-hidden sm:data-[side=right]:w-[72vw] sm:data-[side=right]:max-w-[1120px]"
-            >
-              <SheetHeader className="shrink-0">
-                <SheetTitle>
-                  {editingWorkflowId === null
+            size="lg"
+            title={editingWorkflowId === null
                     ? "Create Workflow"
                     : `Edit Workflow${workflowForm.name ? `: ${workflowForm.name}` : ""}`}
-                </SheetTitle>
-                <SheetDescription>
-                  {editingWorkflowId === null
+            description={editingWorkflowId === null
                     ? "Configure workflow details, add steps, then create the workflow."
                     : saving
                       ? "Loading full workflow details…"
                       : "Review and update the saved workflow details and steps."}
-                </SheetDescription>
-              </SheetHeader>
+              busy={saving}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-border bg-background text-foreground"
+                  onClick={() => {
+                    setWorkflowSheetOpen(false);
+                    setEditingWorkflowId(null);
+                    resetWorkflowForm();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void submitWorkflow()}
+                  disabled={saving}
+                  className="min-w-32 bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  {saving ? (
+                    <><FluentLoadingIndicator className="mr-2 size-4 animate-spin" />Saving…</>
+                  ) : editingWorkflowId === null ? (
+                    "Create Workflow"
+                  ) : (
+                    "Save Workflow"
+                  )}
+                </Button>
+              </>
+            }
+          >
 
-              <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
+              <div className="flex flex-col gap-5">
                 {editingWorkflowId !== null && saving ? (
                   <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -11115,38 +11062,9 @@ export function OnboardingView() {
                 </div>
               </div>
 
-              <SheetFooter className="sticky bottom-0 z-20 !flex w-full shrink-0 !flex-row items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="border-border bg-background text-foreground"
-                  onClick={() => {
-                    setWorkflowSheetOpen(false);
-                    setEditingWorkflowId(null);
-                    resetWorkflowForm();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void submitWorkflow()}
-                  disabled={saving}
-                  className="min-w-32 bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  {saving ? (
-                    <><FluentLoadingIndicator className="mr-2 size-4 animate-spin" />Saving…</>
-                  ) : editingWorkflowId === null ? (
-                    "Create Workflow"
-                  ) : (
-                    "Save Workflow"
-                  )}
-                </Button>
-              </SheetFooter>
-            </SheetContent>
-          </Sheet>
+          </AppDrawer>
 
-          <Dialog
+          <AppDrawer
             open={stepDialogOpen}
             onOpenChange={(open) => {
               setStepDialogOpen(open);
@@ -11155,19 +11073,39 @@ export function OnboardingView() {
                 setEditingChecklistItemIndex(null);
               }
             }}
-          >
-            <DialogPopup from="bottom" className="sm:max-w-[980px]">
-              <DialogHeader>
-                <DialogTitle>
-                  {editingStepIndex === null
+            size="lg"
+            title={editingStepIndex === null
                     ? "Add Workflow Step"
                     : "Edit Workflow Step"}
-                </DialogTitle>
-                <DialogDescription>
-                  Configure one step and save it to the list before creating the
-                  workflow.
-                </DialogDescription>
-              </DialogHeader>
+            description="Configure one step and save it to the list before creating the workflow."
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setStepDialogOpen(false);
+                    setEditingStepIndex(null);
+                    resetWorkflowStepForm();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={addWorkflowStep}
+                  disabled={
+                    workflowAssignmentKind === "user" &&
+                    selectedStepAssigneeMissingPermission
+                  }
+                  className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  {editingStepIndex === null ? "Add Step" : "Save Step"}
+                </Button>
+              </>
+            }
+          >
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium text-foreground md:col-span-2">
                   Step title
@@ -11609,49 +11547,37 @@ export function OnboardingView() {
                   </div>
                 </div>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setStepDialogOpen(false);
-                    setEditingStepIndex(null);
-                    resetWorkflowStepForm();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={addWorkflowStep}
-                  disabled={
-                    workflowAssignmentKind === "user" &&
-                    selectedStepAssigneeMissingPermission
-                  }
-                  className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
-                >
-                  <Plus className="h-4 w-4" />
-                  {editingStepIndex === null ? "Add Step" : "Save Step"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
 
-          <Dialog
+          <AppDrawer
             open={changeWorkflowDialogOpen}
             onOpenChange={(open) => {
               setChangeWorkflowDialogOpen(open);
               if (!open) setChangeWorkflowRequest(null);
             }}
+            size="md"
+            title="Change onboarding workflow"
+            description="Select the workflow that should replace the one currently attached to this request."
+              busy={saving}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setChangeWorkflowDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={saving || !replacementWorkflowId}
+                  onClick={saveRequestWorkflowChange}
+                >
+                  {saving ? "Changing…" : "Change Workflow"}
+                </Button>
+              </>
+            }
           >
-            <DialogPopup from="bottom" className="sm:max-w-[560px]">
-              <DialogHeader>
-                <DialogTitle>Change onboarding workflow</DialogTitle>
-                <DialogDescription>
-                  Select the workflow that should replace the one currently
-                  attached to this request.
-                </DialogDescription>
-              </DialogHeader>
               <div className="grid gap-4">
                 <div className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
                   <p className="font-medium text-foreground">
@@ -11702,26 +11628,9 @@ export function OnboardingView() {
                   </Select>
                 </label>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setChangeWorkflowDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={saving || !replacementWorkflowId}
-                  onClick={saveRequestWorkflowChange}
-                >
-                  {saving ? "Changing…" : "Change Workflow"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
 
-          <Dialog
+          <AppDrawer
             open={approvalAssignmentDialogOpen}
             onOpenChange={(open) => {
               setApprovalAssignmentDialogOpen(open);
@@ -11732,15 +11641,40 @@ export function OnboardingView() {
                 setRequestDetailsOpen(true);
               }
             }}
+            size="md"
+            title="Change approval assignee"
+            description="Replace the person assigned to this pending approval. The workflow template itself is not changed."
+              busy={saving}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setApprovalAssignmentDialogOpen(false);
+                    setApprovalToReassign(null);
+                    setReplacementApproverId("");
+                    setApprovalReassignmentReason("");
+                    setRequestDetailsOpen(true);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    saving ||
+                    replacementApproverMembershipId === null ||
+                    replacementApproverMissingPermission ||
+                    !approvalReassignmentReason.trim()
+                  }
+                  onClick={saveApprovalAssignment}
+                >
+                  {saving ? "Changing…" : "Change Approver"}
+                </Button>
+              </>
+            }
           >
-            <DialogPopup from="bottom" className="sm:max-w-[600px]">
-              <DialogHeader>
-                <DialogTitle>Change approval assignee</DialogTitle>
-                <DialogDescription>
-                  Replace the person assigned to this pending approval. The
-                  workflow template itself is not changed.
-                </DialogDescription>
-              </DialogHeader>
               <div className="grid gap-4">
                 <label className="grid gap-1.5 text-sm font-medium text-foreground">
                   New approver
@@ -11842,37 +11776,9 @@ export function OnboardingView() {
                   />
                 </label>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setApprovalAssignmentDialogOpen(false);
-                    setApprovalToReassign(null);
-                    setReplacementApproverId("");
-                    setApprovalReassignmentReason("");
-                    setRequestDetailsOpen(true);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={
-                    saving ||
-                    replacementApproverMembershipId === null ||
-                    replacementApproverMissingPermission ||
-                    !approvalReassignmentReason.trim()
-                  }
-                  onClick={saveApprovalAssignment}
-                >
-                  {saving ? "Changing…" : "Change Approver"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
 
-          <Dialog
+          <AppDrawer
             open={checklistItemDialogOpen}
             onOpenChange={(open) => {
               setChecklistItemDialogOpen(open);
@@ -11881,19 +11787,32 @@ export function OnboardingView() {
                 setChecklistItemForm({ name: "", description: "" });
               }
             }}
-          >
-            <DialogPopup from="bottom" className="sm:max-w-[560px]">
-              <DialogHeader>
-                <DialogTitle>
-                  {editingChecklistItemIndex === null
+            size="md"
+            title={editingChecklistItemIndex === null
                     ? "Add Checklist Item"
                     : "Edit Checklist Item"}
-                </DialogTitle>
-                <DialogDescription>
-                  Give this item a clear name and add any instructions the
-                  assignee needs.
-                </DialogDescription>
-              </DialogHeader>
+            description="Give this item a clear name and add any instructions the assignee needs."
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setChecklistItemDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={saveWorkflowChecklistItem}
+                  className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
+                >
+                  {editingChecklistItemIndex === null
+                    ? "Add Item"
+                    : "Save Item"}
+                </Button>
+              </>
+            }
+          >
               <div className="grid gap-4">
                 <label className="grid gap-1.5 text-sm font-medium text-foreground">
                   Checklist name
@@ -11924,26 +11843,7 @@ export function OnboardingView() {
                   />
                 </label>
               </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setChecklistItemDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={saveWorkflowChecklistItem}
-                  className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
-                >
-                  {editingChecklistItemIndex === null
-                    ? "Add Item"
-                    : "Save Item"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
         </div>
       ) : null}
       <OnboardingTaskReassignDialog

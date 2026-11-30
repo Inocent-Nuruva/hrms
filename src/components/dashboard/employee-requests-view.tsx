@@ -61,14 +61,7 @@ import {
   readString,
   rowId,
 } from "@/components/dashboard/talent-visuals"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
   cancelMyProfileChangeRequest,
@@ -755,12 +748,24 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
   )
 
   const createDialog = (
-    <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-      <DialogPopup className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Ask HR to update your details</DialogTitle>
-          <DialogDescription>Fill in only the fields that should change. HR will review before anything is updated.</DialogDescription>
-        </DialogHeader>
+    <AppDrawer
+      open={createOpen} onOpenChange={setCreateOpen}
+      size="md"
+      busy={saving}
+      title="Ask HR to update your details"
+      description="Fill in only the fields that should change. HR will review before anything is updated."
+      footer={
+        <>
+          <FluentButton appearance="secondary" onClick={() => setCreateOpen(false)}>
+            Cancel
+          </FluentButton>
+          <FluentButton appearance="primary" onClick={() => void onSave("change")} disabled={saving}>
+            {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Send to HR"}
+          </FluentButton>
+        </>
+      }
+    >
+        
         <div className="grid gap-3">
           <FormField label="What should change">
             <FluentSelect
@@ -833,16 +838,7 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
           </FormField>
           {formError ? <ProfileNotice tone="danger">{formError}</ProfileNotice> : null}
         </div>
-        <DialogFooter>
-          <FluentButton appearance="secondary" onClick={() => setCreateOpen(false)}>
-            Cancel
-          </FluentButton>
-          <FluentButton appearance="primary" onClick={() => void onSave("change")} disabled={saving}>
-            {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Send to HR"}
-          </FluentButton>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 
   if (activeTab === "actions") {

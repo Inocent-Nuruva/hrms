@@ -36,14 +36,7 @@ import {
   secondaryButtonClass,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
   uploadMyFieldAttachment,
   downloadFieldAttachment,
@@ -735,9 +728,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
           storageKey={`me-field-${activeTab}`}
         />
 
-      <Dialog open={Boolean(detail)} onOpenChange={(open) => { if (!open) setDetail(null) }}>
-        <DialogPopup className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader><DialogTitle>{detail ? readString(detail, ["visitName", "visit_name", "purpose"], "Field visit") : "Field visit"}</DialogTitle><DialogDescription>Visit schedule, outcome and attendance events.</DialogDescription></DialogHeader>
+      <AppDrawer open={Boolean(detail)} onOpenChange={(open) => { if (!open) setDetail(null) }} size="md" title={detail ? readString(detail, ["visitName", "visit_name", "purpose"], "Field visit") : "Field visit"} description="Visit schedule, outcome and attendance events.">
           {detail ? <div className="space-y-3 text-sm">
             <p><strong>Status:</strong> {prettify(readString(detail, ["status"], ""))} &nbsp; <strong>Date:</strong> {formatDate(detail.visitDate ?? detail.visit_date)}</p>
             <p><strong>Purpose:</strong> {readString(detail, ["purpose"], "-")}</p>
@@ -756,19 +747,26 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
               {readString(event, ["attendanceSyncStatus", "attendance_sync_status"], "") === "FAILED" ? <button type="button" className={actionButtonClass} onClick={() => { const token = readStoredToken(); const type = readString(event, ["eventType", "event_type"], "") as "CHECK_IN" | "CHECK_OUT"; if (!token || !rowId(detail)) return; void retryMyFieldAttendance(token, rowId(detail), type).then(async (result) => { const value = result as AdminRecord; setNotice(String(value.message ?? "Attendance retry completed.")); setDetail(await getMyFieldVisit(token, rowId(detail))); await load() }).catch((err) => toast.error(err instanceof Error ? err.message : "Attendance retry failed.")) }}>Retry attendance</button> : null}
             </div>)}
           </div> : null}
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog open={Boolean(route)} onOpenChange={(open) => { if (!open) setRoute(null) }}><DialogPopup className="max-w-xl"><DialogHeader><DialogTitle>Suggested visit order</DialogTitle><DialogDescription>{route ? readString(route, ["method"], "") : ""}</DialogDescription></DialogHeader><div className="space-y-2 text-sm">{(Array.isArray(route?.stops) ? route.stops as AdminRecord[] : []).map((stop, index) => <p key={rowId(stop)}>{index + 1}. {readString(stop, ["name"], "Visit")} {stop.distance_from_previous_km != null ? `- ${stop.distance_from_previous_km} km from previous stop` : "- starting stop"}</p>)}{(Array.isArray(route?.missing_locations) ? route.missing_locations as AdminRecord[] : []).map((stop) => <p key={rowId(stop)}>No coordinates: {readString(stop, ["name"], "Visit")}</p>)}</div></DialogPopup></Dialog>
+      <AppDrawer open={Boolean(route)} onOpenChange={(open) => { if (!open) setRoute(null) }} size="md" title="Suggested visit order" description={route ? readString(route, ["method"], "") : ""}><div className="space-y-2 text-sm">{(Array.isArray(route?.stops) ? route.stops as AdminRecord[] : []).map((stop, index) => <p key={rowId(stop)}>{index + 1}. {readString(stop, ["name"], "Visit")} {stop.distance_from_previous_km != null ? `- ${stop.distance_from_previous_km} km from previous stop` : "- starting stop"}</p>)}{(Array.isArray(route?.missing_locations) ? route.missing_locations as AdminRecord[] : []).map((stop) => <p key={rowId(stop)}>No coordinates: {readString(stop, ["name"], "Visit")}</p>)}</div></AppDrawer>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {createMode === "plan" ? (form.plan_id ? "Edit visit plan" : "New visit plan") : createMode === "repeat-plan" ? "Repeat weekly" : createMode === "unplanned" ? "Unplanned visit" : createMode === "disposition" ? "Update visit status" : createMode === "checkout-correction" ? "Request checkout correction" : createMode === "revise-outcome" ? "Revise returned visit" : createMode === "checkin-exception" ? "Check in with GPS exception" : createMode === "expense" ? "Visit expense" : createMode === "opportunity" ? "Record opportunity" : createMode === "evidence" ? "Visit evidence" : createMode === "follow-up" ? (form.id ? "Edit follow-up" : "New follow-up") : createMode === "complete-follow-up" ? "Complete follow-up" : "Check out"}
-            </DialogTitle>
-            <DialogDescription>Add or update this field visit.</DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        description="Add or update this field visit."
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
+            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
+          </>
+        }
+        title={
+              createMode === "plan" ? (form.plan_id ? "Edit visit plan" : "New visit plan") : createMode === "repeat-plan" ? "Repeat weekly" : createMode === "unplanned" ? "Unplanned visit" : createMode === "disposition" ? "Update visit status" : createMode === "checkout-correction" ? "Request checkout correction" : createMode === "revise-outcome" ? "Revise returned visit" : createMode === "checkin-exception" ? "Check in with GPS exception" : createMode === "expense" ? "Visit expense" : createMode === "opportunity" ? "Record opportunity" : createMode === "evidence" ? "Visit evidence" : createMode === "follow-up" ? (form.id ? "Edit follow-up" : "New follow-up") : createMode === "complete-follow-up" ? "Complete follow-up" : "Check out"
+        }
+      >
           <div className="grid gap-3">
             {createMode === "repeat-plan" ? <><FormField label="Number of future weeks"><Input type="number" min="1" max="12" value={form.weeks ?? "4"} onChange={(event) => setForm((current) => ({ ...current, weeks: event.target.value }))} /></FormField><p className="text-xs text-muted-foreground">Creates separate draft plans on the same weekday. Existing plans are skipped and reported. Times are copied as elapsed weekly intervals.</p></> : null}
             {createMode === "checkin-exception" ? <><FormField label="Why is location accuracy poor?"><Textarea className={textareaClass} value={form.gps_reason ?? ""} onChange={(event) => setForm((current) => ({ ...current, gps_reason: event.target.value }))} /></FormField><p className="text-xs text-muted-foreground">The device still captures location. If the accuracy is outside the policy limit, the visit and any attendance punch require review.</p></> : null}
@@ -917,12 +915,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
             ) : null}
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
     </section>
   )
 }

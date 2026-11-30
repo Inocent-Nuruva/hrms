@@ -20,14 +20,7 @@ import {
   secondaryButtonClass,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   approveHrProfileChangeRequest,
@@ -831,18 +824,24 @@ export function HrProfileChangeRequestsView() {
           ) : undefined
         }
       />
-      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogPopup className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Request history</DialogTitle>
-            <DialogDescription>Audit events for this profile change request.</DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        size="md"
+        title="Request history"
+        description="Audit events for this profile change request."
+        footer={
+          <button type="button" className={secondaryButtonClass} onClick={() => setHistoryOpen(false)}>
+            Close
+          </button>
+        }
+      >
           {historyLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : historyRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No history yet.</p>
           ) : (
-            <div className="max-h-80 space-y-2 overflow-auto">
+            <div className="space-y-2">
               {historyRows.map((row, index) => (
                 <div key={rowId(row) || index} className="border-b border-border py-2 text-sm last:border-0">
                   <p className="font-medium">{prettify(readString(row, ["action", "event", "status", "type"], "Update"))}</p>
@@ -853,25 +852,35 @@ export function HrProfileChangeRequestsView() {
               ))}
             </div>
           )}
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setHistoryOpen(false)}>
-              Close
+      </AppDrawer>
+      <AppDrawer
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        size="sm"
+        busy={saving}
+        title={form.mode === "approve" ? "Approve" : form.mode === "reject" ? "Reject" : "Return for correction"}
+        description={
+          form.mode === "approve"
+            ? "Confirm this change. It will be applied to the employee record."
+            : form.mode === "reject"
+              ? "Tell the employee why this cannot be applied."
+              : "Ask the employee to correct the request and send it again."
+        }
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setFormOpen(false)}>Cancel</button>
+            <button
+              type="button"
+              className={form.mode === "approve" ? approveButtonClass : form.mode === "reject" ? declineButtonClass : returnButtonClass}
+              onClick={() => void onDecide()}
+              disabled={saving}
+            >
+              {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null}
+              {form.mode === "approve" ? "Approve request" : form.mode === "reject" ? "Decline request" : "Send back"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogPopup className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{form.mode === "approve" ? "Approve" : form.mode === "reject" ? "Reject" : "Return for correction"}</DialogTitle>
-            <DialogDescription>
-              {form.mode === "approve"
-                ? "Confirm this change. It will be applied to the employee record."
-                : form.mode === "reject"
-                  ? "Tell the employee why this cannot be applied."
-                  : "Ask the employee to correct the request and send it again."}
-            </DialogDescription>
-          </DialogHeader>
+          </>
+        }
+      >
           <div className="grid gap-3">
             {form.mode === "reject" ? (
               <label className="grid gap-1.5 text-sm"><span className="font-medium">Rejection reason</span><Textarea className={textareaClass} value={form.rejection_reason ?? ""} onChange={(event) => setForm((current) => ({ ...current, rejection_reason: event.target.value }))} /></label>
@@ -884,20 +893,7 @@ export function HrProfileChangeRequestsView() {
             ) : null}
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setFormOpen(false)}>Cancel</button>
-            <button
-              type="button"
-              className={form.mode === "approve" ? approveButtonClass : form.mode === "reject" ? declineButtonClass : returnButtonClass}
-              onClick={() => void onDecide()}
-              disabled={saving}
-            >
-              {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null}
-              {form.mode === "approve" ? "Approve request" : form.mode === "reject" ? "Decline request" : "Send back"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
       <div className="border-t border-border px-3 py-4">
         <h2 className="text-base font-semibold">Profile record requests</h2>
         <p className="mb-3 text-sm text-muted-foreground">

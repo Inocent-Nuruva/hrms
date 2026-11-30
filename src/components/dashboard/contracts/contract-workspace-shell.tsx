@@ -42,7 +42,7 @@ import {
 } from "./contract-workspace-document";
 import { useContractDialogs } from "./contract-dialogs";
 import { sendReadyContract } from "./contract-workspace-send";
-import { Dialog, DialogSurface, DialogTitle } from "@fluentui/react-components";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -842,12 +842,46 @@ export function ContractWorkspaceShell({
   return (
     <div data-contract-workspace className="grid gap-4 pb-16">
       {dialog}
-      <Dialog
+      <AppDrawer
         open={conflictOpen}
-        onOpenChange={(_event, data) => setConflictOpen(data.open)}
+        onOpenChange={setConflictOpen}
+        size="md"
+        title={m.conflictTitle}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded border border-border px-3 py-2"
+              onClick={() => window.location.reload()}
+            >
+              {m.reload}
+            </button>
+            <button
+              type="button"
+              className="rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
+              disabled={!conflictLatest}
+              onClick={() => {
+                if (conflictLatest)
+                  void direct
+                    .reapply(conflictLatest.contract, conflictLatest.fields)
+                    .then((saved) => {
+                      if (saved) setConflictOpen(false);
+                    });
+              }}
+            >
+              {m.reapplyChanges}
+            </button>
+            <button
+              type="button"
+              className="rounded border border-border px-3 py-2"
+              onClick={() => setConflictOpen(false)}
+            >
+              {m.stay}
+            </button>
+          </>
+        }
       >
-        <DialogSurface>
-          <DialogTitle>{m.conflictTitle}</DialogTitle>
+        <div className="grid gap-3 text-sm">
           <p>{m.conflictMessage}</p>
           {conflictError ? (
             <p role="alert">{m.conflictLoadError}</p>
@@ -878,39 +912,8 @@ export function ContractWorkspaceShell({
               </ul>
             </div>
           )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="rounded border border-border px-3 py-2"
-              onClick={() => window.location.reload()}
-            >
-              {m.reload}
-            </button>
-            <button
-              type="button"
-              className="rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
-              disabled={!conflictLatest}
-              onClick={() => {
-                if (conflictLatest)
-                  void direct
-                    .reapply(conflictLatest.contract, conflictLatest.fields)
-                    .then((saved) => {
-                      if (saved) setConflictOpen(false);
-                    });
-              }}
-            >
-              {m.reapplyChanges}
-            </button>
-            <button
-              type="button"
-              className="rounded border border-border px-3 py-2"
-              onClick={() => setConflictOpen(false)}
-            >
-              {m.stay}
-            </button>
-          </div>
-        </DialogSurface>
-      </Dialog>
+        </div>
+      </AppDrawer>
       <ContractWorkspacePreview
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
@@ -1283,18 +1286,19 @@ export function ContractWorkspaceShell({
           ) : null}
         </div>
       ) : null}
-      <Dialog
+      <AppDrawer
         open={mobileOpen}
-        onOpenChange={(_event, data) => setMobileOpen(data.open)}
-      >
-        <DialogSurface>
-          <DialogTitle>{m.mobilePanel}</DialogTitle>
-          {panel}
-          <button type="button" onClick={() => setMobileOpen(false)}>
+        onOpenChange={setMobileOpen}
+        size="sm"
+        title={m.mobilePanel}
+        footer={
+          <button type="button" className="rounded border border-border px-3 py-2" onClick={() => setMobileOpen(false)}>
             {m.close}
           </button>
-        </DialogSurface>
-      </Dialog>
+        }
+      >
+        {panel}
+      </AppDrawer>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <main
           className="grid gap-4"

@@ -49,15 +49,7 @@ import {
 } from "@/lib/admin-api"
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications"
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs"
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import {
@@ -5123,711 +5115,733 @@ export function EmployeeRegisterForm() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={isAddressDialogOpen} onOpenChange={setIsAddressDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>{editingAddressIndex === null ? "Add Address" : "Edit Address"}</DialogTitle>
-            <DialogDescription>
-              {editingAddressIndex === null
+      <AppDrawer
+        open={isAddressDialogOpen}
+        onOpenChange={setIsAddressDialogOpen}
+        size="md"
+        title={<>{editingAddressIndex === null ? "Add Address" : "Edit Address"}</>}
+        description={
+          <>
+            {editingAddressIndex === null
                 ? "Capture an address and add it to the list."
                 : "Update the selected address."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="draft-address-type">Address Type</Label>
-              <Select
-                value={draftAddress.addressType}
-                onValueChange={(value) => updateDraftAddress("addressType", value ?? "home")}
-              >
-                <SelectTrigger id="draft-address-type">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ADDRESS_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-address-country">Country</Label>
-              <CountrySelect
-                id="draft-address-country"
-                value={draftAddress.country}
-                onChange={(value) => updateDraftAddress("country", value)}
-                placeholder="Country"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-address-city">City</Label>
-              <Input
-                id="draft-address-city"
-                value={draftAddress.city}
-                onChange={(event) => updateDraftAddress("city", event.target.value)}
-                placeholder="City"
-              />
-            </div>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-3">
-              <Label htmlFor="draft-address-line1">Address Line 1</Label>
-              <Input
-                id="draft-address-line1"
-                value={draftAddress.addressLine1}
-                onChange={(event) => updateDraftAddress("addressLine1", event.target.value)}
-                placeholder="Street and number"
-              />
-            </div>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-3">
-              <Label htmlFor="draft-address-line2">Address Line 2</Label>
-              <Input
-                id="draft-address-line2"
-                value={draftAddress.addressLine2}
-                onChange={(event) => updateDraftAddress("addressLine2", event.target.value)}
-                placeholder="Apartment, block, landmark"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-address-state">State</Label>
-              <Input
-                id="draft-address-state"
-                value={draftAddress.state}
-                onChange={(event) => updateDraftAddress("state", event.target.value)}
-                placeholder="State / Region"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-address-postal">Postal Code</Label>
-              <Input
-                id="draft-address-postal"
-                value={draftAddress.postalCode}
-                onChange={(event) => updateDraftAddress("postalCode", event.target.value)}
-                placeholder="Postal code"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2 xl:col-span-3">
-              <Checkbox
-                checked={draftAddress.isPrimary}
-                onCheckedChange={(checked) => updateDraftAddress("isPrimary", Boolean(checked))}
-              />
-              Primary address
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          </>
+        }
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsAddressDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftAddress}>
               {editingAddressIndex === null ? "Save Address" : "Update Address"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="draft-address-type">Address Type</Label>
+          <Select
+            value={draftAddress.addressType}
+            onValueChange={(value) => updateDraftAddress("addressType", value ?? "home")}
+          >
+            <SelectTrigger id="draft-address-type">
+              <SelectValue placeholder="Select type" />
+            </SelectTrigger>
+            <SelectContent>
+              {ADDRESS_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-address-country">Country</Label>
+          <CountrySelect
+            id="draft-address-country"
+            value={draftAddress.country}
+            onChange={(value) => updateDraftAddress("country", value)}
+            placeholder="Country"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-address-city">City</Label>
+          <Input
+            id="draft-address-city"
+            value={draftAddress.city}
+            onChange={(event) => updateDraftAddress("city", event.target.value)}
+            placeholder="City"
+          />
+        </div>
+        <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+          <Label htmlFor="draft-address-line1">Address Line 1</Label>
+          <Input
+            id="draft-address-line1"
+            value={draftAddress.addressLine1}
+            onChange={(event) => updateDraftAddress("addressLine1", event.target.value)}
+            placeholder="Street and number"
+          />
+        </div>
+        <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+          <Label htmlFor="draft-address-line2">Address Line 2</Label>
+          <Input
+            id="draft-address-line2"
+            value={draftAddress.addressLine2}
+            onChange={(event) => updateDraftAddress("addressLine2", event.target.value)}
+            placeholder="Apartment, block, landmark"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-address-state">State</Label>
+          <Input
+            id="draft-address-state"
+            value={draftAddress.state}
+            onChange={(event) => updateDraftAddress("state", event.target.value)}
+            placeholder="State / Region"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-address-postal">Postal Code</Label>
+          <Input
+            id="draft-address-postal"
+            value={draftAddress.postalCode}
+            onChange={(event) => updateDraftAddress("postalCode", event.target.value)}
+            placeholder="Postal code"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2 xl:col-span-3">
+          <Checkbox
+            checked={draftAddress.isPrimary}
+            onCheckedChange={(checked) => updateDraftAddress("isPrimary", Boolean(checked))}
+          />
+          Primary address
+        </label>
+      </div>
+      </AppDrawer>
 
-      <Dialog open={isRelativeDialogOpen} onOpenChange={setIsRelativeDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>{editingRelativeIndex === null ? "Add Relative" : "Edit Relative"}</DialogTitle>
-            <DialogDescription>
-              {editingRelativeIndex === null
+      <AppDrawer
+        open={isRelativeDialogOpen}
+        onOpenChange={setIsRelativeDialogOpen}
+        size="md"
+        title={<>{editingRelativeIndex === null ? "Add Relative" : "Edit Relative"}</>}
+        description={
+          <>
+            {editingRelativeIndex === null
                 ? "Capture a relative and add to the list."
                 : "Update the selected relative."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="draft-relative-name">Full Name</Label>
-              <Input
-                id="draft-relative-name"
-                value={draftRelative.fullName}
-                onChange={(event) => updateDraftRelative("fullName", event.target.value)}
-                placeholder="Full name"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-relative-relationship">Relationship</Label>
-              <Select
-                value={draftRelative.relationship}
-                onValueChange={(value) => updateDraftRelative("relationship", value ?? "")}
-              >
-                <SelectTrigger id="draft-relative-relationship">
-                  <SelectValue placeholder="Select relationship" />
-                </SelectTrigger>
-                <SelectContent>
-                  {RELATIONSHIP_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <FormField label="Phone" htmlFor="draft-relative-phone">
-              <PhoneInput
-                id="draft-relative-phone"
-                value={draftRelative.phone}
-                countries={PHONE_COUNTRY_ISOS}
-                onChange={(value) => updateDraftRelative("phone", value)}
-                placeholder="Phone number"
-              />
-            </FormField>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-3">
-              <Label htmlFor="draft-relative-email">Email</Label>
-              <Input
-                id="draft-relative-email"
-                type="email"
-                value={draftRelative.email}
-                onChange={(event) => updateDraftRelative("email", event.target.value)}
-                placeholder="user@example.com"
-              />
-            </div>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-3">
-              <Label htmlFor="draft-relative-address">Address</Label>
-              <Input
-                id="draft-relative-address"
-                value={draftRelative.address}
-                onChange={(event) => updateDraftRelative("address", event.target.value)}
-                placeholder="Address"
-              />
-            </div>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-3">
-              <Label htmlFor="draft-relative-occupation">Occupation</Label>
-              <Input
-                id="draft-relative-occupation"
-                value={draftRelative.occupation}
-                onChange={(event) => updateDraftRelative("occupation", event.target.value)}
-                placeholder="Occupation"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium">
-              <Checkbox
-                checked={draftRelative.isEmergencyContact}
-                onCheckedChange={(checked) => updateDraftRelative("isEmergencyContact", Boolean(checked))}
-              />
-              Emergency contact
-            </label>
-            <label className="inline-flex items-center gap-2 text-sm font-medium">
-              <Checkbox
-                checked={draftRelative.isPrimary}
-                onCheckedChange={(checked) => updateDraftRelative("isPrimary", Boolean(checked))}
-              />
-              Primary relative
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          </>
+        }
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsRelativeDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftRelative}>
               {editingRelativeIndex === null ? "Save Relative" : "Update Relative"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="draft-relative-name">Full Name</Label>
+          <Input
+            id="draft-relative-name"
+            value={draftRelative.fullName}
+            onChange={(event) => updateDraftRelative("fullName", event.target.value)}
+            placeholder="Full name"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-relative-relationship">Relationship</Label>
+          <Select
+            value={draftRelative.relationship}
+            onValueChange={(value) => updateDraftRelative("relationship", value ?? "")}
+          >
+            <SelectTrigger id="draft-relative-relationship">
+              <SelectValue placeholder="Select relationship" />
+            </SelectTrigger>
+            <SelectContent>
+              {RELATIONSHIP_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <FormField label="Phone" htmlFor="draft-relative-phone">
+          <PhoneInput
+            id="draft-relative-phone"
+            value={draftRelative.phone}
+            countries={PHONE_COUNTRY_ISOS}
+            onChange={(value) => updateDraftRelative("phone", value)}
+            placeholder="Phone number"
+          />
+        </FormField>
+        <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+          <Label htmlFor="draft-relative-email">Email</Label>
+          <Input
+            id="draft-relative-email"
+            type="email"
+            value={draftRelative.email}
+            onChange={(event) => updateDraftRelative("email", event.target.value)}
+            placeholder="user@example.com"
+          />
+        </div>
+        <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+          <Label htmlFor="draft-relative-address">Address</Label>
+          <Input
+            id="draft-relative-address"
+            value={draftRelative.address}
+            onChange={(event) => updateDraftRelative("address", event.target.value)}
+            placeholder="Address"
+          />
+        </div>
+        <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+          <Label htmlFor="draft-relative-occupation">Occupation</Label>
+          <Input
+            id="draft-relative-occupation"
+            value={draftRelative.occupation}
+            onChange={(event) => updateDraftRelative("occupation", event.target.value)}
+            placeholder="Occupation"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-medium">
+          <Checkbox
+            checked={draftRelative.isEmergencyContact}
+            onCheckedChange={(checked) => updateDraftRelative("isEmergencyContact", Boolean(checked))}
+          />
+          Emergency contact
+        </label>
+        <label className="inline-flex items-center gap-2 text-sm font-medium">
+          <Checkbox
+            checked={draftRelative.isPrimary}
+            onCheckedChange={(checked) => updateDraftRelative("isPrimary", Boolean(checked))}
+          />
+          Primary relative
+        </label>
+      </div>
+      </AppDrawer>
 
-      <Dialog open={isIdentificationDialogOpen} onOpenChange={setIsIdentificationDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[620px]">
-          <DialogHeader>
-            <DialogTitle>
-              {editingIdentificationIndex === null ? "Add Identification" : "Edit Identification"}
-            </DialogTitle>
-            <DialogDescription>
-              {editingIdentificationIndex === null
+      <AppDrawer
+        open={isIdentificationDialogOpen}
+        onOpenChange={setIsIdentificationDialogOpen}
+        size="md"
+        title={<>{editingIdentificationIndex === null ? "Add Identification" : "Edit Identification"}</>}
+        description={
+          <>
+            {editingIdentificationIndex === null
                 ? "Capture an identification record and add it."
                 : "Update the selected identification record."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="draft-identification-type">Identification Type</Label>
-              <Select
-                value={draftIdentification.identificationType}
-                onValueChange={(value) => updateDraftIdentification("identificationType", value ?? "national_id")}
-              >
-                <SelectTrigger id="draft-identification-type">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {IDENTIFICATION_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option === "driver_license"
-                        ? "Driver's license"
-                        : option
-                            .split("_")
-                            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-                            .join(" ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-identification-number">Identification Number</Label>
-              <Input
-                id="draft-identification-number"
-                value={draftIdentification.identificationNumber}
-                onChange={(event) => updateDraftIdentification("identificationNumber", event.target.value)}
-                placeholder="ID number"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-identification-country">Issued Country</Label>
-              <CountrySelect
-                id="draft-identification-country"
-                value={draftIdentification.issuedCountry}
-                onChange={(value) => updateDraftIdentification("issuedCountry", value)}
-                placeholder="Issued country"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-identification-expiry">Expiry Date</Label>
-              <DatePickerPresets
-                id="draft-identification-expiry"
-                value={draftIdentification.expiryDate}
-                onChange={(value) => updateDraftIdentification("expiryDate", value)}
-                placeholder="Expiry date"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2">
-              <Checkbox
-                checked={draftIdentification.isPrimary}
-                onCheckedChange={(checked) => updateDraftIdentification("isPrimary", Boolean(checked))}
-              />
-              Primary identification
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          </>
+        }
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsIdentificationDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftIdentification}>
               {editingIdentificationIndex === null ? "Save Identification" : "Update Identification"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="draft-identification-type">Identification Type</Label>
+          <Select
+            value={draftIdentification.identificationType}
+            onValueChange={(value) => updateDraftIdentification("identificationType", value ?? "national_id")}
+          >
+            <SelectTrigger id="draft-identification-type">
+              <SelectValue placeholder="Select type" />
+            </SelectTrigger>
+            <SelectContent>
+              {IDENTIFICATION_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option === "driver_license"
+                    ? "Driver's license"
+                    : option
+                        .split("_")
+                        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+                        .join(" ")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-identification-number">Identification Number</Label>
+          <Input
+            id="draft-identification-number"
+            value={draftIdentification.identificationNumber}
+            onChange={(event) => updateDraftIdentification("identificationNumber", event.target.value)}
+            placeholder="ID number"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-identification-country">Issued Country</Label>
+          <CountrySelect
+            id="draft-identification-country"
+            value={draftIdentification.issuedCountry}
+            onChange={(value) => updateDraftIdentification("issuedCountry", value)}
+            placeholder="Issued country"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-identification-expiry">Expiry Date</Label>
+          <DatePickerPresets
+            id="draft-identification-expiry"
+            value={draftIdentification.expiryDate}
+            onChange={(value) => updateDraftIdentification("expiryDate", value)}
+            placeholder="Expiry date"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2">
+          <Checkbox
+            checked={draftIdentification.isPrimary}
+            onCheckedChange={(checked) => updateDraftIdentification("isPrimary", Boolean(checked))}
+          />
+          Primary identification
+        </label>
+      </div>
+      </AppDrawer>
 
-      <Dialog open={isBankDialogOpen} onOpenChange={setIsBankDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>{editingBankIndex === null ? "Add Bank Account" : "Edit Bank Account"}</DialogTitle>
-            <DialogDescription>
-              {editingBankIndex === null
+      <AppDrawer
+        open={isBankDialogOpen}
+        onOpenChange={setIsBankDialogOpen}
+        size="md"
+        title={<>{editingBankIndex === null ? "Add Bank Account" : "Edit Bank Account"}</>}
+        description={
+          <>
+            {editingBankIndex === null
                 ? "Capture bank or mobile money account details."
                 : "Update the selected bank account details."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-            <div className="md:col-span-2 xl:col-span-3">
-              <Label className="flex items-center gap-x-3 text-sm font-medium">
-                <Switch
-                  checked={isDraftBankMobileMoney}
-                  onCheckedChange={(checked) => setDraftBankMode(Boolean(checked))}
-                />
-                {isDraftBankMobileMoney ? "Mobile money account" : "Bank account"}
-              </Label>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-bank-name">{isDraftBankMobileMoney ? "Mobile Money Provider" : "Bank Name"}</Label>
-              {isDraftBankMobileMoney ? (
-                <Select
-                  value={draftBankAccount.mobileMoneyProvider}
-                  onValueChange={(value) => {
-                    const nextProvider = value && value !== "none" ? value : DEFAULT_MOBILE_MONEY_PROVIDER
-                    updateDraftBankAccount("mobileMoneyProvider", nextProvider)
-                    updateDraftBankAccount("bankName", nextProvider)
-                  }}
-                >
-                  <SelectTrigger id="draft-bank-name">
-                    <SelectValue placeholder="Select provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MOBILE_MONEY_PROVIDER_OPTIONS.filter((option) => option !== "none").map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <BankSelect
-                  id="draft-bank-name"
-                  value={draftBankAccount.bankName}
-                  onChange={(name) => updateDraftBankAccount("bankName", name)}
-                />
-              )}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-bank-account-name">Account Name</Label>
-              <Input
-                id="draft-bank-account-name"
-                value={draftBankAccount.accountName}
-                onChange={(event) => updateDraftBankAccount("accountName", event.target.value)}
-                placeholder="Account name"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-bank-account-number">
-                {isDraftBankMobileMoney ? "Phone Number" : "Account Number"}
-              </Label>
-              <Input
-                id="draft-bank-account-number"
-                value={draftBankAccount.accountNumber}
-                onChange={(event) => updateDraftBankAccount("accountNumber", event.target.value)}
-                placeholder={isDraftBankMobileMoney ? "Phone number" : "Account number"}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-bank-branch">Branch Name{isDraftBankMobileMoney ? " (optional)" : ""}</Label>
-              <Input
-                id="draft-bank-branch"
-                value={draftBankAccount.branchName}
-                onChange={(event) => updateDraftBankAccount("branchName", event.target.value)}
-                placeholder="Branch name"
-                disabled={isDraftBankMobileMoney}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-bank-swift">SWIFT Code (optional)</Label>
-              <Input
-                id="draft-bank-swift"
-                value={draftBankAccount.swiftCode}
-                onChange={(event) => updateDraftBankAccount("swiftCode", event.target.value)}
-                placeholder="SWIFT code"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2 xl:col-span-3">
-              <Checkbox
-                checked={draftBankAccount.isPrimary}
-                onCheckedChange={(checked) => updateDraftBankAccount("isPrimary", Boolean(checked))}
-              />
-              Primary bank account
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          </>
+        }
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsBankDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftBankAccount}>
               {editingBankIndex === null ? "Save Bank Account" : "Update Bank Account"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+        <div className="md:col-span-2 xl:col-span-3">
+          <Label className="flex items-center gap-x-3 text-sm font-medium">
+            <Switch
+              checked={isDraftBankMobileMoney}
+              onCheckedChange={(checked) => setDraftBankMode(Boolean(checked))}
+            />
+            {isDraftBankMobileMoney ? "Mobile money account" : "Bank account"}
+          </Label>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-bank-name">{isDraftBankMobileMoney ? "Mobile Money Provider" : "Bank Name"}</Label>
+          {isDraftBankMobileMoney ? (
+            <Select
+              value={draftBankAccount.mobileMoneyProvider}
+              onValueChange={(value) => {
+                const nextProvider = value && value !== "none" ? value : DEFAULT_MOBILE_MONEY_PROVIDER
+                updateDraftBankAccount("mobileMoneyProvider", nextProvider)
+                updateDraftBankAccount("bankName", nextProvider)
+              }}
+            >
+              <SelectTrigger id="draft-bank-name">
+                <SelectValue placeholder="Select provider" />
+              </SelectTrigger>
+              <SelectContent>
+                {MOBILE_MONEY_PROVIDER_OPTIONS.filter((option) => option !== "none").map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <BankSelect
+              id="draft-bank-name"
+              value={draftBankAccount.bankName}
+              onChange={(name) => updateDraftBankAccount("bankName", name)}
+            />
+          )}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-bank-account-name">Account Name</Label>
+          <Input
+            id="draft-bank-account-name"
+            value={draftBankAccount.accountName}
+            onChange={(event) => updateDraftBankAccount("accountName", event.target.value)}
+            placeholder="Account name"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-bank-account-number">
+            {isDraftBankMobileMoney ? "Phone Number" : "Account Number"}
+          </Label>
+          <Input
+            id="draft-bank-account-number"
+            value={draftBankAccount.accountNumber}
+            onChange={(event) => updateDraftBankAccount("accountNumber", event.target.value)}
+            placeholder={isDraftBankMobileMoney ? "Phone number" : "Account number"}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-bank-branch">Branch Name{isDraftBankMobileMoney ? " (optional)" : ""}</Label>
+          <Input
+            id="draft-bank-branch"
+            value={draftBankAccount.branchName}
+            onChange={(event) => updateDraftBankAccount("branchName", event.target.value)}
+            placeholder="Branch name"
+            disabled={isDraftBankMobileMoney}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-bank-swift">SWIFT Code (optional)</Label>
+          <Input
+            id="draft-bank-swift"
+            value={draftBankAccount.swiftCode}
+            onChange={(event) => updateDraftBankAccount("swiftCode", event.target.value)}
+            placeholder="SWIFT code"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-medium md:col-span-2 xl:col-span-3">
+          <Checkbox
+            checked={draftBankAccount.isPrimary}
+            onCheckedChange={(checked) => updateDraftBankAccount("isPrimary", Boolean(checked))}
+          />
+          Primary bank account
+        </label>
+      </div>
+      </AppDrawer>
 
       {/* Academic dialog */}
-      <Dialog open={isAcademicDialogOpen} onOpenChange={setIsAcademicDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[620px]">
-          <DialogHeader>
-            <DialogTitle>
-              {editingAcademicIndex === null ? "Add Academic Qualification" : "Edit Academic Qualification"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label>Country</Label>
-              <CountrySelect
-                aria-label="Country"
-                value={draftAcademic.countryOfResidence}
-                onChange={(value) => updateDraftAcademic("countryOfResidence", value)}
-              />
-            </div>
-            <div>
-              <Label>Education Level</Label>
-              <Input
-                value={draftAcademic.educationLevel}
-                onChange={(e) => updateDraftAcademic("educationLevel", e.target.value)}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Institution</Label>
-              <Input
-                value={draftAcademic.institutionName}
-                onChange={(e) => updateDraftAcademic("institutionName", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Degree / Certificate</Label>
-              <Input
-                value={draftAcademic.degreeOrCertificate}
-                onChange={(e) => updateDraftAcademic("degreeOrCertificate", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Field of Study</Label>
-              <Input
-                value={draftAcademic.fieldOfStudy}
-                onChange={(e) => updateDraftAcademic("fieldOfStudy", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Start Date</Label>
-              <DateInput
-                className="max-w-none"
-                value={draftAcademic.startDate}
-                onChange={(e) => updateDraftAcademic("startDate", e.target.value)}
-                placeholder="Select start date"
-              />
-            </div>
-            <div>
-              <Label>End Date</Label>
-              <DateInput
-                className="max-w-none"
-                value={draftAcademic.endDate}
-                onChange={(e) => updateDraftAcademic("endDate", e.target.value)}
-                placeholder="Select end date"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Certificate Document URL</Label>
-              <Input
-                value={draftAcademic.certificateUrl}
-                onChange={(e) => updateDraftAcademic("certificateUrl", e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+      <AppDrawer
+        open={isAcademicDialogOpen}
+        onOpenChange={setIsAcademicDialogOpen}
+        size="md"
+        title={<>{editingAcademicIndex === null ? "Add Academic Qualification" : "Edit Academic Qualification"}</>}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsAcademicDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftAcademic}>
               {editingAcademicIndex === null ? "Save" : "Update"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label>Country</Label>
+          <CountrySelect
+            aria-label="Country"
+            value={draftAcademic.countryOfResidence}
+            onChange={(value) => updateDraftAcademic("countryOfResidence", value)}
+          />
+        </div>
+        <div>
+          <Label>Education Level</Label>
+          <Input
+            value={draftAcademic.educationLevel}
+            onChange={(e) => updateDraftAcademic("educationLevel", e.target.value)}
+          />
+        </div>
+        <div className="md:col-span-2">
+          <Label>Institution</Label>
+          <Input
+            value={draftAcademic.institutionName}
+            onChange={(e) => updateDraftAcademic("institutionName", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Degree / Certificate</Label>
+          <Input
+            value={draftAcademic.degreeOrCertificate}
+            onChange={(e) => updateDraftAcademic("degreeOrCertificate", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Field of Study</Label>
+          <Input
+            value={draftAcademic.fieldOfStudy}
+            onChange={(e) => updateDraftAcademic("fieldOfStudy", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Start Date</Label>
+          <DateInput
+            className="max-w-none"
+            value={draftAcademic.startDate}
+            onChange={(e) => updateDraftAcademic("startDate", e.target.value)}
+            placeholder="Select start date"
+          />
+        </div>
+        <div>
+          <Label>End Date</Label>
+          <DateInput
+            className="max-w-none"
+            value={draftAcademic.endDate}
+            onChange={(e) => updateDraftAcademic("endDate", e.target.value)}
+            placeholder="Select end date"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <Label>Certificate Document URL</Label>
+          <Input
+            value={draftAcademic.certificateUrl}
+            onChange={(e) => updateDraftAcademic("certificateUrl", e.target.value)}
+          />
+        </div>
+      </div>
+      </AppDrawer>
 
       {/* Professional dialog */}
-      <Dialog open={isProfessionalDialogOpen} onOpenChange={setIsProfessionalDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[620px]">
-          <DialogHeader>
-            <DialogTitle>{editingProfessionalIndex === null ? "Add Professional Qualification" : "Edit"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label>Country</Label>
-              <CountrySelect
-                aria-label="Country"
-                value={draftProfessional.countryOfResidence}
-                onChange={(value) => updateDraftProfessional("countryOfResidence", value)}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Institution</Label>
-              <Input
-                value={draftProfessional.institutionName}
-                onChange={(e) => updateDraftProfessional("institutionName", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Programme</Label>
-              <Input
-                value={draftProfessional.programmeName}
-                onChange={(e) => updateDraftProfessional("programmeName", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Issuing Organization</Label>
-              <Input
-                value={draftProfessional.issuingOrganization}
-                onChange={(e) => updateDraftProfessional("issuingOrganization", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Issue Date</Label>
-              <DateInput
-                className="max-w-none"
-                value={draftProfessional.issueDate}
-                onChange={(e) => updateDraftProfessional("issueDate", e.target.value)}
-                placeholder="Select issue date"
-              />
-            </div>
-            <div>
-              <Label>Expiry Date</Label>
-              <DateInput
-                className="max-w-none"
-                value={draftProfessional.expiryDate}
-                onChange={(e) => updateDraftProfessional("expiryDate", e.target.value)}
-                placeholder="Select expiry date"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Certificate URL</Label>
-              <Input
-                value={draftProfessional.certificateUrl}
-                onChange={(e) => updateDraftProfessional("certificateUrl", e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+      <AppDrawer
+        open={isProfessionalDialogOpen}
+        onOpenChange={setIsProfessionalDialogOpen}
+        size="md"
+        title={<>{editingProfessionalIndex === null ? "Add Professional Qualification" : "Edit"}</>}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsProfessionalDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftProfessional}>
               {editingProfessionalIndex === null ? "Save" : "Update"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label>Country</Label>
+          <CountrySelect
+            aria-label="Country"
+            value={draftProfessional.countryOfResidence}
+            onChange={(value) => updateDraftProfessional("countryOfResidence", value)}
+          />
+        </div>
+        <div className="md:col-span-2">
+          <Label>Institution</Label>
+          <Input
+            value={draftProfessional.institutionName}
+            onChange={(e) => updateDraftProfessional("institutionName", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Programme</Label>
+          <Input
+            value={draftProfessional.programmeName}
+            onChange={(e) => updateDraftProfessional("programmeName", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Issuing Organization</Label>
+          <Input
+            value={draftProfessional.issuingOrganization}
+            onChange={(e) => updateDraftProfessional("issuingOrganization", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Issue Date</Label>
+          <DateInput
+            className="max-w-none"
+            value={draftProfessional.issueDate}
+            onChange={(e) => updateDraftProfessional("issueDate", e.target.value)}
+            placeholder="Select issue date"
+          />
+        </div>
+        <div>
+          <Label>Expiry Date</Label>
+          <DateInput
+            className="max-w-none"
+            value={draftProfessional.expiryDate}
+            onChange={(e) => updateDraftProfessional("expiryDate", e.target.value)}
+            placeholder="Select expiry date"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <Label>Certificate URL</Label>
+          <Input
+            value={draftProfessional.certificateUrl}
+            onChange={(e) => updateDraftProfessional("certificateUrl", e.target.value)}
+          />
+        </div>
+      </div>
+      </AppDrawer>
 
       {/* Experience dialog */}
-      <Dialog open={isExperienceDialogOpen} onOpenChange={setIsExperienceDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[620px]">
-          <DialogHeader>
-            <DialogTitle>{editingExperienceIndex === null ? "Add Experience" : "Edit Experience"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4">
-            <div>
-              <Label>Company</Label>
-              <Input
-                value={draftExperience.companyName}
-                onChange={(e) => updateDraftExperience("companyName", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Job Title</Label>
-              <Input
-                value={draftExperience.jobTitle}
-                onChange={(e) => updateDraftExperience("jobTitle", e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Responsibilities</Label>
-              <Textarea
-                value={draftExperience.responsibilities}
-                onChange={(e) => updateDraftExperience("responsibilities", e.target.value)}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <Label>Start</Label>
-                <DateInput
-                  className="max-w-none"
-                  value={draftExperience.startDate}
-                  onChange={(e) => updateDraftExperience("startDate", e.target.value)}
-                  placeholder="Select start date"
-                />
-              </div>
-              <div>
-                <Label>End</Label>
-                <DateInput
-                  className="max-w-none"
-                  value={draftExperience.endDate}
-                  onChange={(e) => updateDraftExperience("endDate", e.target.value)}
-                  disabled={draftExperience.currentlyWorking}
-                  placeholder="Select end date"
-                />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={draftExperience.currentlyWorking}
-                onCheckedChange={(v) => updateDraftExperience("currentlyWorking", Boolean(v))}
-              />{" "}
-              Currently working here
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+      <AppDrawer
+        open={isExperienceDialogOpen}
+        onOpenChange={setIsExperienceDialogOpen}
+        size="md"
+        title={<>{editingExperienceIndex === null ? "Add Experience" : "Edit Experience"}</>}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsExperienceDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftExperience}>
               {editingExperienceIndex === null ? "Save" : "Update"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-4">
+        <div>
+          <Label>Company</Label>
+          <Input
+            value={draftExperience.companyName}
+            onChange={(e) => updateDraftExperience("companyName", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Job Title</Label>
+          <Input
+            value={draftExperience.jobTitle}
+            onChange={(e) => updateDraftExperience("jobTitle", e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Responsibilities</Label>
+          <Textarea
+            value={draftExperience.responsibilities}
+            onChange={(e) => updateDraftExperience("responsibilities", e.target.value)}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label>Start</Label>
+            <DateInput
+              className="max-w-none"
+              value={draftExperience.startDate}
+              onChange={(e) => updateDraftExperience("startDate", e.target.value)}
+              placeholder="Select start date"
+            />
+          </div>
+          <div>
+            <Label>End</Label>
+            <DateInput
+              className="max-w-none"
+              value={draftExperience.endDate}
+              onChange={(e) => updateDraftExperience("endDate", e.target.value)}
+              disabled={draftExperience.currentlyWorking}
+              placeholder="Select end date"
+            />
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draftExperience.currentlyWorking}
+            onCheckedChange={(v) => updateDraftExperience("currentlyWorking", Boolean(v))}
+          />{" "}
+          Currently working here
+        </label>
+      </div>
+      </AppDrawer>
 
-      <Dialog open={isContactDialogOpen} onOpenChange={setIsContactDialogOpen}>
-        <DialogPopup from="right" className="sm:max-w-[520px]">
-          <DialogHeader>
-            <DialogTitle>{editingContactIndex === null ? "Add Contact" : "Edit Contact"}</DialogTitle>
-            <DialogDescription>
-              {editingContactIndex === null
+      <AppDrawer
+        open={isContactDialogOpen}
+        onOpenChange={setIsContactDialogOpen}
+        size="md"
+        title={<>{editingContactIndex === null ? "Add Contact" : "Edit Contact"}</>}
+        description={
+          <>
+            {editingContactIndex === null
                 ? "Capture a contact and save it to the contacts list."
                 : "Update the selected contact."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="draft-contact-type">Contact Type</Label>
-              <Select
-                value={draftContact.contactType}
-                onValueChange={(value) => updateDraftContact("contactType", value ?? "personal")}
-              >
-                <SelectTrigger id="draft-contact-type">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CONTACT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <FormField
-              label="Phone number"
-              htmlFor="draft-contact-phone"
-              required={draftContactNeedsLogin}
-              error={draftContactPhoneError || null}
-            >
-              <PhoneInput
-                id="draft-contact-phone"
-                value={toE164(draftContact.countryIso, draftContact.phoneNumber)}
-                countries={PHONE_COUNTRY_ISOS}
-                defaultCountry={draftContact.countryIso}
-                invalid={Boolean(draftContactPhoneError)}
-                onChange={(_value, details) => {
-                  updateDraftContact("countryIso", details.iso)
-                  updateDraftContactPhone(details.national)
-                  if (draftContactEmailError) {
-                    setDraftContactEmailError("")
-                  }
-                }}
-                placeholder="712345678"
-              />
-            </FormField>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-contact-email">
-                Email
-                {draftContactNeedsLogin ? (<><span className="ml-0.5 text-destructive" aria-hidden="true">*</span><span className="sr-only"> (required)</span></>) : null}
-              </Label>
-              <Input
-                id="draft-contact-email"
-                type="email"
-                value={draftContact.email}
-                className={cn(
-                  draftContactEmailError
-                    ? "border-destructive text-destructive focus-visible:border-destructive focus-visible:ring-destructive/30"
-                    : undefined
-                )}
-                onChange={(event) => {
-                  updateDraftContact("email", event.target.value)
-                  if (draftContactEmailError) {
-                    setDraftContactEmailError("")
-                  }
-                  if (draftContactPhoneError) {
-                    setDraftContactPhoneError("")
-                  }
-                }}
-                placeholder="user@example.com"
-              />
-              {draftContactEmailError ? <p className="text-xs text-destructive">{draftContactEmailError}</p> : null}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="draft-contact-notes">Notes (optional)</Label>
-              <Input
-                id="draft-contact-notes"
-                value={draftContact.notes}
-                onChange={(event) => updateDraftContact("notes", event.target.value)}
-                placeholder="Additional notes"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium">
-              <Checkbox
-                checked={draftContact.isPrimary}
-                onCheckedChange={(checked) => updateDraftContact("isPrimary", Boolean(checked))}
-              />
-              Primary contact
-            </label>
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+          </>
+        }
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setIsContactDialogOpen(false)}>Cancel</Button>
             <Button type="button" onClick={saveDraftContact}>
               {editingContactIndex === null ? "Save Contact" : "Update Contact"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+      <div className="grid gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor="draft-contact-type">Contact Type</Label>
+          <Select
+            value={draftContact.contactType}
+            onValueChange={(value) => updateDraftContact("contactType", value ?? "personal")}
+          >
+            <SelectTrigger id="draft-contact-type">
+              <SelectValue placeholder="Select type" />
+            </SelectTrigger>
+            <SelectContent>
+              {CONTACT_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <FormField
+          label="Phone number"
+          htmlFor="draft-contact-phone"
+          required={draftContactNeedsLogin}
+          error={draftContactPhoneError || null}
+        >
+          <PhoneInput
+            id="draft-contact-phone"
+            value={toE164(draftContact.countryIso, draftContact.phoneNumber)}
+            countries={PHONE_COUNTRY_ISOS}
+            defaultCountry={draftContact.countryIso}
+            invalid={Boolean(draftContactPhoneError)}
+            onChange={(_value, details) => {
+              updateDraftContact("countryIso", details.iso)
+              updateDraftContactPhone(details.national)
+              if (draftContactEmailError) {
+                setDraftContactEmailError("")
+              }
+            }}
+            placeholder="712345678"
+          />
+        </FormField>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-contact-email">
+            Email
+            {draftContactNeedsLogin ? (<><span className="ml-0.5 text-destructive" aria-hidden="true">*</span><span className="sr-only"> (required)</span></>) : null}
+          </Label>
+          <Input
+            id="draft-contact-email"
+            type="email"
+            value={draftContact.email}
+            className={cn(
+              draftContactEmailError
+                ? "border-destructive text-destructive focus-visible:border-destructive focus-visible:ring-destructive/30"
+                : undefined
+            )}
+            onChange={(event) => {
+              updateDraftContact("email", event.target.value)
+              if (draftContactEmailError) {
+                setDraftContactEmailError("")
+              }
+              if (draftContactPhoneError) {
+                setDraftContactPhoneError("")
+              }
+            }}
+            placeholder="user@example.com"
+          />
+          {draftContactEmailError ? <p className="text-xs text-destructive">{draftContactEmailError}</p> : null}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="draft-contact-notes">Notes (optional)</Label>
+          <Input
+            id="draft-contact-notes"
+            value={draftContact.notes}
+            onChange={(event) => updateDraftContact("notes", event.target.value)}
+            placeholder="Additional notes"
+          />
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-medium">
+          <Checkbox
+            checked={draftContact.isPrimary}
+            onCheckedChange={(checked) => updateDraftContact("isPrimary", Boolean(checked))}
+          />
+          Primary contact
+        </label>
+      </div>
+      </AppDrawer>
     </div>
   )
 }

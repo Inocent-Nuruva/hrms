@@ -14,12 +14,6 @@ import {
   Badge as FluentBadge,
   Button as FluentButton,
   Card as FluentCard,
-  Dialog as FluentDialog,
-  DialogActions as FluentDialogActions,
-  DialogBody as FluentDialogBody,
-  DialogContent as FluentDialogContent,
-  DialogSurface as FluentDialogSurface,
-  DialogTitle as FluentDialogTitle,
   Dropdown as FluentDropdown,
   Option as FluentOption,
   PresenceBadge,
@@ -65,7 +59,6 @@ import {
   PeopleTeam20Color,
   ArrowSync20Regular,
   Send20Regular,
-  Dismiss20Regular,
   Save20Regular,
 } from "@fluentui/react-icons"
 import { ArrowLeft, ArrowRightIcon, CheckCircle2, RefreshCwIcon } from "lucide-react"
@@ -135,14 +128,6 @@ import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
 import { LeaveWorkflowDialog } from "@/components/leave/leave-workflow-progress"
 import { LeaveAccrualProjectionCard } from "@/components/leave/leave-accrual-projection-card"
 import { LeaveEncashmentSelfPanel } from "@/components/leave/leave-encashment-self-panel"
@@ -161,6 +146,7 @@ import {
 } from "@/components/dashboard/self-profile/self-profile-workspace"
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
 import { FormField } from "@/components/ui/form-field"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
@@ -2032,21 +2018,50 @@ export function EmployeeSelfServiceProfileView() {
           scheduleDays={scheduleDays}
         />
       ) : null}
-          <Dialog open={Boolean(sectionEditor)} onOpenChange={(open) => (!open ? setSectionEditor(null) : undefined)}>
-            <DialogPopup from="bottom" className="sm:max-w-xl">
-              <DialogHeader>
-                {openedFromSettings ? <BackToSettingsLink /> : null}
-                <DialogTitle>
-                  {sectionEditor
-                    ? `${sectionEditor.key.startsWith("add-") ? "Add" : "Edit"} ${sectionEditor.title}`
-                    : "Edit Section"}
-                </DialogTitle>
-                {sectionEditor?.requestType ? (
-                  <DialogDescription>
-                    Enter the details below. They will be sent to HR for approval before appearing on your profile.
-                  </DialogDescription>
-                ) : null}
-              </DialogHeader>
+          <AppDrawer
+            open={Boolean(sectionEditor)}
+            onOpenChange={(open) => (!open ? setSectionEditor(null) : undefined)}
+            size="md"
+            busy={sectionSaving}
+            title={
+              sectionEditor
+                ? `${sectionEditor.key.startsWith("add-") ? "Add" : "Edit"} ${sectionEditor.title}`
+                : "Edit Section"
+            }
+            description={
+              sectionEditor?.requestType
+                ? "Enter the details below. They will be sent to HR for approval before appearing on your profile."
+                : undefined
+            }
+            footer={
+              <>
+                <Button type="button" variant="outline" onClick={() => setSectionEditor(null)} disabled={sectionSaving}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void handleSectionSave()}
+                  disabled={
+                    sectionSaving ||
+                    (sectionEditor?.fields.length === 1 &&
+                      sectionEditor.fields[0] === "profile_photo_url" &&
+                      !selectedProfilePhotoFile &&
+                      selectedDefaultAvatarId == null)
+                  }
+                >
+                  {sectionSaving ? <FluentLoadingIndicator className="mr-1 size-4 animate-spin" /> : null}
+                  {sectionEditor?.fields.length === 1 && sectionEditor.fields[0] === "profile_photo_url"
+                    ? selectedDefaultAvatarId != null
+                      ? "Apply Avatar"
+                      : "Upload Picture"
+                    : sectionEditor?.requestType
+                      ? "Send to HR"
+                      : "Save Changes"}
+                </Button>
+              </>
+            }
+          >
+              {openedFromSettings ? <div className="mb-3"><BackToSettingsLink /></div> : null}
               <div className="grid gap-3">
                 {sectionEditor?.requestType === "CONTACT_INFORMATION" ? (
                   <p className="text-sm text-muted-foreground">Provide at least a phone number or an email address.</p>
@@ -2182,33 +2197,7 @@ export function EmployeeSelfServiceProfileView() {
                   </div>
                 ) : null}
               </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setSectionEditor(null)} disabled={sectionSaving}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void handleSectionSave()}
-                  disabled={
-                    sectionSaving ||
-                    (sectionEditor?.fields.length === 1 &&
-                      sectionEditor.fields[0] === "profile_photo_url" &&
-                      !selectedProfilePhotoFile &&
-                      selectedDefaultAvatarId == null)
-                  }
-                >
-                  {sectionSaving ? <FluentLoadingIndicator className="mr-1 size-4 animate-spin" /> : null}
-                  {sectionEditor?.fields.length === 1 && sectionEditor.fields[0] === "profile_photo_url"
-                    ? selectedDefaultAvatarId != null
-                      ? "Apply Avatar"
-                      : "Upload Picture"
-                    : sectionEditor?.requestType
-                      ? "Send to HR"
-                      : "Save Changes"}
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
 
     </div>
   )
@@ -2536,27 +2525,26 @@ export function EmployeePromotionView() {
           </div>
         )}
       </div>
-      <Dialog
+      <AppDrawer
         open={detailOpen}
         onOpenChange={(open) => {
           setDetailOpen(open)
           if (!open) setDetailLoading(false)
         }}
+        size="md"
+        title={readString(selectedMovement, ["title"], formatMovementLabel(readMovementType(selectedMovement)))}
+        description={[
+          readString(selectedMovement, ["movementNo", "movement_no"], ""),
+          formatMovementLabel(readMovementType(selectedMovement)),
+          formatDate(selectedMovement?.effectiveDate ?? selectedMovement?.effective_date),
+        ].filter((part) => part && part !== "-").join(" · ")}
+        footer={
+          <Button type="button" variant="outline" onClick={() => setDetailOpen(false)}>
+            Close
+          </Button>
+        }
       >
-        <DialogPopup className="flex max-h-[min(90dvh,calc(100vh-1.5rem))] w-[calc(100%-1.5rem)] flex-col overflow-hidden sm:max-w-2xl">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>
-              {readString(selectedMovement, ["title"], formatMovementLabel(readMovementType(selectedMovement)))}
-            </DialogTitle>
-            <DialogDescription>
-              {[
-                readString(selectedMovement, ["movementNo", "movement_no"], ""),
-                formatMovementLabel(readMovementType(selectedMovement)),
-                formatDate(selectedMovement?.effectiveDate ?? selectedMovement?.effective_date),
-              ].filter((part) => part && part !== "-").join(" · ")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div>
             {detailLoading ? (
               <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <FluentLoadingIndicator className="size-4 animate-spin" />
@@ -2626,13 +2614,7 @@ export function EmployeePromotionView() {
               </div>
             ) : null}
           </div>
-          <DialogFooter className="shrink-0">
-            <Button type="button" variant="outline" onClick={() => setDetailOpen(false)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
     </section>
   )
 }
@@ -3065,19 +3047,31 @@ export function EmployeePayrollView() {
         </aside>
       </div>
 
-      <FluentDialog
+      <AppDrawer
         open={detailOpen}
-        onOpenChange={(_, data) => {
-          setDetailOpen(data.open)
-          if (!data.open) setDetailLoading(false)
+        onOpenChange={(open) => {
+          setDetailOpen(open)
+          if (!open) setDetailLoading(false)
         }}
+        size="lg"
+        title={selectedPayslip ? readString(selectedPayslip, ["payslip_number", "payslipNo", "payslip_no"], "Payslip details") : "Payslip details"}
+        footer={
+          <>
+            <FluentButton appearance="secondary" onClick={() => setDetailOpen(false)}>Close</FluentButton>
+            {selectedPayslip ? (
+              <FluentButton
+                appearance="primary"
+                icon={downloadingId === readPayslipId(selectedPayslip) ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <PayrollDownloadIcon />}
+                onClick={() => void handleDownloadPayslip(selectedPayslip)}
+                disabled={downloadingId === readPayslipId(selectedPayslip)}
+              >
+                Download payslip
+              </FluentButton>
+            ) : null}
+          </>
+        }
       >
-        <FluentDialogSurface className="!max-w-3xl">
-          <FluentDialogBody>
-            <FluentDialogTitle>
-              {selectedPayslip ? readString(selectedPayslip, ["payslip_number", "payslipNo", "payslip_no"], "Payslip details") : "Payslip details"}
-            </FluentDialogTitle>
-            <FluentDialogContent className="space-y-4">
+            <div className="space-y-4">
           {detailLoading ? (
             <div className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-4 text-sm text-muted-foreground">
               <FluentLoadingIndicator className="size-4 animate-spin" /> Loading payslip details…
@@ -3125,23 +3119,8 @@ export function EmployeePayrollView() {
               ) : null}
             </div>
           ) : null}
-            </FluentDialogContent>
-          <FluentDialogActions>
-            <FluentButton appearance="secondary" onClick={() => setDetailOpen(false)}>Close</FluentButton>
-            {selectedPayslip ? (
-              <FluentButton
-                appearance="primary"
-                icon={downloadingId === readPayslipId(selectedPayslip) ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <PayrollDownloadIcon />}
-                onClick={() => void handleDownloadPayslip(selectedPayslip)}
-                disabled={downloadingId === readPayslipId(selectedPayslip)}
-              >
-                Download payslip
-              </FluentButton>
-            ) : null}
-          </FluentDialogActions>
-          </FluentDialogBody>
-        </FluentDialogSurface>
-      </FluentDialog>
+            </div>
+      </AppDrawer>
     </section>
   )
 }
@@ -4134,25 +4113,33 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       <div className="flex-1 min-h-0 relative">
         {tabContent}
       </div>
-      <FluentDialog open={requestDialogOpen} onOpenChange={(_event, data) => closeRequestDialog(data.open)}>
-        <FluentDialogSurface className="w-[min(680px,96vw)]">
-          <FluentDialogBody className="min-h-0">
-            <FluentDialogTitle action={
-              <FluentButton appearance="subtle" aria-label="Close leave request" icon={<Dismiss20Regular />} onClick={() => closeRequestDialog(false)} />
-            }>{editingLeaveRequest ? "Edit leave request" : "Request leave"}</FluentDialogTitle>
-            <FluentText as="p" size={300} className="text-muted-foreground">
-              {editingLeaveRequest?.status === "returned_for_correction"
-                ? "Your approver returned this request. Update it and resubmit for approval."
-                : editingLeaveRequest
-                  ? "Update your draft, then save it or submit it for approval."
-                  : "Choose the leave type and dates. Submit for approval now, or save a draft to finish later."}
-            </FluentText>
+      <AppDrawer
+        open={requestDialogOpen}
+        onOpenChange={(open) => closeRequestDialog(open)}
+        size="md"
+        busy={loading}
+        title={editingLeaveRequest ? "Edit leave request" : "Request leave"}
+        description={
+          editingLeaveRequest?.status === "returned_for_correction"
+            ? "Your approver returned this request. Update it and resubmit for approval."
+            : editingLeaveRequest
+              ? "Update your draft, then save it or submit it for approval."
+              : "Choose the leave type and dates. Submit for approval now, or save a draft to finish later."
+        }
+        footer={
+          <>
+              <FluentButton appearance="secondary" onClick={() => closeRequestDialog(false)}>Close</FluentButton>
+              <FluentButton appearance="secondary" icon={<Save20Regular />} onClick={() => void onRequestLeave(false)} disabled={loading || availableLeaveTypes.length === 0}>{loading ? "Saving…" : editingLeaveRequest ? "Save changes" : "Save draft"}</FluentButton>
+              <FluentButton appearance="primary" icon={<Send20Regular />} onClick={() => void onRequestLeave(true)} disabled={loading || availableLeaveTypes.length === 0 || Boolean(leaveSubmissionBalanceError)}>{loading ? "Submitting…" : editingLeaveRequest?.status === "returned_for_correction" ? "Save & resubmit" : "Submit request"}</FluentButton>
+          </>
+        }
+      >
             {editingLeaveRequest?.returnReason && editingLeaveRequest.returnReason !== "-" ? (
               <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800 dark:border-orange-900/50 dark:bg-orange-950/40 dark:text-orange-300">
                 <span className="font-medium">Reason returned:</span> {editingLeaveRequest.returnReason}
               </div>
             ) : null}
-            <FluentDialogContent className="grid max-h-[65vh] min-h-0 gap-4 overflow-y-auto py-4 pr-1">
+            <div className="grid gap-4">
             <FormField label="Leave type">
               <FluentDropdown
                 placeholder={availableLeaveTypes.length > 0 ? "Select leave type" : "No leave types available"}
@@ -4242,15 +4229,8 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
                 onChange={(event) => setRequestForm((prev) => ({ ...prev, reason: event.target.value }))}
               />
             </FormField>
-            </FluentDialogContent>
-            <FluentDialogActions position="end">
-              <FluentButton appearance="secondary" onClick={() => closeRequestDialog(false)}>Close</FluentButton>
-              <FluentButton appearance="secondary" icon={<Save20Regular />} onClick={() => void onRequestLeave(false)} disabled={loading || availableLeaveTypes.length === 0}>{loading ? "Saving…" : editingLeaveRequest ? "Save changes" : "Save draft"}</FluentButton>
-              <FluentButton appearance="primary" icon={<Send20Regular />} onClick={() => void onRequestLeave(true)} disabled={loading || availableLeaveTypes.length === 0 || Boolean(leaveSubmissionBalanceError)}>{loading ? "Submitting…" : editingLeaveRequest?.status === "returned_for_correction" ? "Save & resubmit" : "Submit request"}</FluentButton>
-            </FluentDialogActions>
-          </FluentDialogBody>
-        </FluentDialogSurface>
-      </FluentDialog>
+            </div>
+      </AppDrawer>
       <LeaveWorkflowDialog
         open={workflowDialogOpen}
         onOpenChange={(open) => {
@@ -4265,23 +4245,15 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
         fallbackRow={workflowRequestRow}
       />
 
-      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Cancel Leave Request</DialogTitle>
-            <DialogDescription>Provide a short reason for cancelling this leave request.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="cancel-reason">Reason</Label>
-            <Textarea
-              id="cancel-reason"
-              className="min-h-24"
-              maxLength={2000}
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-            />
-          </div>
-          <DialogFooter>
+      <AppDrawer
+        open={cancelDialogOpen}
+        onOpenChange={setCancelDialogOpen}
+        size="sm"
+        busy={loading}
+        title="Cancel Leave Request"
+        description="Provide a short reason for cancelling this leave request."
+        footer={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -4296,9 +4268,20 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
             <Button type="button" variant="destructive" onClick={() => void onConfirmCancelRequest()} disabled={loading}>
               Cancel Request
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+          <div className="grid gap-2">
+            <Label htmlFor="cancel-reason">Reason</Label>
+            <Textarea
+              id="cancel-reason"
+              className="min-h-24"
+              maxLength={2000}
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+            />
+          </div>
+      </AppDrawer>
     </div>
   )
 }

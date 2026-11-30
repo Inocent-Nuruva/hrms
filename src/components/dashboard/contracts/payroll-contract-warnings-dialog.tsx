@@ -2,9 +2,9 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Dialog as FluentDialog, DialogSurface, DialogTitle } from "@fluentui/react-components"
 import { AlertTriangle, Loader2 } from "lucide-react"
 
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -71,17 +71,32 @@ export function PayrollContractWarningsDialog({
   }
 
   return (
-    <FluentDialog open={Boolean(warnings)} onOpenChange={(_event, data) => !data.open && !busy && onClose()}>
-      <DialogSurface className="!w-[min(640px,calc(100vw-2rem))] !max-w-[640px] !p-0">
-        <div className="border-b border-border px-5 py-4">
-          <DialogTitle as="h2" className="flex items-center gap-2 !text-lg !font-semibold">
-            <AlertTriangle className="size-5 text-amber-600" /> Employment contract warnings
-          </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            These do not stop payroll. HR must acknowledge them before this run (period ending {warnings?.period_end_date}) is locked.
-          </p>
-        </div>
-        <div className="max-h-[50vh] overflow-y-auto px-5 py-3">
+    <AppDrawer
+      open={Boolean(warnings)}
+      onOpenChange={(next) => !next && onClose()}
+      busy={busy}
+      size="md"
+      icon={<AlertTriangle className="text-amber-600" />}
+      title="Employment contract warnings"
+      description={`These do not stop payroll. HR must acknowledge them before this run (period ending ${warnings?.period_end_date ?? ""}) is locked.`}
+      footer={
+        <>
+          <button type="button" className="rounded-md border border-border px-3 py-2 text-sm" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            disabled={!confirmed || busy}
+            onClick={() => void acknowledge()}
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : null} Acknowledge and lock
+          </button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <div>
           <ul className="divide-y divide-border text-sm">
             {warnings?.warnings.map((row) => (
               <li key={`${row.employee_id}-${row.code}`} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
@@ -102,28 +117,15 @@ export function PayrollContractWarningsDialog({
             ))}
           </ul>
         </div>
-        <div className="grid gap-2 border-t border-border px-5 py-3">
+        <div className="grid gap-2">
           <Textarea formatting={false} placeholder="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} />
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={confirmed} onCheckedChange={(value) => setConfirmed(Boolean(value))} />
             I have reviewed these contract warnings.
           </label>
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-          <div className="flex justify-end gap-2">
-            <button type="button" className="rounded-md border border-border px-3 py-2 text-sm" disabled={busy} onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-              disabled={!confirmed || busy}
-              onClick={() => void acknowledge()}
-            >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null} Acknowledge and lock
-            </button>
-          </div>
         </div>
-      </DialogSurface>
-    </FluentDialog>
+      </div>
+    </AppDrawer>
   )
 }

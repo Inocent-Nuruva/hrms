@@ -902,6 +902,7 @@ function DepartmentAssignmentsSection({
             closeDialogs()
           }
         }}
+        busy={submitting}
         title={<>{editingRecord ? "Edit Department Assignment" : "Add Department Assignment"}</>}
         description={<>{editingRecord
                 ? "Update the selected employee department assignment."
@@ -1310,6 +1311,7 @@ function PositionAssignmentsSection({
             closeDialogs()
           }
         }}
+        busy={submitting}
         title={<>{editingRecord ? "Edit Position Assignment" : "Add Position Assignment"}</>}
         description={<>{editingRecord
                 ? "Update the selected employee position assignment."
@@ -2168,6 +2170,7 @@ function EmployeeMovementsSection({
             closeAddDialog()
           }
         }}
+        busy={submitting}
         title={<>Add Employee Movement</>}
         description={<>Create a movement draft for this employee, then submit it from the movements list.</>}
         footer={<>

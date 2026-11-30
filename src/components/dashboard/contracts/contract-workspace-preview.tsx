@@ -1,7 +1,7 @@
 ﻿"use client";
 import * as React from "react";
 import { FluentSelect } from "@/components/ui/fluent-select";
-import { Dialog, DialogSurface, DialogTitle } from "@fluentui/react-components";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   base64ToBlob,
   previewContractDraft,
@@ -19,7 +19,6 @@ import {
   Loader2,
   Printer,
   RotateCw,
-  X,
   ZoomIn,
 } from "lucide-react";
 
@@ -115,33 +114,21 @@ export function ContractWorkspacePreview({
     onFocusField(key);
   };
   return (
-    <Dialog
+    <AppDrawer
       open={open}
-      onOpenChange={(_event, data) => {
-        if (!data.open) onClose();
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      size="full"
+      icon={<FileText aria-hidden />}
+      title={m.previewTitle}
+      headerAside={
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-800">
+          DRAFT
+        </span>
+      }
+      bodyClassName="!p-0 flex flex-col !overflow-hidden"
     >
-      <DialogSurface className="!flex !h-[min(92vh,960px)] !w-[min(1200px,calc(100vw-2rem))] !max-w-[1200px] !flex-col !gap-0 !overflow-hidden !p-0">
-        {/* Title bar */}
-        <div className="flex items-center gap-3 border-b border-border px-5 py-3">
-          <FileText className="size-5 text-primary" aria-hidden />
-          <DialogTitle className="!m-0 flex-1 !text-base !font-semibold">
-            {m.previewTitle}
-            <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-800">
-              DRAFT
-            </span>
-          </DialogTitle>
-          <button
-            type="button"
-            className={iconBtn}
-            title={m.close}
-            onClick={onClose}
-          >
-            <X className="size-5" aria-hidden />
-            <span className="sr-only">{m.close}</span>
-          </button>
-        </div>
-
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-5 py-2 text-sm">
           <div className="flex items-center gap-1 rounded-md border border-border bg-background p-0.5">
@@ -287,7 +274,6 @@ export function ContractWorkspacePreview({
             )}
           </aside>
         </div>
-      </DialogSurface>
-    </Dialog>
+    </AppDrawer>
   );
 }

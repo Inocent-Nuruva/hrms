@@ -91,7 +91,11 @@ export interface DialogPopupProps {
   from?: PopupFrom
   showCloseButton?: boolean
   disableEscapeClose?: boolean
+  /** Explicit drawer width variant; overrides the size inferred from className. */
+  size?: DrawerSurfaceSize
 }
+
+export type DrawerSurfaceSize = "compact" | "medium" | "wide" | "full"
 
 function DialogPopup({
   className,
@@ -99,8 +103,9 @@ function DialogPopup({
   children,
   showCloseButton = true,
   disableEscapeClose = false,
+  size: sizeProp,
 }: DialogPopupProps) {
-  const size = dialogSurfaceSize(className)
+  const size = sizeProp ?? dialogSurfaceSize(className)
   return (
     <DialogSurface
       className={className}

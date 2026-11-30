@@ -1,15 +1,7 @@
 "use client"
 
 import * as React from "react"
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { renderEntryInput } from "@/components/dashboard/employee-profile/profile-shared"
 import { cn } from "@/lib/utils"
@@ -78,13 +70,38 @@ function RecordFormDialog({ request, onDone }: { request: OpenRequest; onDone: (
     onDone({ values, file, reason: reason.trim() })
   }
 
+  const dirty =
+    Boolean(file) ||
+    Boolean(reason.trim()) ||
+    fields.some((field) => (values[field.name] ?? "") !== (field.defaultValue ?? ""))
+
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onDone(null)}>
-      <AlertDialogContent className="max-h-[80vh] max-w-2xl overflow-auto">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{options.title}</AlertDialogTitle>
-          {options.description ? <AlertDialogDescription>{options.description}</AlertDialogDescription> : null}
-        </AlertDialogHeader>
+    <AppDrawer
+      open
+      onOpenChange={(open) => !open && onDone(null)}
+      title={options.title}
+      description={options.description}
+      size="md"
+      dirty={dirty}
+      footer={
+        <>
+          <button
+            type="button"
+            className="rounded-md border border-border px-3 py-2 text-sm font-medium"
+            onClick={() => onDone(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
+            onClick={submit}
+          >
+            {options.confirmLabel ?? "Save"}
+          </button>
+        </>
+      }
+    >
         <div className="grid gap-3 md:grid-cols-2">
           {fields.map((field) => {
             const value = values[field.name] ?? ""
@@ -143,19 +160,8 @@ function RecordFormDialog({ request, onDone }: { request: OpenRequest; onDone: (
             </FormField>
           ) : null}
         </div>
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <button
-            type="button"
-            className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
-            onClick={submit}
-          >
-            {options.confirmLabel ?? "Save"}
-          </button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
+    </AppDrawer>
   )
 }
 

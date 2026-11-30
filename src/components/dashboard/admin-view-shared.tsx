@@ -2,16 +2,9 @@
 
 import * as React from "react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
 import type { AdminRecord } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
+import { AppDrawer, type AppDrawerSize } from "@/components/ui/app-drawer"
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 
 const FORM_DRAFT_PREFIX = "hrms.form-draft"
@@ -301,7 +294,9 @@ export function RecordDetailsDialog({
   content,
   footer,
   popupClassName,
+  size,
 }: {
+  size?: AppDrawerSize
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -316,21 +311,20 @@ export function RecordDetailsDialog({
   const sections = React.useMemo(() => (row ? collectReadableDetailSections(row) : null), [row])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup
-        className={cn("flex w-[calc(100%-1.5rem)] flex-col overflow-hidden sm:max-w-2xl", popupClassName)}
-        bodyClassName="!h-full !max-h-none !overflow-hidden"
-      >
-        <DialogHeader className="shrink-0">
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
-        </DialogHeader>
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      size={size ?? (popupClassName && /max-w-(3|4|5|6|7)xl|max-w-none/.test(popupClassName) ? "lg" : "md")}
+      footer={footer}
+    >
         {content ? (
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">{content}</div>
+          content
         ) : !sections || (sections.fields.length === 0 && sections.lists.length === 0 && sections.lead.length === 0) ? (
           <p className="text-sm text-muted-foreground">No details available for this record.</p>
         ) : (
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-1">
+          <div className="space-y-6">
             {sections.lead.map((paragraph) => (
               <p key={paragraph} className="text-sm leading-6 text-muted-foreground">
                 {paragraph}
@@ -364,13 +358,7 @@ export function RecordDetailsDialog({
             ))}
           </div>
         )}
-        {footer ? (
-          <DialogFooter className="shrink-0 border-t border-border pt-3">
-            {footer}
-          </DialogFooter>
-        ) : null}
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }
 

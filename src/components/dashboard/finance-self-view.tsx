@@ -74,13 +74,7 @@ import {
   rowId,
   secondaryButtonClass,
 } from "@/components/dashboard/talent-visuals";
-import {
-  Dialog,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   acceptMyFinanceApplication,
   addMyFinanceApplicationGuarantor,
@@ -1653,14 +1647,34 @@ export function FinanceSelfView() {
         />
       </div>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(correctTarget)}
         onOpenChange={(open) => !open && setCorrectTarget(null)}
+        size="sm"
+        busy={busyId.startsWith("fix-")}
+        bodyClassName="space-y-3"
+        title="Correct and resubmit"
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setCorrectTarget(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={busyId.startsWith("fix-")}
+              onClick={() => void submitCorrection()}
+            >
+              Resubmit
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Correct and resubmit</DialogTitle>
-          </DialogHeader>
+          
           {readString(
             correctTarget,
             ["decisionComments", "decision_comments"],
@@ -1711,34 +1725,36 @@ export function FinanceSelfView() {
               />
             </label>
           </div>
-          <DialogFooter>
+      </AppDrawer>
+
+      <AppDrawer
+        open={Boolean(deferTarget)}
+        onOpenChange={(open) => !open && setDeferTarget(null)}
+        size="sm"
+        busy={busyId === "defer"}
+        bodyClassName="space-y-3"
+        title="Ask to defer an instalment"
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={() => setCorrectTarget(null)}
+              onClick={() => setDeferTarget(null)}
             >
               Cancel
             </button>
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={busyId.startsWith("fix-")}
-              onClick={() => void submitCorrection()}
+              disabled={deferReason.trim().length < 3 || busyId === "defer"}
+              onClick={() => void submitDeferment()}
             >
-              Resubmit
+              Send request
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(deferTarget)}
-        onOpenChange={(open) => !open && setDeferTarget(null)}
+          </>
+        }
       >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Ask to defer an instalment</DialogTitle>
-          </DialogHeader>
+          
           <p className="text-sm text-muted-foreground">
             The instalment of{" "}
             {readString(
@@ -1761,38 +1777,62 @@ export function FinanceSelfView() {
               onChange={(event) => setDeferReason(event.target.value)}
             />
           </label>
-          <DialogFooter>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setDeferTarget(null)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={deferReason.trim().length < 3 || busyId === "defer"}
-              onClick={() => void submitDeferment()}
-            >
-              Send request
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={createOpen}
         onOpenChange={(open) => {
-          if (!saving) setCreateOpen(open);
+        if (!saving) setCreateOpen(open);
         }}
+        size="lg"
+        busy={saving}
+        title={checkpoint ? "Resume application" : "New application"}
+        footer={
+          <>
+            <Button
+              appearance="secondary"
+              disabled={saving}
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              appearance="subtle"
+              icon={<ArrowLeft20Regular />}
+              onClick={() => setWizardStep((step) => Math.max(0, step - 1))}
+              disabled={wizardStep === 0 || saving}
+            >
+              Back
+            </Button>
+            {wizardStep < wizardSteps.length - 1 ? (
+              <Button
+                appearance="primary"
+                iconPosition="after"
+                icon={<ArrowRight20Regular />}
+                onClick={() => moveToWizardStep(wizardStep + 1)}
+                disabled={saving || currentWizardStepBlocked}
+              >
+                Next
+              </Button>
+            ) : (
+              <Button
+                appearance="primary"
+                onClick={() => void handleCreateApplication(Date.now())}
+                disabled={saving || !canCreate}
+              >
+                {saving ? (
+                  <FluentLoadingIndicator className="size-4 animate-spin" />
+                ) : checkpoint ? (
+                  "Continue draft"
+                ) : (
+                  "Create"
+                )}
+              </Button>
+            )}
+          </>
+        }
       >
-        <DialogPopup className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {checkpoint ? "Resume application" : "New application"}
-            </DialogTitle>
-          </DialogHeader>
+          
           <div className="space-y-5">
             {checkpoint ? (
               <p role="status" className="text-sm text-muted-foreground">
@@ -2319,50 +2359,7 @@ export function FinanceSelfView() {
               <p className="text-sm text-rose-600">{formError}</p>
             ) : null}
           </div>
-          <DialogFooter className="!flex-row !flex-wrap !justify-end">
-            <Button
-              appearance="secondary"
-              disabled={saving}
-              onClick={() => setCreateOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              appearance="subtle"
-              icon={<ArrowLeft20Regular />}
-              onClick={() => setWizardStep((step) => Math.max(0, step - 1))}
-              disabled={wizardStep === 0 || saving}
-            >
-              Back
-            </Button>
-            {wizardStep < wizardSteps.length - 1 ? (
-              <Button
-                appearance="primary"
-                iconPosition="after"
-                icon={<ArrowRight20Regular />}
-                onClick={() => moveToWizardStep(wizardStep + 1)}
-                disabled={saving || currentWizardStepBlocked}
-              >
-                Next
-              </Button>
-            ) : (
-              <Button
-                appearance="primary"
-                onClick={() => void handleCreateApplication(Date.now())}
-                disabled={saving || !canCreate}
-              >
-                {saving ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : checkpoint ? (
-                  "Continue draft"
-                ) : (
-                  "Create"
-                )}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
     </section>
   );
 }

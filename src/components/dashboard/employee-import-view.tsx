@@ -21,15 +21,7 @@ import {
 } from "@/lib/admin-api";
 import { subscribeToDashboardActorSnapshot } from "@/lib/dashboard-permissions";
 import { readStoredSessionTokens } from "@/lib/session-client";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -3067,29 +3059,19 @@ export function EmployeeImportView() {
 
       {/* Modal flow: Preview dialog → Result dialog (compact, scannable) */}
       {showFlowDialog ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
-            aria-label={
-              importInProgress
-                ? "Import in progress — dialog cannot be closed"
-                : "Close dialogs"
-            }
-            onClick={closeFlowDialog}
-          />
-
+        <AppDrawer
+          open
+          onOpenChange={(open) => {
+            if (!open) closeFlowDialog();
+          }}
+          size="lg"
+          busy={importInProgress}
+          title={hasBatch ? "Import result" : "Import file check"}
+        >
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Import file check and result"
             aria-busy={importInProgress || undefined}
             className={cn(
-              "relative z-10 flex w-full flex-col gap-1.5 lg:flex-row lg:items-stretch lg:gap-0",
-              // Phones/tablets: the two panels stack, so the dialog scrolls.
-              hasPreview && hasBatch
-                ? "max-h-[calc(100dvh-1rem)] max-w-6xl overflow-y-auto overscroll-contain lg:max-h-[min(94vh,40rem)] lg:overflow-hidden"
-                : "max-h-[calc(100dvh-1rem)] max-w-3xl overflow-hidden sm:max-h-[min(94vh,36rem)]",
+              "flex h-full w-full flex-col gap-1.5 lg:flex-row lg:items-stretch lg:gap-2",
             )}
           >
             {hasPreview ? (
@@ -3518,12 +3500,12 @@ export function EmployeeImportView() {
               </FloatingFlowPanel>
             ) : null}
           </div>
-        </div>
+        </AppDrawer>
       ) : null}
 
-      <AlertDialog
+      <AppDrawer
         open={historyDialogOpen}
-        onOpenChange={(open) => {
+        onOpenChange={(open: boolean) => {
           setHistoryDialogOpen(open);
           if (!open) {
             setViewedBatch(null);
@@ -3531,21 +3513,10 @@ export function EmployeeImportView() {
             setHistoryPreviewStatusFilter("ALL");
           }
         }}
-      >
-        <AlertDialogContent className="max-h-[min(90vh,42rem)] max-w-lg overflow-hidden border-0 bg-transparent p-[2px] shadow-sm sm:max-w-2xl dark:shadow-none">
-          {/* Same animated border shade as the login screen */}
-          <BorderBeam duration={5} colorFrom="#ffffff" colorTo="#a5b4fc" />
-
-          <div className="relative z-10 flex max-h-[min(90vh,calc(42rem-4px))] flex-col overflow-hidden rounded-[calc(0.75rem-1px)] bg-popover text-popover-foreground">
-            <div className="sticky top-0 z-10 shrink-0 border-b border-border bg-popover/95 px-5 pt-5 pb-4 backdrop-blur-sm">
-              <AlertDialogHeader className="gap-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                      Past import
-                    </p>
-                    <AlertDialogTitle>Import details</AlertDialogTitle>
-                    <AlertDialogDescription className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]">
+        size="lg"
+        title="Import details"
+        description={
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                       {viewedBatch ? (
                         <>
                           <span>
@@ -3565,16 +3536,55 @@ export function EmployeeImportView() {
                       ) : (
                         "Loading import summary…"
                       )}
-                    </AlertDialogDescription>
-                  </div>
-                  {viewedBatch ? (
-                    <StatusText value={viewedBatch.status || "Unknown"} />
-                  ) : null}
-                </div>
-              </AlertDialogHeader>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          </span>
+        }
+        headerAside={
+          viewedBatch ? (
+            <StatusText value={viewedBatch.status || "Unknown"} />
+          ) : null
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8"
+              onClick={() => {
+                setHistoryDialogOpen(false);
+                setViewedBatch(null);
+                setViewedPreviewDetails(null);
+                setHistoryPreviewStatusFilter("ALL");
+              }}
+            >
+              Close
+            </Button>
+              {viewedBatch?.batchId && viewedBatch.batchId !== "—" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8"
+                  disabled={checkingResult || !token}
+                  onClick={() => {
+                    void inspectBatch(viewedBatch.batchId, undefined, {
+                      asDialog: true,
+                    });
+                    void loadViewedPreview(viewedBatch.batchId);
+                  }}
+                >
+                  {checkingResult ? (
+                    <FluentLoadingIndicator className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCcwIcon className="size-3.5" />
+                  )}
+                  Refresh
+                </Button>
+              ) : null}
+          </>
+        }
+      >
+        <div className="space-y-4">
               {checkingResult && !viewedBatch ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
                   <FluentLoadingIndicator className="size-4 animate-spin" />
@@ -3725,36 +3735,8 @@ export function EmployeeImportView() {
                   No details available for this import.
                 </p>
               )}
-            </div>
-
-            <AlertDialogFooter className="mt-0 shrink-0 border-t border-border px-5 py-3">
-              {viewedBatch?.batchId && viewedBatch.batchId !== "—" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-8"
-                  disabled={checkingResult || !token}
-                  onClick={() => {
-                    void inspectBatch(viewedBatch.batchId, undefined, {
-                      asDialog: true,
-                    });
-                    void loadViewedPreview(viewedBatch.batchId);
-                  }}
-                >
-                  {checkingResult ? (
-                    <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCcwIcon className="size-3.5" />
-                  )}
-                  Refresh
-                </Button>
-              ) : null}
-              <AlertDialogCancel className="h-8">Close</AlertDialogCancel>
-            </AlertDialogFooter>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+        </div>
+      </AppDrawer>
 
       <div className="min-w-0 space-y-2">
         <ResizableTable
