@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
 const messages: Record<number, [string, string]> = {
@@ -55,19 +56,21 @@ export function RequestError({
       <p>{detail}</p>
       <div className="flex flex-wrap gap-3">
         {retry && <Button onClick={retry}>Try again</Button>}
-        <a
+        <Link
           className="inline-flex min-h-11 items-center text-primary underline"
           href="/login"
+          prefetch={false}
         >
           Go to sign in
-        </a>
+        </Link>
         {status !== 401 && (
-          <a
+          <Link
             className="inline-flex min-h-11 items-center text-primary underline"
             href="/dashboard"
+            prefetch={false}
           >
             Open dashboard
-          </a>
+          </Link>
         )}
       </div>
     </section>

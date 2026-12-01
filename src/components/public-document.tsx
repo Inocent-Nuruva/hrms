@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { headers } from "next/headers"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
   approvedText,
@@ -48,9 +49,9 @@ export async function PublicDocumentPage({ name }: { name: PublicDocument }) {
   if (!content) notFound()
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-10">
-      <a className="text-primary underline" href="/login">
+      <Link className="text-primary underline" href="/login" prefetch={false}>
         Go to sign in
-      </a>
+      </Link>
       <h1 className="my-6 text-3xl font-semibold">
         {publicDocuments[name].title}
       </h1>
