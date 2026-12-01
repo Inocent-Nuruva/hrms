@@ -30,6 +30,7 @@ export const kpiApi = {
   assignments: (token: string) => adminRequest<KpiAssignment[]>(`${root}/assignments`, { token }),
   createAssignment: (token: string, body: { definitionId: number; periodId: number; subjectType: string; subjectId: number; managerEmployeeId?: number; target: Record<string, unknown> }) => adminRequest<KpiAssignment>(`${root}/assignments`, { token, method: "POST", body }),
   assignment: (token: string, id: number) => adminRequest<KpiAssignment>(`${root}/assignments/${id}`, { token }),
+  dailyWorkSummary: (token: string, id: number) => adminRequest<{ assignmentId: number; total: number; byReportStatus: Record<string, number>; recent: Array<{ id: number; title: string; reportId: number; activityDate: string; reportStatus: string }> }>(`${root}/assignments/${id}/daily-work-summary`, { token }),
   updateAssignment: (token: string, id: number, body: { status?: string; managerEmployeeId?: number }) => adminRequest<KpiAssignment>(`${root}/assignments/${id}`, { token, method: "PATCH", body }),
   reviseTarget: (token: string, id: number, target: Record<string, unknown>, reason: string) => adminRequest<KpiAssignment>(`${root}/assignments/${id}/targets`, { token, method: "POST", body: { target, reason } }),
   mine: (token: string) => adminRequest<KpiAssignment[]>(`${root}/me/assignments`, { token }),

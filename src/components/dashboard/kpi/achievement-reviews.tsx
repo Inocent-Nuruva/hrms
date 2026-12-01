@@ -15,6 +15,7 @@ import { listBranches, listDepartments, listEmployees, type AdminRecord } from "
 import { kpiApi } from "@/lib/kpi-api";
 import { KpiSearchSelect, type KpiChoice } from "./kpi-search-select";
 import { numericActivityTotal } from "@/lib/kpi-activity-total";
+import { KpiDailyWorkSummary } from "./kpi-daily-work-summary";
 import Decimal from "decimal.js";
 import detailStyles from "./achievement-review-detail.module.css";
 
@@ -542,6 +543,8 @@ export function AchievementReviewDetail({ id, embedded = false, onCorrectionOpen
           </div>
 
           {activityDiffers && <KpiFeedback intent="warning">The submitted actual ({reviewValue(record.current.actual, unit)}) differs from the numeric activity total ({reviewValue(numericTotal.total, unit)}). Check the supporting work before approving.</KpiFeedback>}
+
+          <KpiDailyWorkSummary assignmentId={record.assignmentId} />
 
           <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="min-w-0 space-y-4">
