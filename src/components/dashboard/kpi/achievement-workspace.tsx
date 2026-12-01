@@ -22,6 +22,7 @@ import {
 } from "@fluentui/react-components";
 import * as React from "react";
 import { numericActivityTotal } from "@/lib/kpi-activity-total";
+import { KpiLinkedDailyActivities } from "./kpi-linked-daily-activities";
 import { useRouter } from "next/navigation";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { achievementApi, type Achievement, type AchievementActivity } from "@/lib/achievement-api";
@@ -467,6 +468,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
         <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 className={`${styles.journalHeading} font-semibold text-foreground`}>Activity journal</h2><p className="mt-1 text-sm text-muted-foreground">Work recorded during this reporting period.</p></div><span className="text-sm text-muted-foreground">{activities.length} {activities.length === 1 ? "entry" : "entries"}</span></div>
         {activities.length === 0 ? <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card px-4 py-5 text-center"><DocumentBulletList20Regular className="size-6 text-primary" aria-hidden="true" /><h3 className="mt-2 text-base font-semibold">Start your activity journal</h3><p className="mt-1 text-sm text-muted-foreground">Keep a record of your work throughout the reporting period.</p>{canEditDraft && <Button type="button" appearance="secondary" className="mt-2" icon={<Add20Regular />} onClick={openActivityForm}>Add your first activity</Button>}</div> : <ActivityJournal activities={activities} unit={assignment.definitionVersion?.measurementUnit} onOpen={(activityId) => { setError(""); setNotice(""); setSelectedActivityId(activityId); }} />}
       </section>}
+      {!loading && assignment && <KpiLinkedDailyActivities assignmentId={assignment.id} />}
 
       <ActivityDetailsDialog
         activity={selectedActivity}

@@ -21496,6 +21496,19 @@ export async function getMyActivitiesToday(token: string) {
   return normalizeActivityReport(payload);
 }
 
+export async function listMyActivityKpiAssignments(token: string, activityDate: string) {
+  return adminRequest<Array<{ id: number; name: string; periodId: number; periodLabel: string; startDate: string; endDate: string }>>(
+    `/api/me/activities/kpi-assignments?activity_date=${encodeURIComponent(activityDate)}`,
+    { token },
+  );
+}
+
+export async function listMyKpiLinkedDailyActivities(token: string, assignmentId: number) {
+  return adminRequest<Array<{ id: number; title: string; description: string; status: string; reviewStatus: string; reportId: number; activityDate: string; reportStatus: string }>>(
+    `/api/me/activities/kpi-assignments/${assignmentId}/entries`, { token },
+  );
+}
+
 export async function listMyActivityTasks(
   token: string,
   params: Record<string, string | number | undefined> = {},
