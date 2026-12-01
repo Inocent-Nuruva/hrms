@@ -5647,7 +5647,7 @@ export async function listAttendanceDevices(
   token: string,
   params: AttendanceQueryParams = {},
 ) {
-  return listAllAttendanceCollection("/api/attendance/devices", token, params);
+  return listAllAttendanceCollection("/api/access-control/attendance-devices", token, params);
 }
 
 export async function listAttendanceMobileDeviceRegistrations(token: string) {
@@ -5783,7 +5783,7 @@ export async function listAttendanceDeviceEmployees(
   params: AttendanceQueryParams = {},
 ) {
   return listAllAttendanceCollection(
-    `/api/attendance/devices/${id}/employees`,
+    `/api/access-control/attendance-devices/${id}/employees`,
     token,
     params,
   );
@@ -6759,7 +6759,7 @@ function attendanceResourcePath(resource: AttendanceResourceKey) {
   const resourcePathMap: Record<AttendanceResourceKey, string> = {
     settings: "/api/attendance/config/policies",
     policies: "/api/attendance/config/policies",
-    devices: "/api/attendance/devices",
+    devices: "/api/access-control/attendance-devices",
     checkpoints: "/api/attendance/checkpoints",
     geofences: "/api/attendance/geofences",
     "wifi-networks": "/api/attendance/wifi-networks",
@@ -6837,7 +6837,7 @@ export async function deleteAttendanceResourceById(
 }
 
 export async function syncAttendanceDevice(token: string, id: string | number) {
-  return adminRequest<unknown>(`/api/attendance/devices/${id}/sync`, {
+  return adminRequest<unknown>(`/api/access-control/attendance-devices/${id}/sync`, {
     method: "POST",
     token,
   });
@@ -6848,7 +6848,7 @@ export async function getAttendanceDeviceSyncStatus(
   id: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/attendance/devices/${id}/sync-status`,
+    `/api/access-control/attendance-devices/${id}/sync-status`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -6888,7 +6888,7 @@ export async function testAttendanceDeviceConnection(
   id: string | number,
 ) {
   return adminRequest<unknown>(
-    `/api/attendance/devices/${id}/test-connection`,
+    `/api/access-control/attendance-devices/${id}/test-connection`,
     {
       method: "POST",
       token,
@@ -14423,132 +14423,6 @@ export async function listEmploymentContractSummary(token: string) {
   );
 }
 
-export async function listEmploymentLetterTemplates(token: string) {
-  return normalizeList(
-    await adminRequest<unknown>("/api/employment-letters/templates", { token }),
-  );
-}
-
-export async function saveEmploymentLetterTemplate(
-  token: string,
-  body: AdminRecord,
-) {
-  return normalizeSingle(
-    await adminRequest<unknown>("/api/employment-letters/templates", {
-      method: "PUT",
-      token,
-      body,
-      dedupe: false,
-    }),
-  );
-}
-
-export async function generateEmploymentLetter(
-  token: string,
-  type: "offer" | "appointment",
-  id: number,
-) {
-  return normalizeSingle(
-    await adminRequest<unknown>(
-      `/api/employment-letters/${type === "offer" ? "candidates" : "employees"}/${id}/${type}`,
-      {
-        method: "POST",
-        token,
-        body: {},
-        dedupe: false,
-      },
-    ),
-  );
-}
-
-export async function generateEmployeeTemplateLetter(
-  token: string,
-  employeeId: number,
-  letterType: "JOINING_FORM" | "OTHER",
-) {
-  return normalizeSingle(
-    await adminRequest<unknown>(
-      `/api/employment-letters/employees/${employeeId}/generate`,
-      {
-        method: "POST",
-        token,
-        body: { letter_type: letterType },
-        dedupe: false,
-      },
-    ),
-  );
-}
-
-export async function previewEmployeeTemplateLetter(
-  token: string,
-  employeeId: number,
-  letterType: "JOINING_FORM" | "OTHER",
-) {
-  return normalizeSingle(
-    await adminRequest<unknown>(
-      `/api/employment-letters/employees/${employeeId}/preview`,
-      {
-        method: "POST",
-        token,
-        body: { letter_type: letterType },
-        dedupe: false,
-      },
-    ),
-  );
-}
-
-export async function listEmployeeLetterHistory(
-  token: string,
-  employeeId: number,
-) {
-  return normalizeList(
-    await adminRequest<unknown>(
-      `/api/employment-letters/employees/${employeeId}/history`,
-      { token },
-    ),
-  );
-}
-
-export async function downloadEmploymentLetter(token: string, id: number) {
-  const response = await fetch(
-    buildUrl(`/api/employment-letters/documents/${id}/download`),
-    {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Could not download letter (${response.status})`);
-  return response.blob();
-}
-
-export async function downloadEmployeeLetterPreview(
-  token: string,
-  employeeId: number,
-  letterType: "JOINING_FORM" | "OTHER",
-) {
-  const response = await fetch(
-    buildUrl(`/api/employment-letters/employees/${employeeId}/preview`),
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ letter_type: letterType }),
-      cache: "no-store",
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Could not preview letter (${response.status})`);
-  const payload = (await response.json()) as { content_base64?: string };
-  if (!payload.content_base64)
-    throw new Error("Preview response did not include a PDF.");
-  const binary = atob(payload.content_base64);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new Blob([bytes], { type: "application/pdf" });
-}
-
 export async function getEmployeeById(id: string | number, token: string) {
   const payload = await adminRequest<unknown>(`/api/employees/${id}`, {
     token,
@@ -19419,14 +19293,6 @@ export function getProbationPolicyOptions(token: string) {
   }>("/api/probation/policy-options", { token });
 }
 
-export async function listProbationLetterTemplates(token: string) {
-  return normalizeList(await adminRequest<unknown>("/api/probation/letter-templates", { token }));
-}
-
-export function saveProbationLetterTemplate(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/probation/letter-templates", { token, method: "POST", body: data });
-}
-
 export async function updateProbationPolicy(
   token: string,
   id: string | number,
@@ -20205,45 +20071,12 @@ export async function cancelMyFieldFollowUp(
   });
 }
 
-export const listMyFieldVisitFollowUps = listMyFieldFollowUps;
-export const completeMyFieldVisitFollowUp = completeMyFieldFollowUp;
-
-export async function syncMyFieldWork(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/me/field-sync", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function getMyFieldSync(
-  token: string,
-  syncRequestId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/me/field-sync/${syncRequestId}`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
 export async function syncMyFieldVisits(token: string, data: AdminRecord) {
   return adminRequest<unknown>("/api/me/field-visits/sync", {
     method: "POST",
     token,
     body: data,
   });
-}
-
-export async function getMyFieldVisitSync(
-  token: string,
-  syncRequestId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/me/field-visits/sync/${syncRequestId}`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
 }
 
 export async function addMyFieldVisitEvidence(
