@@ -25,6 +25,7 @@ type ButtonProps = Omit<
   appearance?: FluentButtonProps["appearance"];
   size?: LiquidButtonProps["size"] | "small" | "medium" | "large";
   href?: string;
+  form?: string;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
   render?: React.ReactElement;
 };
