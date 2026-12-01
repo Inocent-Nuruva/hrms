@@ -23,9 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Dropdown, Option } from "@/components/ui/dropdown"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
-import {
-  Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { FormField } from "@/components/ui/form-field"
 import { PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { PhoneInput } from "@/components/ui/phone-input"
@@ -413,10 +411,16 @@ export function RecruitmentPipelineView() {
       </div>
     </div>
 
-    <Dialog open={mode !== null} onOpenChange={(open) => { if (!open) setMode(null) }}>
-      <DialogPopup className="sm:max-w-[640px]">
-        <DialogHeader><DialogTitle>{mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}</DialogTitle></DialogHeader>
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
+    <AppDrawer
+      open={mode !== null}
+      onOpenChange={(open) => { if (!open) setMode(null) }}
+      size="md"
+      busy={busy}
+      icon={mode === "request" ? <BriefcaseBusiness /> : mode === "candidate" ? <UserPlus /> : mode === "interview" ? <CalendarClock /> : mode === "score" ? <CheckCircle2 /> : mode === "check" ? <ShieldCheck /> : mode === "offer" ? <FileText /> : <MailPlus />}
+      title={mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}
+      footer={<><Button type="button" variant="outline" onClick={() => setMode(null)} disabled={busy}>Cancel</Button><Button type="submit" form="recruitment-pipeline-form" disabled={busy}>{busy ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null} Save</Button></>}
+    >
+        <form id="recruitment-pipeline-form" onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
           <div className="grid grid-cols-1 gap-x-5 gap-y-5 py-1 sm:grid-cols-2">
             {mode === "request" ? <>
               <Field title="Position"><FluentSelect ariaLabel="Position" className="w-full" value={form.position_id ?? ""} placeholder="Select" onChange={(next) => { const selected = positions.find((row) => idOf(row) === Number(next)); setForm((current) => ({ ...current, position_id: next, job_title: String(selected?.name ?? current.job_title ?? "") })) }} options={[{ value: "", label: "Select" }, ...positions.map((row) => ({ value: String(idOf(row)), label: value(row, "name") }))]} /></Field>
@@ -441,10 +445,8 @@ export function RecruitmentPipelineView() {
             {mode === "offer" ? <><Field title="Monthly salary (TZS)"><Input required min="1" type="number" value={form.salary ?? ""} onChange={(event) => set("salary", event.target.value)} /></Field><Field title="Start date"><DateInput required value={form.start_date ?? ""} onChange={(event) => set("start_date", event.target.value)} /></Field></> : null}
             {mode === "convert" ? <div className="sm:col-span-2"><Field title="Onboarding workflow"><FluentSelect ariaLabel="Onboarding workflow" className="w-full" value={form.onboarding_workflow_id ?? ""} placeholder="Select" onChange={(next) => set("onboarding_workflow_id", next)} options={[{ value: "", label: "Select" }, ...workflows.map((row) => ({ value: String(idOf(row)), label: value(row, "name") }))]} /></Field></div> : null}
           </div>
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setMode(null)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null} Save</Button></DialogFooter>
         </form>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
     </div>
     </PageShellBody>
   </>

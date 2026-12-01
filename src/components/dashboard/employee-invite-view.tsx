@@ -1466,7 +1466,7 @@ function InviteSection({
   return (
     <section aria-labelledby={`invite-section-${step}`} className="px-4 py-5 sm:px-6 sm:py-6">
       <header className="mb-5 flex items-start gap-3">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" aria-hidden="true">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
           {icon}
         </span>
         <div className="min-w-0">

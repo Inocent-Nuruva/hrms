@@ -5,14 +5,18 @@ import * as React from "react"
 import { Textarea } from "@/components/ui/textarea"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
-import { RefreshCwIcon } from "lucide-react";
+import {
+  ArrowClockwise16Regular,
+  CalendarLtr16Regular,
+  DocumentBulletList16Regular,
+  Gavel16Regular,
+  PersonClock20Regular,
+} from "@fluentui/react-icons"
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
   CycleRail,
   DetailField,
-  HeroBand,
-  MetricTile,
   ScoreRing,
   StatusChip,
   TalentDoodleSprites,
@@ -20,7 +24,6 @@ import {
   asRecord,
   asRecordArray,
   formatDate,
-  heroActionButtonClass,
   optionLabel,
   prettify,
   primaryButtonClass,
@@ -38,6 +41,8 @@ import {
 import { forgetForbiddenRoute } from "@/lib/forbidden-routes"
 import { useLeaveIfForbidden } from "@/hooks/use-forbidden-route-guard"
 import { readStoredSessionTokens } from "@/lib/session-client"
+import { SelfServicePage, SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
+import { ProfileErrorState, ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
 
 function readStoredToken() {
   return readStoredSessionTokens().accessToken.trim()
@@ -200,68 +205,64 @@ export function ProbationSelfView() {
     }
   }
 
-  return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      <HeroBand
-        eyebrow="My probation"
-        title={record ? "Your confirmation path" : "No active probation"}
-        description={
-          record
-            ? "See where you sit in the cycle, update objectives, and send your self-assessment."
-            : "If HR opens a probation case for you, it will appear here with the review timeline."
-        }
-        actions={
-          <button type="button" className={heroActionButtonClass} onClick={() => void load()} disabled={loading}>
-            {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-            Refresh
-          </button>
-        }
-      />
+  const policyLabel = record
+    ? optionLabel(asRecord(record.policy)) === "—"
+      ? readString(record, ["policy_name", "policyName"], "—")
+      : optionLabel(asRecord(record.policy))
+    : "—"
 
-      {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
-          {error}
-        </div>
-      ) : null}
+  return (
+    <SelfServicePage
+      icon={PersonClock20Regular}
+      title={record ? "Your confirmation path" : "No active probation"}
+      description={
+        record
+          ? "See where you sit in the cycle, update objectives, and send your self-assessment."
+          : "If HR opens a probation case for you, it will appear here with the review timeline."
+      }
+      badges={record ? <StatusChip value={readString(record, ["status"], "OPEN")} /> : null}
+      actions={
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise16Regular />}
+          Refresh
+        </button>
+      }
+      facts={
+        record && !loading
+          ? [
+              {
+                icon: <CalendarLtr16Regular />,
+                label: "Due",
+                value: formatDate(record.currentDueDate ?? record.current_due_date),
+                hint: `Cycle ${readString(record, ["currentCycleNumber", "current_cycle_number"], "1")}`,
+              },
+              { icon: <DocumentBulletList16Regular />, label: "Policy", value: policyLabel },
+              {
+                icon: <Gavel16Regular />,
+                label: "Decision",
+                value: prettify(readString(record, ["finalDecision", "final_decision"], "Pending")),
+              },
+            ]
+          : undefined
+      }
+    >
+      <TalentDoodleSprites />
+      <SelfServiceStack>
+      {error ? <ProfileErrorState message={error} onRetry={() => void load()} /> : null}
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
-          <FluentLoadingIndicator className="size-4 animate-spin" />
-          Loading your probation record...
-        </div>
+        <ProfileLoadingState label="Loading your probation record..." />
       ) : record ? (
         <>
-          <div className="grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
+          <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]">
             <div className="rounded-xl border border-border bg-card p-4">
               <ScoreRing value={score} label="Latest score" />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricTile
-                label="Status"
-                value={<StatusChip value={readString(record, ["status"], "OPEN")} />}
-              />
-              <MetricTile
-                label="Due"
-                value={formatDate(record.currentDueDate ?? record.current_due_date)}
-                hint={`Cycle ${readString(record, ["currentCycleNumber", "current_cycle_number"], "1")}`}
-              />
-              <MetricTile
-                label="Policy"
-                value={
-                  optionLabel(asRecord(record.policy)) === "—"
-                    ? readString(record, ["policy_name", "policyName"], "—")
-                    : optionLabel(asRecord(record.policy))
-                }
-              />
-              <MetricTile
-                label="Decision"
-                value={prettify(readString(record, ["finalDecision", "final_decision"], "Pending"))}
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-2">
             <div className="rounded-xl border border-border bg-card p-4">
               <h2 className="text-sm font-semibold">Timeline</h2>
               <div className="mt-4">
@@ -414,6 +415,7 @@ export function ProbationSelfView() {
           There is no probation case assigned to you right now.
         </div>
       )}
-    </section>
+      </SelfServiceStack>
+    </SelfServicePage>
   )
 }

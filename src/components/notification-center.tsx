@@ -24,12 +24,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { NotificationPreferencesMatrix } from "@/components/notification-preferences-matrix";
 import { BrowserNotificationSettings } from "@/components/browser-notification-settings";
-import {
-  Dialog,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { IconBadge } from "@/components/ui/icon-badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -519,9 +515,9 @@ export function NotificationCenter({
       <div className="flex shrink-0 flex-col gap-2.5">
         {quietWarning ? (
           <div className="flex w-full items-start gap-2.5 rounded-xl border border-sky-200/80 bg-sky-50/80 px-3 py-2.5 text-sky-950 shadow-sm dark:border-sky-900/70 dark:bg-sky-950/35 dark:text-sky-100">
-            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
-              <ArrowSync className="size-4 animate-spin [animation-duration:3s]" />
-            </span>
+            <IconBadge size="sm" tone="info" className="mt-0.5 bg-sky-100 dark:bg-sky-900/60">
+              <ArrowSync className="animate-spin [animation-duration:3s]" />
+            </IconBadge>
             <div className="min-w-0">
               <p className="text-xs font-semibold">
                 Live updates are reconnecting
@@ -915,22 +911,17 @@ export function NotificationCenter({
           </div>
         ) : null}
       </div>
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogPopup
-          className="!w-[min(58rem,calc(100vw-2rem))] !max-w-[58rem] !p-0"
-          bodyClassName="!max-h-[min(82dvh,44rem)] !gap-0 !overflow-hidden"
-        >
-          <DialogHeader className="!mb-0 border-b px-6 py-4 pr-14">
-            <DialogTitle className="text-xl font-semibold">
-              Notification settings
-            </DialogTitle>
-          </DialogHeader>
-          <main className="min-h-[32rem] overflow-y-auto p-6">
-            <BrowserNotificationSettings />
-            <NotificationPreferencesMatrix />
-          </main>
-        </DialogPopup>
-      </Dialog>
+      <AppDrawer
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        size="lg"
+        icon={<Settings />}
+        title="Notification settings"
+        description="Choose how and where you receive notifications."
+      >
+        <BrowserNotificationSettings />
+        <NotificationPreferencesMatrix />
+      </AppDrawer>
       <AlertDialog
         open={pendingDelete !== null || pendingDismissAll}
         onOpenChange={(nextOpen) => {

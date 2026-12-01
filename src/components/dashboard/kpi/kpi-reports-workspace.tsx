@@ -1,10 +1,11 @@
 "use client";
 
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
-import { ArrowReset24Regular, DocumentEdit24Regular, DocumentPdf24Regular, Filter24Regular, TableSimple24Regular, Dismiss24Regular } from "@fluentui/react-icons";
+import { Button, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { ArrowReset24Regular, DocumentEdit24Regular, DocumentPdf24Regular, Filter24Regular, TableSimple24Regular, DocumentTable24Regular } from "@fluentui/react-icons";
 import { KpiFluentSelect } from "./kpi-fluent-fields";
 import * as React from "react";
-import { KpiFeedback, KpiPageHeader } from "./kpi-page-elements";
+import { KpiFeedback, KpiPage } from "./kpi-page-elements";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { KpiWizardControls, KpiWizardProgress, type KpiEntryMode } from "./kpi-guided-flow";
 import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
@@ -211,10 +212,9 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
       {!personal && !executive && (entryMode === "manual" || wizardStep === 1) && <><label className="space-y-1 text-sm"><span>Department</span><KpiFluentSelect appearance="underline" className="w-full" value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setPage(1); }}><option value="">All permitted departments</option>{departments.map((row) => <option key={String(row.id)} value={String(row.id)}>{text(row.name)}</option>)}</KpiFluentSelect></label><label className="space-y-1 text-sm"><span>Branch</span><KpiFluentSelect appearance="underline" className="w-full" value={branchId} onChange={(event) => { setBranchId(event.target.value); setPage(1); }}><option value="">All permitted branches</option>{branches.map((row) => <option key={String(row.id)} value={String(row.id)}>{text(row.name)}</option>)}</KpiFluentSelect></label><label className="space-y-1 text-sm"><span>Employee</span><KpiFluentSelect appearance="underline" className="w-full" value={employeeId} onChange={(event) => { setEmployeeId(event.target.value); setPage(1); }}><option value="">All permitted employees</option>{employees.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</KpiFluentSelect></label></>}
     </div>
   );
-  return (
-    <main className="space-y-4">
-      {!embedded && <KpiPageHeader title={personal ? "My KPI Reports" : "KPI Reports"} description="Review approved KPI results and download a report." actions={<Link href={personal ? "/dashboard/me/kpi" : "/dashboard/kpi"} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted">Back to KPIs</Link>} />}
-      <div className="mx-auto w-full max-w-[1440px] space-y-6 px-1 sm:px-0">
+  const content = (
+    <>
+      <div className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-2">
             {!personal && kinds.length > 1 && (
@@ -238,26 +238,32 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
       {entryMode === "manual" && busy && !report && <Spinner size="small" label="Loading report" />}
       {entryMode === "manual" && reportPreview}
       </div>
-      <Dialog open={filtersOpen} onOpenChange={(_, data) => setFiltersOpen(data.open)}>
-        <DialogSurface style={{ width: "min(760px, calc(100vw - 24px))", maxWidth: "calc(100vw - 24px)" }} className="max-h-[calc(100dvh-24px)] overflow-y-auto">
-          <DialogBody>
-            <DialogTitle>Filter report</DialogTitle>
-            <DialogContent className="space-y-4 pt-2">
-              <p className="text-sm text-muted-foreground">Choose a period or person to narrow this report.</p>
-              {filterFields}
-            </DialogContent>
-            <DialogActions>
-              {activeFilterCount > 0 && <Button appearance="subtle" icon={<ArrowReset24Regular />} onClick={() => { setPeriodId(""); setDepartmentId(""); setBranchId(""); setEmployeeId(""); setCycleId(""); setPage(1); }}>Clear filters</Button>}
-              <Button appearance="primary" onClick={() => setFiltersOpen(false)}>Show results</Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
-      <Dialog open={entryMode === "guided"} onOpenChange={(_, data) => { if (!data.open) setEntryMode("manual"); }}>
-        <DialogSurface style={{ width: "min(1080px, calc(100vw - 24px))", maxWidth: "calc(100vw - 24px)" }} className="max-h-[calc(100dvh-24px)] overflow-y-auto">
-          <DialogBody>
-            <DialogTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} aria-label="Close guided report builder" onClick={() => setEntryMode("manual")} />}>Guided report builder</DialogTitle>
-            <DialogContent className="space-y-4 pt-2">
+      <AppDrawer
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        size="md"
+        icon={<Filter24Regular />}
+        title="Filter report"
+        description="Choose a period or person to narrow this report."
+        footer={<>
+          {activeFilterCount > 0 && <Button appearance="subtle" icon={<ArrowReset24Regular />} onClick={() => { setPeriodId(""); setDepartmentId(""); setBranchId(""); setEmployeeId(""); setCycleId(""); setPage(1); }}>Clear filters</Button>}
+          <Button appearance="primary" onClick={() => setFiltersOpen(false)}>Show results</Button>
+        </>}
+      >
+        {filterFields}
+      </AppDrawer>
+      <AppDrawer
+        open={entryMode === "guided"}
+        onOpenChange={(open) => { if (!open) setEntryMode("manual"); }}
+        size="lg"
+        busy={busy}
+        icon={<DocumentTable24Regular />}
+        title="Guided report builder"
+        footer={<div className="flex w-full flex-col gap-2">
+          <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
+        </div>}
+      >
+            <div className="flex min-w-0 flex-col gap-4">
               <KpiWizardProgress steps={wizardSteps} step={wizardStep} compact />
               <section aria-label="Guided report fields">{filterFields}</section>
               {wizardStep === 4 && <label className="block max-w-xs text-sm">Export format<KpiFluentSelect aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as "pdf" | "xlsx")}><option value="pdf">PDF</option><option value="xlsx">Excel</option></KpiFluentSelect></label>}
@@ -265,13 +271,20 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
               {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
               {busy && !report && <Spinner size="small" label="Loading report" />}
               {wizardStep >= 3 && reportPreview}
-            </DialogContent>
-            <DialogActions className="border-t border-border pt-4">
-              <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
-    </main>
+            </div>
+      </AppDrawer>
+    </>
+  );
+  if (embedded) return content;
+  return (
+    <KpiPage
+      personal={personal}
+      icon={DocumentTable24Regular}
+      title={personal ? "My KPI Reports" : "KPI Reports"}
+      description="Review approved KPI results and download a report."
+      actions={<Link href={personal ? "/dashboard/me/kpi" : "/dashboard/kpi"} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted">Back to KPIs</Link>}
+    >
+      {content}
+    </KpiPage>
   );
 }

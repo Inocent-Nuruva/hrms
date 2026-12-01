@@ -10,14 +10,10 @@ import {
   Users,
 } from "lucide-react"
 
-import { TalentDoodle, TalentDoodleSprites } from "@/components/dashboard/talent-visuals"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { DocumentBulletList20Regular } from "@fluentui/react-icons"
+
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { IconBadge } from "@/components/ui/icon-badge"
 import {
   attachedLeavePolicyTypes,
   formatPolicyDays,
@@ -87,9 +83,7 @@ function Section({
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="inline-flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
-          <Icon className="size-3" />
-        </span>
+        <IconBadge icon={Icon} size="xs" />
         <div className="min-w-0">
           <h3 className="text-xs font-semibold text-slate-900 dark:text-white">{title}</h3>
           {hint ? <p className="text-[10px] leading-tight text-slate-500">{hint}</p> : null}
@@ -127,58 +121,71 @@ export function LeavePolicyPreviewSheet({
   const narrowed = value ? hasPolicyCoverageLimits(value) : false
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="w-full gap-0 overflow-hidden p-0 sm:max-w-lg data-[side=right]:sm:max-w-lg"
-      >
-        <header className="relative shrink-0 overflow-hidden bg-primary px-4 py-3 pr-11 text-white">
-          <TalentDoodleSprites />
-          <TalentDoodle />
-          <div className="relative z-10 space-y-2">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/70">
-                  Leave policy
-                </p>
-                <SheetTitle className="mt-0.5 text-sm font-semibold tracking-tight text-white">
-                  {value?.name.trim() || "Policy details"}
-                </SheetTitle>
-                <SheetDescription className="mt-0.5 max-w-md text-[11px] leading-snug text-white/80">
-                  {value?.description.trim() || "Every rule, quota, and coverage saved on this policy."}
-                </SheetDescription>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                <span className="inline-flex h-5 items-center rounded-full bg-white/15 px-1.5 text-[10px] font-semibold uppercase tracking-wide">
-                  {value?.status === "inactive" ? "Inactive" : "Active"}
-                </span>
-                <span className="inline-flex h-5 items-center rounded-full bg-white px-1.5 text-[10px] font-semibold text-primary">
-                  {leavePolicyAccrualLabel(value?.accrual_method ?? "yearly")}
-                  {value && value.accrual_method !== "manual" ? ` · ${value.accrual_rate}d` : ""}
-                </span>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { label: "Leave types", value: String(attachedTypes.length) },
-                { label: "Coverage", value: narrowed ? "Limited" : "Everyone" },
-                { label: "Longest stretch", value: formatPolicyDays(value?.max_consecutive_days ?? "") },
-              ].map((stat) => (
-                <div key={stat.label} className="rounded-md bg-white/10 px-2 py-1.5">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-white/70">{stat.label}</p>
-                  <p className="truncate text-xs font-semibold">{stat.value}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </header>
-
-        <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      size="md"
+      icon={<DocumentBulletList20Regular />}
+      title={value?.name.trim() || "Policy details"}
+      description={value?.description.trim() || "Every rule, quota, and coverage saved on this policy."}
+      headerAside={
+        <div className="flex flex-wrap justify-end gap-1">
+          <span
+            className={cn(
+              "inline-flex h-5 items-center rounded-full px-1.5 text-[10px] font-semibold uppercase tracking-wide",
+              value?.status === "inactive"
+                ? "bg-muted text-muted-foreground"
+                : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+            )}
+          >
+            {value?.status === "inactive" ? "Inactive" : "Active"}
+          </span>
+          <span className="inline-flex h-5 items-center rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
+            {leavePolicyAccrualLabel(value?.accrual_method ?? "yearly")}
+            {value && value.accrual_method !== "manual" ? ` · ${value.accrual_rate}d` : ""}
+          </span>
+        </div>
+      }
+      bodyClassName="relative"
+      footer={
+        <>
+          <button
+            type="button"
+            className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+            onClick={() => onOpenChange(false)}
+          >
+            Close
+          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-white transition hover:brightness-95"
+              onClick={onEdit}
+            >
+              Open in editor
+            </button>
+          ) : null}
+        </>
+      }
+    >
           {loading ? (
             <div className="pointer-events-none absolute inset-x-4 top-3 z-10 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">
               Loading the full policy…
             </div>
           ) : null}
+
+          <div className="mb-4 grid grid-cols-3 gap-1.5">
+            {[
+              { label: "Leave types", value: String(attachedTypes.length) },
+              { label: "Coverage", value: narrowed ? "Limited" : "Everyone" },
+              { label: "Longest stretch", value: formatPolicyDays(value?.max_consecutive_days ?? "") },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-md border border-border bg-muted/30 px-2 py-1.5">
+                <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{stat.label}</p>
+                <p className="truncate text-xs font-semibold text-foreground">{stat.value}</p>
+              </div>
+            ))}
+          </div>
 
           {value ? (
             <div className="space-y-3.5">
@@ -318,27 +325,6 @@ export function LeavePolicyPreviewSheet({
           ) : (
             <p className="text-xs text-slate-500">Select a leave policy to review it.</p>
           )}
-        </div>
-
-        <SheetFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-1.5 border-t border-border bg-white px-4 py-2 dark:bg-background">
-          <button
-            type="button"
-            className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </button>
-          {canEdit ? (
-            <button
-              type="button"
-              className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-white transition hover:brightness-95"
-              onClick={onEdit}
-            >
-              Open in editor
-            </button>
-          ) : null}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    </AppDrawer>
   )
 }

@@ -5,16 +5,19 @@ import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeftIcon, DownloadIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { ArrowLeftIcon, Building2Icon, DownloadIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react";
 
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 import { TableScrollContainer } from "@/components/common/table-scroll-container"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
@@ -526,7 +529,7 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
   }
 
   return (
-    <div className="space-y-4">
+    <PageShell className="overflow-hidden">
       <style jsx>{`
         @keyframes search-result-reveal {
           from {
@@ -540,56 +543,48 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
         }
       `}</style>
 
-      <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-5 shadow-sm lg:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="mb-2">
-              <Link
-                href="/dashboard/access-control/organizations"
-                className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
-              >
-                <ArrowLeftIcon className="h-4 w-4" />
-                Back to organizations
-              </Link>
-            </div>
-            <h2 className="text-lg font-semibold text-slate-900">{organizationName}</h2>
-            <p className="text-sm text-slate-500">Organization details, assigned employees, and device synchronization</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void fetchOrganizationData()}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 text-primary hover:bg-slate-50"
-            disabled={loading}
-            aria-label="Refresh"
-            title="Refresh"
-          >
-            <RefreshCwIcon className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-        {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-5 shadow-sm lg:px-6">
-        <div className="mb-4 flex flex-wrap gap-2 border-b border-slate-200 pb-4">
-          {[
-            ["details", "Organization Details"],
-            ["employees", "Employees"],
-          ].map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              className={`rounded-full px-4 py-2 text-sm transition ${
-                activeTab === tabKey
-                  ? "bg-primary !text-white"
-                  : "border border-slate-300 text-slate-700 hover:bg-slate-50"
-              }`}
-              onClick={() => setActiveTab(tabKey as "details" | "employees")}
+      <PageShellHeader
+        title={organizationName}
+        description="Organization details, assigned employees, and device synchronization"
+        icon={Building2Icon}
+        withTabs
+        stats={[{ label: "Employees", value: employees.length }]}
+        actions={
+          <>
+            <Link
+              href="/dashboard/access-control/organizations"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
             >
-              {label}
+              <ArrowLeftIcon className="h-4 w-4" />
+              Back to organizations
+            </Link>
+            <button
+              type="button"
+              onClick={() => void fetchOrganizationData()}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 text-primary hover:bg-slate-50"
+              disabled={loading}
+              aria-label="Refresh"
+              title="Refresh"
+            >
+              <RefreshCwIcon className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`} />
             </button>
-          ))}
-        </div>
+          </>
+        }
+      />
+      {error ? <p className="px-4 pt-3 text-sm text-red-600 sm:px-6">{error}</p> : null}
 
+      <PageShellTabs
+        tabs={[
+          { id: "details", label: "Organization Details" },
+          { id: "employees", label: "Employees", count: employees.length },
+        ]}
+        active={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Access organization sections"
+        idPrefix="access-organization"
+      />
+
+      <PageShellBody idPrefix="access-organization" tabId={activeTab}>
         {activeTab === "details" ? (
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -772,9 +767,9 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
             </TableScrollContainer>
           </div>
         ) : null}
-      </div>
+      </PageShellBody>
 
-      <Dialog
+      <AppDrawer
         open={assignEmployeeOpen}
         onOpenChange={(open) => {
           setAssignEmployeeOpen(open)
@@ -785,12 +780,37 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
             setAssignEmployeeSearch("")
           }
         }}
+        size="sm"
+        icon={<UserPlusIcon />}
+        title="Assign Employee To Organization"
+        description="Select an employee to add to this access organization."
+        busy={assigningEmployee}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setAssignEmployeeOpen(false)
+                setAssignEmployeeError(null)
+                setAssignEmployeePickerOpen(false)
+                setSelectedEmployeeId("")
+                setAssignEmployeeSearch("")
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() => void onAssignEmployee()}
+              disabled={assigningEmployee || !selectedEmployeeId}
+            >
+              {assigningEmployee ? "Assigning..." : "Assign Employee"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assign Employee To Organization</DialogTitle>
-            <DialogDescription>Select an employee to add to this access organization.</DialogDescription>
-          </DialogHeader>
           <div className="grid gap-2">
             {assignEmployeeError ? <p className="text-sm text-red-600">{assignEmployeeError}</p> : null}
             <div className="grid gap-1">
@@ -872,33 +892,9 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
               <input type="hidden" value={selectedEmployeeId} readOnly aria-hidden="true" />
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => {
-                setAssignEmployeeOpen(false)
-                setAssignEmployeeError(null)
-                setAssignEmployeePickerOpen(false)
-                setSelectedEmployeeId("")
-                setAssignEmployeeSearch("")
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
-              onClick={() => void onAssignEmployee()}
-              disabled={assigningEmployee || !selectedEmployeeId}
-            >
-              {assigningEmployee ? "Assigning..." : "Assign Employee"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AlertDialog
         open={removeConfirmOpen}
         onOpenChange={(open) => {
           setRemoveConfirmOpen(open)
@@ -908,13 +904,13 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
           }
         }}
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove Assigned Employee</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Assigned Employee</AlertDialogTitle>
+            <AlertDialogDescription>
               Confirm that you want to remove this employee from the access organization.
-            </DialogDescription>
-          </DialogHeader>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
           <div className="grid gap-2">
             {removeError ? <p className="text-sm text-red-600">{removeError}</p> : null}
             <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -933,10 +929,8 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
               </p>
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          <AlertDialogFooter>
+            <AlertDialogCancel
               onClick={() => {
                 setRemoveConfirmOpen(false)
                 setRemoveError(null)
@@ -944,7 +938,7 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
               }}
             >
               Cancel
-            </button>
+            </AlertDialogCancel>
             <button
               type="button"
               className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
@@ -975,9 +969,9 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
                 ? "Removing..."
                 : "Remove Employee"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </PageShell>
   )
 }

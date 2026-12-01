@@ -15,13 +15,8 @@ import {
   WorkflowSelect,
   type WorkflowOption,
 } from "@/components/dashboard/leave-workflow-ui"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { DocumentBulletList20Regular } from "@fluentui/react-icons"
 import {
   assignmentDefaultsFromLeaveType,
   attachedLeavePolicyTypes,
@@ -613,29 +608,103 @@ export function LeavePolicyEditorSheet({
   const currentIndex = STAGES.findIndex((item) => item.key === stage)
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="relative inset-0 h-dvh w-full max-w-none gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none data-[side=right]:inset-0 data-[side=right]:left-0 data-[side=right]:h-dvh data-[side=right]:w-full data-[side=right]:max-w-none data-[side=right]:border-0 data-[side=right]:sm:max-w-none data-[side=right]:data-starting-style:translate-x-0 data-[side=right]:data-ending-style:translate-x-0"
-      >
-        <header className="shrink-0 border-b border-border bg-gradient-to-r from-primary/10 via-white to-white px-4 py-3 pr-12 sm:px-6 dark:from-primary/20 dark:via-background dark:to-background">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <SheetTitle className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-                {mode === "create" ? "Create leave policy" : "Edit leave policy"}
-              </SheetTitle>
-              <SheetDescription className="mt-1 text-sm text-slate-500">
-                {isEdit
-                  ? [value.name.trim() || "Untitled policy", typeSummary, coverageSummary].join(" · ")
-                  : stage === "basics"
-                    ? "Name the policy and set its status."
-                    : stage === "entitlements"
-                      ? "Attach existing leave types and define what employees receive."
-                    : stage === "who"
-                      ? "Keep it company-wide, or limit it to a group."
-                      : "Set how days are counted. Extra rules stay folded away."}
-              </SheetDescription>
-            </div>
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      size="full"
+      busy={saving}
+      icon={<DocumentBulletList20Regular />}
+      title={mode === "create" ? "Create leave policy" : "Edit leave policy"}
+      description={
+        isEdit
+          ? [value.name.trim() || "Untitled policy", typeSummary, coverageSummary].join(" · ")
+          : stage === "basics"
+            ? "Name the policy and set its status."
+            : stage === "entitlements"
+              ? "Attach existing leave types and define what employees receive."
+            : stage === "who"
+              ? "Keep it company-wide, or limit it to a group."
+              : "Set how days are counted. Extra rules stay folded away."
+      }
+      bodyClassName="flex flex-col !overflow-hidden !p-0"
+      footer={(
+        <>
+          <p
+            className={cn(
+              "mr-auto min-w-0 text-xs",
+              stage === "basics"
+                ? hasName
+                  ? "text-emerald-700"
+                  : "text-amber-700"
+                : stage === "entitlements"
+                  ? canLeavePolicyStage
+                  ? "text-emerald-700"
+                  : "text-amber-700"
+                : "text-emerald-700",
+            )}
+          >
+            {readinessMessage}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {stage !== "basics" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+                onClick={() =>
+                  setStage(stage === "rules" ? "who" : stage === "who" ? "entitlements" : "basics")
+                }
+              >
+                Back
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </button>
+            {stage === "basics" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!hasName}
+                onClick={() => setStage("entitlements")}
+              >
+                Next
+              </button>
+            ) : stage === "entitlements" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canLeavePolicyStage}
+                onClick={() => setStage("who")}
+              >
+                Next
+              </button>
+            ) : stage === "who" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95"
+                onClick={() => setStage("rules")}
+              >
+                {narrowCoverage ? "Next" : "Skip to day rules"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={saving || !canSubmit || !canLeavePolicyStage}
+                onClick={() => void onSubmit()}
+              >
+                {saving ? "Saving…" : mode === "create" ? "Create policy" : "Save changes"}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    >
+        <div className="shrink-0 border-b border-border px-4 py-2 sm:px-6">
             <nav className="flex w-full items-center gap-1 overflow-x-auto pb-1 sm:w-auto sm:pb-0" aria-label="Policy steps">
               {STAGES.map((item, index) => {
                 const active = item.key === stage
@@ -670,8 +739,7 @@ export function LeavePolicyEditorSheet({
                 )
               })}
             </nav>
-          </div>
-        </header>
+        </div>
 
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <AnimatePresence mode="wait">
@@ -1507,81 +1575,6 @@ export function LeavePolicyEditorSheet({
           </AnimatePresence>
         </div>
 
-        <SheetFooter className="mt-0 shrink-0 flex-col gap-3 border-t border-border bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:bg-background">
-          <p
-            className={cn(
-              "text-xs",
-              stage === "basics"
-                ? hasName
-                  ? "text-emerald-700"
-                  : "text-amber-700"
-                : stage === "entitlements"
-                  ? canLeavePolicyStage
-                  ? "text-emerald-700"
-                  : "text-amber-700"
-                : "text-emerald-700",
-            )}
-          >
-            {readinessMessage}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {stage !== "basics" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-                onClick={() =>
-                  setStage(stage === "rules" ? "who" : stage === "who" ? "entitlements" : "basics")
-                }
-              >
-                Back
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </button>
-            {stage === "basics" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!hasName}
-                onClick={() => setStage("entitlements")}
-              >
-                Next
-              </button>
-            ) : stage === "entitlements" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canLeavePolicyStage}
-                onClick={() => setStage("who")}
-              >
-                Next
-              </button>
-            ) : stage === "who" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95"
-                onClick={() => setStage("rules")}
-              >
-                {narrowCoverage ? "Next" : "Skip to day rules"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={saving || !canSubmit || !canLeavePolicyStage}
-                onClick={() => void onSubmit()}
-              >
-                {saving ? "Saving…" : mode === "create" ? "Create policy" : "Save changes"}
-              </button>
-            )}
-          </div>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    </AppDrawer>
   )
 }

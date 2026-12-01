@@ -1,5 +1,5 @@
 import type { AppProps } from "next/app";
-import { Comfortaa } from "next/font/google";
+import { comfortaa } from "@/lib/fonts";
 import App from "@/App";
 import Head from "next/head";
 import { env } from "@/lib/env";
@@ -9,12 +9,6 @@ import { AppFluentThemeProvider } from "@/components/fluent-theme-provider";
 import { AppTextScale } from "@/components/app-text-scale";
 import "@/app/globals.css";
 import "@/app/form-controls.css";
-
-const comfortaa = Comfortaa({
-  variable: "--font-comfortaa",
-  subsets: ["latin"],
-  weight: ["400", "700"],
-});
 
 const pageTitles: Record<string, string> = {
   "/login": "Sign in", "/register": "Complete registration",

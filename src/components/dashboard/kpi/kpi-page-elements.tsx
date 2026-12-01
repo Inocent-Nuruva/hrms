@@ -1,9 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Badge, MessageBar, MessageBarBody, Spinner, Text, type BadgeProps } from "@fluentui/react-components"
-import { Target24Regular } from "@fluentui/react-icons"
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
+import { Badge, MessageBar, MessageBarBody, Spinner, type BadgeProps } from "@fluentui/react-components"
+import { Target20Regular } from "@fluentui/react-icons"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
+import type { PageStat } from "@/components/ui/page-header"
 
 const tones: Record<string, BadgeProps["color"]> = {
   published: "success", approved: "success", active: "success",
@@ -20,25 +22,66 @@ export function KpiStatusBadge({ status }: { status: string }) {
   </Badge>
 }
 
-export function KpiPageHeader({ title, description, actions, section, variant = "hero", leadingContent, titleFontFamily, titleSize, flushBelow = false }: { title: string; description?: string; actions?: React.ReactNode; section?: string; variant?: "hero" | "plain"; leadingContent?: React.ReactNode; titleFontFamily?: string; titleSize?: 700 | 800 | 900; flushBelow?: boolean }) {
-  if (variant === "plain") {
-    return <header className="flex flex-col gap-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-1">
-        {section && section !== "KPI Management" && <Text as="p" size={200} weight="semibold" className="uppercase tracking-[0.18em] text-muted-foreground" style={{ display: "block" }}>{section}</Text>}
-        {leadingContent}
-        <Text as="h1" size={titleSize ?? 700} weight="semibold" className="tracking-tight" style={{ display: "block", fontFamily: titleFontFamily }}>{title}</Text>
-        {description && <Text as="p" size={300} className="text-muted-foreground" style={{ display: "block" }}>{description}</Text>}
-      </div>
-      {actions && <div className="flex shrink-0 flex-nowrap gap-2">{actions}</div>}
-    </header>
+type KpiPageIcon = React.ComponentType<{ className?: string }>
+
+type KpiPageHeaderProps = {
+  title: string
+  description?: React.ReactNode
+  actions?: React.ReactNode
+  /** Kept for API compatibility; the shared header has no eyebrow, so it is not rendered. */
+  section?: string
+  /** Kept for API compatibility; every variant renders the shared page header. */
+  variant?: "hero" | "plain"
+  leadingContent?: React.ReactNode
+  /** Kept for API compatibility; the shared header owns the title type scale. */
+  titleFontFamily?: string
+  /** Kept for API compatibility; the shared header owns the title type scale. */
+  titleSize?: 700 | 800 | 900
+  /** Kept for API compatibility; the shared header never adds space below itself. */
+  flushBelow?: boolean
+  icon?: KpiPageIcon
+  stats?: PageStat[]
+  /** Tabs follow directly below the header. */
+  withTabs?: boolean
+}
+
+/**
+ * KPI page header, built on the shared PageShellHeader so every KPI page
+ * matches the Employees module. Render it as the first child of `KpiPage`
+ * (or of a `PageShell`).
+ */
+export function KpiPageHeader({ title, description, actions, leadingContent, icon = Target20Regular, stats, withTabs }: KpiPageHeaderProps) {
+  return <>
+    {leadingContent ? <div className="px-4 pt-4 sm:px-6">{leadingContent}</div> : null}
+    <PageShellHeader title={title} description={description} icon={icon} stats={stats} actions={actions} withTabs={withTabs} />
+  </>
+}
+
+/**
+ * Standard KPI page frame: full-width PageShell card, shared header and padded
+ * body (`flush` for edge-to-edge tables). With `personal` the page is a
+ * self-service page and uses `SelfServicePage` (same card, profile-style header).
+ */
+export function KpiPage({ children, flush = false, bodyClassName, className, personal = false, back, ...header }: KpiPageHeaderProps & {
+  children: React.ReactNode
+  flush?: boolean
+  bodyClassName?: string
+  className?: string
+  /** Render as a /dashboard/me self-service page. */
+  personal?: boolean
+  /** Back link (self-service pages only). */
+  back?: { href: string; label: string }
+}) {
+  if (personal) {
+    return <SelfServicePage icon={header.icon ?? Target20Regular} title={header.title} description={header.description} actions={header.actions} back={back} flush={flush}>
+      {header.leadingContent}
+      {bodyClassName ? <div className={bodyClassName}>{children}</div> : children}
+    </SelfServicePage>
   }
-  return <header className={`relative isolate -mx-3 w-[calc(100%+1.5rem)] overflow-hidden border-y border-border bg-card px-5 py-6 text-foreground sm:-mx-4 sm:w-[calc(100%+2rem)] sm:px-8 sm:py-7 ${flushBelow ? "mb-0" : "mb-2"}`}>
-    <SharedDashboardHeroBackground />
-    <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 items-center gap-4 sm:gap-5"><Target24Regular aria-hidden="true" className="size-8 shrink-0 text-primary" /><div aria-hidden="true" className="h-12 w-px shrink-0 bg-border" /><div className="flex min-w-0 flex-col gap-1">{section && section !== "KPI Management" && <Text as="p" size={200} weight="semibold" className="uppercase tracking-[0.18em] text-muted-foreground">{section}</Text>}{leadingContent}<Text as="h1" size={500} weight="semibold" className="tracking-tight text-foreground" style={{ fontFamily: titleFontFamily }}>{title}</Text>{description && <Text as="p" size={300} className="text-muted-foreground">{description}</Text>}</div></div>
-      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 [&_a]:inline-flex [&_a]:h-9 [&_a]:items-center [&_a]:whitespace-nowrap [&_a]:rounded-md [&_a]:border [&_a]:border-border [&_a]:bg-background/80 [&_a]:px-3 [&_a]:text-sm [&_a]:font-medium [&_a]:text-foreground [&_a:hover]:bg-muted [&_button]:!whitespace-nowrap [&_button]:!border-border [&_button]:!bg-background/80 [&_button]:!text-foreground [&_button:hover]:!bg-muted">{actions}</div>}
-    </div>
-  </header>
+  return <PageShell className={className}>
+    <KpiPageHeader {...header} />
+    <PageShellBody flush={flush} className={bodyClassName}>{children}</PageShellBody>
+  </PageShell>
 }
 
 export function KpiFeedback({ intent, children }: { intent: "error" | "success" | "warning" | "info"; children: React.ReactNode }) {

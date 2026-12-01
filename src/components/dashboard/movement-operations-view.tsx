@@ -7,10 +7,10 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import * as React from "react";
-import {
-  Button as FluentButton,
-  DialogActions as FluentDialogActions,
-} from "@fluentui/react-components";
+import { Button as FluentButton } from "@fluentui/react-components";
+import { ArrowSwap20Regular } from "@fluentui/react-icons";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { useSearchParams } from "next/navigation";
 import { PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store";
@@ -19,9 +19,7 @@ import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 import { SearchToggleField } from "@/components/common/search-toggle-field";
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared";
 import {
-  HeroBand,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   employeeLabel,
   formatDate,
@@ -35,13 +33,6 @@ import {
   textareaClass,
 } from "@/components/dashboard/talent-visuals";
 import { cn } from "@/lib/utils";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import {
   applyEmployeeMovement,
@@ -932,80 +923,81 @@ export function MovementOperationsView({
     ].includes(form.movement_type ?? "");
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      {activeTab === "overview" ? (
-        <>
-          <HeroBand
-            eyebrow="Movements"
-            title="Employee movement operations"
-            description="Transfers, promotions, and other assignment changes."
-            actions={
+    <>
+    <PageShell>
+      <PageShellHeader
+        icon={ArrowSwap20Regular}
+        title={
+          activeTab === "overview"
+            ? "Employee movement operations"
+            : workspace === "team"
+              ? "Team movements"
+              : activeTab === "cases"
+                ? "Movement cases"
+                : "Follow-on operations"
+        }
+        description={
+          activeTab === "overview"
+            ? "Transfers, promotions, and other assignment changes."
+            : workspace === "team"
+              ? "Movements for your direct and indirect reports within your authorized employee scope."
+              : activeTab === "cases"
+                ? "Create, submit, decide, and apply movements."
+                : "Retry operations that run after a movement is applied."
+        }
+        stats={
+          activeTab === "overview"
+            ? [
+                { label: "Cases", value: rows.length },
+                { label: "Awaiting decision", value: awaiting, tone: awaiting ? "warning" : "default" },
+                { label: "Approved", value: approved, tone: "info" },
+                { label: "Applied", value: applied, tone: "success" },
+              ]
+            : undefined
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              {loading ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                <RefreshCwIcon className="size-4" />
+              )}
+              Refresh
+            </button>
+            {activeTab === "cases" && canCreateMovement ? (
               <button
                 type="button"
-                className={secondaryButtonClass}
-                onClick={() => void load()}
-                disabled={loading}
+                className={primaryButtonClass}
+                onClick={() => {
+                  setCreateMode("create");
+                  setInitialSalaryOverrides(null);
+                  setForm({
+                    movement_type: "DEPARTMENT_TRANSFER",
+                    effective_date: new Date().toISOString().slice(0, 10),
+                  });
+                  setCreateOpen(true);
+                }}
               >
-                {loading ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCwIcon className="size-4" />
-                )}
-                Refresh
+                <PlusIcon className="size-4" /> New movement
               </button>
-            }
-          />
+            ) : null}
+          </>
+        }
+      />
+      <PageShellBody className="space-y-4">
+      {activeTab === "overview" ? (
+        <>
           {error ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {error}
             </div>
           ) : null}
-          <div className="rounded-xl border border-border bg-card">
-            <div className="grid sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                {
-                  label: "Cases",
-                  value: rows.length,
-                  hint: "All movement records",
-                },
-                {
-                  label: "Awaiting decision",
-                  value: awaiting,
-                  hint: "Submitted or pending approval",
-                },
-                { label: "Approved", value: approved, hint: "Ready to apply" },
-                {
-                  label: "Applied",
-                  value: applied,
-                  hint: "Changes already in effect",
-                },
-              ].map((item, index) => (
-                <div
-                  key={item.label}
-                  className={cn(
-                    "border-border px-5 py-4",
-                    index > 0 && "border-t",
-                    "sm:border-t-0",
-                    index >= 2 && "sm:border-t",
-                    index % 2 === 1 && "sm:border-l",
-                    "xl:border-t-0",
-                    index > 0 && "xl:border-l",
-                  )}
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {item.label}
-                  </p>
-                  <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
-                    {item.value}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {item.hint}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <h2 className="text-sm font-semibold">Movement cycle</h2>
@@ -1058,58 +1050,7 @@ export function MovementOperationsView({
             </ol>
           </div>
         </>
-      ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {workspace === "team"
-                ? "Team movements"
-                : activeTab === "cases"
-                  ? "Movement cases"
-                  : "Follow-on operations"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {workspace === "team"
-                ? "Movements for your direct and indirect reports within your authorized employee scope."
-                : activeTab === "cases"
-                  ? "Create, submit, decide, and apply movements."
-                  : "Retry operations that run after a movement is applied."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              {loading ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                <RefreshCwIcon className="size-4" />
-              )}
-              Refresh
-            </button>
-            {activeTab === "cases" && canCreateMovement ? (
-              <button
-                type="button"
-                className={primaryButtonClass}
-                onClick={() => {
-                  setCreateMode("create");
-                  setInitialSalaryOverrides(null);
-                  setForm({
-                    movement_type: "DEPARTMENT_TRANSFER",
-                    effective_date: new Date().toISOString().slice(0, 10),
-                  });
-                  setCreateOpen(true);
-                }}
-              >
-                <PlusIcon className="size-4" /> New movement
-              </button>
-            ) : null}
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {activeTab !== "overview" ? (
         <div className="space-y-3">
@@ -1159,6 +1100,8 @@ export function MovementOperationsView({
           />
         </div>
       ) : null}
+      </PageShellBody>
+    </PageShell>
 
       <RecordDetailsDialog
         open={Boolean(detail)}
@@ -1167,26 +1110,47 @@ export function MovementOperationsView({
         row={detail}
       />
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup
-          className="!w-[min(94vw,64rem)] !max-w-5xl"
-          bodyClassName="!h-full !max-h-none !overflow-hidden !gap-0"
-        >
-          <DialogHeader className="shrink-0 border-b border-border pb-4">
-            <DialogTitle>
-              {createMode === "create"
-                ? "New movement"
-                : createMode === "edit"
-                  ? "Edit movement"
-                  : "Decide movement"}
-            </DialogTitle>
-            <DialogDescription>
-              {createMode === "decide"
-                ? "Record your approval decision."
-                : "Record the employee, effective date, and proposed changes."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto py-5 pr-2">
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="lg"
+        busy={saving}
+        icon={createMode === "create" ? <PlusIcon /> : <PencilIcon />}
+        title={
+          createMode === "create"
+            ? "New movement"
+            : createMode === "edit"
+              ? "Edit movement"
+              : "Decide movement"
+        }
+        description={
+          createMode === "decide"
+            ? "Record your approval decision."
+            : "Record the employee, effective date, and proposed changes."
+        }
+        footer={
+          <>
+            <FluentButton
+              appearance="secondary"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </FluentButton>
+            <FluentButton
+              appearance="primary"
+              onClick={() => void onSave()}
+              disabled={saving}
+            >
+              {saving ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                "Save"
+              )}
+            </FluentButton>
+          </>
+        }
+      >
+          <div>
             <div className="grid items-start gap-x-5 gap-y-4 md:grid-cols-2">
               {createMode === "create" || createMode === "edit" ? (
                 <>
@@ -1589,27 +1553,7 @@ export function MovementOperationsView({
               ) : null}
             </div>
           </div>
-          <FluentDialogActions className="mt-0 shrink-0 border-t border-border bg-background pt-4">
-            <FluentButton
-              appearance="secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              Cancel
-            </FluentButton>
-            <FluentButton
-              appearance="primary"
-              onClick={() => void onSave()}
-              disabled={saving}
-            >
-              {saving ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                "Save"
-              )}
-            </FluentButton>
-          </FluentDialogActions>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </>
   );
 }

@@ -18,6 +18,10 @@ import {
 import {
   Add20Regular,
   ArrowClockwise20Regular,
+  ClipboardTaskListLtr20Regular,
+  DocumentBulletList20Regular,
+  PeopleTeam20Regular,
+  PersonClock20Regular,
   Delete20Regular,
   Edit20Regular,
 } from "@fluentui/react-icons";
@@ -28,7 +32,6 @@ import { SearchToggleField } from "@/components/common/search-toggle-field";
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared";
 import {
   DetailField,
-  HeroBand,
   StatusChip,
   TalentDoodleSprites,
   TimelineRail,
@@ -80,6 +83,11 @@ import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import {
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+} from "@/components/dashboard/page-shell";
 
 export type ProbationHrTab = "overview" | "policies" | "cases" | "team";
 
@@ -913,33 +921,102 @@ export function ProbationManagementView({
 
   if (!canAccess) return null;
 
+  const refreshButton = (
+    <FluentButton
+      appearance="secondary"
+      icon={
+        loading ? (
+          <FluentLoadingIndicator className="size-4 animate-spin" />
+        ) : (
+          <ArrowClockwise20Regular />
+        )
+      }
+      onClick={() => void load()}
+      disabled={loading}
+    >
+      Refresh
+    </FluentButton>
+  );
+  const pageMeta =
+    activeTab === "overview"
+      ? {
+          icon: PersonClock20Regular,
+          title: "Probation overview",
+          description:
+            "Track active cases, upcoming deadlines, policies, and your team’s cases.",
+        }
+      : activeTab === "policies"
+        ? {
+            icon: DocumentBulletList20Regular,
+            title: "Probation policies",
+            description:
+              "Duration, confirmation score, and review rules for each employment type.",
+          }
+        : activeTab === "team"
+          ? {
+              icon: PeopleTeam20Regular,
+              title: "My team’s probation cases",
+              description:
+                "Cases for employees in your team. Open a case to review its progress and submit your recommendation.",
+            }
+          : {
+              icon: ClipboardTaskListLtr20Regular,
+              title: "Probation cases",
+              description:
+                "Open a case to review evidence, submit a manager recommendation, or record the HR decision.",
+            };
+  const pageStats =
+    activeTab === "overview"
+      ? undefined
+      : activeTab === "policies"
+        ? [{ label: "Policies", value: policies.length }]
+        : activeTab === "team"
+          ? [{ label: "Cases", value: teamCases.length }]
+          : [
+              { label: "Cases", value: cases.length },
+              { label: "Open", value: openCount, tone: "info" as const },
+            ];
+
   return (
-    <section className="space-y-4">
+    <PageShell>
       <TalentDoodleSprites />
+      <PageShellHeader
+        icon={pageMeta.icon}
+        title={pageMeta.title}
+        description={pageMeta.description}
+        stats={pageStats}
+        actions={
+          <>
+            {refreshButton}
+            {activeTab === "policies" && canCreatePolicy ? (
+              <FluentButton
+                appearance="primary"
+                icon={<Add20Regular />}
+                disabled={!policyOptions}
+                onClick={() => openForm("policy")}
+              >
+                New policy
+              </FluentButton>
+            ) : null}
+            {activeTab === "cases" && canCreateCase ? (
+              <FluentButton
+                appearance="primary"
+                icon={<Add20Regular />}
+                onClick={() =>
+                  openForm("case", {
+                    start_date: new Date().toISOString().slice(0, 10),
+                  })
+                }
+              >
+                New case
+              </FluentButton>
+            ) : null}
+          </>
+        }
+      />
+      <PageShellBody className="space-y-4">
       {activeTab === "overview" ? (
         <>
-          <HeroBand
-            variant="dashboard"
-            eyebrow="Probation"
-            title="Probation overview"
-            description="Track active cases, upcoming deadlines, policies, and your team’s cases."
-            actions={
-              <FluentButton
-                appearance="secondary"
-                icon={
-                  loading ? (
-                    <FluentLoadingIndicator className="size-4 animate-spin" />
-                  ) : (
-                    <ArrowClockwise20Regular />
-                  )
-                }
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                Refresh
-              </FluentButton>
-            }
-          />
           {error ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
               {error}
@@ -1064,66 +1141,6 @@ export function ProbationManagementView({
           </FluentCard>
         </>
       ) : (
-        <div className="grid min-w-0 gap-3 border-b border-border/60 pb-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "policies"
-                ? "Probation policies"
-                : activeTab === "team"
-                  ? "My team’s probation cases"
-                  : "Probation cases"}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              {activeTab === "policies"
-                ? "Duration, confirmation score, and review rules for each employment type."
-                : activeTab === "team"
-                  ? "Cases for employees in your team. Open a case to review its progress and submit your recommendation."
-                  : "Open a case to review evidence, submit a manager recommendation, or record the HR decision."}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 sm:justify-end">
-            <FluentButton
-              appearance="secondary"
-              icon={
-                loading ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  <ArrowClockwise20Regular />
-                )
-              }
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              Refresh
-            </FluentButton>
-            {activeTab === "policies" && canCreatePolicy ? (
-              <FluentButton
-                appearance="primary"
-                icon={<Add20Regular />}
-                disabled={!policyOptions}
-                onClick={() => openForm("policy")}
-              >
-                New policy
-              </FluentButton>
-            ) : null}
-            {activeTab === "cases" && canCreateCase ? (
-              <FluentButton
-                appearance="primary"
-                icon={<Add20Regular />}
-                onClick={() =>
-                  openForm("case", {
-                    start_date: new Date().toISOString().slice(0, 10),
-                  })
-                }
-              >
-                New case
-              </FluentButton>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {activeTab !== "overview" ? (
         <div className="space-y-3">
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <SearchToggleField
@@ -1172,7 +1189,8 @@ export function ProbationManagementView({
             }}
           />
         </div>
-      ) : null}
+      )}
+      </PageShellBody>
 
       <RecordDetailsDialog
         open={detailOpen}
@@ -1185,6 +1203,7 @@ export function ProbationManagementView({
         open={caseOpen}
         onOpenChange={setCaseOpen}
         size="md"
+        icon={<PersonClock20Regular />}
         title={caseNo(caseDetail)}
         description={employeeLabel(caseDetail)}
         busy={Boolean(busyId)}
@@ -1469,6 +1488,7 @@ export function ProbationManagementView({
                       : formMode === "case"
                         ? "New probation case"
                         : "Edit probation case"}
+        icon={formMode === "policy" ? <DocumentBulletList20Regular /> : formMode === "case" || formMode === "case-edit" ? <ClipboardTaskListLtr20Regular /> : <Edit20Regular />}
         description="Save the details for this probation record."
         busy={saving}
         bodyClassName="grid content-start gap-3"
@@ -2046,6 +2066,7 @@ export function ProbationManagementView({
         open={criterionDialogOpen}
         onOpenChange={setCriterionDialogOpen}
         size="sm"
+        icon={<Add20Regular />}
         title="Add criterion"
         description="Add a weighted measure to this probation policy."
         bodyClassName="grid content-start gap-3"
@@ -2122,7 +2143,7 @@ export function ProbationManagementView({
                 </p>
               ) : null}
       </AppDrawer>
-    </section>
+    </PageShell>
   );
 }
 

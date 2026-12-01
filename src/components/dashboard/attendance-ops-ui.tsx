@@ -21,6 +21,8 @@ import {
   primaryStatusLabel,
   readAttendanceDimensions,
 } from "@/lib/attendance-status"
+import { PageShellHeader } from "@/components/dashboard/page-shell"
+import type { PageStat } from "@/components/ui/page-header"
 import { cn } from "@/lib/utils"
 
 /**
@@ -171,35 +173,37 @@ export function AttendanceStatusStack({
   )
 }
 
-/** Breadcrumb, page title and the page-level actions (date, export, refresh). */
+/**
+ * Page title, description, optional count tiles and the page-level actions
+ * (date, export, refresh). Renders the standard `PageShellHeader`, so it must
+ * sit at the top of a `PageShell` (see `docs/ui-standard.md`).
+ */
 export function AttendancePageHead({
-  section = "Attendance operations",
   title,
   description,
+  icon,
+  stats,
   actions,
-  className,
+  withTabs,
 }: {
+  /** Kept for older callers; the module menu already names the section. */
   section?: React.ReactNode
   title: React.ReactNode
   description?: React.ReactNode
+  icon?: React.ComponentProps<typeof PageShellHeader>["icon"]
+  stats?: PageStat[]
   actions?: React.ReactNode
-  className?: string
+  withTabs?: boolean
 }) {
   return (
-    <div className={cn("flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between", className)}>
-      <div className="min-w-0">
-        <p className="mb-0.5 text-xs text-muted-foreground">
-          {section} <span aria-hidden="true">/</span> {title}
-        </p>
-        <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-[22px]">{title}</h1>
-        {description ? <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
-      </div>
-      {actions ? (
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end [&>*]:max-sm:flex-1">
-          {actions}
-        </div>
-      ) : null}
-    </div>
+    <PageShellHeader
+      title={title}
+      description={description}
+      icon={icon}
+      stats={stats}
+      withTabs={withTabs}
+      actions={actions}
+    />
   )
 }
 
@@ -601,10 +605,11 @@ export function AttendanceExportButton({
 }
 
 /**
- * Vertical rhythm for every attendance page (design: 14px between blocks,
- * 12px on phones). The attendance layout supplies the outer padding.
+ * Vertical rhythm inside an attendance page body (`PageShellBody`): sections
+ * are separated by `gap-6`, the standard spacing. `PageShell` supplies the
+ * outer padding.
  */
-export const ATTENDANCE_PAGE_STACK = "flex min-w-0 flex-col gap-3.5 max-sm:gap-3"
+export const ATTENDANCE_PAGE_STACK = "flex min-w-0 flex-col gap-6"
 
 const AVATAR_TONES = [
   "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",

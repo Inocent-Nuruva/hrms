@@ -16,13 +16,8 @@ import {
   WorkflowSelect,
 } from "@/components/dashboard/leave-workflow-ui"
 import { useDashboardMotion } from "@/lib/dashboard-motion"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { Flowchart20Regular } from "@fluentui/react-icons"
 import { cn } from "@/lib/utils"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
@@ -491,7 +486,7 @@ export function LeaveWorkflowEditorSheet({
   )
 
   return (
-    <Sheet
+    <AppDrawer
       open={open}
       onOpenChange={(next) => {
         if (!next) {
@@ -500,34 +495,73 @@ export function LeaveWorkflowEditorSheet({
         }
         onOpenChange(true)
       }}
-    >
-      <SheetContent
-        side="right"
-        className="relative inset-0 h-dvh w-full max-w-none gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none data-[side=right]:inset-0 data-[side=right]:left-0 data-[side=right]:h-dvh data-[side=right]:w-full data-[side=right]:max-w-none data-[side=right]:border-0 data-[side=right]:sm:max-w-none data-[side=right]:data-starting-style:translate-x-0 data-[side=right]:data-ending-style:translate-x-0"
-      >
-        <header className="shrink-0 border-b border-border px-4 py-3 pr-12 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <SheetTitle className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-              {mode === "create" ? "Create leave workflow" : "Edit leave workflow"}
-            </SheetTitle>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                value.status === "active"
-                  ? "bg-emerald-50 text-emerald-700"
-                  : "bg-slate-100 text-slate-600",
-              )}
+      size="full"
+      busy={saving}
+      icon={<Flowchart20Regular />}
+      title={mode === "create" ? "Create leave workflow" : "Edit leave workflow"}
+      headerAside={
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+            value.status === "active"
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-slate-100 text-slate-600",
+          )}
+        >
+          {value.status === "active" ? "Active" : "Inactive"}
+        </span>
+      }
+      description={
+        stage === "details"
+          ? "Start with the name, leave type, status, and routing."
+          : "Exactly two required levels: 1 uses DEPARTMENT_MANAGER (the employee’s own department manager, without filters); 2 selects the HR approver."
+      }
+      bodyClassName="relative flex flex-col !overflow-hidden !p-0"
+      footer={(
+        <>
+          <p className={cn("mr-auto min-w-0 whitespace-normal text-xs leading-5 sm:flex-1", stage === "details" ? (canGoNext ? "text-emerald-700" : "text-amber-700") : isReady ? "text-emerald-700" : "text-amber-700")}>
+            {readinessMessage}
+          </p>
+          <div className="flex w-full min-w-0 flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0">
+            {stage === "path" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 max-w-full items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+                onClick={() => setStage("details")}
+              >
+                Back
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+              onClick={requestClose}
             >
-              {value.status === "active" ? "Active" : "Inactive"}
-            </span>
+              Cancel
+            </button>
+            {stage === "details" ? (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canGoNext}
+                onClick={() => setStage("path")}
+              >
+                Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={saving || !canSubmit || !isReady}
+                onClick={() => void onSubmit()}
+              >
+                {saving ? "Saving…" : mode === "create" ? "Create workflow" : "Save workflow"}
+              </button>
+            )}
           </div>
-          <SheetDescription className="mt-1 text-sm text-slate-500">
-            {stage === "details"
-              ? "Start with the name, leave type, status, and routing."
-              : "Exactly two required levels: 1 uses DEPARTMENT_MANAGER (the employee’s own department manager, without filters); 2 selects the HR approver."}
-          </SheetDescription>
-        </header>
-
+        </>
+      )}
+    >
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <AnimatePresence mode="wait">
             {stage === "details" ? (
@@ -597,51 +631,9 @@ export function LeaveWorkflowEditorSheet({
           </AnimatePresence>
         </div>
 
-        <SheetFooter className="mt-0 w-full min-w-0 shrink-0 flex-col gap-3 border-t border-border bg-white px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 dark:bg-background">
-          <p className={cn("min-w-0 whitespace-normal text-xs leading-5 sm:flex-1", stage === "details" ? (canGoNext ? "text-emerald-700" : "text-amber-700") : isReady ? "text-emerald-700" : "text-amber-700")}>
-            {readinessMessage}
-          </p>
-          <div className="flex w-full min-w-0 flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0">
-            {stage === "path" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 max-w-full items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-                onClick={() => setStage("details")}
-              >
-                Back
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-              onClick={requestClose}
-            >
-              Cancel
-            </button>
-            {stage === "details" ? (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canGoNext}
-                onClick={() => setStage("path")}
-              >
-                Next
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={saving || !canSubmit || !isReady}
-                onClick={() => void onSubmit()}
-              >
-                {saving ? "Saving…" : mode === "create" ? "Create workflow" : "Save workflow"}
-              </button>
-            )}
-          </div>
-        </SheetFooter>
 
         {leavePromptOpen ? (
-          <div className="absolute inset-0 z-[80] flex items-center justify-center bg-slate-950/30 p-4">
+          <div role="alertdialog" aria-label="Save this as a draft?" className="absolute inset-0 z-[80] flex items-center justify-center bg-slate-950/30 p-4">
             <div className="w-full max-w-md rounded-xl border border-border bg-white p-5 shadow-xl dark:bg-background">
               <p className="text-base font-semibold text-slate-900 dark:text-white">Save this as a draft?</p>
               <p className="mt-1 text-sm text-slate-500">
@@ -679,7 +671,6 @@ export function LeaveWorkflowEditorSheet({
             </div>
           </div>
         ) : null}
-      </SheetContent>
-    </Sheet>
+    </AppDrawer>
   )
 }

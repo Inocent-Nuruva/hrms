@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { installDashboardFixture } from "./helpers/dashboard-fixture";
 
+const dailyWorkSummary = { assignmentId: 12, total: 0, byReportStatus: {}, recent: [] };
 const achievement = {
   id: 1,
   assignmentId: 12,
@@ -43,6 +44,8 @@ test("achievement review keeps the submitted result separate from activities in 
       await route.fulfill({ json: { ...user, data: user } });
     } else if (path === "/api/users/me/appearance") {
       await route.fulfill({ json: { theme } });
+    } else if (path === "/api/hr/kpi/assignments/12/daily-work-summary") {
+      await route.fulfill({ json: dailyWorkSummary });
     } else if (path === "/api/hr/kpi/achievements/1/correction") {
       correctionRequests += 1;
       correctionCreated = true;
@@ -69,7 +72,7 @@ test("achievement review keeps the submitted result separate from activities in 
   await expect(dialog.getByText("Actual relative to target: 33.33%")).toBeVisible();
   await expect(dialog.getByText("Supporting activities are not automatically included in the actual result.")).toBeVisible();
   await expect(dialog.getByRole("article")).toHaveCount(2);
-  await expect(page.locator(".fui-DialogSurface").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator(".fui-OverlayDrawer[data-app-drawer=\"true\"]").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(dialog.getByText("30%", { exact: true }).first()).toHaveCSS("font-size", "36px");
   await page.waitForTimeout(250);
   await page.screenshot({ path: info.outputPath("achievement-review-light.png") });
@@ -84,7 +87,7 @@ test("achievement review keeps the submitted result separate from activities in 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "View", exact: true }).first().click();
   await expect(page.locator("html.dark")).toHaveCount(1);
-  await expect(page.locator(".fui-DialogSurface").first()).toHaveCSS("background-color", "rgb(32, 32, 32)");
+  await expect(page.locator(".fui-OverlayDrawer[data-app-drawer=\"true\"]").first()).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await page.waitForTimeout(250);
   await page.screenshot({ path: info.outputPath("achievement-review-mobile-dark.png") });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -106,7 +109,7 @@ test("achievement review keeps the submitted result separate from activities in 
   await page.screenshot({ path: info.outputPath("approved-correction-created-dark.png") });
   await expect(dialog.getByText("draft", { exact: true }).first()).toBeVisible();
   expect(correctionRequests).toBe(1);
-  await dialog.getByRole("button", { name: "Close achievement review" }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Show submissions" })).toHaveText("Correction drafts");
   await expect(page.getByRole("table")).toContainText("Correction draft");
 });
@@ -129,6 +132,7 @@ test("submitted zero result retains review actions and evidence download", async
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) await route.fulfill({ json: { ...user, data: user } });
     else if (path === "/api/users/me/appearance") await route.fulfill({ json: { theme: "light" } });
     else if (path === "/api/hr/kpi/achievements/pending") await route.fulfill({ json: [submitted] });
+    else if (path === "/api/hr/kpi/assignments/12/daily-work-summary") await route.fulfill({ json: dailyWorkSummary });
     else if (path === "/api/hr/kpi/achievements/1") await route.fulfill({ json: submitted });
     else if (path === "/api/hr/kpi/achievements/1/evidence/44") await route.fulfill({ body: "%PDF-1.4\n", contentType: "application/pdf" });
     else if (path === "/api/employees") await route.fulfill({ json: [{ id: 3, first_name: "Bosco", last_name: "Odillo" }] });

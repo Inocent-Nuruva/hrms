@@ -18,6 +18,7 @@ const apiBaseUrlSchema = z
   )
 
 function normalizeApiBaseUrl(value: string) {
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" && typeof window !== "undefined") return ""
   return value.trim().replace(/\/api\/?$/i, "").replace(/\/$/, "")
 }
 

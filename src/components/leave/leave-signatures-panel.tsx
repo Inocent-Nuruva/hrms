@@ -4,14 +4,9 @@ import * as React from "react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  AlertDialog as Dialog,
-  AlertDialogContent as DialogContent,
-  AlertDialogDescription as DialogDescription,
-  AlertDialogFooter as DialogFooter,
-  AlertDialogHeader as DialogHeader,
-  AlertDialogTitle as DialogTitle,
-} from "@/components/ui/alert-dialog"
+import { PenLineIcon } from "lucide-react"
+
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { showErrorAlert } from "@/lib/error-alert"
 import {
   getLeaveVerificationState,
@@ -177,34 +172,34 @@ export function LeaveSignaturesPanel({
         })}
       </div>
 
-      <Dialog open={pending !== null} onOpenChange={(open) => (!open ? (setPending(null), setAgreed(false)) : null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{pending?.kind === "application" ? "Sign this leave application" : `Sign your ${pending && "label" in pending ? pending.label : "decision"}`}</DialogTitle>
-            <DialogDescription>
-              Your signature is recorded with your name, the time, your device details and a reference, and is tied to
-              the application as it is now. If the application or decision changes later, the signature is shown as no
-              longer valid.
-            </DialogDescription>
-          </DialogHeader>
-          <label className="flex items-start gap-2 text-sm">
-            <Checkbox className="mt-0.5" checked={agreed} onCheckedChange={(checked) => setAgreed(checked)} />
-            <span>
-              {pending?.kind === "application"
-                ? "I confirm the details of this leave application are correct and I sign it electronically."
-                : "I confirm the decision I recorded on this application and sign it electronically."}
-            </span>
-          </label>
-          <DialogFooter>
+      <AppDrawer
+        open={pending !== null}
+        onOpenChange={(open) => (!open ? (setPending(null), setAgreed(false)) : null)}
+        size="sm"
+        busy={busy}
+        icon={<PenLineIcon />}
+        title={pending?.kind === "application" ? "Sign this leave application" : `Sign your ${pending && "label" in pending ? pending.label : "decision"}`}
+        description="Your signature is recorded with your name, the time, your device details and a reference, and is tied to the application as it is now. If the application or decision changes later, the signature is shown as no longer valid."
+        footer={
+          <>
             <Button variant="outline" onClick={() => setPending(null)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={() => void confirmSign()} disabled={!agreed || busy}>
               {busy ? "Signing…" : "Sign"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox className="mt-0.5" checked={agreed} onCheckedChange={(checked) => setAgreed(checked)} />
+          <span>
+            {pending?.kind === "application"
+              ? "I confirm the details of this leave application are correct and I sign it electronically."
+              : "I confirm the decision I recorded on this application and sign it electronically."}
+          </span>
+        </label>
+      </AppDrawer>
     </section>
   )
 }

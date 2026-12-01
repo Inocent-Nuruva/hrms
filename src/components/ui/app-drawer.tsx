@@ -12,6 +12,7 @@ import {
   type DrawerSurfaceSize,
 } from "@/components/animate-ui/components/base/dialog"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { IconBadge } from "@/components/ui/icon-badge"
 import { cn } from "@/lib/utils"
 
 /**
@@ -113,9 +114,9 @@ export function AppDrawer({
         <DialogHeader className="!mb-0 shrink-0 border-b border-border !px-4 !py-4 !pr-14 sm:!px-6 sm:!pr-14">
           <div className="flex min-w-0 items-start gap-3">
             {icon ? (
-              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-primary [&_svg]:size-4">
+              <IconBadge size="sm" tone="muted" className="mt-0.5">
                 {icon}
-              </span>
+              </IconBadge>
             ) : null}
             <div className="min-w-0 flex-1">
               <DialogTitle className="block truncate">{title}</DialogTitle>

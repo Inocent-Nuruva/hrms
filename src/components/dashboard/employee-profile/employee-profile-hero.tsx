@@ -95,7 +95,7 @@ export function ProfileFact({
 }) {
   return (
     <div className="flex min-w-0 items-start gap-2.5 px-4 py-3 sm:px-6">
-      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
         {icon}
       </span>
       <div className="min-w-0">

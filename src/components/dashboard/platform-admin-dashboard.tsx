@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { IconBadge } from "@/components/ui/icon-badge"
 import { DashboardIdentitySummary } from "@/components/dashboard/dashboard-identity"
 import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
@@ -93,7 +94,7 @@ function MetricCard({
   error?: string
 }) {
   return (
-    <div className="min-w-0 border border-border bg-card p-4 shadow-sm">
+    <div className="min-w-0 rounded-lg border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -101,7 +102,7 @@ function MetricCard({
           </p>
           <div className="mt-3 min-h-9">
             {loading ? (
-              <div className="h-8 w-16 animate-pulse bg-muted" />
+              <div className="h-8 w-16 animate-pulse rounded-md bg-muted" />
             ) : (
               <p className="text-3xl font-semibold tracking-tight text-foreground">
                 {error ? "—" : (value ?? 0).toLocaleString()}
@@ -109,9 +110,7 @@ function MetricCard({
             )}
           </div>
         </div>
-        <div className="flex size-10 shrink-0 items-center justify-center border border-primary/20 bg-primary/10 text-primary" data-icon-unboxed="">
-          <Icon className="size-5" />
-        </div>
+        <IconBadge icon={Icon} size="md" />
       </div>
       <p className={cn("mt-2 truncate text-xs", error ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
         {error ? "API access unavailable" : detail}
@@ -172,11 +171,9 @@ function OperationsCard({
   unavailable?: boolean
 }) {
   const content = (
-    <div className="group flex h-full min-h-36 flex-col border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/35">
+    <div className="group flex h-full min-h-36 flex-col rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/35">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex size-10 items-center justify-center border border-primary/20 bg-primary/10 text-primary" data-icon-unboxed="">
-          <Icon className="size-5" />
-        </div>
+        <IconBadge icon={Icon} size="md" />
         {enabled && !unavailable ? (
           <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
         ) : null}
@@ -191,7 +188,7 @@ function OperationsCard({
     </div>
   )
 
-  return enabled && !unavailable ? <Link href={href}>{content}</Link> : content
+  return enabled && !unavailable ? <Link href={href} className="block h-full rounded-lg focus-visible:outline-2 focus-visible:outline-primary">{content}</Link> : content
 }
 
 export function PlatformAdminDashboard() {
@@ -295,8 +292,8 @@ export function PlatformAdminDashboard() {
   }, [summary.checkedAt, summary.errors])
 
   return (
-    <div className="w-full pb-6">
-      <section className="relative isolate overflow-hidden border-b border-primary/20 bg-card px-4 py-5 text-foreground md:px-6 md:py-6">
+    <div className="flex w-full min-w-0 flex-col gap-6 pt-4 pb-6 sm:pt-6 lg:pb-10">
+      <section className="relative isolate overflow-hidden rounded-lg border border-border bg-card p-5 text-foreground md:p-6">
         <SharedDashboardHeroBackground />
         <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
@@ -308,8 +305,8 @@ export function PlatformAdminDashboard() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="border border-border bg-background/75 px-3 py-1.5 text-xs font-medium">Platform scope</span>
-            <span className="border border-border bg-background/75 px-3 py-1.5 text-xs font-medium">
+            <span className="rounded-md border border-border bg-background/75 px-3 py-1.5 text-xs font-medium">Platform scope</span>
+            <span className="rounded-md border border-border bg-background/75 px-3 py-1.5 text-xs font-medium">
               {actor.permissionLabels.length} permissions
             </span>
             <Button
@@ -327,9 +324,9 @@ export function PlatformAdminDashboard() {
         </div>
       </section>
 
-      <div className="space-y-5 px-3 pt-5 sm:px-4 md:px-6">
+      <div className="flex min-w-0 flex-col gap-6">
         {errorCount > 0 ? (
-          <div className="flex items-start gap-3 border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="min-w-0">
               <p className="text-sm font-semibold">Some platform services are not authorizing this session</p>
@@ -350,7 +347,7 @@ export function PlatformAdminDashboard() {
               <p className="hidden text-xs text-muted-foreground sm:block">Checked {summary.checkedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
             ) : null}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard label="Companies" value={summary.companies} detail="Registered tenants" icon={Building2} loading={loading} error={summary.errors.companies} />
             <MetricCard label="Roles" value={summary.roles} detail={`${summary.permissions ?? 0} permission definitions`} icon={ShieldCheck} loading={loading} error={summary.errors.governance} />
             <MetricCard label="Mail failures" value={summary.failedMail} detail={`${summary.notificationChannels ?? 0} global channels`} icon={Mail} loading={loading} error={summary.errors.notifications} />
@@ -363,7 +360,7 @@ export function PlatformAdminDashboard() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Administration</p>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground">Platform operations</h2>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <OperationsCard title="Tenant companies" description="Create, review, activate, or suspend companies and their first administrators." href="/dashboard/companies" icon={Building2} enabled={canCompanies} unavailable={loading || Boolean(summary.errors.companies)} />
             <OperationsCard title="Roles" description="Maintain reusable access roles and inspect their permission assignments." href="/dashboard/roles" icon={ShieldCheck} enabled={canRoles} unavailable={loading || Boolean(summary.errors.governance)} />
             <OperationsCard title="Permissions" description="Review the platform permission catalog used across role policies." href="/dashboard/permissions" icon={KeyRound} enabled={canPermissions} unavailable={loading || Boolean(summary.errors.governance)} />
@@ -371,8 +368,8 @@ export function PlatformAdminDashboard() {
           </div>
         </section>
 
-        <section className="grid gap-3 lg:grid-cols-[1.35fr_1fr]">
-          <div className="border border-border bg-card shadow-sm">
+        <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
             <div className="border-b border-border px-4 py-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Service health</p>
               <h2 className="mt-1 text-base font-semibold text-foreground">Platform API readiness</h2>
@@ -383,7 +380,7 @@ export function PlatformAdminDashboard() {
             <ServiceRow title="SMS infrastructure" description="Platform SMS settings and logs are responding." error={summary.errors.sms} loading={loading} />
           </div>
 
-          <div className="border border-border bg-card p-4 shadow-sm">
+          <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Current authority</p>
             <h2 className="mt-1 text-base font-semibold text-foreground">Platform administrator</h2>
             <p className="mt-2 text-xs leading-5 text-muted-foreground">

@@ -60,7 +60,7 @@ export function AttendanceSyncAlertReadiness({
   return (
     <section className="mb-4 flex flex-wrap items-center justify-between gap-3 border-y border-border/70 py-3">
       <div className="flex min-w-0 items-start gap-3">
-        <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg ${isReady ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`} data-icon-unboxed="">
+        <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full ${isReady ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`} data-icon-unboxed="">
           {isReady ? <CheckmarkCircle20Regular /> : <Alert20Regular />}
         </span>
         <div className="grid min-w-0 gap-0.5">

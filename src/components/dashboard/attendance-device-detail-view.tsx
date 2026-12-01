@@ -25,11 +25,17 @@ import {
 import {
   Dialog,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogPopup,
   DialogTitle,
 } from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import {
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+  PageShellTabs,
+} from "@/components/dashboard/page-shell";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -902,7 +908,7 @@ function CredentialTypePicker({
           >
             <span
               className={cn(
-                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
                 isSelected
                   ? "bg-primary !text-white"
                   : isEnabled
@@ -2859,48 +2865,45 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   );
 
   return (
-    <div className="space-y-5">
-      {/* Page header */}
-      <div className="space-y-3">
-        {canOpenAccessControlDevices ? (
-          <Link
-            href="/dashboard/access-control/devices"
-            className="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-primary"
-          >
-            <ArrowLeftIcon className="h-4 w-4" />
-            Devices
-          </Link>
-        ) : null}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-                {deviceName}
-              </h2>
+    <PageShell>
+      <PageShellHeader
+        withTabs
+        title={deviceName}
+        icon={FingerprintIcon}
+        description={
+          <>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 text-xs font-semibold",
+                statusTextClass(deviceStatusLabel),
+              )}
+            >
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 text-xs font-semibold",
-                  statusTextClass(deviceStatusLabel),
+                  "h-1.5 w-1.5 rounded-full",
+                  statusDotClass(deviceStatusLabel),
                 )}
+              />
+              {deviceStatusLabel}
+            </span>
+            {deviceMetaLine ? <span> · {deviceMetaLine}</span> : null}
+          </>
+        }
+        actions={
+          <>
+            {canOpenAccessControlDevices ? (
+              <Link
+                href="/dashboard/access-control/devices"
+                className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
               >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    statusDotClass(deviceStatusLabel),
-                  )}
-                />
-                {deviceStatusLabel}
-              </span>
-            </div>
-            {deviceMetaLine ? (
-              <p className="mt-1 text-sm text-slate-500">{deviceMetaLine}</p>
+                <ArrowLeftIcon className="h-4 w-4" />
+                Devices
+              </Link>
             ) : null}
-          </div>
-          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void onTestConnection()}
-              className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
               disabled={testingConnection}
             >
               {testingConnection ? "Testing…" : "Test connection"}
@@ -2908,7 +2911,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             <button
               type="button"
               onClick={() => void onManageHikvisionDevice()}
-              className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
               disabled={managingDevice}
             >
               {managingDevice ? "Managing…" : "Manage device"}
@@ -2916,7 +2919,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             <button
               type="button"
               onClick={() => void fetchDeviceData()}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.06)]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.06)]"
               disabled={loading}
               aria-label="Refresh"
               title="Refresh"
@@ -2925,39 +2928,28 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 className={cn("h-4 w-4", loading && "animate-spin")}
               />
             </button>
-          </div>
+          </>
+        }
+      />
+      <PageShellTabs
+        ariaLabel="Device sections"
+        idPrefix="attendance-device"
+        active={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: "details", label: "Details" },
+          { id: "employees", label: "Employees", count: assignedEmployees.length },
+          { id: "sync", label: "Sync" },
+          { id: "logs", label: "Logs" },
+        ]}
+      />
+      {error ? (
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
         </div>
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      </div>
+      ) : null}
 
-      {/* Tabs + content */}
-      <div>
-        <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
-          {[
-            ["details", "Details"],
-            ["employees", `Employees (${assignedEmployees.length})`],
-            ["sync", "Sync"],
-            ["logs", "Logs"],
-          ].map(([tabKey, label]) => {
-            const isActive = activeTab === tabKey;
-            return (
-              <button
-                key={tabKey}
-                type="button"
-                className={cn(
-                  "relative -mb-px border-b-2 px-3 py-2.5 text-sm font-medium transition",
-                  isActive
-                    ? "border-primary text-primary"
-                    : "border-transparent text-slate-500 hover:text-slate-800",
-                )}
-                onClick={() => setActiveTab(tabKey as DeviceTabKey)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
+      <PageShellBody idPrefix="attendance-device" tabId={activeTab}>
         {activeTab === "details" ? (
           <div className="space-y-6">
             {actor.ready && ["access_control_sync:execute","access_groups:update","employee_device_assignments:update","data_scope:company"].every(key=>canPerformPermission(actor.permissionLabels,key)) && <DeviceReconciliationSettings deviceId={deviceId} />}
@@ -3621,9 +3613,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             </div>
           </div>
         ) : null}
-      </div>
+      </PageShellBody>
 
-      <Dialog
+      <AppDrawer
         open={assignEmployeeOpen}
         onOpenChange={(open) => {
           setAssignEmployeeOpen(open);
@@ -3631,36 +3623,61 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             resetAssignEmployeeDialog();
           }
         }}
+        size="md"
+        busy={assigningEmployee || savingCredentials}
+        icon={<PlusIcon />}
+        title="Assign Employee To Device"
+        description="Select an employee, access group, and verify mode first. Credentials can be added after the assignment succeeds."
+        footer={
+          <>
+
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setAssignEmployeeOpen(false);
+                resetAssignEmployeeDialog();
+              }}
+            >
+              {assignedEmployeeForCredentialStep ? "Close" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() =>
+                void (assignedEmployeeForCredentialStep
+                  ? onSaveAssignedEmployeeCredentials()
+                  : onAssignEmployee())
+              }
+              disabled={
+                assignedEmployeeForCredentialStep
+                  ? savingCredentials || (includeCredentialsOnAssign && (!assignCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(assignCredentialModeReady, credentialForm.fingerprint_id, assignFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))))
+                  : assigningEmployee ||
+                    !selectedEmployeeId ||
+                    !selectedAccessGroupId
+              }
+            >
+              {assignedEmployeeForCredentialStep ? (
+                savingCredentials ? (
+                  "Saving..."
+                ) : includeCredentialsOnAssign && isFingerprintCredential ? (
+                  "Save & Capture Fingerprint"
+                ) : includeCredentialsOnAssign ? (
+                  "Save Credentials"
+                ) : (
+                  "Done"
+                )
+              ) : assigningEmployee ? (
+                <span className="inline-flex items-center gap-2">
+                  Assigning...
+                </span>
+              ) : (
+                "Assign To Device"
+              )}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="max-h-[85vh] w-[min(92vw,42rem)] overflow-y-auto sm:max-w-[42rem]">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <DialogTitle>Assign Employee To Device</DialogTitle>
-              <Tooltip>
-                <TooltipTrigger>
-                  <span
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:text-slate-700"
-                    aria-label="Assignment help"
-                    role="img"
-                  >
-                    <CircleHelpIcon className="h-4 w-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="right"
-                  align="start"
-                  className="max-w-72 text-left leading-relaxed"
-                >
-                  Select an employee, access group, and verify mode first.
-                  Credentials can be added after the assignment succeeds.
-                </TooltipContent>
-              </Tooltip>
-            </div>
-            <DialogDescription className="sr-only">
-              Select an employee, access group, and verify mode first.
-              Credentials can be added after the assignment succeeds.
-            </DialogDescription>
-          </DialogHeader>
           <div className="grid gap-3">
             {assignEmployeeError ? (
               <p className="text-sm text-red-600">{assignEmployeeError}</p>
@@ -4099,56 +4116,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               </>
             )}
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
-              onClick={() => {
-                setAssignEmployeeOpen(false);
-                resetAssignEmployeeDialog();
-              }}
-            >
-              {assignedEmployeeForCredentialStep ? "Close" : "Cancel"}
-            </button>
-            <button
-              type="button"
-              className="w-full rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50 sm:w-auto"
-              onClick={() =>
-                void (assignedEmployeeForCredentialStep
-                  ? onSaveAssignedEmployeeCredentials()
-                  : onAssignEmployee())
-              }
-              disabled={
-                assignedEmployeeForCredentialStep
-                  ? savingCredentials || (includeCredentialsOnAssign && (!assignCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(assignCredentialModeReady, credentialForm.fingerprint_id, assignFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))))
-                  : assigningEmployee ||
-                    !selectedEmployeeId ||
-                    !selectedAccessGroupId
-              }
-            >
-              {assignedEmployeeForCredentialStep ? (
-                savingCredentials ? (
-                  "Saving..."
-                ) : includeCredentialsOnAssign && isFingerprintCredential ? (
-                  "Save & Capture Fingerprint"
-                ) : includeCredentialsOnAssign ? (
-                  "Save Credentials"
-                ) : (
-                  "Done"
-                )
-              ) : assigningEmployee ? (
-                <span className="inline-flex items-center gap-2">
-                  Assigning...
-                </span>
-              ) : (
-                "Assign To Device"
-              )}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={manageCredentialsOpen}
         onOpenChange={(open) => {
           setManageCredentialsOpen(open);
@@ -4158,15 +4128,41 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             setCredentialForm(buildInitialCredentialForm());
           }
         }}
+        size="md"
+        busy={savingCredentials}
+        icon={<KeyRoundIcon />}
+        title="Manage Device Credentials"
+        description="Choose verification mode, credential type, and the finger to capture on this device."
+        footer={
+          <>
+
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setManageCredentialsOpen(false);
+                setManageCredentialsError(null);
+                setCredentialEmployee(null);
+                setCredentialForm(buildInitialCredentialForm());
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() => void onSaveCredentials()}
+              disabled={savingCredentials || !credentialEmployee || !manageCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(manageCredentialModeReady, credentialForm.fingerprint_id, manageFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))}
+            >
+              {savingCredentials
+                ? "Saving..."
+                : isFingerprintCredential
+                  ? "Save & Capture Fingerprint"
+                  : "Save Credentials"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="max-h-[90vh] w-[min(96vw,48rem)] overflow-y-auto sm:max-w-[48rem]">
-          <DialogHeader>
-            <DialogTitle>Manage Device Credentials</DialogTitle>
-            <DialogDescription>
-              Choose verification mode, credential type, and the finger to
-              capture on this device.
-            </DialogDescription>
-          </DialogHeader>
           <div className="grid gap-3">
             {manageCredentialsError ? (
               <p className="text-sm text-red-600">{manageCredentialsError}</p>
@@ -4432,34 +4428,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               ) : null}
             </div>
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
-              onClick={() => {
-                setManageCredentialsOpen(false);
-                setManageCredentialsError(null);
-                setCredentialEmployee(null);
-                setCredentialForm(buildInitialCredentialForm());
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="w-full rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50 sm:w-auto"
-              onClick={() => void onSaveCredentials()}
-              disabled={savingCredentials || !credentialEmployee || !manageCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(manageCredentialModeReady, credentialForm.fingerprint_id, manageFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))}
-            >
-              {savingCredentials
-                ? "Saving..."
-                : isFingerprintCredential
-                  ? "Save & Capture Fingerprint"
-                  : "Save Credentials"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       <Dialog
         open={!!fingerprintCaptureDialogState}
@@ -4555,14 +4524,15 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         }}
       />
 
-      <Dialog open={deviceFingerprintsOpen} onOpenChange={(open) => { if (!open) deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(open); }}>
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Imported fingerprints</DialogTitle>
-            <DialogDescription>
-              {deviceFingerprintsLabel}{deviceFingerprints ? ` · Device user ${deviceFingerprints.device_employee_no}` : ""}
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={deviceFingerprintsOpen}
+        onOpenChange={(open) => { if (!open) deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(open); }}
+        size="md"
+        icon={<FingerprintIcon />}
+        title="Imported fingerprints"
+        description={<>{deviceFingerprintsLabel}{deviceFingerprints ? ` · Device user ${deviceFingerprints.device_employee_no}` : ""}</>}
+        footer={<button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => { deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(false); }}>Close</button>}
+      >
           {deviceFingerprintsLoading ? (
             <p className="text-sm text-slate-500">Loading fingerprints…</p>
           ) : deviceFingerprintsError ? (
@@ -4588,11 +4558,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               </div>
             </div>
           ) : null}
-          <DialogFooter><button type="button" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm" onClick={() => { deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(false); }}>Close</button></DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={employeeLogsOpen}
         onOpenChange={(open) => {
           setEmployeeLogsOpen(open);
@@ -4601,14 +4569,20 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             setEmployeeLogsLabel("");
           }
         }}
+        size="md"
+        icon={<KeyRoundIcon />}
+        title="Access history"
+        description={employeeLogsLabel || "Employee audit log"}
+        footer={
+          <button
+            type="button"
+            className="rounded-md border border-border px-3 py-1.5 text-sm"
+            onClick={() => setEmployeeLogsOpen(false)}
+          >
+            Close
+          </button>
+        }
       >
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Access history</DialogTitle>
-            <DialogDescription>
-              {employeeLogsLabel || "Employee audit log"}
-            </DialogDescription>
-          </DialogHeader>
           {employeeLogsLoading ? (
             <p className="text-sm text-slate-500">Loading…</p>
           ) : employeeLogs.length === 0 ? (
@@ -4651,17 +4625,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               </StandardTable>
             </div>
           )}
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => setEmployeeLogsOpen(false)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+      </AppDrawer>
+    </PageShell>
   );
 }

@@ -4,11 +4,13 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  Badge, Button, Combobox, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle,
+  Badge, Button, Combobox,
   Dropdown, Field, Input, Option, ProgressBar, Table, TableBody, TableCell,
   TableHeader, TableHeaderCell, TableRow,
 } from "@fluentui/react-components"
-import { Add20Regular, Delete16Regular, Dismiss20Regular } from "@fluentui/react-icons"
+import { Add20Regular, ClipboardTask20Regular, Delete16Regular, DocumentBulletList20Regular } from "@fluentui/react-icons"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { listBranches, listDepartments, listEmployees, type AdminRecord } from "@/lib/admin-api"
 import { kpiApi, type KpiDefinition, type KpiPeriod } from "@/lib/kpi-api"
@@ -163,13 +165,17 @@ export function ScorecardTemplates() {
   }
 
   if (!scorecardsEnabled) return <p className="p-6">Scorecards are disabled in this environment.</p>
-  return <div className="space-y-4">
-    <KpiPageHeader title="Scorecard Templates" description="Save a reusable set of KPIs and scoring rules. Choose the person and reporting period when you use it." actions={<Link className="inline-flex h-8 items-center border border-border px-3 text-xs font-medium hover:bg-muted" href="/dashboard/kpi/scorecards">Back to scorecards</Link>} />
+  const publishedCount = rows.filter((row) => row.status === "published").length
+  return <PageShell>
+    <KpiPageHeader title="Scorecard Templates" icon={DocumentBulletList20Regular} description="Save a reusable set of KPIs and scoring rules. Choose the person and reporting period when you use it." stats={loading ? undefined : [{ label: "Templates", value: rows.length }, { label: "Published", value: publishedCount, tone: "success" }, { label: "Draft", value: rows.length - publishedCount, tone: "warning" }]} actions={<>
+      <Link className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted" href="/dashboard/kpi/scorecards">Back to scorecards</Link>
+      {canEdit && <Button appearance="primary" icon={<Add20Regular />} onClick={() => { reset(); setNotice(""); setOpen(true) }}>Create template</Button>}
+    </>} />
+    <PageShellBody><div className="flex min-w-0 flex-col gap-4">
     {error && !open && useId === null && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
-    {canEdit && <Button appearance="primary" icon={<Add20Regular />} onClick={() => { reset(); setNotice(""); setOpen(true) }}>Create template</Button>}
     <section className="space-y-3" aria-label="Scorecard template library">
-      <h2 className="text-xl font-semibold">Template library</h2>
+      <h2 className="text-base font-semibold">Template library</h2>
       {loading ? <p className="text-sm text-muted-foreground">Loading templates…</p> : rows.length === 0 ? <p className="border-t border-border py-8 text-center text-sm text-muted-foreground">No templates yet. Create one to reuse a KPI structure.</p> :
         <div className="overflow-x-auto border-y border-border"><Table aria-label="Scorecard templates" size="small" className="min-w-[42rem] w-full">
           <TableHeader><TableRow><TableHeaderCell>Template</TableHeaderCell><TableHeaderCell>Mode</TableHeaderCell><TableHeaderCell>KPIs</TableHeaderCell><TableHeaderCell>Weight total</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Actions</TableHeaderCell></TableRow></TableHeader>
@@ -184,12 +190,19 @@ export function ScorecardTemplates() {
         </Table></div>}
     </section>
 
-    <Dialog open={canEdit && open} onOpenChange={(_, data) => { if (!data.open) close() }}>
-      <DialogSurface style={{ width: "min(92vw, 760px)", maxWidth: "none" }} className="!h-[min(90dvh,44rem)] !rounded-none !p-0">
-        <DialogBody className="!flex h-full min-h-0 flex-col gap-0">
-          <div className="flex shrink-0 items-center justify-between border-b border-border px-6 py-5 sm:px-8"><DialogTitle className="text-xl font-semibold sm:text-2xl">{editing ? "Edit scorecard template" : "Create scorecard template"}</DialogTitle><Button appearance="subtle" icon={<Dismiss20Regular />} aria-label="Close template" onClick={close} /></div>
-          <div className="shrink-0 border-b border-border px-6 py-4 sm:px-8"><div className="flex items-center justify-between text-sm"><strong>{steps[step]}</strong><span className="text-muted-foreground">Step {step + 1} of {steps.length}</span></div><ProgressBar className="mt-2" value={(step + 1) / steps.length} aria-label={"Step " + (step + 1) + " of " + steps.length} /><ol className="mt-3 grid grid-cols-4 gap-2">{steps.map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={"flex min-w-0 items-center gap-2 text-xs " + (step === index ? "font-semibold text-primary" : "text-muted-foreground")}><span className={"flex size-6 shrink-0 items-center justify-center rounded-full border " + (index <= step ? "border-primary bg-primary text-primary-foreground" : "border-border")}>{index + 1}</span><span className="hidden truncate sm:inline">{label}</span></li>)}</ol></div>
-          <DialogContent style={{ padding: "clamp(24px, 3vw, 36px) clamp(24px, 4vw, 40px)" }} className="!m-0 min-h-0 flex-1 overflow-y-auto">
+    </div></PageShellBody>
+
+    <AppDrawer
+      open={canEdit && open}
+      onOpenChange={(next) => { if (!next) close() }}
+      size="md"
+      busy={busy}
+      icon={<DocumentBulletList20Regular />}
+      title={editing ? "Edit scorecard template" : "Create scorecard template"}
+      description={`Step ${step + 1} of ${steps.length} · ${steps[step]}`}
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-3"><Button appearance="subtle" disabled={busy} onClick={close}>Cancel</Button><div className="flex flex-wrap gap-2">{step > 0 && <Button appearance="secondary" disabled={busy} onClick={() => { setError(""); setStep((current) => current - 1) }}>Back</Button>}{step < steps.length - 1 ? <Button appearance="primary" disabled={busy} onClick={next}>Continue</Button> : <><Button appearance="secondary" disabled={busy} onClick={() => void save(false)}>Save draft</Button><Button appearance="primary" disabled={busy} onClick={() => void save(true)}>{busy ? "Saving…" : "Save & publish"}</Button></>}</div></div>}
+    >
+          <div className="mb-6 border-b border-border pb-4"><div className="flex items-center justify-between text-sm"><strong>{steps[step]}</strong><span className="text-muted-foreground">Step {step + 1} of {steps.length}</span></div><ProgressBar className="mt-2" value={(step + 1) / steps.length} aria-label={"Step " + (step + 1) + " of " + steps.length} /><ol className="mt-3 grid grid-cols-4 gap-2">{steps.map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={"flex min-w-0 items-center gap-2 text-xs " + (step === index ? "font-semibold text-primary" : "text-muted-foreground")}><span className={"flex size-6 shrink-0 items-center justify-center rounded-full border " + (index <= step ? "border-primary bg-primary text-primary-foreground" : "border-border")}>{index + 1}</span><span className="hidden truncate sm:inline">{label}</span></li>)}</ol></div>
             <div className="space-y-7">
               {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
               {step === 0 && <section className="space-y-6"><div><h3 className="text-lg font-semibold">Template details</h3><p className="mt-1 text-sm text-muted-foreground">Name the reusable KPI set and choose how it will be scored.</p></div>
@@ -211,27 +224,26 @@ export function ScorecardTemplates() {
                 <ul className="divide-y divide-border">{items.map((item) => <li className="flex justify-between gap-3 py-2 text-sm" key={item.definitionId}><span>{kpiName(item.definitionId)}</span><span className="tabular-nums">{mode === "weighted" ? item.weight + "%" : "Status only"}</span></li>)}</ul>
               </section>}
             </div>
-          </DialogContent>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4 sm:px-8"><Button appearance="subtle" disabled={busy} onClick={close}>Cancel</Button><div className="flex flex-wrap gap-2">{step > 0 && <Button appearance="secondary" disabled={busy} onClick={() => { setError(""); setStep((current) => current - 1) }}>Back</Button>}{step < steps.length - 1 ? <Button appearance="primary" disabled={busy} onClick={next}>Continue</Button> : <><Button appearance="secondary" disabled={busy} onClick={() => void save(false)}>Save draft</Button><Button appearance="primary" disabled={busy} onClick={() => void save(true)}>{busy ? "Saving…" : "Save & publish"}</Button></>}</div></div>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    </AppDrawer>
 
-    <Dialog open={useId !== null} onOpenChange={(_, data) => { if (!data.open && !busy) { setUseId(null); setError("") } }}>
-      <DialogSurface style={{ width: "min(92vw, 640px)", maxWidth: "none" }} className="!rounded-none !p-0">
-        <DialogBody className="!flex flex-col gap-0">
-          <div className="flex items-center justify-between border-b border-border px-6 py-4"><DialogTitle className="text-xl font-semibold">Use template</DialogTitle><Button appearance="subtle" icon={<Dismiss20Regular />} aria-label="Close" onClick={() => setUseId(null)} /></div>
-          <DialogContent className="!m-0 space-y-5 !px-6 !py-6"><p className="text-sm text-muted-foreground">Choose who the scorecard is for and its reporting period.</p>{error && <KpiFeedback intent="error">{error}</KpiFeedback>}
+    <AppDrawer
+      open={useId !== null}
+      onOpenChange={(next) => { if (!next && !busy) { setUseId(null); setError("") } }}
+      size="md"
+      busy={busy}
+      icon={<ClipboardTask20Regular />}
+      title="Use template"
+      description="Choose who the scorecard is for and its reporting period."
+      footer={<><Button appearance="secondary" disabled={busy} onClick={() => setUseId(null)}>Cancel</Button><Button type="submit" form="use-scorecard-template" appearance="primary" disabled={busy}>{busy ? "Creating…" : "Create scorecard draft"}</Button></>}
+    >
+          <div className="space-y-5">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}
             <form id="use-scorecard-template" className="space-y-5" onSubmit={(event) => void createFromTemplate(event)}>
               <Field label="New scorecard identifier" required><Input className="w-full" value={newCode} onChange={(_, data) => setNewCode(data.value.toUpperCase())} /></Field>
               <Field label="Subject type"><Dropdown className="w-full" value={subjectType.replaceAll("_", " ")} selectedOptions={[subjectType]} onOptionSelect={(_, data) => { setSubjectType(data.optionValue ?? "employee"); setSubjectId("") }}>{subjects.map((type) => <Option key={type} value={type}>{type.replaceAll("_", " ")}</Option>)}</Dropdown></Field>
               {["employee", "department", "branch"].includes(subjectType) ? <KpiSearchSelect label={subjectType === "employee" ? "Employee" : subjectType === "department" ? "Department" : "Branch"} value={subjectId} onChange={setSubjectId} load={loadSubjects} required fluentDropdown /> : <Field label="Subject ID" hint="ID of the selected group or organization." required><Input className="w-full" type="number" min={1} value={subjectId} onChange={(_, data) => setSubjectId(data.value)} /></Field>}
               <Field label="Reporting period" required><Dropdown className="w-full" value={periods.find((row) => String(row.id) === periodId)?.label ?? "Select period"} selectedOptions={periodId ? [periodId] : []} onOptionSelect={(_, data) => setPeriodId(data.optionValue ?? "")}><Option value="">Select period</Option>{periods.map((row) => <Option key={row.id} value={String(row.id)}>{row.label}</Option>)}</Dropdown></Field>
             </form>
-          </DialogContent>
-          <div className="flex justify-end gap-2 border-t border-border px-6 py-4"><Button appearance="secondary" disabled={busy} onClick={() => setUseId(null)}>Cancel</Button><Button type="submit" form="use-scorecard-template" appearance="primary" disabled={busy}>{busy ? "Creating…" : "Create scorecard draft"}</Button></div>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
-  </div>
+          </div>
+    </AppDrawer>
+  </PageShell>
 }

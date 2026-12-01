@@ -4,12 +4,13 @@ import { RecalculateLeaveBalanceButton } from "@/components/leave/leave-recalcul
 
 import * as React from "react"
 import { RefreshCwIcon } from "lucide-react"
+import { Wrench20Regular } from "@fluentui/react-icons"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { DateInput } from "@/components/ui/date-input"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { showErrorAlert } from "@/lib/error-alert"
@@ -76,40 +77,32 @@ export function LeaveOperationsView() {
   const [tab, setTab] = React.useState<Tab>("readiness")
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6">
-      <PageHeader
+    <PageShell>
+      <PageShellHeader
+        withTabs
+        icon={Wrench20Regular}
         title="Leave operations"
         description="Check the leave set-up, reconcile leave with payroll, run the historical allocation backfill and manage leave notifications. Changes need confirmation and are recorded in the history."
+        actions={<RecalculateLeaveBalanceButton token={token() || null} />}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5">
+      <PageShellTabs
+        tabs={TABS.map((t) => ({ id: t.key, label: t.label }))}
+        active={tab}
+        onChange={setTab}
+        ariaLabel="Leave operations sections"
+        idPrefix="leave-operations"
+      />
+      <PageShellBody idPrefix="leave-operations" tabId={tab} className="space-y-6">
         <p className="text-sm text-muted-foreground">
           Leave balance administration: preview and apply balance recalculations (one employee, a department, a branch or the whole company) and review their history.
         </p>
-        <RecalculateLeaveBalanceButton token={token() || null} />
-      </div>
-      <div className="flex flex-wrap gap-1 border-b border-border" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-            className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm",
-              tab === t.key ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {tab === "readiness" ? <ReadinessTab /> : null}
-      {tab === "reconciliation" ? <ReconciliationTab canExecute={canExecute} /> : null}
-      {tab === "backfill" ? <BackfillTab canExecute={canExecute} /> : null}
-      {tab === "notifications" ? <LeaveNotificationsPanel /> : null}
-      {tab === "history" ? <HistoryTab /> : null}
-    </div>
+        {tab === "readiness" ? <ReadinessTab /> : null}
+        {tab === "reconciliation" ? <ReconciliationTab canExecute={canExecute} /> : null}
+        {tab === "backfill" ? <BackfillTab canExecute={canExecute} /> : null}
+        {tab === "notifications" ? <LeaveNotificationsPanel /> : null}
+        {tab === "history" ? <HistoryTab /> : null}
+      </PageShellBody>
+    </PageShell>
   )
 }
 

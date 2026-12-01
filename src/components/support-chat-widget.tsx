@@ -276,7 +276,7 @@ export function SupportChatWidget() {
       {open ? (
         <div
           className={cn(
-            "pointer-events-auto absolute flex h-[min(32rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl",
+            "pointer-events-auto absolute flex h-[min(32rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl",
             openPanelBelow ? "top-[calc(100%+0.75rem)]" : "bottom-[calc(100%+0.75rem)]",
             alignPanelToLeft ? "left-0" : "right-0",
           )}

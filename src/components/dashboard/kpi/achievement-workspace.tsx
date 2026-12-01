@@ -30,10 +30,12 @@ import { kpiApi, type KpiAssignment } from "@/lib/kpi-api";
 import { achievementsEnabled, readKpiToken } from "@/lib/kpi-session";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { IconBadge } from "@/components/ui/icon-badge";
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page";
 import { KpiFluentInput, KpiFluentTextarea } from "./kpi-fluent-fields";
 import { KpiFeedback, KpiStatusBadge } from "./kpi-page-elements";
 import styles from "./achievement-workspace.module.css";
-import { Add20Regular, ArrowLeft20Regular, ArrowUpload20Regular, Attach20Regular, CalendarLtr20Regular, Delete20Regular, Document20Regular, DocumentBulletList20Regular, Edit20Regular, Target20Regular } from "@fluentui/react-icons";
+import { Add20Regular, ArrowSwap20Regular, ArrowUpload20Regular, Attach20Regular, CalendarLtr20Regular, Delete20Regular, Document20Regular, DocumentBulletList20Regular, Edit20Regular, Target20Regular } from "@fluentui/react-icons";
 
 type AchievementFlowStep = "mode" | "quick" | "activities";
 type ActivityForm = {
@@ -420,20 +422,15 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
   if (!achievementsEnabled) return <p className="p-6">Achievement submissions are disabled in this environment.</p>;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-5">
-      <header className="space-y-2 border-b border-border pb-3" aria-label="KPI achievement overview">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button type="button" appearance="subtle" size="small" icon={<ArrowLeft20Regular />} onClick={() => router.push("/dashboard/me/kpi")}>My KPIs</Button>
-          <Button type="button" appearance="secondary" disabled={loading} onClick={() => setSwitcherOpen(true)}>Switch KPI</Button>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className={`${styles.heading} break-words font-semibold tracking-tight text-foreground`}>{loading ? "Loading KPI…" : assignment?.definitionVersion?.name ?? "KPI achievement"}</h1>
-            {assignment?.definitionVersion?.description && <p className="mt-1 max-w-3xl break-words text-sm text-muted-foreground">{assignment.definitionVersion.description}</p>}
-          </div>
-          {assignment && <KpiStatusBadge status={assignment.status} />}
-        </div>
-      </header>
+    <SelfServicePage
+      icon={Target20Regular}
+      title={loading ? "Loading KPI…" : assignment?.definitionVersion?.name ?? "KPI achievement"}
+      description={assignment?.definitionVersion?.description ? <span className="block max-w-3xl break-words">{assignment.definitionVersion.description}</span> : undefined}
+      badges={assignment ? <KpiStatusBadge status={assignment.status} /> : undefined}
+      back={{ href: "/dashboard/me/kpi", label: "My KPIs" }}
+      actions={<Button type="button" appearance="secondary" icon={<ArrowSwap20Regular />} disabled={loading} onClick={() => setSwitcherOpen(true)}>Switch KPI</Button>}
+    >
+    <div className="flex min-w-0 flex-col gap-4">
       {!loading && assignment && <>
         <section aria-label="KPI performance summary" className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col justify-between rounded-xl bg-primary p-4 text-primary-foreground">
@@ -466,7 +463,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
       {assignment?.status !== "active" && assignment && !!assignment.targetHistory?.length && <Card appearance="outline" className="p-5" aria-label="Target history"><Text as="h2" size={400} weight="semibold">Target changes</Text><div className="mt-3 space-y-2">{assignment.targetHistory.map((item) => <Text as="p" size={300} key={item.revision} style={{ color: tokens.colorNeutralForeground2 }}>Revision {item.revision} · {formatTarget(item.target, assignment.definitionVersion?.measurementUnit)} · {item.reason} · {displayDateTime(item.changedAt)}</Text>)}</div></Card>}
       {!loading && assignment && <section className="space-y-2 border-t border-border pt-3" aria-label="KPI activity journal">
         <div className="flex flex-wrap items-end justify-between gap-2"><div><h2 className={`${styles.journalHeading} font-semibold text-foreground`}>Activity journal</h2><p className="mt-1 text-sm text-muted-foreground">Work recorded during this reporting period.</p></div><span className="text-sm text-muted-foreground">{activities.length} {activities.length === 1 ? "entry" : "entries"}</span></div>
-        {activities.length === 0 ? <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card px-4 py-5 text-center"><DocumentBulletList20Regular className="size-6 text-primary" aria-hidden="true" /><h3 className="mt-2 text-base font-semibold">Start your activity journal</h3><p className="mt-1 text-sm text-muted-foreground">Keep a record of your work throughout the reporting period.</p>{canEditDraft && <Button type="button" appearance="secondary" className="mt-2" icon={<Add20Regular />} onClick={openActivityForm}>Add your first activity</Button>}</div> : <ActivityJournal activities={activities} unit={assignment.definitionVersion?.measurementUnit} onOpen={(activityId) => { setError(""); setNotice(""); setSelectedActivityId(activityId); }} />}
+        {activities.length === 0 ? <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-card px-4 py-5 text-center"><IconBadge icon={DocumentBulletList20Regular} size="md" /><h3 className="mt-2 text-base font-semibold">Start your activity journal</h3><p className="mt-1 text-sm text-muted-foreground">Keep a record of your work throughout the reporting period.</p>{canEditDraft && <Button type="button" appearance="secondary" className="mt-2" icon={<Add20Regular />} onClick={openActivityForm}>Add your first activity</Button>}</div> : <ActivityJournal activities={activities} unit={assignment.definitionVersion?.measurementUnit} onOpen={(activityId) => { setError(""); setNotice(""); setSelectedActivityId(activityId); }} />}
       </section>}
       {!loading && assignment && <KpiLinkedDailyActivities assignmentId={assignment.id} />}
 
@@ -484,7 +481,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
         onRemove={(activity) => { void removeActivity(activity).then((removed) => { if (removed) setSelectedActivityId(null); }); }}
       />
 
-      <AppDrawer open={switcherOpen} onOpenChange={setSwitcherOpen} size="sm" title="Switch KPI" description="Choose another KPI to open its activities and progress." bodyClassName="flex flex-col gap-3 !px-0">
+      <AppDrawer open={switcherOpen} onOpenChange={setSwitcherOpen} size="sm" icon={<ArrowSwap20Regular />} title="Switch KPI" description="Choose another KPI to open its activities and progress." bodyClassName="flex flex-col gap-3 !px-0">
           {!!availableAssignments.length && <Table aria-label="Available KPI assignments" size="small" className="w-full table-fixed">
             <TableHeader><TableRow><TableHeaderCell className="w-auto !px-4">KPI</TableHeaderCell><TableHeaderCell className="w-24 !px-2">Status</TableHeaderCell></TableRow></TableHeader>
             <TableBody>{availableAssignments.map((item) => {
@@ -510,6 +507,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
         onOpenChange={(open) => { if (!busy) setModePickerOpen(open); }}
         size="md"
         busy={busy}
+        icon={flowStep === "activities" ? <DocumentBulletList20Regular /> : <ArrowUpload20Regular />}
         title={flowStep === "mode" ? "Record achievement" : flowStep === "quick" ? "Submit KPI" : flowStep === "activities" ? "Detailed Activity Log" : editingActivity ? "Edit activity" : "Add activity"}
         footer={flowStep === "mode" ? <><Button appearance="secondary" onClick={() => setModePickerOpen(false)}>Cancel</Button></> : flowStep === "quick" ? <><Button appearance="secondary" onClick={() => setModePickerOpen(false)}>Cancel</Button><Button appearance="secondary" disabled={busy} onClick={() => { setModePickerOpen(false); void action(() => record ? achievementApi.update(token, record.id, record.current.rowVersion, enteredActual(), comments) : achievementApi.create(token, assignmentId, enteredActual(), comments), "Draft saved"); }}>Save for later</Button><Button appearance="primary" disabled={busy || !actual.trim()} onClick={() => void submitAchievement()}>{busy ? "Submitting…" : "Submit to manager"}</Button></> : flowStep === "activities" ? <><Button size="medium" className="!min-w-24 !whitespace-nowrap" appearance="secondary" onClick={() => setFlowStep("mode")}>Back</Button><Button size="medium" className="!min-w-36 !whitespace-nowrap" appearance="secondary" onClick={openActivityForm}>+ Add Activity</Button><Button size="medium" className="!min-w-40 !whitespace-nowrap" appearance="primary" disabled={busy || !actual.trim()} onClick={() => void submitAchievement()}>{busy ? "Submitting…" : "Submit to manager"}</Button></> : undefined}
       >
@@ -545,6 +543,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
         onOpenChange={(open) => { if (!busy) setActivityOpen(open); }}
         size="md"
         busy={busy}
+        icon={editingActivity ? <Edit20Regular /> : <Add20Regular />}
         title={editingActivity ? "Edit activity" : "Add activity"}
         footer={<><Button appearance="secondary" disabled={busy} onClick={() => setActivityOpen(false)}>Cancel</Button><Button appearance="primary" disabled={busy || !activityForm.title.trim() || !activityForm.details.trim()} onClick={() => void saveActivity()}>{busy ? "Saving…" : "Save activity"}</Button></>}
       >
@@ -576,6 +575,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
           </div>
       </AppDrawer>
     </div>
+    </SelfServicePage>
   );
 }
 
@@ -635,6 +635,7 @@ function ActivityDetailsDialog({
     onOpenChange={(open) => { if (!open && !busy) onClose(); }}
     size="md"
     busy={busy}
+    icon={<DocumentBulletList20Regular />}
     title={activity?.title ?? "Activity details"}
     footer={activity ? <><Button type="button" appearance="secondary" onClick={onClose} disabled={busy}>Close</Button>{canEdit && <><Button type="button" appearance="subtle" icon={<Delete20Regular />} disabled={busy} onClick={() => onRemove(activity)}>Remove</Button><Button type="button" appearance="primary" icon={<Edit20Regular />} disabled={busy} onClick={() => onEdit(activity)}>Edit activity</Button></>}</> : undefined}
   >

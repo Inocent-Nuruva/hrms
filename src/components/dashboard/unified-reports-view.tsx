@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ChartMultiple24Regular, DocumentData24Regular } from "@fluentui/react-icons"
+import { ChartMultiple20Regular, DataBarVertical20Regular, DocumentData20Regular } from "@fluentui/react-icons"
 
 import ReportsAnalyticsView from "@/components/dashboard/reports-analytics-view"
 import { KpiReportsWorkspace } from "@/components/dashboard/kpi/kpi-reports-workspace"
@@ -13,7 +13,9 @@ import {
   normalizePermissionLabels,
 } from "@/lib/dashboard-permissions"
 import { reportsEnabled } from "@/lib/kpi-session"
-import { cn } from "@/lib/utils"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
+
+type ReportsTab = "operations" | "kpi"
 
 export function UnifiedReportsView() {
   const actor = useDashboardActor()
@@ -33,45 +35,54 @@ export function UnifiedReportsView() {
     ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER", "MANAGEMENT"].includes(role.toUpperCase()),
   )
 
-  if (!actor.ready) return <div className="px-6 py-10 text-sm text-muted-foreground">Loading reports…</div>
-  if (!operationalAccess && !kpiAccess) return <div className="px-6 py-10 text-sm text-muted-foreground">No reports are available for this account.</div>
+  const header = (
+    <PageShellHeader
+      withTabs={operationalAccess && kpiAccess}
+      icon={DataBarVertical20Regular}
+      title="Reports & Analytics"
+      description="Generate reports from the data you are authorized to see."
+    />
+  )
+
+  if (!actor.ready || (!operationalAccess && !kpiAccess)) {
+    return (
+      <PageShell>
+        {header}
+        <PageShellBody>
+          <p className="text-sm text-muted-foreground">
+            {!actor.ready ? "Loading reports…" : "No reports are available for this account."}
+          </p>
+        </PageShellBody>
+      </PageShell>
+    )
+  }
+
+  const tabs: ReadonlyArray<{ id: ReportsTab; label: string; icon: typeof DocumentData20Regular }> = [
+    { id: "operations", label: "Operational reports", icon: DocumentData20Regular },
+    { id: "kpi", label: "KPI reports", icon: ChartMultiple20Regular },
+  ]
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="border-b border-border px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-[1440px]">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Reports & Analytics</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Generate reports from the data you are authorized to see.</p>
-          {operationalAccess && kpiAccess && (
-            <nav className="mt-5 flex flex-wrap gap-2" aria-label="Report categories">
-              {([
-                ["operations", "Operational reports", DocumentData24Regular],
-                ["kpi", "KPI reports", ChartMultiple24Regular],
-              ] as const).map(([tab, title, Icon]) => (
-                <button
-                  key={tab}
-                  type="button"
-                  aria-current={selectedTab === tab ? "page" : undefined}
-                  onClick={() => router.replace(`/dashboard/operations/reports?tab=${tab}`, { scroll: false })}
-                  className={cn(
-                    "inline-flex min-h-10 items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition-colors",
-                    selectedTab === tab ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-muted",
-                  )}
-                >
-                  <Icon aria-hidden="true" />{title}
-                </button>
-              ))}
-            </nav>
-          )}
-        </div>
-      </div>
-      {selectedTab === "operations" && operationalAccess ? (
-        <ReportsAnalyticsView embedded />
-      ) : kpiAccess ? (
-        <div className="mx-auto max-w-[1440px] px-4 pb-10 sm:px-6">
-          <KpiReportsWorkspace personal={personal} embedded />
-        </div>
+    <PageShell className="overflow-hidden">
+      {header}
+      {operationalAccess && kpiAccess ? (
+        <PageShellTabs<ReportsTab>
+          tabs={tabs}
+          active={selectedTab}
+          onChange={(tab) => router.replace(`/dashboard/operations/reports?tab=${tab}`, { scroll: false })}
+          ariaLabel="Report categories"
+          idPrefix="reports"
+        />
       ) : null}
-    </div>
+      {selectedTab === "operations" && operationalAccess ? (
+        <PageShellBody flush idPrefix={operationalAccess && kpiAccess ? "reports" : undefined} tabId={selectedTab}>
+          <ReportsAnalyticsView embedded />
+        </PageShellBody>
+      ) : kpiAccess ? (
+        <PageShellBody idPrefix={operationalAccess && kpiAccess ? "reports" : undefined} tabId={selectedTab}>
+          <KpiReportsWorkspace personal={personal} embedded />
+        </PageShellBody>
+      ) : null}
+    </PageShell>
   )
 }

@@ -14,7 +14,7 @@ import {
   Text,
 } from "@fluentui/react-components"
 import {
-  DownloadIcon, PencilIcon, PlayIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react";
+  CalendarClockIcon, DownloadIcon, FileTextIcon, MailIcon, PencilIcon, PlayIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import { formatAdminValue } from "@/components/dashboard/admin-view-shared"
@@ -65,13 +65,8 @@ import { Badge } from "@/components/ui/badge"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
@@ -2569,49 +2564,41 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
   )
 
   return (
-    <div className="w-full space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            {smtpOnly ? "Email delivery" : "Reports"}
-          </p>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {smtpOnly ? "SMTP Settings" : "Scheduled Reporting"}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {smtpOnly
-              ? "Manage the company SMTP used by employee invitations and scheduled reports."
-              : "Review available report definitions, then configure templates, schedules, and execution history."}
-          </p>
-        </div>
-      </div>
-
-      {smtpOnly && <MailRoutingNotice />}
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        withTabs={!smtpOnly}
+        icon={smtpOnly ? MailIcon : CalendarClockIcon}
+        title={smtpOnly ? "SMTP Settings" : "Scheduled Reporting"}
+        description={
+          smtpOnly
+            ? "Manage the company SMTP used by employee invitations and scheduled reports."
+            : "Review available report definitions, then configure templates, schedules, and execution history."
+        }
+      />
       {!smtpOnly ? (
-        <div className="flex flex-wrap items-center gap-1 border-b border-border/80">
-        {TABS.filter((entry) => entry.id !== "smtp").map((entry) => {
-          const active = tab === entry.id
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => setTab(entry.id)}
-              className={cn(
-                "border-b-2 px-2.5 py-1.5 text-xs font-medium transition-colors",
-                active
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {entry.label}
-            </button>
-          )
-        })}
-        </div>
+        <PageShellTabs
+          tabs={TABS.filter((entry) => entry.id !== "smtp")}
+          active={tab}
+          onChange={setTab}
+          ariaLabel="Scheduled reporting sections"
+          idPrefix="scheduled-reporting"
+        />
       ) : null}
 
+      <div
+        role={smtpOnly ? undefined : "tabpanel"}
+        id={smtpOnly ? undefined : "scheduled-reporting-panel"}
+        aria-labelledby={smtpOnly ? undefined : `scheduled-reporting-tab-${tab}`}
+        className="min-w-0"
+      >
+      {smtpOnly && (
+        <div className="px-4 pt-4 sm:px-6">
+          <MailRoutingNotice />
+        </div>
+      )}
+
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -2624,12 +2611,11 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
         itemsPerPage={20}
         showExport={false}
         storageKey={`scheduled-reporting-${tab}`}
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
         toolbarStart={
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {smtpOnly ? "Company email" : "Scheduled Reporting"}
-            </span>
-            <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+            <h2 className="truncate text-sm font-semibold tracking-tight text-foreground">
               {sectionTitle}
             </h2>
           </div>
@@ -2865,7 +2851,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
       />
 
       {tab === "smtp" && !loading && rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center">
+        <div className="mx-4 mb-4 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center sm:mx-6">
           <p className="text-sm font-medium text-foreground">No SMTP configurations yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Add a mail server so scheduled reports can be delivered to recipients.
@@ -2881,19 +2867,43 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
         </div>
       ) : null}
 
-      {/* Create / Edit dialogs */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="flex max-h-[90vh] w-[min(920px,96vw)] flex-col overflow-hidden sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Create {sectionTitle.toLowerCase()}</DialogTitle>
-            <DialogDescription>
-              {tab === "smtp"
-                ? "Fill in SMTP details and save. You can test a saved configuration from its row."
-                : "Fill in the required fields and save."}
-            </DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      </div>
+
+      {/* Create / Edit drawers */}
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="lg"
+        busy={saving}
+        icon={tab === "smtp" ? <MailIcon /> : <PlusIcon />}
+        title={`Create ${sectionTitle.toLowerCase()}`}
+        description={
+          tab === "smtp"
+            ? "Fill in SMTP details and save. You can test a saved configuration from its row."
+            : "Fill in the required fields and save."
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
+              disabled={saving}
+              onClick={() => void onCreate()}
+            >
+              {saving ? "Saving…" : "Create"}
+            </button>
+          </>
+        }
+      >
+          {formError ? <p className="mb-3 text-sm text-rose-600">{formError}</p> : null}
+          <div className="min-w-0">
             {tab === "templates"
               ? renderTemplateFields(templateForm, setTemplateForm)
               : tab === "schedules"
@@ -2902,36 +2912,38 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                   ? renderSmtpFields(smtpForm, setSmtpForm, false)
                   : null}
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
-                onClick={() => setCreateOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
-                disabled={saving}
-                onClick={() => void onCreate()}
-              >
-                {saving ? "Saving…" : "Create"}
-              </button>
-            </div>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogPopup className="flex max-h-[90vh] w-[min(920px,96vw)] flex-col overflow-hidden sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Edit {sectionTitle.toLowerCase()}</DialogTitle>
-            <DialogDescription>Update configuration and save changes.</DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      <AppDrawer
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        size="lg"
+        busy={saving}
+        icon={<PencilIcon />}
+        title={`Edit ${sectionTitle.toLowerCase()}`}
+        description="Update configuration and save changes."
+        footer={
+          <>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
+              disabled={saving}
+              onClick={() => void onEdit()}
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </>
+        }
+      >
+          {formError ? <p className="mb-3 text-sm text-rose-600">{formError}</p> : null}
+          <div className="min-w-0">
             {tab === "templates"
               ? renderTemplateFields(templateForm, setTemplateForm)
               : tab === "schedules"
@@ -2940,29 +2952,9 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                   ? renderSmtpFields(smtpForm, setSmtpForm, true)
                   : null}
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
-                onClick={() => setEditOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
-                disabled={saving}
-                onClick={() => void onEdit()}
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
-            </div>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={runTemplateOpen}
         onOpenChange={(open) => {
           setRunTemplateOpen(open)
@@ -2972,16 +2964,39 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
             setFormError(null)
           }
         }}
+        size="sm"
+        busy={Boolean(runningTemplateId) && runningTemplateId === runTemplateId}
+        icon={<PlayIcon />}
+        title="Run template now"
+        description={`Start a one-off execution for template #${runTemplateId || "—"}. Dates are optional and only needed when you want a custom range.`}
+        footer={
+          <>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
+              disabled={runningTemplateId === runTemplateId}
+              onClick={() => setRunTemplateOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
+              disabled={runningTemplateId === runTemplateId}
+              onClick={() => void onRunTemplate()}
+            >
+              {runningTemplateId === runTemplateId ? (
+                <FluentLoadingIndicator className="size-3.5 animate-spin" />
+              ) : (
+                <PlayIcon className="size-3.5" />
+              )}
+              {runningTemplateId === runTemplateId ? "Starting…" : "Run template"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Run template now</DialogTitle>
-            <DialogDescription>
-              Start a one-off execution for template #{runTemplateId || "—"}. Dates are optional and only needed when you want a custom range.
-            </DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
-          <div className="grid gap-3 md:grid-cols-2">
+          {formError ? <p className="mb-3 text-sm text-rose-600">{formError}</p> : null}
+          <div className="grid gap-3">
             <Field label="Start date">
               <DatePickerPresets
                 value={runTemplateForm.dateFrom}
@@ -3010,57 +3025,21 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
               />
             </Field>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
-              disabled={runningTemplateId === runTemplateId}
-              onClick={() => setRunTemplateOpen(false)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold !text-white disabled:opacity-60"
-              disabled={runningTemplateId === runTemplateId}
-              onClick={() => void onRunTemplate()}
-            >
-              {runningTemplateId === runTemplateId ? (
-                <FluentLoadingIndicator className="size-3.5 animate-spin" />
-              ) : (
-                <PlayIcon className="size-3.5" />
-              )}
-              {runningTemplateId === runTemplateId ? "Starting…" : "Run template"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={smtpTestOpen}
         onOpenChange={(open) => {
           setSmtpTestOpen(open)
           if (!open) setSmtpTestRecipient("")
         }}
-      >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Test SMTP</DialogTitle>
-            <DialogDescription>
-              Send a test message using this saved SMTP configuration.
-            </DialogDescription>
-          </DialogHeader>
-          <Field label="Test recipient email">
-            <Input
-              type="email"
-              placeholder="name@example.com"
-              value={smtpTestRecipient}
-              onChange={(event) => setSmtpTestRecipient(event.target.value)}
-              autoComplete="email"
-              autoFocus
-            />
-          </Field>
-          <DialogFooter>
+        size="sm"
+        busy={Boolean(testingSmtpId) && testingSmtpId === smtpTestId}
+        icon={<MailIcon />}
+        title="Test SMTP"
+        description="Send a test message using this saved SMTP configuration."
+        footer={
+          <>
             <button
               type="button"
               className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium"
@@ -3078,9 +3057,20 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
               {testingSmtpId === smtpTestId ? <FluentLoadingIndicator className="size-3.5 animate-spin" /> : <SendIcon className="size-3.5" />}
               {testingSmtpId === smtpTestId ? "Testing…" : "Send test"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+          <Field label="Test recipient email">
+            <Input
+              type="email"
+              placeholder="name@example.com"
+              value={smtpTestRecipient}
+              onChange={(event) => setSmtpTestRecipient(event.target.value)}
+              autoComplete="email"
+              autoFocus
+            />
+          </Field>
+      </AppDrawer>
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogPopup className="sm:max-w-md">
@@ -3111,7 +3101,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
         </DialogPopup>
       </Dialog>
 
-      <Sheet
+      <AppDrawer
         open={detailSheetOpen}
         onOpenChange={(open) => {
           setDetailSheetOpen(open)
@@ -3120,18 +3110,14 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
             setDetailRecord(null)
           }
         }}
-      >
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border bg-muted/20 px-4 py-3 pr-12">
-            <SheetDescription className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {tab === "templates"
+        size="md"
+        icon={<FileTextIcon />}
+        description={tab === "templates"
                 ? "Template detail"
                 : tab === "schedules"
                   ? "Schedule detail"
                   : "SMTP configuration detail"}
-            </SheetDescription>
-            <SheetTitle className="text-base font-semibold">
-              {detailRecord
+        title={detailRecord
                 ? readString(
                     detailRecord,
                     ["name"],
@@ -3146,9 +3132,8 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                   : tab === "schedules"
                     ? "Schedule"
                     : "SMTP configuration"}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="space-y-3 overflow-y-auto p-4">
+      >
+          <div className="space-y-3">
             {detailLoading ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <FluentLoadingIndicator className="size-4 animate-spin text-primary" />
@@ -3393,22 +3378,18 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
               </p>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+      </AppDrawer>
 
-      <Sheet open={executionSheetOpen} onOpenChange={setExecutionSheetOpen}>
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border bg-muted/20 px-4 py-3 pr-12">
-            <SheetDescription className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Execution detail
-            </SheetDescription>
-            <SheetTitle className="text-base font-semibold">
-              {executionDetail
+      <AppDrawer
+        open={executionSheetOpen} onOpenChange={setExecutionSheetOpen}
+        size="md"
+        icon={<FileTextIcon />}
+        description="Execution detail"
+        title={executionDetail
                 ? `Execution #${getRowId(executionDetail) || "—"}`
                 : "Execution"}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="space-y-3 overflow-y-auto p-4">
+      >
+          <div className="space-y-3">
             {executionLoading ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <FluentLoadingIndicator className="size-4 animate-spin text-primary" />
@@ -3601,28 +3582,22 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
               </>
             ) : null}
           </div>
-        </SheetContent>
-      </Sheet>
+      </AppDrawer>
 
-      <Sheet
+      <AppDrawer
         open={definitionSheetOpen}
         onOpenChange={(open) => {
           setDefinitionSheetOpen(open)
           if (!open) setDefinitionDetail(null)
         }}
-      >
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border bg-muted/20 px-4 py-3 pr-12">
-            <SheetDescription className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Report definition detail
-            </SheetDescription>
-            <SheetTitle className="text-base font-semibold">
-              {definitionDetail
+        size="md"
+        icon={<FileTextIcon />}
+        description="Report definition detail"
+        title={definitionDetail
                 ? readString(definitionDetail, ["name"], "Report definition")
                 : "Report definition"}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="space-y-3 overflow-y-auto p-4">
+      >
+          <div className="space-y-3">
             {definitionDetail ? (
               <>
                 <div className="grid grid-cols-2 gap-2">
@@ -3667,9 +3642,8 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
               </p>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
-    </div>
+      </AppDrawer>
+    </PageShell>
   )
 }
 

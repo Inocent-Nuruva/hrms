@@ -421,6 +421,9 @@ export function playNotificationSound() {
  * HTTP requests but do not reliably proxy Socket.IO WebSocket upgrades.
  */
 export function resolveNotificationsSocketOrigin() {
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" && typeof window !== "undefined") {
+    return window.location.origin;
+  }
   const browserOrigin =
     typeof window !== "undefined" &&
     (window.location.protocol.toLowerCase() === "http:" ||

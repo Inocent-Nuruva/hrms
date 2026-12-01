@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, Textarea } from "@fluentui/react-components"
-import { Dismiss16Regular, Save16Regular } from "@fluentui/react-icons"
+import { Button, Field, Input, Textarea } from "@fluentui/react-components"
+import { Dismiss16Regular, DocumentEdit20Regular, Save16Regular } from "@fluentui/react-icons"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { kpiApi, type KpiDefinitionForm, type KpiPeriod } from "@/lib/kpi-api"
 import { readKpiToken } from "@/lib/kpi-session"
@@ -111,11 +112,18 @@ export function KpiDefinitionEditDialog({ definitionId, onClose, onSaved }: {
     }
   }
 
-  return <Dialog open={definitionId !== null} onOpenChange={(_, data) => { if (!data.open && !busy) onClose() }}>
-    <DialogSurface style={{ width: "min(760px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)" }} className="max-h-[calc(100dvh-32px)] overflow-y-auto">
-      <DialogBody>
-        <DialogTitle>Edit draft KPI</DialogTitle>
-        <DialogContent>
+  return <AppDrawer
+    open={definitionId !== null}
+    onOpenChange={(open) => { if (!open) onClose() }}
+    busy={busy}
+    icon={<DocumentEdit20Regular />}
+    title="Edit draft KPI"
+    description="Changes stay in the draft until it is published."
+    footer={<>
+      <Button appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button appearance="primary" icon={<Save16Regular aria-hidden="true" />} disabled={!form || busy} type="submit" form="edit-kpi-draft-form">{busy ? "Saving…" : "Save draft"}</Button>
+    </>}
+  >
           {loading && <p role="status" className="py-6 text-sm text-muted-foreground">Loading draft…</p>}
           {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
           {form && <form id="edit-kpi-draft-form" onSubmit={(event) => void save(event)} className="space-y-6">
@@ -135,12 +143,5 @@ export function KpiDefinitionEditDialog({ definitionId, onClose, onSaved }: {
               <Field label="Owner employee ID" hint="Optional"><Input type="number" min={1} value={form.ownerEmployeeId?.toString() ?? ""} onChange={(_, data) => change("ownerEmployeeId", data.value ? Number(data.value) : undefined)} /></Field>
             </div>
           </form>}
-        </DialogContent>
-        <DialogActions>
-          <Button appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button appearance="primary" icon={<Save16Regular aria-hidden="true" />} disabled={!form || busy} type="submit" form="edit-kpi-draft-form">{busy ? "Saving…" : "Save draft"}</Button>
-        </DialogActions>
-      </DialogBody>
-    </DialogSurface>
-  </Dialog>
+  </AppDrawer>
 }

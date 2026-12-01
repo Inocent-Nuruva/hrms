@@ -4,11 +4,13 @@ import { FormField } from "@/components/ui/form-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import * as React from "react"
-import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { KeyRound, Network, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Textarea } from "@/components/ui/textarea"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 
 import {
@@ -267,7 +269,7 @@ export function DepartmentsView() {
   const [error, setError] = React.useState<string | null>(null)
   const [page, setPage] = React.useState(1)
   const [, setTotalPages] = React.useState<number | null>(null)
-  const [, setTotal] = React.useState<number | null>(null)
+  const [total, setTotal] = React.useState<number | null>(null)
 
   const [openCreate, setOpenCreate] = React.useState(false)
   const [form, setForm] = React.useState<DepartmentForm>(emptyForm())
@@ -835,11 +837,50 @@ export function DepartmentsView() {
   ]
 
   return (
-    <div className="space-y-2">
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 shadow-sm">
+    <>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title="Departments"
+        description="Departments by branch, their managers, positions and access."
+        icon={Network}
+        stats={[{ label: "Departments", value: total ?? rows.length }]}
+        actions={
+          <>
+            {canCreateDepartments ? (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold !text-white transition hover:brightness-95 disabled:opacity-60"
+                onClick={() => {
+                  setEditingId(null)
+                  setForm(emptyForm())
+                  setManagerSearch(""); setOpenCreate(true)
+                }}
+                aria-label="Add department"
+                title="Add department"
+              >
+                <Plus className="size-3.5" />
+                Add Department
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-primary transition hover:bg-slate-50 disabled:opacity-60"
+              onClick={() => void fetchDepartments(undefined, true)}
+              disabled={loading}
+              aria-label="Refresh"
+              title="Refresh"
+            >
+              <RefreshCw className={`size-3.5 text-primary ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </>
+        }
+      />
+      {error ? (
+        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </p>
+      ) : null}
+      <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SearchToggleField
               className="min-w-0 !w-auto !max-w-[12rem] !flex-none"
@@ -887,36 +928,9 @@ export function DepartmentsView() {
               ]}
             />
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {canCreateDepartments ? (
-              <button
-                type="button"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold !text-white transition hover:brightness-95 disabled:opacity-60"
-                onClick={() => {
-                  setEditingId(null)
-                  setForm(emptyForm())
-                  setManagerSearch(""); setOpenCreate(true)
-                }}
-                aria-label="Add department"
-                title="Add department"
-              >
-                <Plus className="size-3.5" />
-                Add Department
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-primary transition hover:bg-slate-50 disabled:opacity-60"
-              onClick={() => void fetchDepartments(undefined, true)}
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <RefreshCw className={`size-3.5 text-primary ${loading ? "animate-spin" : ""}`} />
-            </button>
-          </div>
-        </div>
+      </div>
 
+      <PageShellBody className="flex flex-col gap-6">
         {!loading && departmentGroups.length === 0 ? (
           <ResizableTable
             title="Department"
@@ -959,13 +973,29 @@ export function DepartmentsView() {
             </section>
           ))
         )}
-      </div>
+      </PageShellBody>
+    </PageShell>
 
-      {openCreate ? (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="max-h-full w-full max-w-2xl overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">{editingId === null ? "Add" : "Edit"} Department</h3>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <AppDrawer
+        open={openCreate}
+        onOpenChange={(open) => {
+          if (!open) setOpenCreate(false)
+        }}
+        title={`${editingId === null ? "Add" : "Edit"} Department`}
+        icon={<Network />}
+        busy={saving}
+        footer={
+          <>
+            <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenCreate(false)}>
+              Cancel
+            </button>
+            <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white" disabled={saving} onClick={() => void submitForm()}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </>
+        }
+      >
+            <div className="grid gap-3 md:grid-cols-2">
               <FormField label="Name">
                 <Input value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
               </FormField>
@@ -1075,25 +1105,36 @@ export function DepartmentsView() {
                 </span>
               </fieldset>
             </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenCreate(false)}>
-                Cancel
-              </button>
-              <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white" disabled={saving} onClick={() => void submitForm()}>
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      </AppDrawer>
 
-      {openAccess && accessDepartment ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-4 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Department Access: {readString(accessDepartment, ["name", "code"])}
-            </h3>
-            <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <AppDrawer
+        open={openAccess && Boolean(accessDepartment)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenAccess(false)
+            setAccessError(null)
+          }
+        }}
+        size="lg"
+        title={`Department Access: ${accessDepartment ? readString(accessDepartment, ["name", "code"]) : ""}`}
+        icon={<KeyRound />}
+        busy={saving}
+        footer={
+          <button
+            type="button"
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            onClick={() => {
+              setOpenAccess(false)
+              setAccessError(null)
+            }}
+          >
+            Close
+          </button>
+        }
+      >
+        {accessDepartment ? (
+          <>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <FormField label="User">
                 {accessUserIds.length > 0 ? (
                   <div className="flex flex-wrap gap-2 rounded-md border border-slate-200 bg-slate-50 p-2">
@@ -1191,22 +1232,9 @@ export function DepartmentsView() {
               itemsPerPage={10}
               storageKey="department-access"
             />
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-                onClick={() => {
-                  setOpenAccess(false)
-                  setAccessError(null)
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(pendingDelete)}
@@ -1243,6 +1271,6 @@ export function DepartmentsView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }

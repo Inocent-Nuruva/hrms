@@ -292,7 +292,7 @@ function ImportStepHeading({
     <div className="flex items-start gap-3">
       <span
         aria-hidden="true"
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
       >
         {step}
       </span>
@@ -2779,7 +2779,7 @@ export function EmployeeImportView() {
           <div className="flex min-w-0 items-start gap-3">
             <span
               aria-hidden="true"
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-[#1D6F42]/10 text-[#1D6F42] dark:bg-emerald-500/10 dark:text-emerald-400"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1D6F42]/10 text-[#1D6F42] dark:bg-emerald-500/10 dark:text-emerald-400"
             >
               <FileSpreadsheetIcon className="size-5" />
             </span>
@@ -2836,7 +2836,7 @@ export function EmployeeImportView() {
               {selectedFile ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-[#1D6F42]/10 text-[#1D6F42] dark:bg-emerald-500/10 dark:text-emerald-400">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1D6F42]/10 text-[#1D6F42] dark:bg-emerald-500/10 dark:text-emerald-400">
                       <FileSpreadsheetIcon className="size-5" />
                     </div>
                     <div className="min-w-0">
@@ -3006,7 +3006,7 @@ export function EmployeeImportView() {
               />
               <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                     <FileSpreadsheetIcon className="size-5" />
                   </div>
                   <div className="min-w-0">

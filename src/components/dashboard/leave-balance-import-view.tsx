@@ -10,7 +10,7 @@ import {
   CircleMinusIcon,
   CircleXIcon,
   DownloadIcon,
-
+  FileSpreadsheetIcon,
   HistoryIcon,
   InfoIcon,
   RefreshCcwIcon,
@@ -70,6 +70,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { FluentSelect } from "@/components/ui/fluent-select";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormField } from "@/components/ui/form-field";
@@ -893,31 +895,31 @@ export function LeaveBalanceImportView() {
 
   if (actor.ready && !canExport && !canImport && !canViewHistory) {
     return (
-      <div className="rounded-lg border border-border bg-background p-6 text-sm text-muted-foreground">
-        You do not have access to leave balance bulk import.
-      </div>
+      <PageShell>
+        <PageShellHeader icon={FileSpreadsheetIcon} title="Leave balance bulk import" />
+        <PageShellBody>
+          <p className="text-sm text-muted-foreground">
+            You do not have access to leave balance bulk import.
+          </p>
+        </PageShellBody>
+      </PageShell>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground">
-            Leave Balance Bulk Import
-          </h2>
-          <p className="max-w-3xl text-xs text-muted-foreground">
-            Correct many Employee + Leave Type balances at once. Each balance is
-            validated against current HRMS data, previewed, and only changed
-            after you confirm; every change is recorded as a leave balance
-            adjustment.
-          </p>
-        </div>
-        <Link href="/dashboard/leave-management/balances" className={BUTTON}>
-          <ArrowLeftIcon className="size-3.5" />
-          Leave Balances
-        </Link>
-      </div>
+    <PageShell>
+      <PageShellHeader
+        icon={FileSpreadsheetIcon}
+        title="Leave balance bulk import"
+        description="Correct many Employee + Leave Type balances at once. Each balance is validated against current HRMS data, previewed, and only changed after you confirm; every change is recorded as a leave balance adjustment."
+        actions={
+          <Link href="/dashboard/leave-management/balances" className={BUTTON}>
+            <ArrowLeftIcon className="size-3.5" />
+            Leave Balances
+          </Link>
+        }
+      />
+      <PageShellBody className="space-y-6">
 
       <section className="overflow-hidden rounded-lg border border-border bg-background">
         <ImportStepper current={step} />
@@ -1627,27 +1629,37 @@ export function LeaveBalanceImportView() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
+      <AppDrawer
         open={selectedRow !== null}
         onOpenChange={(open) => {
           if (!open) setSelectedRow(null);
         }}
-      >
-        <AlertDialogContent className="max-w-lg">
-          {selectedRow ? (
+        icon={<FileSpreadsheetIcon />}
+        title={
+          selectedRow ? (
             <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  Row {selectedRow.row_number}: {selectedRow.employee_no ?? "—"}{" "}
-                  ·{" "}
-                  {selectedRow.leave_type_name ??
-                    selectedRow.leave_type_code ??
-                    "—"}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {selectedRow.employee_name ?? ""}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
+              Row {selectedRow.row_number}: {selectedRow.employee_no ?? "—"}{" "}
+              ·{" "}
+              {selectedRow.leave_type_name ??
+                selectedRow.leave_type_code ??
+                "—"}
+            </>
+          ) : (
+            "Import row"
+          )
+        }
+        description={selectedRow?.employee_name || undefined}
+        footer={
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => setSelectedRow(null)}
+          >
+            Close
+          </button>
+        }
+      >
+          {selectedRow ? (
               <div className="space-y-3 text-xs">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-border bg-muted/30 p-3">
                   <dt className="text-muted-foreground">Status</dt>
@@ -1720,19 +1732,9 @@ export function LeaveBalanceImportView() {
                   </ul>
                 ) : null}
               </div>
-              <AlertDialogFooter>
-                <button
-                  type="button"
-                  className={BUTTON}
-                  onClick={() => setSelectedRow(null)}
-                >
-                  Close
-                </button>
-              </AlertDialogFooter>
-            </>
           ) : null}
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+      </AppDrawer>
+      </PageShellBody>
+    </PageShell>
   );
 }

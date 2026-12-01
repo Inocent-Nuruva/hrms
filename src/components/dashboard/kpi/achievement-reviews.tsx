@@ -1,13 +1,14 @@
 "use client";
 
-import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Input, Option, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Badge, Button, Dropdown, Input, Option, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { KpiFluentTextarea } from "./kpi-fluent-fields";
 import * as React from "react";
-import { ClipboardCheck, X, Paperclip, ListChecks, History } from "lucide-react";
-import { ArrowReply20Regular, CheckmarkCircle20Regular, ClipboardTask20Regular, DismissCircle20Regular, DocumentEdit20Regular } from "@fluentui/react-icons";
+import { ClipboardCheck, Paperclip, ListChecks, History } from "lucide-react";
+import { ArrowReply20Regular, CheckmarkCircle20Regular, ClipboardTask20Regular, DismissCircle20Regular, DocumentEdit20Regular, Filter20Regular, TaskListSquareLtr20Regular } from "@fluentui/react-icons";
 import { KpiFluentButton } from "./kpi-fluent-button";
-import { KpiFeedback, KpiPageHeader, KpiStatusBadge } from "./kpi-page-elements";
+import { KpiFeedback, KpiPage, KpiStatusBadge } from "./kpi-page-elements";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { achievementApi, type Achievement, type AchievementActivity } from "@/lib/achievement-api";
 import { achievementsEnabled, readKpiToken } from "@/lib/kpi-session";
@@ -166,9 +167,17 @@ export function AchievementReviews() {
   if (!achievementsEnabled)
     return <p className="p-6">KPI reviews are disabled in this environment.</p>;
   const awaitingCount = rows.filter((row) => ["submitted", "under_review"].includes(row.current.status)).length;
+  const selectedReview = rows.find((row) => row.id === selectedReviewId);
   return (
-    <div className="space-y-4">
-      <KpiPageHeader title="Achievement Reviews" description="Review submitted results, evidence, and past decisions." actions={status === "all" ? <><Badge appearance="tint" color="brand" size="large">{rows.length} {rows.length === 1 ? "submission" : "submissions"}</Badge><Badge appearance="tint" color={awaitingCount ? "warning" : "success"} size="large">{awaitingCount} awaiting review</Badge></> : <Badge appearance="tint" color="brand" size="large">{rows.length} shown</Badge>} />
+    <KpiPage
+      title="Achievement Reviews"
+      description="Review submitted results, evidence, and past decisions."
+      icon={TaskListSquareLtr20Regular}
+      stats={status === "all"
+        ? [{ label: rows.length === 1 ? "Submission" : "Submissions", value: rows.length }, { label: "Awaiting review", value: awaitingCount, tone: awaitingCount ? "warning" : "success" }]
+        : [{ label: "Shown", value: rows.length }]}
+    >
+      <div className="flex min-w-0 flex-col gap-4">
       <section aria-label="Review filters" className="space-y-3 py-1">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="block w-full max-w-xs space-y-1 text-sm">
@@ -203,12 +212,19 @@ export function AchievementReviews() {
           </div>
         </div>
       </section>
-      <Dialog open={filtersOpen} onOpenChange={(_, data) => setFiltersOpen(data.open)}>
-        <DialogSurface className="max-h-[90vh] !w-[min(44rem,calc(100vw-2rem))] overflow-y-auto">
-          <DialogBody>
-            <DialogTitle>Filter submissions</DialogTitle>
-            <DialogContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">Find submissions by KPI, person, category, team, or reporting period.</p>
+      <AppDrawer
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        size="md"
+        icon={<Filter20Regular />}
+        title="Filter submissions"
+        description="Find submissions by KPI, person, category, team, or reporting period."
+        footer={<>
+          <Button appearance="secondary" onClick={() => setFiltersOpen(false)}>Cancel</Button>
+          <Button appearance="primary" onClick={applyAdvancedFilters}>Apply filters</Button>
+        </>}
+      >
+            <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 text-sm sm:col-span-2"><span className="font-medium">Search KPI or employee</span><Input className="w-full" value={draftFilters.query} onChange={(_, data) => setDraftFilters((current) => ({ ...current, query: data.value }))} placeholder="Name or category" /></label>
                 <KpiSearchSelect label="Employee" value={draftFilters.employee} onChange={(value) => setDraftFilters((current) => ({ ...current, employee: value }))} load={loadEmployees} emptyLabel="All employees" fluentDropdown />
@@ -218,14 +234,8 @@ export function AchievementReviews() {
                 <KpiSearchSelect label="Period" value={draftFilters.period} onChange={(value) => setDraftFilters((current) => ({ ...current, period: value }))} load={loadPeriods} emptyLabel="All periods" fluentDropdown />
               </div>
               {Object.values(draftFilters).some(Boolean) && <Button appearance="subtle" size="small" onClick={() => setDraftFilters(emptyAdvancedFilters)}>Clear selections</Button>}
-            </DialogContent>
-            <DialogActions>
-              <Button appearance="secondary" onClick={() => setFiltersOpen(false)}>Cancel</Button>
-              <Button appearance="primary" onClick={applyAdvancedFilters}>Apply filters</Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+            </div>
+      </AppDrawer>
       {loading && <p>Loading submissions…</p>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {!loading && filtered.length === 0 && (
@@ -291,36 +301,21 @@ export function AchievementReviews() {
           </TableBody>
         </Table>
       </div>}
-      <Dialog
+      <AppDrawer
         open={selectedReviewId !== null}
-        onOpenChange={(_, data) => {
-          if (!data.open) closeReview();
+        onOpenChange={(open) => {
+          if (!open) closeReview();
         }}
+        size="lg"
+        className={detailStyles.surface}
+        icon={<ClipboardCheck aria-hidden="true" />}
+        title={<span className={detailStyles.headerTitle}>Achievement review</span>}
+        description={selectedReview ? `${subjectName(selectedReview, subjectNames)} · Revision ${selectedReview.current.revision}` : "Loading submission…"}
       >
-        <DialogSurface className={detailStyles.surface} style={{ width: "min(1000px, calc(100vw - 32px))", height: "min(900px, calc(100dvh - 32px))", maxWidth: "none", maxHeight: "none", padding: 0, overflow: "hidden", boxSizing: "border-box" }}>
-          <DialogBody style={{ display: "flex", flexDirection: "column", height: "100%", minWidth: 0, gap: 0 }}>
-            <DialogTitle className="sticky top-0 z-10 !m-0 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
-              <span className="flex min-w-0 items-start gap-3">
-                <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className={`${detailStyles.headerTitle} block font-semibold text-foreground`}>Achievement review</span>
-                  <span className="block break-words text-xs font-normal text-muted-foreground sm:text-sm">
-                    {(() => {
-                      const selected = rows.find((row) => row.id === selectedReviewId);
-                      return selected ? `${subjectName(selected, subjectNames)} · Revision ${selected.current.revision}` : "Loading submission…";
-                    })()}
-                  </span>
-                </span>
-              </span>
-              <Button appearance="subtle" icon={<X aria-hidden="true" />} aria-label="Close achievement review" onClick={closeReview} />
-            </DialogTitle>
-            <DialogContent style={{ flex: 1, minHeight: 0, minWidth: 0, maxHeight: "none", overflowY: "auto", overflowX: "hidden", padding: "0 clamp(16px, 2vw, 24px) 24px", boxSizing: "border-box" }}>
-              {selectedReviewId !== null && <AchievementReviewDetail id={selectedReviewId} embedded onCorrectionOpened={() => setStatus("correction_draft")} />}
-            </DialogContent>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
-    </div>
+        {selectedReviewId !== null && <AchievementReviewDetail id={selectedReviewId} embedded onCorrectionOpened={() => setStatus("correction_draft")} />}
+      </AppDrawer>
+      </div>
+    </KpiPage>
   );
 }
 
@@ -481,9 +476,8 @@ export function AchievementReviewDetail({ id, embedded = false, onCorrectionOpen
   const targetRatio = comparable ? new Decimal(actualNumber).div(targetNumber).times(100).toNumber() : null;
   const activityCount = record?.current.activities?.length ?? 0;
 
-  return (
-    <div className="mx-auto min-w-0 max-w-5xl space-y-4 pb-6 pt-4">
-      {!embedded && <KpiPageHeader variant="plain" title="Review achievement" />}
+  const content = (
+    <div className="min-w-0 space-y-4">
       {loading && <p className="text-sm text-muted-foreground">Loading submission…</p>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
@@ -608,64 +602,60 @@ export function AchievementReviewDetail({ id, embedded = false, onCorrectionOpen
           </section>
         </>
       )}
-      <Dialog
+      <AppDrawer
         open={decisionDialog !== null}
-        onOpenChange={(_, data) => {
-          if (!data.open && !busy) setDecisionDialog(null);
+        onOpenChange={(open) => {
+          if (!open) setDecisionDialog(null);
         }}
+        busy={busy}
+        dirty={decisionDialog !== "review" && comments.trim().length > 0}
+        size="sm"
+        icon={decisionDialog === "review" ? <ClipboardTask20Regular /> : decisionDialog === "return" ? <ArrowReply20Regular /> : <DismissCircle20Regular />}
+        title={decisionDialog === "review"
+          ? "Start review?"
+          : decisionDialog === "return"
+            ? "Return for correction"
+            : "Reject achievement"}
+        footer={<>
+          <Button appearance="secondary" disabled={busy} onClick={() => setDecisionDialog(null)}>Cancel</Button>
+          <Button
+            appearance="primary"
+            icon={decisionDialog === "review" ? <ClipboardTask20Regular /> : decisionDialog === "return" ? <ArrowReply20Regular /> : <DismissCircle20Regular />}
+            disabled={busy || (decisionDialog !== "review" && !comments.trim())}
+            onClick={() => void submitDecisionDialog()}
+          >
+            {busy
+              ? "Saving…"
+              : decisionDialog === "review"
+                  ? "Start review"
+                  : decisionDialog === "return"
+                    ? "Return"
+                    : "Reject"}
+          </Button>
+        </>}
       >
-        <DialogSurface className="!w-[min(32rem,calc(100vw-2rem))]">
-          <DialogBody>
-            <DialogTitle>
-              {decisionDialog === "review"
-                ? "Start review?"
-                : decisionDialog === "return"
-                  ? "Return for correction"
-                  : "Reject achievement"}
-            </DialogTitle>
-            <DialogContent>
-              {decisionDialog === "review" ? (
-                <p>This will mark the achievement as under review.</p>
-              ) : (
-                <div className="grid gap-2">
-                  <label htmlFor="achievement-decision-reason" className="text-sm font-medium">
-                    Reason
-                  </label>
-                  <KpiFluentTextarea
-                    id="achievement-decision-reason"
-                    className="min-h-28 w-full"
-                    value={comments}
-                    onChange={(event) => setComments(event.target.value)}
-                    maxLength={4000}
-                    autoFocus
-                  />
-                </div>
-              )}
-            </DialogContent>
-            <DialogActions>
-              <>
-                <Button appearance="secondary" disabled={busy} onClick={() => setDecisionDialog(null)}>Cancel</Button>
-                <Button
-                  appearance="primary"
-                  icon={decisionDialog === "review" ? <ClipboardTask20Regular /> : decisionDialog === "return" ? <ArrowReply20Regular /> : <DismissCircle20Regular />}
-                  disabled={busy || (decisionDialog !== "review" && !comments.trim())}
-                  onClick={() => void submitDecisionDialog()}
-                >
-                  {busy
-                    ? "Saving…"
-                    : decisionDialog === "review"
-                        ? "Start review"
-                        : decisionDialog === "return"
-                          ? "Return"
-                          : "Reject"}
-                </Button>
-              </>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+        {decisionDialog === "review" ? (
+          <p className="text-sm">This will mark the achievement as under review.</p>
+        ) : (
+          <div className="grid gap-2">
+            <label htmlFor="achievement-decision-reason" className="text-sm font-medium">
+              Reason
+            </label>
+            <KpiFluentTextarea
+              id="achievement-decision-reason"
+              className="min-h-28 w-full"
+              value={comments}
+              onChange={(event) => setComments(event.target.value)}
+              maxLength={4000}
+              autoFocus
+            />
+          </div>
+        )}
+      </AppDrawer>
     </div>
   );
+  if (embedded) return content;
+  return <KpiPage title="Review achievement" icon={TaskListSquareLtr20Regular}>{content}</KpiPage>;
 }
 
 function ReviewActivity({

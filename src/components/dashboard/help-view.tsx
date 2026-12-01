@@ -2,8 +2,9 @@
 
 import Link from "next/link"
 import { motion } from "framer-motion"
+import { QuestionCircle20Regular } from "@fluentui/react-icons"
 
-import { HeroBand, TalentDoodleSprites } from "@/components/dashboard/talent-visuals"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useForbiddenPrefixes } from "@/hooks/use-forbidden-route-guard"
 import { canSeeDashboardPage } from "@/lib/forbidden-routes"
@@ -62,13 +63,14 @@ export function HelpView() {
     : []
 
   return (
-    <motion.section className="space-y-8" variants={motionPreset.container} initial="hidden" animate="show">
-      <TalentDoodleSprites />
-      <HeroBand
-        eyebrow="Help"
+    <PageShell>
+      <PageShellHeader
+        icon={QuestionCircle20Regular}
         title="How to get around"
         description="Search, shortcuts, and the pages you can open with your current access."
       />
+      <PageShellBody>
+    <motion.div className="flex flex-col gap-8" variants={motionPreset.container} initial="hidden" animate="show">
 
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="space-y-3">
@@ -110,6 +112,8 @@ export function HelpView() {
           </ul>
         )}
       </div>
-    </motion.section>
+    </motion.div>
+      </PageShellBody>
+    </PageShell>
   )
 }

@@ -43,13 +43,13 @@ test.describe("Module 8 signed-in browser UAT", () => {
     const account = readAccount("MODULE8_E2E_EMPLOYEE");
     await signIn(page, account.email, account.password);
     await page.goto("/dashboard/me/activities/today");
-    await expect(page.getByRole("heading", { name: "My activities" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My daily activities" })).toBeVisible();
   });
 
   test("manager opens the team activities workspace", async ({ page }) => {
     const account = readAccount("MODULE8_E2E_MANAGER");
     await signIn(page, account.email, account.password);
     await page.goto("/dashboard/activities/team");
-    await expect(page.getByRole("heading", { name: "Team activities" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Team daily reports" })).toBeVisible();
   });
 });

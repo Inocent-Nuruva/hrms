@@ -9,7 +9,6 @@ import { showSuccessAlert } from "@/lib/success-alert"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -23,14 +22,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import {
-  Dialog,
-  DialogPopup,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { IconBadge } from "@/components/ui/icon-badge"
 import {
   createDefaultAvatar,
   deleteDefaultAvatar,
@@ -398,25 +392,28 @@ export function DefaultAvatarsView() {
   }
 
   return (
-    <div className="grid gap-4">
-      <div>
-        <Link
-          href="/dashboard/settings"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          Back to Settings
-        </Link>
-      </div>
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle>Default Avatars</CardTitle>
-            <CardDescription>
-              Manage company avatar gallery used for employee profile pictures by gender category.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title="Default Avatars"
+        description="Manage company avatar gallery used for employee profile pictures by gender category."
+        icon={UserRound}
+        stats={[
+          { label: "Avatars", value: rows.length },
+          {
+            label: "Active",
+            value: rows.filter((row) => readString(row, ["status"], "active") !== "inactive").length,
+            tone: "success",
+          },
+        ]}
+        actions={
+          <>
+            <Link
+              href="/dashboard/settings"
+              className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" />
+              Back to Settings
+            </Link>
             <Button type="button" variant="outline" size="sm" onClick={() => void loadRows()} disabled={loading}>
               {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
               Refresh
@@ -427,169 +424,169 @@ export function DefaultAvatarsView() {
                 Add avatar
               </Button>
             ) : null}
+          </>
+        }
+      />
+      <PageShellBody className="space-y-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Gender</Label>
+            <FluentSelect
+              ariaLabel="Gender"
+              value={genderFilter}
+              onChange={(value) => setGenderFilter(value as "" | DefaultAvatarGender)}
+              options={[
+                { value: "", label: "All" },
+                { value: "male", label: "Male" },
+                { value: "female", label: "Female" },
+                { value: "neutral", label: "Neutral" },
+              ]}
+            />
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs">Gender</Label>
-              <FluentSelect
-                ariaLabel="Gender"
-                value={genderFilter}
-                onChange={(value) => setGenderFilter(value as "" | DefaultAvatarGender)}
-                options={[
-                  { value: "", label: "All" },
-                  { value: "male", label: "Male" },
-                  { value: "female", label: "Female" },
-                  { value: "neutral", label: "Neutral" },
-                ]}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Status</Label>
-              <FluentSelect
-                ariaLabel="Status"
-                value={statusFilter}
-                onChange={(value) => setStatusFilter(value as "" | DefaultAvatarStatus)}
-                options={[
-                  { value: "", label: "All" },
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" },
-                ]}
-              />
-            </div>
-            <label className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox
-                checked={includeInactive}
-                onCheckedChange={(checked) => setIncludeInactive(checked)}
-              />
-              Include inactive
-            </label>
+          <div className="space-y-1">
+            <Label className="text-xs">Status</Label>
+            <FluentSelect
+              ariaLabel="Status"
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as "" | DefaultAvatarStatus)}
+              options={[
+                { value: "", label: "All" },
+                { value: "active", label: "Active" },
+                { value: "inactive", label: "Inactive" },
+              ]}
+            />
           </div>
+          <label className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
+            <Checkbox
+              checked={includeInactive}
+              onCheckedChange={(checked) => setIncludeInactive(checked)}
+            />
+            Include inactive
+          </label>
+        </div>
 
-          {error ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </div>
-          ) : null}
+        {error ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {error}
+          </div>
+        ) : null}
 
-          {loading && rows.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <FluentLoadingIndicator className="size-4 animate-spin" />
-              Loading avatars…
-            </div>
-          ) : null}
+        {loading && rows.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+            <FluentLoadingIndicator className="size-4 animate-spin" />
+            Loading avatars…
+          </div>
+        ) : null}
 
-          {!loading && !error && rows.length === 0 ? (
-            <div className="rounded-xl border border-dashed px-4 py-10 text-center">
-              <UserRound className="mx-auto mb-2 size-8 text-muted-foreground/50" />
-              <p className="text-sm font-medium text-foreground">No default avatars yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Upload male, female, and neutral avatars for employees to pick from.
-              </p>
-              {canManage ? (
-                <Button type="button" className="mt-4" size="sm" onClick={openCreate}>
-                  <Plus className="size-4" />
-                  Add first avatar
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+        {!loading && !error && rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed px-4 py-10 text-center">
+            <IconBadge icon={UserRound} size="empty" tone="neutral" className="mx-auto mb-2" />
+            <p className="text-sm font-medium text-foreground">No default avatars yet</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Upload male, female, and neutral avatars for employees to pick from.
+            </p>
+            {canManage ? (
+              <Button type="button" className="mt-4" size="sm" onClick={openCreate}>
+                <Plus className="size-4" />
+                Add first avatar
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
-          {rows.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {rows.map((row) => {
-                const id = readId(row)
-                const name = readString(row, ["avatar_name", "name", "title"], "Untitled")
-                const gender = readString(row, ["gender_category", "genderCategory"], "neutral")
-                const status = readString(row, ["status"], "active")
-                const isDefault = readBoolean(row, ["is_default", "isDefault"])
-                const order = readNumber(row, ["display_order", "displayOrder"], 0)
-                const imageUrl = extractDefaultAvatarImageUrl(row)
-                const isBusy = busyId != null && id != null && String(busyId) === String(id)
+        {rows.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {rows.map((row) => {
+              const id = readId(row)
+              const name = readString(row, ["avatar_name", "name", "title"], "Untitled")
+              const gender = readString(row, ["gender_category", "genderCategory"], "neutral")
+              const status = readString(row, ["status"], "active")
+              const isDefault = readBoolean(row, ["is_default", "isDefault"])
+              const order = readNumber(row, ["display_order", "displayOrder"], 0)
+              const imageUrl = extractDefaultAvatarImageUrl(row)
+              const isBusy = busyId != null && id != null && String(busyId) === String(id)
 
-                return (
-                  <div
-                    key={String(id ?? name)}
-                    className={cn(
-                      "relative flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm",
-                      isDefault && "border-primary/40 ring-1 ring-primary/20"
-                    )}
-                  >
-                    <div className="flex items-start gap-3">
-                      <Avatar className="size-16 shrink-0 ring-1 ring-border" size="lg">
-                        {imageUrl ? <AvatarImage src={imageUrl} alt={name} /> : null}
-                        <AvatarFallback className="text-base font-semibold">
-                          {name.slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-foreground">{name}</p>
-                          {isDefault ? (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                              <Star className="size-2.5 fill-current" />
-                              Default
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {genderLabel(gender)} · {status === "inactive" ? "Inactive" : "Active"} · #{order}
-                        </p>
+              return (
+                <div
+                  key={String(id ?? name)}
+                  className={cn(
+                    "relative flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm",
+                    isDefault && "border-primary/40 ring-1 ring-primary/20"
+                  )}
+                >
+                  <div className="flex items-start gap-3">
+                    <Avatar className="size-16 shrink-0 ring-1 ring-border" size="lg">
+                      {imageUrl ? <AvatarImage src={imageUrl} alt={name} /> : null}
+                      <AvatarFallback className="text-base font-semibold">
+                        {name.slice(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-foreground">{name}</p>
+                        {isDefault ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                            <Star className="size-2.5 fill-current" />
+                            Default
+                          </span>
+                        ) : null}
                       </div>
+                      <p className="text-xs text-muted-foreground">
+                        {genderLabel(gender)} · {status === "inactive" ? "Inactive" : "Active"} · #{order}
+                      </p>
                     </div>
-                    {canManage ? (
-                      <div className="flex flex-wrap gap-1.5">
+                  </div>
+                  {canManage ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2 text-xs"
+                        onClick={() => openEdit(row)}
+                        disabled={isBusy}
+                      >
+                        <Pencil className="size-3.5" />
+                        Edit
+                      </Button>
+                      {!isDefault ? (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
                           className="h-8 px-2 text-xs"
-                          onClick={() => openEdit(row)}
+                          onClick={() => void handleSetDefault(row)}
                           disabled={isBusy}
                         >
-                          <Pencil className="size-3.5" />
-                          Edit
+                          {isBusy ? (
+                            <FluentLoadingIndicator className="size-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="size-3.5" />
+                          )}
+                          Set default
                         </Button>
-                        {!isDefault ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-2 text-xs"
-                            onClick={() => void handleSetDefault(row)}
-                            disabled={isBusy}
-                          >
-                            {isBusy ? (
-                              <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="size-3.5" />
-                            )}
-                            Set default
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => setDeleteTarget(row)}
-                          disabled={isBusy}
-                        >
-                          <Trash2 className="size-3.5" />
-                          Delete
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => setDeleteTarget(row)}
+                        disabled={isBusy}
+                      >
+                        <Trash2 className="size-3.5" />
+                        Delete
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+      </PageShellBody>
 
-      <Dialog
+      <AppDrawer
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open && !saving) {
@@ -598,124 +595,17 @@ export function DefaultAvatarsView() {
             setForm(EMPTY_FORM)
           }
         }}
-      >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{editingId == null ? "Add default avatar" : "Edit default avatar"}</DialogTitle>
-            <DialogDescription>
-              {editingId == null
-                ? "Upload an image and set name, gender category, order, and status."
-                : "Update avatar details. Replacing the image is optional."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 px-1 py-2">
-            <div className="flex items-center gap-3">
-              <Avatar className="size-16 ring-1 ring-border" size="lg">
-                {form.previewUrl ? <AvatarImage src={form.previewUrl} alt="Preview" /> : null}
-                <AvatarFallback>
-                  <UserRound className="size-6" />
-                </AvatarFallback>
-              </Avatar>
-              <div className="space-y-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
-                  className="hidden"
-                  onChange={(e) => handleFilePicked(e.target.files?.[0] ?? null)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {form.file || form.previewUrl ? "Change image" : "Choose image"}
-                  {editingId == null ? " *" : ""}
-                </Button>
-                <p className="text-[11px] text-muted-foreground">
-                  {editingId == null
-                    ? "Required. PNG, JPG, JPEG or SVG, up to 5 MB."
-                    : "Optional on edit. PNG, JPG, JPEG or SVG, up to 5 MB."}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="avatar-name">Avatar name</Label>
-              <Input
-                id="avatar-name"
-                value={form.avatar_name}
-                onChange={(e) => setForm((p) => ({ ...p, avatar_name: e.target.value }))}
-                placeholder="e.g. Professional male 1"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="avatar-gender">Gender category</Label>
-                <FluentSelect
-                  id="avatar-gender"
-                  ariaLabel="Gender category"
-                  className="w-full"
-                  value={form.gender_category}
-                  onChange={(value) =>
-                    setForm((p) => ({
-                      ...p,
-                      gender_category: value as DefaultAvatarGender,
-                    }))
-                  }
-                  options={[
-                    { value: "male", label: "Male" },
-                    { value: "female", label: "Female" },
-                    { value: "neutral", label: "Neutral" },
-                  ]}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="avatar-order">Display order</Label>
-                <Input
-                  id="avatar-order"
-                  type="number"
-                  min={0}
-                  value={form.display_order}
-                  onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="avatar-status">Status</Label>
-                <FluentSelect
-                  id="avatar-status"
-                  ariaLabel="Status"
-                  className="w-full"
-                  value={form.status}
-                  onChange={(value) =>
-                    setForm((p) => ({ ...p, status: value as DefaultAvatarStatus }))
-                  }
-                  options={[
-                    { value: "active", label: "Active" },
-                    { value: "inactive", label: "Inactive" },
-                  ]}
-                />
-              </div>
-              <label className="mt-6 flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={form.is_default}
-                  onCheckedChange={(checked) => setForm((p) => ({ ...p, is_default: checked }))}
-                />
-                <span>
-                  Mark as default
-                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                    Applied after save for this gender category
-                  </span>
-                </span>
-              </label>
-            </div>
-          </div>
-          <DialogFooter>
+        size="md"
+        busy={saving}
+        icon={editingId == null ? <Plus /> : <Pencil />}
+        title={editingId == null ? "Add default avatar" : "Edit default avatar"}
+        description={
+          editingId == null
+            ? "Upload an image and set name, gender category, order, and status."
+            : "Update avatar details. Replacing the image is optional."
+        }
+        footer={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -732,9 +622,117 @@ export function DefaultAvatarsView() {
               {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null}
               {editingId == null ? "Create" : "Save"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-3 px-1 py-2">
+          <div className="flex items-center gap-3">
+            <Avatar className="size-16 ring-1 ring-border" size="lg">
+              {form.previewUrl ? <AvatarImage src={form.previewUrl} alt="Preview" /> : null}
+              <AvatarFallback>
+                <UserRound className="size-6" />
+              </AvatarFallback>
+            </Avatar>
+            <div className="space-y-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
+                className="hidden"
+                onChange={(e) => handleFilePicked(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {form.file || form.previewUrl ? "Change image" : "Choose image"}
+                {editingId == null ? " *" : ""}
+              </Button>
+              <p className="text-[11px] text-muted-foreground">
+                {editingId == null
+                  ? "Required. PNG, JPG, JPEG or SVG, up to 5 MB."
+                  : "Optional on edit. PNG, JPG, JPEG or SVG, up to 5 MB."}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="avatar-name">Avatar name</Label>
+            <Input
+              id="avatar-name"
+              value={form.avatar_name}
+              onChange={(e) => setForm((p) => ({ ...p, avatar_name: e.target.value }))}
+              placeholder="e.g. Professional male 1"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="avatar-gender">Gender category</Label>
+              <FluentSelect
+                id="avatar-gender"
+                ariaLabel="Gender category"
+                className="w-full"
+                value={form.gender_category}
+                onChange={(value) =>
+                  setForm((p) => ({
+                    ...p,
+                    gender_category: value as DefaultAvatarGender,
+                  }))
+                }
+                options={[
+                  { value: "male", label: "Male" },
+                  { value: "female", label: "Female" },
+                  { value: "neutral", label: "Neutral" },
+                ]}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="avatar-order">Display order</Label>
+              <Input
+                id="avatar-order"
+                type="number"
+                min={0}
+                value={form.display_order}
+                onChange={(e) => setForm((p) => ({ ...p, display_order: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="avatar-status">Status</Label>
+              <FluentSelect
+                id="avatar-status"
+                ariaLabel="Status"
+                className="w-full"
+                value={form.status}
+                onChange={(value) =>
+                  setForm((p) => ({ ...p, status: value as DefaultAvatarStatus }))
+                }
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+              />
+            </div>
+            <label className="mt-6 flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={form.is_default}
+                onCheckedChange={(checked) => setForm((p) => ({ ...p, is_default: checked }))}
+              />
+              <span>
+                Mark as default
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                  Applied after save for this gender category
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </AppDrawer>
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
@@ -764,6 +762,6 @@ export function DefaultAvatarsView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   )
 }

@@ -181,8 +181,12 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/attendance/timetable-holiday-rules",
       },
       {
-        title: "Timetable Rotations and Rules",
+        title: "Timetable Rotations",
         url: "/dashboard/attendance/timetable-rotations",
+      },
+      {
+        title: "Timetable Rotation Rules",
+        url: "/dashboard/attendance/timetable-rotation-rules",
       },
       {
         title: "Employee Timetables",

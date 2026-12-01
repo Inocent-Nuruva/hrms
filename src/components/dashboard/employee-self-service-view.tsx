@@ -1,5 +1,6 @@
 "use client"
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
+import { IconBadge } from "@/components/ui/icon-badge"
 import { LeaveBalanceShowcase, type LeaveBalanceItem } from "@/components/leave/leave-balance-showcase"
 import { downloadLeavePdfWithFallback } from "@/lib/leave-pdf-download"
 
@@ -56,17 +57,22 @@ import {
   ReceiptMoney20Regular,
   Savings20Regular,
   ShieldCheckmark20Regular,
-  PeopleTeam20Color,
+  ArrowClockwise20Regular,
   ArrowSync20Regular,
   Send20Regular,
   Save20Regular,
+  CalendarCancel20Regular,
+  CalendarCheckmark20Regular,
+  CalendarEdit20Regular,
+  CalendarLtr20Regular,
+  CalendarStar20Regular,
+  DocumentBulletList20Regular,
 } from "@fluentui/react-icons"
-import { ArrowLeft, ArrowRightIcon, CheckCircle2, RefreshCwIcon } from "lucide-react"
+import { ArrowLeft, ArrowRightIcon, CheckCircle2 } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Textarea } from "@/components/ui/textarea"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
-import { HeroBand, heroGhostButtonClass, pageBleedClass } from "@/components/dashboard/talent-visuals"
 
 import {
   acknowledgeMyMovement,
@@ -120,7 +126,8 @@ import {
   setMyProfilePhotoUrl,
   useMyProfilePhoto,
 } from "@/lib/my-profile-photo"
-import { AUTH_STORAGE_KEYS, resolveApiBaseUrl } from "@/utils/constants"
+import { getSessionSnapshot } from "@/lib/auth-session-store"
+import { resolveApiBaseUrl } from "@/utils/constants"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -149,7 +156,7 @@ import { FormField } from "@/components/ui/form-field"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 
-const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
+
 
 function BackToSettingsLink() {
   return (
@@ -592,43 +599,11 @@ function downloadLocalBlob(blob: Blob, filename: string) {
 
 
 function readStoredToken() {
-  if (typeof window === "undefined") {
-    return ""
-  }
-
-  const direct = window.localStorage.getItem(TOKEN_STORAGE_KEY)?.trim() ?? ""
-  if (direct) {
-    return direct
-  }
-
-  const authTokensRaw = window.localStorage.getItem(AUTH_STORAGE_KEYS.tokens)
-  if (!authTokensRaw) {
-    return ""
-  }
-
-  try {
-    const parsed = JSON.parse(authTokensRaw) as { accessToken?: string; access_token?: string }
-    return (parsed.accessToken ?? parsed.access_token ?? "").trim()
-  } catch {
-    return ""
-  }
+  return getSessionSnapshot().tokens?.accessToken ?? ""
 }
 
 function readStoredUser() {
-  if (typeof window === "undefined") {
-    return null
-  }
-
-  const raw = window.localStorage.getItem(AUTH_STORAGE_KEYS.user)
-  if (!raw) {
-    return null
-  }
-
-  try {
-    return asRecord(JSON.parse(raw))
-  } catch {
-    return null
-  }
+  return getSessionSnapshot().user
 }
 
 function decodeJwtPayload(token: string) {
@@ -1098,61 +1073,6 @@ export function useSelfEmployeeData() {
     employee,
     refresh,
   }
-}
-
-// Doodles / decorative backgrounds (from reference, for visual interest on stat and info cards)
-function DoodleSprites() {
-  return (
-    <svg width="0" height="0" className="hidden" aria-hidden="true">
-      <symbol id="doodle-circles" viewBox="0 0 316 316">
-        <g fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="5" opacity="0.3">
-          <path d="M 323.074 256.963 C 312.956 263.991 295.834 280.024 295.479 292.107 C 294.971 309.41 311.806 311.371 322.384 317.098" />
-          <path d="M 322.384 225.723 C 303.276 230.431 291.393 236.843 273.403 256.963 C 252.542 280.29 261.674 308.503 261.674 315.536" />
-          <path d="M 320.316 193.268 C 285.716 194.491 258.866 221.733 245.117 244.813 C 225.414 277.888 238.218 316.923 236.839 320.568" />
-        </g>
-      </symbol>
-      <symbol id="doodle-curves" viewBox="0 0 316 316">
-        <g fill="none" stroke="currentColor" strokeWidth="4" opacity="0.25">
-          <path d="M 50 50 Q 150 20 250 80 Q 100 150 200 250" />
-          <path d="M 30 100 Q 120 70 220 140 Q 80 200 180 280" />
-        </g>
-      </symbol>
-      <symbol id="doodle-grass" viewBox="0 0 316 316">
-        <g fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3" opacity="0.2">
-          <path d="M 20 300 Q 40 200 30 100" />
-          <path d="M 60 300 Q 80 180 70 80" />
-          <path d="M 100 300 Q 120 220 110 120" />
-          <path d="M 150 300 Q 170 190 160 90" />
-          <path d="M 200 300 Q 220 210 210 110" />
-          <path d="M 250 300 Q 270 200 260 100" />
-          <path d="M 290 300 Q 310 220 300 120" />
-        </g>
-      </symbol>
-    </svg>
-  );
-}
-
-function Doodle({
-  name = "doodle-circles",
-  className,
-}: {
-  name?: string
-  className?: string
-}) {
-  const doodleType = name.replace("doodle-", "")
-  return (
-    <svg
-      className={cn(
-        "pointer-events-none doodle",
-        `doodle-${doodleType}`,
-        "absolute inset-0 h-full w-full",
-        className
-      )}
-      aria-hidden="true"
-    >
-      <use href={`#${name}`} />
-    </svg>
-  )
 }
 
 function readArray(value: unknown) {
@@ -2367,36 +2287,28 @@ export function EmployeePromotionView() {
   }
 
   return (
-    <section className="space-y-4">
-      <HeroBand
-        variant="dashboard"
-        eyebrow="My movements"
-        title="My Promotion"
-        identityInline
-        identity={(
-          <div className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-sky-50 via-blue-50 to-violet-100 ring-1 ring-blue-100 dark:from-sky-950/40 dark:via-blue-950/40 dark:to-violet-950/50 dark:ring-blue-900">
-            <PeopleTeam20Color className="size-8" aria-hidden="true" />
-          </div>
-        )}
-        description={
-          canRecordMovements
-            ? "Your own promotions and transfers. Record changes for other employees from Movement operations."
-            : "Transfers, promotions, reporting-line changes, and other HR updates assigned to you."
-        }
-        actions={
-          <button
-            type="button"
-            className={heroGhostButtonClass}
-            onClick={() => void loadMovements()}
-            disabled={listLoading || !token}
-          >
-            {listLoading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-            Refresh
-          </button>
-        }
-      />
+    <SelfServicePage
+      icon={PeopleTeam20Regular}
+      title="My Promotion"
+      description={
+        canRecordMovements
+          ? "Your own promotions and transfers. Record changes for other employees from Movement operations."
+          : "Transfers, promotions, reporting-line changes, and other HR updates assigned to you."
+      }
+      actions={
+        <FluentButton
+          appearance="secondary"
+          icon={listLoading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
+          onClick={() => void loadMovements()}
+          disabled={listLoading || !token}
+        >
+          Refresh
+        </FluentButton>
+      }
+    >
+    <div className="flex min-w-0 flex-col gap-6">
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="grid grid-cols-3">
           {([
             { key: "all", label: "All", value: movementSummary.total, valueClass: "text-slate-800", activeClass: "bg-slate-50" },
@@ -2426,11 +2338,11 @@ export function EmployeePromotionView() {
         </div>
       </div>
       {movementsError ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
           {movementsError}
         </div>
       ) : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         {listLoading ? (
           <div className="flex items-center justify-center gap-2 px-3 py-10 text-sm text-muted-foreground">
             <FluentLoadingIndicator className="size-4 animate-spin" />
@@ -2532,6 +2444,7 @@ export function EmployeePromotionView() {
           if (!open) setDetailLoading(false)
         }}
         size="md"
+        icon={<PeopleTeam20Regular />}
         title={readString(selectedMovement, ["title"], formatMovementLabel(readMovementType(selectedMovement)))}
         description={[
           readString(selectedMovement, ["movementNo", "movement_no"], ""),
@@ -2615,7 +2528,8 @@ export function EmployeePromotionView() {
             ) : null}
           </div>
       </AppDrawer>
-    </section>
+    </div>
+    </SelfServicePage>
   )
 }
 
@@ -2776,116 +2690,59 @@ export function EmployeePayrollView() {
   }, [historyPageCount])
 
   return (
-    <section className="space-y-5 pb-8">
-      <div className={pageBleedClass}>
-      <FluentCard
-        className={cn(
-          "relative overflow-hidden !rounded-none !border-x-0 !border-y !border-border !bg-card !p-0 shadow-sm",
-        )}
-      >
-        <SharedDashboardHeroBackground />
-        <header className="relative flex flex-wrap items-center justify-between gap-5 px-5 py-5 text-foreground sm:px-6">
-          <div className="flex min-w-0 items-center gap-4">
-            <PersonMoney20Regular className="size-9 shrink-0 text-muted-foreground" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">My Payroll</h1>
-                <FluentBadge
-                  appearance="ghost"
-                  color={latestStatus ? latestBadgeColor : "warning"}
-                  className="!gap-2 !rounded-none !px-1 !font-medium !text-foreground"
-                  icon={<span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-current ring-[3px] ring-current/10" />}
-                >
-                  {latestStatus ? formatMovementLabel(latestStatus) : "Awaiting first payslip"}
-                </FluentBadge>
-              </div>
-              <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>Welcome back,</span>
-                <span className="relative isolate inline-block break-words pb-1 text-xl font-semibold tracking-tight text-foreground after:absolute after:inset-x-0 after:bottom-1 after:-z-10 after:h-2 after:-rotate-2 after:rounded-sm after:bg-primary/15 sm:text-2xl">
-                  {employeeName}
-                </span>
-              </p>
-              <div className="mt-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <PayrollCalendarIcon />
-                <span>Current period: {latestPayslip ? readPayslipPeriodLabel(latestPayslip) : "Not published yet"}</span>
-              </div>
-            </div>
-          </div>
-          <FluentButton
-            appearance="subtle"
-            size="large"
-            className="!ml-auto !size-11 !min-w-11 !shrink-0 !text-foreground hover:!bg-primary/10 disabled:!opacity-50 [&_svg]:!size-6"
-            aria-label={mounted && listLoading ? "Refreshing payroll" : "Refresh payroll"}
-            title="Refresh payroll"
-            aria-busy={mounted && listLoading}
-            icon={mounted && listLoading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <PayrollRefreshIcon />}
-            disabled={mounted ? listLoading || !token : undefined}
-            onClick={() => void loadPayslips()}
-          />
-        </header>
-      </FluentCard>
-
-      <div className="grid grid-cols-1 gap-0 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            label: "Net take-home",
-            value: latestPayslip ? formatPayslipMoney(latestNet, latestCurrency) : "—",
-            detail: latestPayslip ? readPayslipPeriodLabel(latestPayslip) : "Latest published pay",
-            icon: Savings20Regular,
-            tone: "text-emerald-600 dark:text-emerald-400",
-          },
-          {
-            label: "Gross earnings",
-            value: latestPayslip ? formatPayslipMoney(latestGross, latestCurrency) : "—",
-            detail: "Before deductions",
-            icon: Money20Regular,
-            tone: "text-primary",
-          },
-          {
-            label: "Total deductions",
-            value: latestPayslip ? formatPayslipMoney(latestDeductions, latestCurrency) : "—",
-            detail: "Tax and other deductions",
-            icon: ReceiptMoney20Regular,
-            tone: "text-amber-600 dark:text-amber-400",
-          },
-          {
-            label: "Tax withheld",
-            value: latestPayslip ? formatPayslipMoney(latestTax, latestCurrency) : "—",
-            detail: "Latest published period",
-            icon: ShieldCheckmark20Regular,
-            tone: "text-rose-600 dark:text-rose-400",
-          },
-        ].map((metric) => {
-          const MetricIcon = metric.icon
-          return (
-            <FluentCard key={metric.label} className="relative isolate min-w-0 overflow-hidden !rounded-none !border-0 !border-b !border-r !border-border !gap-1 !px-5 !py-3 !shadow-none sm:!px-6">
-              <div aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden ${metric.tone}`}>
-                <div className="absolute -right-12 -top-16 size-56 rounded-full border-[28px] border-current opacity-[0.06]" />
-                <div className="absolute right-6 top-8 size-28 rounded-full border border-current opacity-[0.12]" />
-                <div className="absolute -bottom-10 right-20 h-40 w-20 rotate-[25deg] bg-current opacity-[0.035]" />
-                <div className="absolute left-[55%] top-8 h-20 w-px rotate-[38deg] bg-current opacity-[0.12]" />
-                <div className="absolute left-[58%] top-10 size-1.5 rounded-full bg-current opacity-[0.15]" />
-                <div className="absolute left-[62%] top-16 size-1 rounded-full bg-current opacity-[0.12]" />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <FluentText size={200} weight="semibold" className="!text-muted-foreground">
-                  {metric.label}
-                </FluentText>
-                <MetricIcon className={`size-5 ${metric.tone}`} />
-              </div>
-              <FluentText size={500} weight="semibold" className="!my-0 !block !tracking-tight !text-foreground tabular-nums">
-                {metric.value}
-              </FluentText>
-              <FluentText size={200} className="!mt-0 !block !text-muted-foreground">
-                {metric.detail}
-              </FluentText>
-            </FluentCard>
-          )
-        })}
-      </div>
-
-      </div>
-
+    <SelfServicePage
+      icon={PersonMoney20Regular}
+      title="My Payroll"
+      badges={
+        <FluentBadge
+          appearance="tint"
+          color={latestStatus ? latestBadgeColor : "warning"}
+        >
+          {latestStatus ? formatMovementLabel(latestStatus) : "Awaiting first payslip"}
+        </FluentBadge>
+      }
+      description={`Current period: ${latestPayslip ? readPayslipPeriodLabel(latestPayslip) : "Not published yet"}`}
+      actions={
+        <FluentButton
+          appearance="secondary"
+          aria-label={mounted && listLoading ? "Refreshing payroll" : "Refresh payroll"}
+          title="Refresh payroll"
+          aria-busy={mounted && listLoading}
+          icon={mounted && listLoading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <PayrollRefreshIcon />}
+          disabled={mounted ? listLoading || !token : undefined}
+          onClick={() => void loadPayslips()}
+        >
+          Refresh
+        </FluentButton>
+      }
+      facts={[
+        {
+          icon: <Savings20Regular />,
+          label: "Net take-home",
+          value: latestPayslip ? formatPayslipMoney(latestNet, latestCurrency) : "—",
+          hint: latestPayslip ? readPayslipPeriodLabel(latestPayslip) : "Latest published pay",
+        },
+        {
+          icon: <Money20Regular />,
+          label: "Gross earnings",
+          value: latestPayslip ? formatPayslipMoney(latestGross, latestCurrency) : "—",
+          hint: "Before deductions",
+        },
+        {
+          icon: <ReceiptMoney20Regular />,
+          label: "Total deductions",
+          value: latestPayslip ? formatPayslipMoney(latestDeductions, latestCurrency) : "—",
+          hint: "Tax and other deductions",
+        },
+        {
+          icon: <ShieldCheckmark20Regular />,
+          label: "Tax withheld",
+          value: latestPayslip ? formatPayslipMoney(latestTax, latestCurrency) : "—",
+          hint: "Latest published period",
+        },
+      ]}
+    >
+    <div className="flex min-w-0 flex-col gap-6">
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {payslipsError ? (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
@@ -2895,7 +2752,7 @@ export function EmployeePayrollView() {
 
       <div className="relative isolate grid items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)]">
         <div className="space-y-4">
-          <FluentCard className="!gap-0 !rounded-none !border-0 !border-b !border-border !bg-transparent !p-5 !shadow-none">
+          <FluentCard className="!gap-0 !rounded-lg !border !border-border !bg-card !p-5 !shadow-none">
             <div className="flex items-start gap-3">
               <ReceiptMoney20Regular className="mt-0.5 size-6 shrink-0 text-primary" />
               <div>
@@ -2921,7 +2778,7 @@ export function EmployeePayrollView() {
             </dl>
           </FluentCard>
 
-          <FluentCard className="!gap-0 !rounded-none !border-0 !border-b !border-border !bg-transparent !p-5 !shadow-none">
+          <FluentCard className="!gap-0 !rounded-lg !border !border-border !bg-card !p-5 !shadow-none">
             <div className="flex items-start gap-3">
               <History20Regular className="mt-0.5 size-6 shrink-0 text-primary" />
               <div>
@@ -2949,7 +2806,7 @@ export function EmployeePayrollView() {
             </div>}
           </FluentCard>
 
-          <FluentCard className="overflow-hidden !gap-0 !rounded-none !border-0 !border-b !border-border !bg-transparent !p-0 !shadow-none">
+          <FluentCard className="overflow-hidden !gap-0 !rounded-lg !border !border-border !bg-card !p-0 !shadow-none">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Earnings history</h2>
@@ -3012,7 +2869,7 @@ export function EmployeePayrollView() {
             <span className="absolute inset-y-[15%] -left-1 w-2 rounded-full bg-primary/10 blur-sm" />
             <span className="absolute left-1/2 top-12 size-1.5 -translate-x-1/2 rotate-45 bg-primary/50 ring-4 ring-background" />
           </div>
-          <FluentCard className="!gap-0 !rounded-none !border-0 !border-b !border-border !bg-transparent !p-5 !shadow-none">
+          <FluentCard className="!gap-0 !rounded-lg !border !border-border !bg-card !p-5 !shadow-none">
             <div className="flex items-start gap-3">
               <PayrollWalletIcon className="mt-0.5 size-6 shrink-0 text-primary" />
               <div>
@@ -3031,7 +2888,7 @@ export function EmployeePayrollView() {
             </div>
           </FluentCard>
 
-          <FluentCard className="!gap-0 !rounded-none !border-0 !border-b !border-border !bg-transparent !p-5 !shadow-none">
+          <FluentCard className="!gap-0 !rounded-lg !border !border-border !bg-card !p-5 !shadow-none">
             <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><Savings20Regular className="size-6 text-primary" /><h2 className="text-sm font-semibold">Year-to-date summary</h2></div><FluentBadge appearance="tint" color="brand">{new Date().getFullYear()}</FluentBadge></div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Published payroll totals for the current year.</p>
             <div className="mt-4 grid grid-cols-2 gap-3">
@@ -3054,6 +2911,7 @@ export function EmployeePayrollView() {
           if (!open) setDetailLoading(false)
         }}
         size="lg"
+        icon={<PayrollDocumentIcon />}
         title={selectedPayslip ? readString(selectedPayslip, ["payslip_number", "payslipNo", "payslip_no"], "Payslip details") : "Payslip details"}
         footer={
           <>
@@ -3078,7 +2936,7 @@ export function EmployeePayrollView() {
             </div>
           ) : selectedPayslip ? (
             <div className="space-y-4">
-              <FluentCard className="rounded-xl border border-border p-4">
+              <FluentCard className="rounded-lg border border-border p-4">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <AssignmentField label="Period" value={readPayslipPeriodLabel(selectedPayslip)} />
                   <AssignmentField label="Status" value={<FluentBadge appearance="tint" color="informative">{readPayslipStatus(selectedPayslip) ? formatMovementLabel(readPayslipStatus(selectedPayslip)) : "Available"}</FluentBadge>} />
@@ -3094,7 +2952,7 @@ export function EmployeePayrollView() {
               {earningsRows.length > 0 ? (
                 <section>
                   <h3 className="mb-2 text-sm font-semibold text-foreground">Earnings</h3>
-                  <div className="divide-y divide-border rounded-xl border border-border">
+                  <div className="divide-y divide-border rounded-lg border border-border">
                     {earningsRows.map((line, index) => (
                       <div key={`earning-${index}`} className="flex items-center justify-between gap-3 px-3 py-2.5">
                         <div><p className="text-sm font-medium">{readString(line, ["name", "component_name", "componentName", "code"], "Earning")}</p><p className="text-xs text-muted-foreground">{readString(line, ["description"], "Payroll earning line")}</p></div>
@@ -3107,7 +2965,7 @@ export function EmployeePayrollView() {
               {deductionRows.length > 0 ? (
                 <section>
                   <h3 className="mb-2 text-sm font-semibold text-foreground">Deductions</h3>
-                  <div className="divide-y divide-border rounded-xl border border-border">
+                  <div className="divide-y divide-border rounded-lg border border-border">
                     {deductionRows.map((line, index) => (
                       <div key={`deduction-${index}`} className="flex items-center justify-between gap-3 px-3 py-2.5">
                         <div><p className="text-sm font-medium">{readString(line, ["name", "component_name", "componentName", "code"], "Deduction")}</p><p className="text-xs text-muted-foreground">{readString(line, ["description"], "Payroll deduction line")}</p></div>
@@ -3121,7 +2979,8 @@ export function EmployeePayrollView() {
           ) : null}
             </div>
       </AppDrawer>
-    </section>
+    </div>
+    </SelfServicePage>
   )
 }
 
@@ -3866,6 +3725,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       <motion.section className="w-full min-w-0 max-w-full space-y-5" variants={profileTabStagger} initial="hidden" animate="show">
         <motion.div variants={profileTabItem} className="min-w-0">
           <LeaveRequestsPanel
+            hideHeading
             token={token}
             refreshSignal={requests}
             leaveTypes={availableLeaveTypes}
@@ -3958,23 +3818,6 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
     })
     tabContent = (
       <section className="w-full min-w-0 space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <CalendarClock20Color className="size-9 shrink-0" />
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 className="text-lg font-semibold leading-6 text-foreground">Holiday calendar</h2>
-              <p className="text-sm leading-5 text-muted-foreground">Company holidays published for your team this year.</p>
-            </div>
-          </div>
-          <FluentButton
-            appearance="secondary"
-            icon={<ArrowSync20Regular className={loading ? "animate-spin" : ""} />}
-            onClick={() => void loadData()}
-            disabled={mounted ? loading : undefined}
-          >
-            Refresh
-          </FluentButton>
-        </header>
         {showHolidaysError ? (
           <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
             {holidaysError}
@@ -4081,7 +3924,6 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
     const showPoliciesError = policiesError && policiesError !== SELF_SERVICE_UNAVAILABLE_MESSAGE
     tabContent = (
       <section className="w-full min-w-0 space-y-4">
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">Leave Policies</h2>
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-2 py-4">
             <FluentLoadingIndicator size="large" />
@@ -4091,12 +3933,12 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
         {!loading && policies.length === 0 ? <p className="text-sm text-slate-500">No leave policies found.</p> : null}
         <div className="space-y-2">
           {policies.map((row, index) => (
-            <div key={String(row.id ?? index)} className="relative overflow-hidden rounded-2xl p-4 text-white" style={{ backgroundColor: 'var(--primary)' }}>
-              <Doodle name="doodle-circles" />
-              <div className="relative z-10">
-                <p className="font-medium">{readString(row, ["name"], "Policy")}</p>
-                <p className="text-white/80">Status: {readString(row, ["status"], "-")}</p>
-                <p className="text-white/80">Accrual: {readString(row, ["accrual_method"], "-")}</p>
+            <div key={String(row.id ?? index)} className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-4">
+              <IconBadge icon={DocumentBulletList20Regular} size="sm" />
+              <div className="min-w-0">
+                <p className="font-medium text-foreground">{readString(row, ["name"], "Policy")}</p>
+                <p className="text-sm text-muted-foreground">Status: {readString(row, ["status"], "-")}</p>
+                <p className="text-sm text-muted-foreground">Accrual: {readString(row, ["accrual_method"], "-")}</p>
               </div>
             </div>
           ))}
@@ -4107,13 +3949,55 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
     )
   }
 
+  const leavePageMeta = {
+    requests: {
+      icon: CalendarLtr20Regular,
+      title: "My leave requests",
+      description: "Apply for leave, track approvals and view your request history.",
+      actions: null as React.ReactNode,
+    },
+    balances: {
+      icon: CalendarCheckmark20Regular,
+      title: "My leave balances",
+      description: "Your entitlement, usage and available days for each leave type.",
+      actions: null as React.ReactNode,
+    },
+    holidays: {
+      icon: CalendarStar20Regular,
+      title: "Holiday calendar",
+      description: "Company holidays published for your team this year.",
+      actions: (
+        <FluentButton
+          appearance="secondary"
+          icon={<ArrowSync20Regular className={loading ? "animate-spin" : ""} />}
+          onClick={() => void loadData()}
+          disabled={mounted ? loading : undefined}
+        >
+          Refresh
+        </FluentButton>
+      ) as React.ReactNode,
+    },
+    policies: {
+      icon: DocumentBulletList20Regular,
+      title: "Leave policies",
+      description: "The leave policies that apply to you.",
+      actions: null as React.ReactNode,
+    },
+  }[activeTab]
+
   return (
-    <div className="flex flex-col flex-1 min-h-0">
-      <DoodleSprites />
-      <div className="flex-1 min-h-0 relative">
+    <>
+      <SelfServicePage
+        icon={leavePageMeta.icon}
+        title={leavePageMeta.title}
+        description={leavePageMeta.description}
+        actions={leavePageMeta.actions}
+        idPrefix={`self-leave-${activeTab}`}
+      >
         {tabContent}
-      </div>
+      </SelfServicePage>
       <AppDrawer
+        icon={editingLeaveRequest ? <CalendarEdit20Regular /> : <CalendarLtr20Regular />}
         open={requestDialogOpen}
         onOpenChange={(open) => closeRequestDialog(open)}
         size="md"
@@ -4246,6 +4130,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       />
 
       <AppDrawer
+        icon={<CalendarCancel20Regular />}
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
         size="sm"
@@ -4282,6 +4167,6 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
             />
           </div>
       </AppDrawer>
-    </div>
+    </>
   )
 }

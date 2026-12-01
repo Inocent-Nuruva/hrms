@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { requireSession } from "./session";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -6,6 +7,20 @@ const snapshot = { id: 7, companyId: 3, employeeId: 11, scope: "company",
   userType: "COMPANY_USER", dashboardType: "employee", roles: [], permissions: [] };
 
 describe("server authentication snapshots", () => {
+  it("uses the bound HttpOnly credential to retrieve the authoritative upload actor", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WEB_COOKIE_SESSION", "true");
+    const digest = createHash("sha256").update("test-credential").digest("base64url");
+    const headers = { origin: "http://localhost", authorization: "Bearer web.metadata." + digest };
+    const lookup = vi.fn().mockResolvedValue(Response.json(snapshot));
+    vi.stubGlobal("fetch", lookup);
+    await expect(requireSession(new Request("http://localhost/upload", { headers }))).rejects.toMatchObject({ status: 401 });
+    expect(lookup).not.toHaveBeenCalled();
+    const session = await requireSession(new Request("http://localhost/upload", {
+      headers: { ...headers, cookie: "__Host-hrms-access=test-credential" },
+    }));
+    expect(session.employeeId).toBe(11);
+    expect(lookup.mock.calls[0][1].headers.Authorization).toBe("Bearer test-credential");
+  });
   it("requires credentials and never decodes browser metadata as proof", async () => {
     const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
     const request = new Request("http://localhost/upload", { headers: {

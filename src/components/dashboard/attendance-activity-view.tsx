@@ -36,8 +36,10 @@ import {
   Calendar20Regular,
   CheckmarkCircle16Regular,
   ChevronDown20Regular,
+  CalendarClock20Regular,
   ClockAlarm20Regular,
   Code20Regular,
+  DocumentEdit20Regular,
   Desktop20Regular,
   DismissCircle16Regular,
   Edit20Regular,
@@ -123,14 +125,8 @@ import { getSelfServiceStatusMeta } from "@/components/dashboard/self-service-ap
 import { useDashboardMotion } from "@/lib/dashboard-motion"
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 
 type AttendanceActivitySectionKey =
   | "daily-summaries"
@@ -2418,7 +2414,7 @@ function UnmatchedLogDetailsContent({
 
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300" data-icon-unboxed="">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300" data-icon-unboxed="">
             <PersonQuestionMark20Regular />
           </span>
           <div className="min-w-0">
@@ -4831,30 +4827,72 @@ export function AttendanceActivityView({ section }: { section: string }) {
     />
   )
 
-  const sectionTitleBlock = (
-    <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        {config.groupTitle}
-      </span>
-      {config.groupTitle !== "My Attendance" ? (
-        <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-          {config.title}
-        </h1>
-      ) : null}
-    </div>
-  )
+  const sectionIcon =
+    activeSection === "daily-summaries"
+      ? Calendar20Regular
+      : activeSection === "processing-exceptions"
+        ? Warning20Regular
+        : activeSection === "recalculation-jobs"
+          ? ArrowSync20Regular
+          : activeSection === "unmatched-logs"
+            ? PersonQuestionMark20Regular
+            : activeSection === "schedule-preview"
+              ? CalendarClock20Regular
+              : activeSection === "corrections"
+                ? DocumentEdit20Regular
+                : ClockAlarm20Regular
 
   return (
-    <div className={ATTENDANCE_PAGE_STACK}>
+    <PageShell>
       <DoodleSprites />
-      {/* Data-heavy views host their titles/actions on the table toolbar row. */}
-      {activeSection !== "daily-summaries" &&
-      activeSection !== "processing-exceptions" &&
-      activeSection !== "recalculation-jobs" &&
-      activeSection !== "unmatched-logs" ? (
-        <div className="flex flex-nowrap items-center justify-between gap-2">
-          {sectionTitleBlock}
-          <div className="flex shrink-0 items-center gap-1">
+      <AttendancePageHead
+        title={config.title}
+        description={activeSection === "daily-summaries" ? undefined : config.description}
+        icon={sectionIcon}
+        actions={
+          isOpsSection ? (
+            <>
+                {activeSection === "daily-summaries" ? (
+                  <DatePickerPresets
+                    placeholder="Attendance date"
+                    className="h-9 min-w-[11rem] text-[13px]"
+                    value={
+                      appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
+                        ? appliedDailySummaryFilters.from_date || ""
+                        : ""
+                    }
+                    onChange={(value) => {
+                      if (!value) return
+                      setDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
+                      setAppliedDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
+                      setDailySummaryPage(1)
+                    }}
+                  />
+                ) : null}
+                {activeSection === "daily-summaries" ? null : (
+                <AttendanceExportButton
+                  count={opsRows.length}
+                  disabled={loading}
+                  onExport={() => {
+                    const keys = resolveVisibleColumns(opsRows, activeSection).filter((key) => key !== "shift_timeline")
+                    downloadAttendanceCsv(
+                      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+                      keys.map((key) => ({
+                        label: prettifyLabel(key),
+                        value: (row: AdminRecord) => {
+                          const value =
+                            row[key]
+                          return typeof value === "string" || typeof value === "number" ? value : stringifyValue(value)
+                        },
+                      })),
+                      opsRows,
+                    )
+                  }}
+                />
+                )}
+            </>
+          ) : (
+            <>
             {activeSection === "corrections" && (
               <button
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground transition hover:bg-muted"
@@ -4927,59 +4965,13 @@ export function AttendanceActivityView({ section }: { section: string }) {
             )}
             {processingExceptionFilterPopover}
             {refreshButton}
-          </div>
-        </div>
-      ) : null}
-
+            </>
+          )
+        }
+      />
+      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
       {isOpsSection ? (
-        <div className="space-y-3">
-          <AttendancePageHead
-            section={config.groupTitle}
-            title={config.title}
-            description={activeSection === "daily-summaries" ? undefined : config.description}
-            actions={
-              <>
-                {activeSection === "daily-summaries" ? (
-                  <DatePickerPresets
-                    placeholder="Attendance date"
-                    className="h-9 min-w-[11rem] text-[13px]"
-                    value={
-                      appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
-                        ? appliedDailySummaryFilters.from_date || ""
-                        : ""
-                    }
-                    onChange={(value) => {
-                      if (!value) return
-                      setDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
-                      setAppliedDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
-                      setDailySummaryPage(1)
-                    }}
-                  />
-                ) : null}
-                {activeSection === "daily-summaries" ? null : (
-                <AttendanceExportButton
-                  count={opsRows.length}
-                  disabled={loading}
-                  onExport={() => {
-                    const keys = resolveVisibleColumns(opsRows, activeSection).filter((key) => key !== "shift_timeline")
-                    downloadAttendanceCsv(
-                      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-                      keys.map((key) => ({
-                        label: prettifyLabel(key),
-                        value: (row: AdminRecord) => {
-                          const value =
-                            row[key]
-                          return typeof value === "string" || typeof value === "number" ? value : stringifyValue(value)
-                        },
-                      })),
-                      opsRows,
-                    )
-                  }}
-                />
-                )}
-              </>
-            }
-          />
+        <div>
           {activeSection === "daily-summaries" ? (
             <AttendanceDailySummaryRibbon
               items={opsCounters}
@@ -6168,23 +6160,63 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
 
       </div>
+      </PageShellBody>
 
-      <Dialog open={correctionDialogOpen} onOpenChange={closeCorrectionDialog}>
-        <DialogPopup className="sm:max-w-lg" bodyClassName="!h-full !max-h-none">
-          <DialogHeader>
-            <DialogTitle>
-              {correctionEditing ? "Edit attendance correction" : "Request attendance correction"}
-            </DialogTitle>
-            <DialogDescription>
-              {correctionEditing?.status === "returned_for_correction"
-                ? "Your reviewer returned this request. Update it and resubmit it for approval."
+      <AppDrawer
+        open={correctionDialogOpen}
+        onOpenChange={closeCorrectionDialog}
+        size="md"
+        busy={correctionBusy}
+        icon={<DocumentEdit20Regular />}
+        title={correctionEditing ? "Edit attendance correction" : "Request attendance correction"}
+        description={
+          correctionEditing?.status === "returned_for_correction"
+            ? "Your reviewer returned this request. Update it and resubmit it for approval."
+            : correctionEditing
+              ? "Update your draft correction request."
+              : "Create a correction request for an incorrect or missing attendance record."
+        }
+        footer={
+          <>
+            <Button
+              appearance="secondary"
+              type="button"
+              disabled={correctionBusy}
+              onClick={() => void saveCorrectionRequest("draft")}
+            >
+              {correctionSaveMode === "draft"
+                ? "Saving…"
                 : correctionEditing
-                  ? "Update your draft correction request."
-                  : "Create a correction request for an incorrect or missing attendance record."}
-            </DialogDescription>
-          </DialogHeader>
+                  ? "Save changes"
+                  : "Save as draft"}
+            </Button>
+            <Button
+              appearance="outline"
+              type="button"
+              disabled={correctionBusy}
+              onClick={() => closeCorrectionDialog(false)}
+            >
+              Close
+            </Button>
+            <Button
+              appearance="primary"
+              type="button"
+              disabled={correctionBusy}
+              onClick={() => void saveCorrectionRequest("submit")}
+            >
+              {correctionSaveMode === "submit"
+                ? "Submitting…"
+                : correctionEditing?.status === "returned_for_correction"
+                  ? "Save & resubmit"
+                  : correctionEditing
+                    ? "Save & submit"
+                    : "Create request"}
+            </Button>
+          </>
+        }
+      >
           {correctionEditing?.reviewerNote ? (
-            <div className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800 dark:border-orange-900/50 dark:bg-orange-950/40 dark:text-orange-300">
+            <div className="mb-4 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800 dark:border-orange-900/50 dark:bg-orange-950/40 dark:text-orange-300">
               <span className="font-medium">Reviewer note:</span> {correctionEditing.reviewerNote}
             </div>
           ) : null}
@@ -6266,44 +6298,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
               />
             </FormField>
           </div>
-          <DialogFooter className="sticky bottom-0 z-10 mt-auto border-t border-border bg-background py-3">
-            <Button
-              appearance="secondary"
-              type="button"
-              disabled={correctionBusy}
-              onClick={() => void saveCorrectionRequest("draft")}
-            >
-              {correctionSaveMode === "draft"
-                ? "Saving…"
-                : correctionEditing
-                  ? "Save changes"
-                  : "Save as draft"}
-            </Button>
-            <Button
-              appearance="outline"
-              type="button"
-              disabled={correctionBusy}
-              onClick={() => closeCorrectionDialog(false)}
-            >
-              Close
-            </Button>
-            <Button
-              appearance="primary"
-              type="button"
-              disabled={correctionBusy}
-              onClick={() => void saveCorrectionRequest("submit")}
-            >
-              {correctionSaveMode === "submit"
-                ? "Submitting…"
-                : correctionEditing?.status === "returned_for_correction"
-                  ? "Save & resubmit"
-                  : correctionEditing
-                    ? "Save & submit"
-                    : "Create request"}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       <RecordDetailsDialog
         open={detailsOpen}
@@ -6392,14 +6387,30 @@ export function AttendanceActivityView({ section }: { section: string }) {
         }
       />
 
-      <Dialog open={adjustmentDialogOpen} onOpenChange={setAdjustmentDialogOpen}>
-        <DialogPopup className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Adjust daily summary</DialogTitle>
-            <DialogDescription>
-              Apply a manual attendance adjustment while keeping the raw punches unchanged.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={adjustmentDialogOpen}
+        onOpenChange={setAdjustmentDialogOpen}
+        size="lg"
+        busy={adjustmentBusy}
+        icon={<Edit20Regular />}
+        title="Adjust daily summary"
+        description="Apply a manual attendance adjustment while keeping the raw punches unchanged."
+        footer={
+          <>
+            <Button appearance="secondary" type="button" onClick={() => setAdjustmentDialogOpen(false)}>
+              Close
+            </Button>
+            <Button
+              appearance="primary"
+              type="button"
+              disabled={adjustmentBusy}
+              onClick={() => void saveDailySummaryAdjustment()}
+            >
+              {adjustmentBusy ? "Saving..." : "Save adjustment"}
+            </Button>
+          </>
+        }
+      >
           <div className="grid gap-4">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-1.5 text-sm">
@@ -6506,26 +6517,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
               />
             </label>
           </div>
-          <DialogFooter>
-            <button
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-              type="button"
-              onClick={() => setAdjustmentDialogOpen(false)}
-            >
-              Close
-            </button>
-            <button
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium !text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-              type="button"
-              disabled={adjustmentBusy}
-              onClick={() => void saveDailySummaryAdjustment()}
-            >
-              {adjustmentBusy ? "Saving..." : "Save adjustment"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+      </AppDrawer>
+    </PageShell>
   )
 }
 

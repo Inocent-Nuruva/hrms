@@ -4,13 +4,18 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import { EmployeeProfileRequiredState } from "@/components/dashboard/employee-profile-required-state"
 import * as React from "react"
 import { RefreshCwIcon } from "lucide-react";
+import {
+  ArrowSwap20Regular,
+  CheckmarkCircle16Regular,
+  DocumentBulletList16Regular,
+  Warning16Regular,
+} from "@fluentui/react-icons"
+import { SelfServicePage, SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
+import { ProfileErrorState } from "@/components/dashboard/employee-profile/profile-kit"
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
-  CompactStatStrip,
-  HeroBand,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecordArray,
   formatDate,
@@ -115,40 +120,33 @@ export function MovementSelfView() {
   }
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      <HeroBand
-        eyebrow="My movements"
-        title="Assignment changes"
-        description={
-          canRecordMovements
-            ? "Your own promotions and transfers. Record changes for other employees from Movement operations."
-            : "Review transfers and promotions recorded for your profile, then acknowledge the ones that need it."
-        }
-        actions={
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/30 bg-white/10 px-3 text-sm font-medium text-white transition hover:bg-white/20 hover:text-white disabled:opacity-60"
-            onClick={() => void load()}
-            disabled={mounted ? loading : undefined}
-          >
-            {mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-            Refresh
-          </button>
-        }
-      />
-      {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
-          {error}
-        </div>
-      ) : null}
-      <CompactStatStrip
-        items={[
-          { label: "Movements", value: loading ? "…" : String(rows.length) },
-          { label: "Need acknowledgement", value: loading ? "…" : String(awaiting) },
-          { label: "Applied", value: loading ? "…" : String(applied) },
-        ]}
-      />
+    <SelfServicePage
+      icon={ArrowSwap20Regular}
+      title="My movements"
+      description={
+        canRecordMovements
+          ? "Your own promotions and transfers. Record changes for other employees from Movement operations."
+          : "Review transfers and promotions recorded for your profile, then acknowledge the ones that need it."
+      }
+      actions={
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+          onClick={() => void load()}
+          disabled={mounted ? loading : undefined}
+        >
+          {mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
+          Refresh
+        </button>
+      }
+      facts={[
+        { icon: <DocumentBulletList16Regular />, label: "Movements", value: loading ? "…" : String(rows.length) },
+        { icon: <Warning16Regular />, label: "Need acknowledgement", value: loading ? "…" : String(awaiting) },
+        { icon: <CheckmarkCircle16Regular />, label: "Applied", value: loading ? "…" : String(applied) },
+      ]}
+    >
+      <SelfServiceStack>
+      {error ? <ProfileErrorState message={error} onRetry={() => void load()} /> : null}
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         {loading && rows.length === 0 ? (
           <div className="flex items-center justify-center gap-2 px-3 py-10 text-sm text-muted-foreground">
@@ -236,6 +234,7 @@ export function MovementSelfView() {
           </div>
         )}
       </div>
-    </section>
+      </SelfServiceStack>
+    </SelfServicePage>
   )
 }

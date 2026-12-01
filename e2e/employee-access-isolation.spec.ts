@@ -42,7 +42,7 @@ test("employee can use personal pages but cannot open management routes", async 
   await page.goto(reports + "?tab=operations")
   if (reportsEnabled) {
     await expect(page.getByRole("heading", { name: "Reports & Analytics" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Operational reports" })).toHaveCount(0)
+    await expect(page.getByRole("tab", { name: "Operational reports" })).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Personal KPI results" })).toBeVisible()
   } else {
     await expect(page).not.toHaveURL(/\/dashboard\/operations\/reports(?:[/?]|$)/)

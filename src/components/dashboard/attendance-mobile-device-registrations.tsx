@@ -91,7 +91,7 @@ export function AttendanceMobileDeviceRegistrations({
     <section className="mb-4 grid gap-3 border-y border-border py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" data-icon-unboxed="">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" data-icon-unboxed="">
             <DeviceEq20Regular className="size-4" aria-hidden />
           </span>
           <div>

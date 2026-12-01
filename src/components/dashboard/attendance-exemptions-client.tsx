@@ -2,12 +2,14 @@
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ATTENDANCE_PAGE_STACK, AttendancePageHead } from "@/components/dashboard/attendance-ops-ui";
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell";
 
 import * as React from "react";
 import { Badge as FluentBadge, Button as FluentButton, Checkbox, MessageBar, MessageBarBody } from "@fluentui/react-components"
 ;
 import {
   ArrowClockwise20Regular,
+  PersonProhibited20Regular,
 } from "@fluentui/react-icons";
 import {
   listAttendanceExemptionCandidates,
@@ -165,11 +167,15 @@ export function AttendanceExemptionsClient() {
   };
 
   return (
-    <main className={ATTENDANCE_PAGE_STACK}>
+    <PageShell>
       <AttendancePageHead
-        section="Attendance operations"
         title="Exemptions"
         description="Exempt employees are never marked absent or late and receive no attendance alerts. Days they punch show as Present; other days show as Not Tracked. The exempt date must fall after the last closed payroll period."
+        icon={PersonProhibited20Regular}
+        stats={[
+          { label: "Suggested", value: candidates.length, tone: "warning" },
+          { label: "Exempt", value: exempt.length, tone: "info" },
+        ]}
         actions={
         <FluentButton
           aria-label="Refresh"
@@ -187,7 +193,7 @@ export function AttendanceExemptionsClient() {
         />
         }
       />
-
+      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
       {message ? (
         <MessageBar intent="success">
           <MessageBarBody>{message}</MessageBarBody>
@@ -294,6 +300,7 @@ export function AttendanceExemptionsClient() {
           ))}
         </div>
       </section>
-    </main>
+      </PageShellBody>
+    </PageShell>
   );
 }

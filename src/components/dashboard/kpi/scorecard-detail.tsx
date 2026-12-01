@@ -2,14 +2,15 @@
 
 import { KpiFluentInput } from "./kpi-fluent-fields";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
-import { Calculator20Regular, Copy20Regular } from "@fluentui/react-icons";
+import { ArrowLeft16Regular, Calculator20Regular, ClipboardTask20Regular, Copy20Regular } from "@fluentui/react-icons";
 import * as React from "react";
 import { KpiFluentButton } from "./kpi-fluent-button";
 import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session";
 import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
-import { ScorecardPerformanceReport } from "./scorecard-performance-report";
+import { ScorecardPerformanceReport, scorecardIdentifier } from "./scorecard-performance-report";
+import { KpiPage } from "./kpi-page-elements";
 import { formatReportNumber, formatReportPercent } from "./scorecard-report-model";
 import { KpiWorkflowGuidancePanel } from "./kpi-workflow-guidance";
 import { scorecardEmployeeNames } from "./scorecard-subject-names";
@@ -133,8 +134,8 @@ export function ScorecardDetail({
   }
   if (!scorecardsEnabled)
     return <p className="p-6">Scorecards are disabled in this environment.</p>;
-  return (
-    <div className="space-y-4 pb-5 pt-3">
+  const content = (
+    <div className="flex min-w-0 flex-col gap-6">
       {loading && <p>Loading scorecard…</p>}
       {error && <p role="alert" className="border-l-4 border-destructive bg-card p-3 text-destructive">{error}</p>}
       {notice && <p role="status" className="border-l-4 border-[var(--success)] bg-card p-3">{notice}</p>}
@@ -142,8 +143,6 @@ export function ScorecardDetail({
         <ScorecardPerformanceReport
           card={card}
           owner={card.subjectType === "employee" ? employeeName || (personal ? "You" : `Employee #${card.subjectId}`) : `${card.subjectType.replaceAll("_", " ")} #${card.subjectId}`}
-          personal={personal}
-          embedded={embedded}
           workflow={!embedded ? <KpiWorkflowGuidancePanel recordKind="scorecard" recordId={id} /> : undefined}
           actions={<>
             {canEdit && card.status !== "archived" && (
@@ -313,5 +312,27 @@ export function ScorecardDetail({
         </>
       )}
     </div>
+  );
+  // Inside a drawer the drawer header carries the title; on the page the shell does.
+  if (embedded) return content;
+  return (
+    <KpiPage
+      personal={personal}
+      icon={ClipboardTask20Regular}
+      title={card?.currentVersion.name ?? "Scorecard"}
+      description={card ? scorecardIdentifier(card) : undefined}
+      back={{ href: "/dashboard/me/scorecards", label: "My scorecards" }}
+      actions={personal ? undefined : (
+        <Link
+          href="/dashboard/kpi/scorecards"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          <ArrowLeft16Regular aria-hidden="true" />
+          Scorecards
+        </Link>
+      )}
+    >
+      {content}
+    </KpiPage>
   );
 }

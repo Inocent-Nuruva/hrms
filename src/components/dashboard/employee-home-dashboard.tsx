@@ -1,5 +1,6 @@
 "use client"
 
+import { IconBadge } from "@/components/ui/icon-badge"
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { useDashboardHeroBackground } from "@/hooks/use-dashboard-hero-background"
 
@@ -28,14 +29,7 @@ import {
   Card,
   CardContent,
 } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogPopup,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
   getEmployeeDashboard,
   getMyDashboard,
@@ -73,7 +67,7 @@ import {
   redirectToLogin,
 } from "@/lib/session-client"
 import { cn } from "@/lib/utils"
-import { pageBleedClass, heroPanelClass } from "@/components/dashboard/talent-visuals"
+import { heroPanelClass } from "@/components/dashboard/talent-visuals"
 import { ROUTES } from "@/utils/constants"
 import { asRecord, readString } from "@/utils/token-utils"
 
@@ -2216,11 +2210,11 @@ export function EmployeeDashboardView({
 
   if (!isEmployeeDashboardData(dashboardData)) {
     return (
-      <Card className="rounded-2xl border border-destructive/30 bg-card">
+      <Card className="rounded-lg border border-destructive/30 bg-card">
         <CardContent className="py-10">
           <div className="space-y-3">
             <p className="text-sm font-medium text-destructive">Dashboard payload error</p>
-            <pre className="overflow-x-auto rounded-xl bg-muted/50 p-3 text-xs text-foreground whitespace-pre-wrap">
+            <pre className="overflow-x-auto rounded-lg bg-muted/50 p-3 text-xs text-foreground whitespace-pre-wrap">
               {formatDashboardPayloadError(dashboardData)}
             </pre>
           </div>
@@ -2492,15 +2486,15 @@ export function EmployeeDashboardView({
 
   return (
     <motion.div
-      className="space-y-2"
+      className="flex min-w-0 flex-col gap-4"
       variants={dashboardStagger}
       initial="hidden"
       animate="show"
     >
-      {/* Hero — primary card with labeled identity */}
+      {/* Hero — full-width welcome card with labeled identity */}
       <motion.div
         variants={dashboardItem}
-        className={cn(heroPanelClass, pageBleedClass, "overflow-visible !pt-3")}
+        className={cn(heroPanelClass, "overflow-visible rounded-lg border border-border !pt-3")}
         style={{ backgroundColor: dashboardCardBackground }}
       >
         <WelcomeCardBackground background={sharedBackground} />
@@ -2611,9 +2605,9 @@ export function EmployeeDashboardView({
             </motion.div>
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className={cn("text-xl font-semibold tracking-tight md:text-2xl", isDynamicDashboardCard ? "text-foreground" : "text-white")}>
+                <h1 className={cn("text-xl font-semibold tracking-tight md:text-2xl", isDynamicDashboardCard ? "text-foreground" : "text-white")}>
                   <AnimatedGreetingName name={fullName} />
-                </h2>
+                </h1>
                 <FluentBadge
                   appearance="tint"
                   color={employmentStatus.toLowerCase() === "active" ? "success" : "informative"}
@@ -2710,10 +2704,8 @@ export function EmployeeDashboardView({
             }
             barClassName="bg-amber-500"
           >
-            <div className="flex items-center gap-3 px-3 py-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400" data-icon-unboxed="">
-                <BadgeCheck className="size-4" />
-              </div>
+            <div className="flex items-center gap-3 px-4 py-4">
+              <IconBadge icon={BadgeCheck} size="md" tone="warning" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-foreground">
                   {pendingProfileChangeCount} pending change request{pendingProfileChangeCount === 1 ? "" : "s"}
@@ -2729,10 +2721,10 @@ export function EmployeeDashboardView({
 
       {/* Leave balances — full width */}
       <motion.div variants={dashboardItem}>
-        <section aria-labelledby="leave-balances-title">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-2">
+        <section aria-labelledby="leave-balances-title" className="rounded-lg border border-border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
             <div className="flex min-w-0 items-center gap-2.5">
-              <CalendarClock20Regular aria-hidden="true" className="shrink-0 text-primary" />
+              <IconBadge icon={CalendarClock20Regular} size="sm" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 id="leave-balances-title" className="text-sm font-semibold text-foreground">Leave balances</h2>
@@ -2816,10 +2808,10 @@ export function EmployeeDashboardView({
       </motion.div>
 
       <motion.div variants={dashboardItem}>
-        <section aria-labelledby="payroll-summary-title">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-2">
+        <section aria-labelledby="payroll-summary-title" className="rounded-lg border border-border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
             <div className="flex items-center gap-2.5">
-              <Wallet20Regular aria-hidden="true" className="shrink-0 text-primary" />
+              <IconBadge icon={Wallet20Regular} size="sm" />
               <div>
                 <h2 id="payroll-summary-title" className="text-sm font-semibold text-foreground">Payroll</h2>
               </div>
@@ -2839,26 +2831,26 @@ export function EmployeeDashboardView({
           </div>
           {latestPayslip ? (
             <div className="grid gap-3 px-3 py-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-xl bg-muted/40 px-3 py-3">
+              <div className="rounded-lg bg-muted/40 px-3 py-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Period
                 </p>
                 <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipPeriod}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{latestPayslipStatus}</p>
               </div>
-              <div className="rounded-xl bg-muted/40 px-3 py-3">
+              <div className="rounded-lg bg-muted/40 px-3 py-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Net pay
                 </p>
                 <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipNet}</p>
               </div>
-              <div className="rounded-xl bg-muted/40 px-3 py-3">
+              <div className="rounded-lg bg-muted/40 px-3 py-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Gross pay
                 </p>
                 <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipGross}</p>
               </div>
-              <div className="rounded-xl bg-muted/40 px-3 py-3">
+              <div className="rounded-lg bg-muted/40 px-3 py-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Available payslips
                 </p>
@@ -2879,12 +2871,12 @@ export function EmployeeDashboardView({
         </section>
       </motion.div>
 
-      <div className="grid grid-cols-1 gap-2">
+      <div className="grid grid-cols-1 gap-4">
         <motion.div variants={dashboardItem}>
-          <section aria-labelledby="attendance-trend-title">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-2">
+          <section aria-labelledby="attendance-trend-title" className="rounded-lg border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
               <div className="flex items-center gap-2.5">
-                <Clock20Regular aria-hidden="true" className="shrink-0 text-primary" />
+                <IconBadge icon={Clock20Regular} size="sm" />
                 <div>
                   <h2 id="attendance-trend-title" className="text-sm font-semibold text-foreground">Attendance trend</h2>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">{attendanceFromDate && attendanceToDate ? `${formatCompactDate(attendanceFromDate)} – ${formatCompactDate(attendanceToDate)}` : "Last 30 days"}</p>
@@ -2925,10 +2917,10 @@ export function EmployeeDashboardView({
         </motion.div>
 
         <motion.div variants={dashboardItem}>
-          <section aria-labelledby="weekly-schedule-title">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-2">
+          <section aria-labelledby="weekly-schedule-title" className="rounded-lg border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
               <div className="flex items-center gap-2.5">
-                <CalendarClock20Regular aria-hidden="true" className="shrink-0 text-primary" />
+                <IconBadge icon={CalendarClock20Regular} size="sm" />
                 <div>
                   <h2 id="weekly-schedule-title" className="text-sm font-semibold text-foreground">This week</h2>
                 </div>
@@ -3004,11 +2996,11 @@ export function EmployeeDashboardView({
       </div>
 
       {/* Manager (left) + Employment (right) — same card design */}
-      <div className="grid gap-2 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <motion.div variants={dashboardItem}>
-          <section aria-labelledby="manager-title" className="h-full px-4 pt-2">
+          <section aria-labelledby="manager-title" className="h-full rounded-lg border border-border bg-card px-4 pt-4">
             <div className="flex items-center gap-2.5">
-              <PersonInfo20Regular aria-hidden="true" className="text-primary" />
+              <IconBadge icon={PersonInfo20Regular} size="sm" />
               <div>
                 <h2 id="manager-title" className="text-sm font-semibold text-foreground">Your manager</h2>
                 <p className="text-[11px] text-muted-foreground">Reporting line</p>
@@ -3064,9 +3056,9 @@ export function EmployeeDashboardView({
         </motion.div>
 
         <motion.div variants={dashboardItem}>
-          <section aria-labelledby="employment-title" className="h-full px-4 pt-2">
+          <section aria-labelledby="employment-title" className="h-full rounded-lg border border-border bg-card px-4 pt-4 pb-4">
             <div className="flex min-h-9 items-center gap-2.5">
-              <Briefcase20Regular aria-hidden="true" className="text-primary" />
+              <IconBadge icon={Briefcase20Regular} size="sm" />
               <h2 id="employment-title" className="text-sm font-semibold text-foreground">Employment</h2>
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-5 sm:grid-cols-3">
@@ -3495,7 +3487,7 @@ export function EmployeeHomeDashboard() {
 
   if (loading) {
     return (
-      <Card className="rounded-2xl border border-border bg-card">
+      <Card className="mt-4 rounded-lg border border-border bg-card sm:mt-6">
         <CardContent className="flex flex-col items-center justify-center gap-4 py-10">
           <FluentLoadingIndicator size="large" />
           <p className="text-sm text-muted-foreground">Loading your dashboard...</p>
@@ -3507,11 +3499,11 @@ export function EmployeeHomeDashboard() {
   if (error) {
     const sessionEnded = /session has expired|session ended|signed in on another device|sign in again/i.test(error)
     return (
-      <Card className="rounded-2xl border border-destructive/30 bg-card">
+      <Card className="mt-4 rounded-lg border border-destructive/30 bg-card sm:mt-6">
         <CardContent className="py-10">
           <div className="space-y-3">
             <p className="text-sm font-medium text-destructive">Dashboard error</p>
-            <pre className="overflow-x-auto rounded-xl bg-muted/50 p-3 text-xs text-foreground whitespace-pre-wrap">
+            <pre className="overflow-x-auto rounded-lg bg-muted/50 p-3 text-xs text-foreground whitespace-pre-wrap">
               {error}
             </pre>
             {sessionEnded ? (
@@ -3851,10 +3843,10 @@ export function EmployeeHomeDashboard() {
     !isAdmin && !showOnboardingDialog && !profileBannerDismissed && pendingItems.length > 0
 
   return (
-    <>
+    <div className="flex min-w-0 flex-col gap-4 pt-4 pb-6 sm:pt-6 lg:pb-10">
       {showMissingProfileBanner ? (
-        <section aria-labelledby="profile-completion-title" className={cn(pageBleedClass, "relative mb-0 flex flex-col gap-3 border border-border border-l-2 border-l-primary bg-card p-4 pr-12 sm:flex-row sm:items-center sm:gap-4")}>
-          <PersonInfo20Regular aria-hidden="true" className="hidden shrink-0 text-primary sm:block" style={{ width: 28, height: 28 }} />
+        <section aria-labelledby="profile-completion-title" className="relative mb-0 flex flex-col gap-3 rounded-lg border border-border border-l-2 border-l-primary bg-card p-4 pr-12 sm:flex-row sm:items-center sm:gap-4">
+          <IconBadge icon={PersonInfo20Regular} size="md" className="hidden sm:inline-flex" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h2 id="profile-completion-title" className="text-sm font-semibold text-card-foreground">
@@ -3912,34 +3904,45 @@ export function EmployeeHomeDashboard() {
         payslips={payslips}
       />
 
-      <Dialog open={showOnboardingDialog} onOpenChange={(open) => { if (!open) handleCloseOnboardingDialog() }}>
-        <DialogPopup
-          from="bottom"
-          showCloseButton={false}
-          className="profile-completion-drawer max-w-2xl overflow-hidden bg-background"
-          bodyClassName="!h-full !max-h-none !min-h-0 !flex-1 !gap-0 !overflow-hidden !p-0"
-        >
-            <DialogHeader className="!m-0 shrink-0 border-b border-border !px-4 !py-4 sm:!px-5">
-              <div className="flex flex-wrap items-start gap-2.5">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15" data-icon-unboxed="">
-                  <UserCheck className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <DialogTitle className="text-base font-semibold tracking-tight text-foreground">
-                    {isStillOnboarding ? "Complete your onboarding" : "Complete your profile"}
-                  </DialogTitle>
-                  <DialogDescription className="mt-0.5 max-w-2xl text-[11px] leading-snug text-muted-foreground sm:text-xs">
-                    {isStillOnboarding
-                      ? "Add the remaining details so HR can finish setting up your employee account."
-                      : "Complete the remaining sections now, or finish later. We’ll remind you next time you sign in."}
-                  </DialogDescription>
-                </div>
-                <span className="shrink-0 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                  {pendingItems.length} remaining
-                </span>
-              </div>
-
-              <div className="mt-2.5 rounded-lg border border-border/80 bg-muted/30 px-3 py-2">
+      <AppDrawer
+        open={showOnboardingDialog}
+        onOpenChange={(open) => { if (!open) handleCloseOnboardingDialog() }}
+        size="md"
+        busy={isSaving}
+        icon={<UserCheck />}
+        title={isStillOnboarding ? "Complete your onboarding" : "Complete your profile"}
+        description={isStillOnboarding
+          ? "Add the remaining details so HR can finish setting up your employee account."
+          : "Complete the remaining sections now, or finish later. We’ll remind you next time you sign in."}
+        headerAside={
+          <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            {pendingItems.length} remaining
+          </span>
+        }
+        className="profile-completion-drawer"
+        footer={
+          <>
+              <Button data-dashboard-action="true"
+                variant="outline"
+                onClick={handleCloseOnboardingDialog} 
+                className="h-9 px-4 text-sm"
+              >
+                Finish later
+              </Button>
+              {!isStillOnboarding ? (
+                <Button
+      data-dashboard-action="true"
+                  onClick={handleCloseOnboardingDialog}
+                  className="h-9 px-5 text-sm"
+                >
+                  {fillingItemKey ? "Close" : "Continue to dashboard"}
+                </Button>
+              ) : null}
+          </>
+        }
+      >
+            <div className="touch-pan-y">
+              <div className="mb-4 rounded-lg border border-border/80 bg-muted/30 px-3 py-2">
                 <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] text-foreground">
                   <span className="font-semibold">Profile progress</span>
                   <span className="font-semibold tabular-nums text-muted-foreground">
@@ -3953,9 +3956,6 @@ export function EmployeeHomeDashboard() {
                   />
                 </div>
               </div>
-            </DialogHeader>
-
-            <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-3.5">
               {pendingItems.length === 0 && !fillingItemKey ? (
                 <div className="py-5 text-center">
                   {isStillOnboarding ? (
@@ -4028,9 +4028,7 @@ export function EmployeeHomeDashboard() {
                     <div className="min-w-0 p-2.5 sm:p-3">
                       <div className="mb-2 flex items-start justify-between gap-2 border-b border-border pb-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-primary/15 [&_svg]:size-4" data-icon-unboxed="">
-                            {currentFillingItem.icon}
-                          </div>
+                          <IconBadge size="sm">{currentFillingItem.icon}</IconBadge>
                           <div className="min-w-0">
                             <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-primary">Profile details</p>
                             <div className="text-[13px] font-semibold leading-tight tracking-tight text-foreground">{currentFillingItem.label}</div>
@@ -4230,7 +4228,7 @@ export function EmployeeHomeDashboard() {
                                 }))}
                               />
                             ) : field.type === "file" ? (
-                              <div className="mt-1 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-950">
+                              <div className="mt-1 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-950">
                                 <Input
                                   type="file"
                                   onChange={(e) => {
@@ -4406,9 +4404,7 @@ export function EmployeeHomeDashboard() {
                         onClick={() => startFilling(item.key)}
                         className="group flex min-h-12 w-full items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-left transition hover:border-primary/30 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       >
-                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary transition [&_svg]:size-4" data-icon-unboxed="">
-                            {item.icon}
-                        </div>
+                        <IconBadge size="sm">{item.icon}</IconBadge>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] font-semibold leading-tight tracking-tight text-foreground">
                             {item.label}
@@ -4433,28 +4429,8 @@ export function EmployeeHomeDashboard() {
                 </div>
               )}
             </div>
-
-            <DialogFooter className="!m-0 shrink-0 border-t border-border bg-background px-4 py-3 sm:px-5">
-              <Button data-dashboard-action="true"
-                variant="outline"
-                onClick={handleCloseOnboardingDialog} 
-                className="h-9 px-4 text-sm"
-              >
-                Finish later
-              </Button>
-              {!isStillOnboarding ? (
-                <Button
-      data-dashboard-action="true"
-                  onClick={handleCloseOnboardingDialog}
-                  className="h-9 px-5 text-sm"
-                >
-                  {fillingItemKey ? "Close" : "Continue to dashboard"}
-                </Button>
-              ) : null}
-            </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </>
+      </AppDrawer>
+    </div>
   )
 }
 

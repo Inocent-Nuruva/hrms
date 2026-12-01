@@ -24,6 +24,22 @@ import { SearchToggleField } from "@/components/common/search-toggle-field";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { IconBadge } from "@/components/ui/icon-badge";
+import {
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+} from "@/components/dashboard/page-shell";
+import {
+  ProfileRecordViewToggle,
+  type ProfileRecordView,
+} from "@/components/dashboard/employee-profile/profile-record-views";
+import {
+  readStorage,
+  subscribeStorage,
+  writeStorageBatch,
+} from "@/lib/local-storage-store";
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
@@ -539,7 +555,27 @@ function memberPermissionIds(row: AdminRecord) {
   return collectAssignmentIds(membership, ["direct_permissions", "directPermissions"]);
 }
 
+const DIRECTORY_VIEW_STORAGE_KEY = "hrms.companies.directoryView";
+
+/** Card/List choice for the company directory, remembered per browser. */
+function useDirectoryView(): [ProfileRecordView, (view: ProfileRecordView) => void] {
+  const view = React.useSyncExternalStore(
+    subscribeStorage,
+    () => (readStorage(DIRECTORY_VIEW_STORAGE_KEY) === "cards" ? "cards" : "list"),
+    () => "list" as const,
+  );
+  const setView = React.useCallback((next: ProfileRecordView) => {
+    try {
+      writeStorageBatch({ [DIRECTORY_VIEW_STORAGE_KEY]: next });
+    } catch {
+      // Storage blocked: the choice simply isn't remembered.
+    }
+  }, []);
+  return [view, setView];
+}
+
 export function CompaniesView() {
+  const [directoryView, setDirectoryView] = useDirectoryView();
   const searchParams = useSearchParams();
   const actor = useDashboardActor();
   const { switchCompany } = useAuth();
@@ -1485,19 +1521,42 @@ export function CompaniesView() {
   }
 
   return (
-    <div className="space-y-4">
-      {!isPlatformScope ? (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <div className="rounded-xl border border-border/70 bg-card p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold text-foreground">
-                  Current Company
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  Active company context and onboarding readiness.
-                </p>
-              </div>
+    <>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title={isPlatformScope ? "Tenant companies" : "Company"}
+        description={
+          isPlatformScope
+            ? "Create and maintain tenants, or enter a company to work in its own dashboard context."
+            : "Active company context, onboarding readiness and company members."
+        }
+        icon={Building2}
+        stats={
+          isPlatformScope
+            ? canListPlatformCompanies
+              ? [{ label: "Companies", value: rows.length }]
+              : undefined
+            : [{ label: "Members", value: members.length }]
+        }
+        actions={
+          !isPlatformScope || (canListPlatformCompanies && canCreateCompanies) ? (
+            <>
+              {canListPlatformCompanies && canCreateCompanies ? (
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+                  onClick={() => {
+                    setError(null);
+                    setSuccessMessage(null);
+                    setShowCreateCompany(true);
+                  }}
+                  disabled={saving}
+                >
+                  <Plus className="size-4" />
+                  Create company
+                </button>
+              ) : null}
+              {!isPlatformScope ? (
               <button
                 type="button"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-primary transition hover:bg-slate-50 disabled:opacity-60"
@@ -1510,6 +1569,24 @@ export function CompaniesView() {
                   className={`size-3.5 text-primary ${loading ? "animate-spin" : ""}`}
                 />
               </button>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
+      <PageShellBody className="flex flex-col gap-6">
+      {!isPlatformScope ? (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <section className="rounded-xl border border-border/70 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-foreground">
+                  Current Company
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Active company context and onboarding readiness.
+                </p>
+              </div>
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1540,13 +1617,13 @@ export function CompaniesView() {
                 </p>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="rounded-xl border border-border/70 bg-card p-4">
+          <section className="rounded-xl border border-border/70 bg-card p-4">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold text-foreground">
+              <h2 className="text-base font-semibold text-foreground">
                 Current Company Users
-              </h3>
+              </h2>
               <p className="text-sm text-muted-foreground">
                 Add an existing platform user to the active company and
                 optionally seed roles.
@@ -1627,17 +1704,15 @@ export function CompaniesView() {
                 <p className="text-sm text-rose-600">{membersError}</p>
               ) : null}
             </div>
-          </div>
+          </section>
         </div>
       ) : null}
 
       {canListPlatformCompanies ? (
-        <div className="border border-border/70 bg-card p-4 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-start gap-3">
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center border border-primary/20 bg-primary/10 text-primary" data-icon-unboxed="">
-                <Building2 className="size-5" />
-              </div>
+        <section className="min-w-0">
+          {!isPlatformScope ? (
+            <div className="mb-4 flex min-w-0 items-start gap-3">
+              <IconBadge icon={Building2} size="md" />
               <div>
                 <h2 className="text-lg font-semibold text-foreground">
                   Tenant companies
@@ -1648,22 +1723,7 @@ export function CompaniesView() {
                 </p>
               </div>
             </div>
-            {canCreateCompanies ? (
-              <button
-                type="button"
-                className="ml-auto inline-flex h-9 items-center gap-1.5 bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
-                onClick={() => {
-                  setError(null);
-                  setSuccessMessage(null);
-                  setShowCreateCompany(true);
-                }}
-                disabled={saving}
-              >
-                <Plus className="size-4" />
-                Create company
-              </button>
-            ) : null}
-          </div>
+          ) : null}
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <SearchToggleField
@@ -1687,17 +1747,25 @@ export function CompaniesView() {
             itemsPerPage={20}
             loading={loading}
             storageKey="companies"
+            layout={directoryView === "cards" ? "cards" : "auto"}
+            toolbarActions={
+              <ProfileRecordViewToggle
+                view={directoryView}
+                onChange={setDirectoryView}
+                label="Companies"
+              />
+            }
           />
-        </div>
+        </section>
       ) : error ? (
         <p className="text-sm text-rose-600">{error}</p>
       ) : null}
 
       {!isPlatformScope ? (
-        <div className="rounded-xl border border-border/70 bg-card p-4">
-          <h3 className="mb-3 text-base font-semibold text-foreground">
+        <section className="rounded-xl border border-border/70 bg-card p-4">
+          <h2 className="mb-3 text-base font-semibold text-foreground">
             Active Company Members
-          </h3>
+          </h2>
           <ResizableTable
             title="Current company users"
             data={members}
@@ -1706,31 +1774,48 @@ export function CompaniesView() {
             loading={loading}
             storageKey="current-company-users"
           />
-        </div>
+        </section>
       ) : null}
+      </PageShellBody>
+    </PageShell>
 
-      {showCreateCompany ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-company-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-border bg-background p-5 shadow-xl"
-          >
-            <div>
-              <h3
-                id="create-company-title"
-                className="text-lg font-semibold text-foreground"
+      <AppDrawer
+        open={showCreateCompany}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowCreateCompany(false);
+            setError(null);
+          }
+        }}
+        title="Create company"
+        description="Create the tenant and the administrator who will complete its setup."
+        icon={<Building2 />}
+        busy={saving}
+        footer={
+          <>
+              <button
+                type="button"
+                className="rounded-md border border-border px-3 py-2 text-sm"
+                disabled={saving}
+                onClick={() => {
+                  setShowCreateCompany(false);
+                  setError(null);
+                }}
               >
-                Create company
-              </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Create the tenant and the administrator who will complete its
-                setup.
-              </p>
-            </div>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+                disabled={saving}
+                onClick={() => void submitCreateCompany()}
+              >
+                {saving ? "Creating..." : "Create company"}
+              </button>
+          </>
+        }
+      >
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField label="Company name" className="sm:col-span-2">
                 <Input
                   autoFocus
@@ -1852,14 +1937,28 @@ export function CompaniesView() {
             {error ? (
               <p className="mt-3 text-sm text-rose-600">{error}</p>
             ) : null}
+      </AppDrawer>
 
-            <div className="mt-5 flex justify-end gap-2">
+      <AppDrawer
+        open={Boolean(editingCompany)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingCompany(null);
+            setEditingCompanyId(null);
+            setError(null);
+          }
+        }}
+        title="Edit Company"
+        icon={<Building2 />}
+        busy={saving}
+        footer={
+          <>
               <button
                 type="button"
-                className="border border-border px-3 py-2 text-sm"
-                disabled={saving}
+                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted"
                 onClick={() => {
-                  setShowCreateCompany(false);
+                  setEditingCompany(null);
+                  setEditingCompanyId(null);
                   setError(null);
                 }}
               >
@@ -1867,33 +1966,15 @@ export function CompaniesView() {
               </button>
               <button
                 type="button"
-                className="bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+                className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={saving}
-                onClick={() => void submitCreateCompany()}
+                onClick={() => void saveCompany()}
               >
-                {saving ? "Creating..." : "Create company"}
+                {saving ? "Saving..." : "Save"}
               </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {editingCompany ? (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-company-title"
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden border border-border bg-background shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h3
-              id="edit-company-title"
-              className="shrink-0 px-4 pt-4 text-lg font-semibold text-foreground"
-            >
-              Edit Company
-            </h3>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          </>
+        }
+      >
               <div className="grid gap-3">
                 <FormField label="Name">
                   <Input
@@ -1936,39 +2017,40 @@ export function CompaniesView() {
               {error ? (
                 <p className="mt-3 text-sm text-rose-600">{error}</p>
               ) : null}
-            </div>
-            <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3">
+      </AppDrawer>
+
+      <AppDrawer
+        open={Boolean(editingMember)}
+        onOpenChange={(open) => {
+          if (!open) setEditingMember(null);
+        }}
+        size="lg"
+        title={`Manage Access: ${editingMember ? currentCompanyUserLabel(editingMember) : ""}`}
+        icon={<KeyRound />}
+        busy={saving}
+        footer={
+          <>
               <button
                 type="button"
-                className="inline-flex h-9 cursor-pointer items-center border border-border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted"
-                onClick={() => {
-                  setEditingCompany(null);
-                  setEditingCompanyId(null);
-                  setError(null);
-                }}
+                className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+                onClick={() => setEditingMember(null)}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                className="inline-flex h-9 cursor-pointer items-center bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60"
                 disabled={saving}
-                onClick={() => void saveCompany()}
+                onClick={() => void saveMemberAccess()}
               >
-                {saving ? "Saving..." : "Save"}
+                {saving ? "Saving..." : "Save Access"}
               </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {editingMember ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Manage Access: {currentCompanyUserLabel(editingMember)}
-            </h3>
-            <label className="mt-3 grid gap-1 text-sm">Find a permission
+          </>
+        }
+      >
+        {editingMember ? (
+          <>
+            <label className="grid gap-1 text-sm">Find a permission
               <Input type="search" value={grantSearch} onChange={event => setGrantSearch(event.target.value)} />
             </label>
             <details className="mt-2 text-sm"><summary>Effective permissions in this company</summary>
@@ -2075,27 +2157,9 @@ export function CompaniesView() {
             {membersError ? (
               <p className="mt-3 text-sm text-rose-600">{membersError}</p>
             ) : null}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-                onClick={() => setEditingMember(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60"
-                disabled={saving}
-                onClick={() => void saveMemberAccess()}
-              >
-                {saving ? "Saving..." : "Save Access"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(pendingStatusChange)}
@@ -2138,6 +2202,6 @@ export function CompaniesView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

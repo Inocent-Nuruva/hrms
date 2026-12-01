@@ -2,7 +2,8 @@
 
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import * as React from "react";
-import { RefreshCwIcon, UploadIcon } from "lucide-react";
+import { PlugZap, RefreshCwIcon, UploadIcon } from "lucide-react";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import { DateInput } from "@/components/ui/date-input";
@@ -14,7 +15,6 @@ import { FluentSelect } from "@/components/ui/fluent-select";
 import {
   MetricTile,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecord,
   prettify,
@@ -256,31 +256,28 @@ export function FinanceIntegrationsView() {
   );
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Bank, ERP, and loan migration</h1>
-          <p className="text-sm text-muted-foreground">
-            File exchange works today. Direct connections are ready but stay off until credentials are entered and tested in sandbox.
-          </p>
-        </div>
-        <button type="button" className={secondaryButtonClass} disabled={loading} onClick={() => void load()}>
-          {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-          Refresh
-        </button>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-4">
-        <MetricTile label="ERP mode" value={prettify(readString(settings, ["erp_mode"], "OFF"))} />
-        <MetricTile label="Bank mode" value={prettify(readString(settings, ["bank_mode"], "OFF"))} />
-        <MetricTile label="Unmapped GL roles" value={unmapped.length} />
-        <MetricTile
-          label="Failed transmissions"
-          value={logs.filter((log) => ["FAILED", "ABANDONED"].includes(readString(log, ["status"]))).length}
-        />
-      </div>
-
+    <PageShell>
+      <PageShellHeader
+        icon={PlugZap}
+        title="Bank, ERP, and loan migration"
+        description="File exchange works today. Direct connections are ready but stay off until credentials are entered and tested in sandbox."
+        stats={[
+          { label: "ERP mode", value: prettify(readString(settings, ["erp_mode"], "OFF")) },
+          { label: "Bank mode", value: prettify(readString(settings, ["bank_mode"], "OFF")) },
+          { label: "Unmapped GL roles", value: unmapped.length, tone: unmapped.length ? "warning" : "default" },
+          {
+            label: "Failed transmissions",
+            value: logs.filter((log) => ["FAILED", "ABANDONED"].includes(readString(log, ["status"]))).length,
+          },
+        ]}
+        actions={
+          <button type="button" className={secondaryButtonClass} disabled={loading} onClick={() => void load()}>
+            {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
+            Refresh
+          </button>
+        }
+      />
+      <PageShellBody className="space-y-4">
       <Card
         title="Connection settings"
         description="Credentials are stored encrypted and never shown again. Enter them as JSON, e.g. {&quot;token&quot;: &quot;...&quot;}; type CLEAR to remove them."
@@ -585,6 +582,7 @@ export function FinanceIntegrationsView() {
           )}
         </div>
       </Card>
-    </section>
+      </PageShellBody>
+    </PageShell>
   );
 }

@@ -6,25 +6,15 @@ import { Input } from "@/components/ui/input"
 import * as React from "react"
 import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { BuildingRegular } from "@fluentui/react-icons"
-import {
-  Avatar,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-  createTableColumn,
-  useTableFeatures,
-  useTableSort,
-  type TableColumnDefinition,
-  type TableColumnId,
-} from "@fluentui/react-components"
+import { Avatar } from "@fluentui/react-components"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { Textarea } from "@/components/ui/textarea"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/dashboard/employee-profile/profile-record-views"
+import { readStorage, subscribeStorage, writeStorageBatch } from "@/lib/local-storage-store"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 
 import {
@@ -157,168 +147,6 @@ function userLabel(row: AdminRecord) {
   return id === null ? "Unknown user" : `User #${id}`
 }
 
-type BranchItem = {
-  key: string
-  name: string
-  code: string
-  country: string
-  city: string
-  status: string
-  row: AdminRecord
-}
-
-const branchColumns: TableColumnDefinition<BranchItem>[] = [
-  createTableColumn<BranchItem>({
-    columnId: "name",
-    compare: (a, b) => a.name.localeCompare(b.name),
-  }),
-  createTableColumn<BranchItem>({
-    columnId: "code",
-    compare: (a, b) => a.code.localeCompare(b.code),
-  }),
-  createTableColumn<BranchItem>({
-    columnId: "country",
-    compare: (a, b) => a.country.localeCompare(b.country),
-  }),
-  createTableColumn<BranchItem>({
-    columnId: "city",
-    compare: (a, b) => a.city.localeCompare(b.city),
-  }),
-  createTableColumn<BranchItem>({
-    columnId: "status",
-    compare: (a, b) => a.status.localeCompare(b.status),
-  }),
-]
-
-function BranchDirectoryTable({
-  rows,
-  canUpdate,
-  canDelete,
-  canAccess,
-  saving,
-  onEdit,
-  onAccess,
-  onDelete,
-}: {
-  rows: AdminRecord[]
-  canUpdate: boolean
-  canDelete: boolean
-  canAccess: boolean
-  saving: boolean
-  onEdit: (row: AdminRecord) => void
-  onAccess: (row: AdminRecord) => void
-  onDelete: (row: AdminRecord) => void
-}) {
-  const items = React.useMemo<BranchItem[]>(
-    () =>
-      rows.map((row, index) => ({
-        key: String(readNumber(row, ["id"]) ?? index),
-        name: readString(row, ["name"]),
-        code: readString(row, ["code"]),
-        country: readString(row, ["country"]),
-        city: readString(row, ["city"]),
-        status: readString(row, ["status"]),
-        row,
-      })),
-    [rows],
-  )
-  const {
-    getRows,
-    sort: { getSortDirection, toggleColumnSort, sort },
-  } = useTableFeatures(
-    { columns: branchColumns, items },
-    [useTableSort({ defaultSortState: { sortColumn: "name", sortDirection: "ascending" } })],
-  )
-  const headerSortProps = (columnId: TableColumnId) => ({
-    onClick: (event: React.MouseEvent) => {
-      toggleColumnSort(event, columnId)
-    },
-    sortDirection: getSortDirection(columnId),
-  })
-  const sortedRows = sort(getRows())
-
-  return (
-    <Table sortable aria-label="Branches" style={{ minWidth: "640px" }}>
-      <TableHeader>
-        <TableRow>
-          <TableHeaderCell {...headerSortProps("name")}>Name</TableHeaderCell>
-          <TableHeaderCell {...headerSortProps("code")}>Code</TableHeaderCell>
-          <TableHeaderCell {...headerSortProps("country")}>Country</TableHeaderCell>
-          <TableHeaderCell {...headerSortProps("city")}>City</TableHeaderCell>
-          <TableHeaderCell {...headerSortProps("status")}>Status</TableHeaderCell>
-          <TableHeaderCell>Actions</TableHeaderCell>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {sortedRows.map(({ item }) => (
-          <TableRow key={item.key}>
-            <TableCell>
-              <TableCellLayout media={<BuildingRegular />}>
-                {item.name}
-              </TableCellLayout>
-            </TableCell>
-            <TableCell>{item.code}</TableCell>
-            <TableCell>{item.country}</TableCell>
-            <TableCell>{item.city}</TableCell>
-            <TableCell>
-              <TableCellLayout
-                media={
-                  <Avatar
-                    aria-label={item.status}
-                    name={item.name}
-                    badge={{ status: item.status.toLowerCase() === "active" ? "available" : "offline" }}
-                  />
-                }
-              >
-                {item.status}
-              </TableCellLayout>
-            </TableCell>
-            <TableCell>
-              <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
-                {canUpdate ? (
-                  <button
-                    type="button"
-                    className="admin-table-icon-button"
-                    onClick={() => onEdit(item.row)}
-                    aria-label="Edit branch"
-                    title="Edit branch"
-                  >
-                    <Pencil className="size-4" />
-                  </button>
-                ) : null}
-                {canAccess ? (
-                  <button
-                    type="button"
-                    className="admin-table-icon-button"
-                    onClick={() => onAccess(item.row)}
-                    aria-label="Branch access"
-                    title="Branch access"
-                  >
-                    <KeyRound className="size-4" />
-                  </button>
-                ) : null}
-                {canDelete ? (
-                  <button
-                    type="button"
-                    className="admin-table-icon-button"
-                    data-variant="danger"
-                    disabled={saving}
-                    onClick={() => onDelete(item.row)}
-                    aria-label="Delete branch"
-                    title="Delete branch"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                ) : null}
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
-}
-
 function accessUserName(row: AdminRecord, users: AdminRecord[]) {
   const direct = readString(row, [
     "name",
@@ -363,7 +191,27 @@ function accessRowUserId(row: AdminRecord) {
   return readNumber(row, ["user_id"])
 }
 
+const DIRECTORY_VIEW_STORAGE_KEY = "hrms.branches.directoryView"
+
+/** Card/List choice for the branch directory, remembered per browser. */
+function useDirectoryView(): [ProfileRecordView, (view: ProfileRecordView) => void] {
+  const view = React.useSyncExternalStore(
+    subscribeStorage,
+    () => (readStorage(DIRECTORY_VIEW_STORAGE_KEY) === "cards" ? "cards" : "list"),
+    () => "list" as const,
+  )
+  const setView = React.useCallback((next: ProfileRecordView) => {
+    try {
+      writeStorageBatch({ [DIRECTORY_VIEW_STORAGE_KEY]: next })
+    } catch {
+      // Storage blocked: the choice simply isn't remembered.
+    }
+  }, [])
+  return [view, setView]
+}
+
 export function BranchesView() {
+  const [directoryView, setDirectoryView] = useDirectoryView()
   const actor = useDashboardActor()
   const actorPermissions = actor.permissionLabels
   const permissionsReady = actor.ready
@@ -373,8 +221,8 @@ export function BranchesView() {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [page, setPage] = React.useState(1)
-  const [, setTotalPages] = React.useState<number | null>(null)
-  const [, setTotal] = React.useState<number | null>(null)
+  const [totalPages, setTotalPages] = React.useState<number | null>(null)
+  const [total, setTotal] = React.useState<number | null>(null)
 
   const [openForm, setOpenForm] = React.useState(false)
   const [form, setForm] = React.useState<BranchForm>(emptyForm())
@@ -673,6 +521,120 @@ export function BranchesView() {
   const canManageBranchAccess =
     permissionsReady && canPerformPermission(actorPermissions, "branches:manage-access")
 
+  // Same initial order as before (name, A→Z); column headers still re-sort.
+  const sortedBranchRows = React.useMemo(
+    () =>
+      [...rows].sort((a, b) =>
+        readString(a, ["name"]).localeCompare(readString(b, ["name"]))
+      ),
+    [rows]
+  )
+
+  const branchColumns: Column<AdminRecord>[] = [
+    {
+      key: "name",
+      label: "Name",
+      defaultWidth: 220,
+      sortValue: (row) => readString(row, ["name"]),
+      render: (row) => (
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <BuildingRegular className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">{readString(row, ["name"])}</span>
+        </span>
+      ),
+    },
+    {
+      key: "code",
+      label: "Code",
+      defaultWidth: 110,
+      sortValue: (row) => readString(row, ["code"]),
+      render: (row) => readString(row, ["code"]),
+    },
+    {
+      key: "country",
+      label: "Country",
+      defaultWidth: 140,
+      sortValue: (row) => readString(row, ["country"]),
+      render: (row) => readString(row, ["country"]),
+    },
+    {
+      key: "city",
+      label: "City",
+      defaultWidth: 140,
+      sortValue: (row) => readString(row, ["city"]),
+      render: (row) => readString(row, ["city"]),
+    },
+    {
+      key: "status",
+      label: "Status",
+      defaultWidth: 140,
+      sortValue: (row) => readString(row, ["status"]),
+      render: (row) => {
+        const status = readString(row, ["status"])
+        return (
+          <span className="inline-flex items-center gap-2">
+            <Avatar
+              size={24}
+              aria-label={status}
+              name={readString(row, ["name"])}
+              badge={{ status: status.toLowerCase() === "active" ? "available" : "offline" }}
+            />
+            {status}
+          </span>
+        )
+      },
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      defaultWidth: 120,
+      sortable: false,
+      render: (row) => (
+        <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+          {canUpdateBranches ? (
+            <button
+              type="button"
+              className="admin-table-icon-button"
+              onClick={() => {
+                fillFormFromRow(row)
+                setEditingId(readNumber(row, ["id"]))
+                setOpenForm(true)
+              }}
+              aria-label="Edit branch"
+              title="Edit branch"
+            >
+              <Pencil className="size-4" />
+            </button>
+          ) : null}
+          {canManageBranchAccess ? (
+            <button
+              type="button"
+              className="admin-table-icon-button"
+              onClick={() => void openBranchAccess(row)}
+              aria-label="Branch access"
+              title="Branch access"
+            >
+              <KeyRound className="size-4" />
+            </button>
+          ) : null}
+          {canDeleteBranches ? (
+            <button
+              type="button"
+              className="admin-table-icon-button"
+              data-variant="danger"
+              disabled={saving}
+              onClick={() => setPendingDelete(row)}
+              aria-label="Delete branch"
+              title="Delete branch"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          ) : null}
+        </div>
+      ),
+    },
+  ]
+
   const accessColumns: Column<AdminRecord>[] = [
     {
       key: "user",
@@ -719,13 +681,15 @@ export function BranchesView() {
   ]
 
   return (
-    <div className="space-y-2 pt-3">
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-
-      <div className="overflow-hidden border border-border bg-background shadow-sm">
-        <div className="flex flex-col gap-2 border-b border-border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-sm font-semibold tracking-tight">Branches</h1>
-          <div className="flex flex-wrap items-center gap-2">
+    <>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title="Branches"
+        description="Company locations, their status and who can access each branch."
+        icon={BuildingRegular}
+        stats={[{ label: "Branches", value: total ?? rows.length }]}
+        actions={
+          <>
             <FluentSearchBox
               size="medium"
               placeholder="Search branch"
@@ -780,35 +744,62 @@ export function BranchesView() {
             >
               <RefreshCw className={`size-3.5 text-primary ${loading ? "animate-spin" : ""}`} />
             </button>
-          </div>
-        </div>
-        {loading ? (
-          <p className="px-3 py-6 text-sm text-muted-foreground">Loading branches…</p>
-        ) : rows.length === 0 ? (
-          <p className="px-3 py-6 text-sm text-muted-foreground">No branches found.</p>
-        ) : (
-          <BranchDirectoryTable
-            rows={rows}
-            canUpdate={canUpdateBranches}
-            canDelete={canDeleteBranches}
-            canAccess={canManageBranchAccess}
-            saving={saving}
-            onEdit={(row) => {
-              fillFormFromRow(row)
-              setEditingId(readNumber(row, ["id"]))
-              setOpenForm(true)
-            }}
-            onAccess={(row) => void openBranchAccess(row)}
-            onDelete={setPendingDelete}
-          />
-        )}
-      </div>
+          </>
+        }
+      />
+      <PageShellBody flush>
+        {error ? (
+          <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+            {error}
+          </p>
+        ) : null}
+        <ResizableTable
+          title="Branches"
+          data={sortedBranchRows}
+          columns={branchColumns}
+          getRowId={(row, index) => String(readNumber(row, ["id"]) ?? index)}
+          loading={loading}
+          storageKey="branches"
+          layout={directoryView === "cards" ? "cards" : "auto"}
+          compact
+          modern
+          itemsPerPage={query.limit}
+          page={page}
+          totalPages={totalPages}
+          totalItems={total}
+          onPageChange={setPage}
+          className="[&>div:last-child]:mb-2"
+          toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+          frameClassName="rounded-none border-0 shadow-none"
+          fluent
+          emptyContent="No branches found."
+          toolbarActions={
+            <ProfileRecordViewToggle view={directoryView} onChange={setDirectoryView} label="Branches" />
+          }
+        />
+      </PageShellBody>
+    </PageShell>
 
-      {openForm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-4 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">{editingId === null ? "Add" : "Edit"} Branch</h3>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <AppDrawer
+        open={openForm}
+        onOpenChange={(open) => {
+          if (!open) setOpenForm(false)
+        }}
+        title={`${editingId === null ? "Add" : "Edit"} Branch`}
+        icon={<BuildingRegular />}
+        busy={saving}
+        footer={
+          <>
+            <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenForm(false)}>
+              Cancel
+            </button>
+            <button type="button" className="rounded-md bg-[var(--primary)] px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60" disabled={saving} onClick={() => void submitForm()}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </>
+        }
+      >
+            <div className="grid gap-3 md:grid-cols-2">
               <FormField label="Name">
                 <Input value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
               </FormField>
@@ -858,23 +849,36 @@ export function BranchesView() {
                 />
               </FormField>
             </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenForm(false)}>
-                Cancel
-              </button>
-              <button type="button" className="rounded-md bg-[var(--primary)] px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60" disabled={saving} onClick={() => void submitForm()}>
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      </AppDrawer>
 
-      {openAccess && accessBranch ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-2xl rounded-lg border border-slate-200 bg-white p-4 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">Branch Access: {readString(accessBranch, ["name", "code"])}</h3>
-            <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <AppDrawer
+        open={openAccess && Boolean(accessBranch)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenAccess(false)
+            setAccessError(null)
+          }
+        }}
+        size="lg"
+        title={`Branch Access: ${accessBranch ? readString(accessBranch, ["name", "code"]) : ""}`}
+        icon={<KeyRound />}
+        busy={saving}
+        footer={
+          <button
+            type="button"
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            onClick={() => {
+              setOpenAccess(false)
+              setAccessError(null)
+            }}
+          >
+            Close
+          </button>
+        }
+      >
+        {accessBranch ? (
+          <>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <FormField label="User">
                 {accessUserIds.length > 0 ? (
                   <div className="flex flex-wrap gap-2 rounded-md border border-slate-200 bg-slate-50 p-2">
@@ -972,22 +976,9 @@ export function BranchesView() {
               itemsPerPage={10}
               storageKey="branch-access"
             />
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-                onClick={() => {
-                  setOpenAccess(false)
-                  setAccessError(null)
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(pendingDelete)}
@@ -1024,6 +1015,6 @@ export function BranchesView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }

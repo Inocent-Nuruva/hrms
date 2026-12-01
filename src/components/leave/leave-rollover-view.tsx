@@ -3,10 +3,11 @@
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import * as React from "react"
 import { DownloadIcon, RefreshCwIcon } from "lucide-react"
+import { CalendarSync20Regular } from "@fluentui/react-icons"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { showErrorAlert } from "@/lib/error-alert"
@@ -129,8 +130,9 @@ export function LeaveRolloverView() {
   const editable = selected && ["draft", "previewed", "pending_approval"].includes(selected.status)
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6">
-      <PageHeader
+    <PageShell>
+      <PageShellHeader
+        icon={CalendarSync20Regular}
         title="Year-end leave rollover"
         description="Preview how each unused balance is carried forward, encashed, lapsed or retained under the policy in effect at year end, then approve and post. Posted years are closed and no longer recalculated."
         actions={
@@ -138,7 +140,9 @@ export function LeaveRolloverView() {
             <RefreshCwIcon className="mr-1 size-4" /> Refresh
           </Button>
         }
+        stats={loaded ? [{ label: "Runs", value: runs.length }] : undefined}
       />
+      <PageShellBody className="space-y-6">
 
       {canManage ? (
         <section className="flex flex-col gap-2 rounded-lg border border-border p-4 sm:flex-row sm:items-end">
@@ -370,6 +374,7 @@ export function LeaveRolloverView() {
           </p>
         </section>
       ) : null}
-    </div>
+      </PageShellBody>
+    </PageShell>
   )
 }

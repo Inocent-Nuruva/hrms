@@ -10,6 +10,7 @@ import {
   type LeaveActingPerson,
 } from "@/lib/admin-api"
 import { ActingStatusBadge } from "@/components/leave/acting-employee-panel"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 const profileHref = (p: LeaveActingPerson) =>
   `/dashboard/employees/profile/${encodeURIComponent(p.employee_no)}`
@@ -80,9 +81,7 @@ export function EmployeeCoverCard({ token, employeeId }: { token: string | null;
   return (
     <section aria-label="Availability and leave cover" className="space-y-3">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
-          <UserRoundCheckIcon className="size-5" aria-hidden="true" />
-        </span>
+        <IconBadge icon={UserRoundCheckIcon} size="md" />
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">Availability and leave cover</h3>
           <p className="text-xs text-muted-foreground">Current leave, who covers this employee, and who they act for.</p>

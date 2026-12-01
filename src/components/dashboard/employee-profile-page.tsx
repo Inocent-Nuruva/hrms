@@ -2525,7 +2525,7 @@ function EmployeeMovementsSection({
               return (
                 <div className="flex flex-col gap-5">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                       <SectionGlyph title="Movements" className="size-5" />
                     </span>
                     <div className="min-w-0">

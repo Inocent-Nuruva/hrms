@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { PenLineIcon } from "lucide-react"
+
 import { SignaturePad } from "@/components/dashboard/contracts/contract-signing-panel"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
@@ -89,6 +91,7 @@ function LeaveDecisionSignDialog({
       onOpenChange={(open) => (!open ? onDone(null) : null)}
       size="md"
       dirty={Boolean(comments.trim() || drawn)}
+      icon={<PenLineIcon />}
       title={request.title}
       description={
         request.description ??

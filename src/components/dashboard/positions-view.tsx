@@ -5,11 +5,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { getStaffingPolicy } from "@/lib/admin-api"
 import * as React from "react"
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { Briefcase, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Textarea } from "@/components/ui/textarea"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 
 import {
@@ -232,7 +234,7 @@ export function PositionsView() {
   const [error, setError] = React.useState<string | null>(null)
   const [page, setPage] = React.useState(1)
   const [, setTotalPages] = React.useState<number | null>(null)
-  const [, setTotal] = React.useState<number | null>(null)
+  const [total, setTotal] = React.useState<number | null>(null)
 
   const [openForm, setOpenForm] = React.useState(false)
   const [form, setForm] = React.useState<PositionForm>(emptyForm())
@@ -536,9 +538,20 @@ export function PositionsView() {
   ]
 
   return (
-    <div className="space-y-2">
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-
+    <>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title="Positions"
+        description="Job positions, the departments they belong to and staffing limits."
+        icon={Briefcase}
+        stats={[{ label: "Positions", value: total ?? rows.length }]}
+      />
+      {error ? (
+        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </p>
+      ) : null}
+      <PageShellBody className="border-b border-border">
       <section aria-label="Department staffing policy" className="space-y-1 rounded-lg border border-border p-3 text-sm">
         <h2 className="font-semibold">Department staffing policy</h2>
         {policyError && <p role="alert">{policyError}</p>}
@@ -549,8 +562,11 @@ export function PositionsView() {
           <p className="text-muted-foreground">{strictStaffing ? "Active employees, employees joining, suspended employees and unexpired pending invitations take up seats in the selected department." : "Invitations warn when a position is full. Direct hires and position changes check occupied seats."}</p>
         </>}
       </section>
+      </PageShellBody>
+      <PageShellBody flush>
       <ResizableTable
         title="Position"
+        frameClassName="!rounded-none !border-0"
         data={rows}
         columns={positionColumns}
         itemsPerPage={20}
@@ -640,14 +656,28 @@ export function PositionsView() {
           </>
         }
       />
+      </PageShellBody>
+    </PageShell>
 
-      {openForm ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/35 p-3 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="flex w-full max-w-2xl flex-col rounded-lg border border-slate-200 bg-white shadow-lg max-sm:min-h-[calc(100svh-1.5rem)] sm:max-h-[min(92svh,860px)]">
-            <div className="border-b border-slate-200 px-4 py-4 sm:px-5">
-              <h3 className="text-lg font-semibold text-slate-900">{editingId === null ? "Add" : "Edit"} Position</h3>
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+      <AppDrawer
+        open={openForm}
+        onOpenChange={(open) => {
+          if (!open) setOpenForm(false)
+        }}
+        title={`${editingId === null ? "Add" : "Edit"} Position`}
+        icon={<Briefcase />}
+        busy={saving}
+        footer={
+          <>
+            <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenForm(false)}>
+              Cancel
+            </button>
+            <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60" disabled={saving} onClick={() => void submitForm()}>
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </>
+        }
+      >
             <div className="grid gap-3 md:grid-cols-2">
               {error ? <p role="alert" className="text-sm text-rose-600 md:col-span-2">{error}</p> : null}
               <FormField label="Name">
@@ -805,18 +835,7 @@ export function PositionsView() {
                 <Textarea className="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
               </FormField>
             </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 px-4 py-4 sm:px-5">
-              <button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm" onClick={() => setOpenForm(false)}>
-                Cancel
-              </button>
-              <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60" disabled={saving} onClick={() => void submitForm()}>
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(pendingDelete)}
@@ -853,6 +872,6 @@ export function PositionsView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }

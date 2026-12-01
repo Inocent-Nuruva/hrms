@@ -4,14 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Dropdown, Option, Spinner, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from "@fluentui/react-components";
-import { Add20Regular } from "@fluentui/react-icons";
+import { Add20Regular, Target20Regular } from "@fluentui/react-icons";
 import { EmployeeKpiProposalDialog } from "./employee-kpi-proposal-dialog";
 import primaryButtonStyles from "./kpi-primary-button.module.css";
 import { FluentSearchBox } from "@/components/common/fluent-search-box";
 import { achievementApi, type Achievement } from "@/lib/achievement-api";
 import { kpiApi, type KpiAssignment } from "@/lib/kpi-api";
 import { readKpiToken } from "@/lib/kpi-session";
-import { KpiFeedback, KpiPageHeader, KpiStatusBadge } from "./kpi-page-elements";
+import { KpiFeedback, KpiPage, KpiStatusBadge } from "./kpi-page-elements";
 
 type PersonalData = { assignments: KpiAssignment[]; achievements: Achievement[] };
 
@@ -99,10 +99,14 @@ export function PersonalPerformanceDashboard() {
   const filteredPrevious = previous.filter(matchesKpiFilters);
   const hasKpiFilters = !!searchTerm || statusFilter !== "all" || periodFilter !== "all";
 
-  return <main className="min-w-0" aria-label="My Performance">
-    <KpiPageHeader title="My KPIs" section="My Performance" flushBelow />
-    <div className="space-y-8 py-6">
-      <div className="flex justify-end"><Button appearance="primary" className={primaryButtonStyles.button} icon={<Add20Regular />} onClick={() => setProposalOpen(true)}>Propose a KPI</Button></div>
+  return <KpiPage
+    personal
+    icon={Target20Regular}
+    title="My KPIs"
+    description="Your assigned KPIs, results and proposals for each reporting period."
+    actions={<Button appearance="primary" className={primaryButtonStyles.button} icon={<Add20Regular />} onClick={() => setProposalOpen(true)}>Propose a KPI</Button>}
+  >
+    <div className="flex min-w-0 flex-col gap-8" aria-label="My Performance">
       <EmployeeKpiProposalDialog open={proposalOpen} onClose={() => setProposalOpen(false)} onCreated={() => void load()} />
       {loading && <div className="py-8"><Spinner label="Loading your performance" size="medium" /></div>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
@@ -120,5 +124,5 @@ export function PersonalPerformanceDashboard() {
         {(previous.length > 0 || filteredPrevious.length > 0) && <AssignmentList title="Previous KPIs" rows={filteredPrevious} achievements={achievements} />}
       </>}
     </div>
-  </main>;
+  </KpiPage>;
 }

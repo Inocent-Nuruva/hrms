@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { Badge, Button, Dropdown, Field, Input, Option, Spinner, Textarea } from "@fluentui/react-components"
-import { AddRegular, SendRegular } from "@fluentui/react-icons"
+import { AddRegular, SendRegular, TaskListLtrRegular } from "@fluentui/react-icons"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 import { addMyActivityEntry, getMyActivitiesToday, listMyActivityCategories, listMyActivityKpiAssignments, submitMyActivityReport, updateMyActivityEntry, type AdminRecord } from "@/lib/admin-api"
 import { readKpiToken } from "@/lib/kpi-session"
 
@@ -86,8 +87,7 @@ export function MyDailyActivityWorkspace() {
     finally { setBusy(false) }
   }
 
-  return <main className="mx-auto w-full max-w-5xl space-y-6 p-5 sm:p-7">
-    <header className="border-b border-border pb-4"><h1 className="text-2xl font-semibold">My daily activities</h1><p className="text-sm text-muted-foreground">Record your work, then submit the daily report to your manager. Link an activity to a KPI when it supports one of your assigned targets.</p></header>
+  return <SelfServicePage icon={TaskListLtrRegular} title="My daily activities" description="Record your work, then submit the daily report to your manager. Link an activity to a KPI when it supports one of your assigned targets."><div className="flex min-w-0 flex-col gap-6">
     {loading ? <div className="flex items-center gap-2 py-8"><Spinner size="small" /> Loading today&apos;s report…</div> : error && !report ? <div role="alert" className="space-y-3 text-destructive"><p>{error}</p><Button onClick={() => void load()}>Retry</Button></div> : report && <>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{report.activityDate}</h2><Badge appearance="outline">{report.status.replaceAll("_", " ")}</Badge></div>
       <section className="space-y-3" aria-label="Activities"><h3 className="font-semibold">Activities ({report.entries.length})</h3>{report.entries.length === 0 ? <p className="text-sm text-muted-foreground">No activities recorded today.</p> : <ul className="divide-y divide-border border-y border-border">{report.entries.map((entry) => <li key={entry.id} className="space-y-2 py-3"><div className="flex flex-wrap items-center gap-2"><strong>{entry.title}</strong><Badge appearance="outline">{entry.status.replaceAll("_", " ")}</Badge></div><p className="text-sm text-muted-foreground">{entry.description}</p>{entry.kpi_assignment_name && <p className="text-sm text-primary">Supports KPI: {entry.kpi_assignment_name}</p>}{editable && (editingEntryId === entry.id ? <div className="flex flex-wrap items-end gap-2"><Field label="Related KPI"><Dropdown value={assignments.find((item) => String(item.id) === existingAssignmentId)?.name ?? "No KPI"} selectedOptions={existingAssignmentId ? [existingAssignmentId] : ["none"]} onOptionSelect={(_, data) => setExistingAssignmentId(data.optionValue === "none" ? "" : data.optionValue ?? "")}><Option value="none">No KPI</Option>{assignments.map((item) => <Option key={item.id} value={String(item.id)} text={`${item.name} · ${item.periodLabel}`}>{item.name} · {item.periodLabel}</Option>)}</Dropdown></Field><Button onClick={() => void updateLink(entry.id)} disabled={busy}>Save link</Button><Button appearance="subtle" onClick={() => setEditingEntryId(null)}>Cancel</Button></div> : <Button size="small" appearance="subtle" onClick={() => { setEditingEntryId(entry.id); setExistingAssignmentId(entry.kpiAssignmentId ? String(entry.kpiAssignmentId) : "") }}>Change KPI link</Button>)}</li>)}</ul>}</section>
@@ -102,5 +102,5 @@ export function MyDailyActivityWorkspace() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <p className="text-xs text-muted-foreground">A linked activity supports the KPI record. It does not set or approve your final KPI result.</p>
     </>}
-  </main>
+  </div></SelfServicePage>
 }

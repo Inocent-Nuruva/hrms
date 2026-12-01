@@ -2,6 +2,9 @@
 
 import * as React from "react"
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react"
+import { CalendarPerson20Regular } from "@fluentui/react-icons"
+
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 
 import { listLeaveTeamCalendar, type LeaveTeamCalendarEntry } from "@/lib/admin-api"
 
@@ -100,15 +103,14 @@ export function LeaveTeamCalendar() {
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm md:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Team leave calendar</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              View approved leave and requests awaiting review for your direct reports and managed departments.
-              {teamMemberCount !== null ? ` ${teamMemberCount} team ${teamMemberCount === 1 ? "member" : "members"}.` : ""}
-          </p>
-        </div>
+    <PageShell>
+      <PageShellHeader
+        icon={CalendarPerson20Regular}
+        title="Team leave calendar"
+        description={`View approved leave and requests awaiting review for your direct reports and managed departments.${
+          teamMemberCount !== null ? ` ${teamMemberCount} team ${teamMemberCount === 1 ? "member" : "members"}.` : ""
+        }`}
+        actions={
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -141,8 +143,10 @@ export function LeaveTeamCalendar() {
             </button>
           </div>
         </div>
-      </header>
+        }
+      />
 
+      <PageShellBody>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.8fr)]">
         <div className="overflow-hidden rounded-lg border border-border">
           <div className="grid grid-cols-7 border-b border-border bg-muted/50">
@@ -234,6 +238,7 @@ export function LeaveTeamCalendar() {
           </p>
         </aside>
       </div>
-    </section>
+      </PageShellBody>
+    </PageShell>
   )
 }

@@ -3,6 +3,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ATTENDANCE_PAGE_STACK, AttendancePageHead } from "@/components/dashboard/attendance-ops-ui";
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell";
 
 import * as React from "react";
 import { Badge as FluentBadge, Button as FluentButton, MessageBar, MessageBarBody } from "@fluentui/react-components"
@@ -12,6 +13,7 @@ import {
   CalendarLtr20Regular,
   CheckmarkCircle20Regular,
   DismissCircle20Regular,
+  HomePerson20Regular,
   MailInbox20Regular,
   Send20Regular,
 } from "@fluentui/react-icons";
@@ -297,12 +299,34 @@ export function AttendanceWorkFromHomeClient() {
   };
 
   return (
-    <main className={ATTENDANCE_PAGE_STACK}>
+    <PageShell>
       <AttendancePageHead
-        section="Attendance"
         title="Work from home"
         description="Request remote-work dates and track approval before recording attendance away from the office."
+        icon={HomePerson20Regular}
+        stats={[
+          { label: "Pending", value: pendingCount, tone: "warning" },
+          { label: "Approved", value: approvedCount, tone: "success" },
+          { label: "Closed", value: closedCount },
+        ]}
+        actions={
+          <FluentButton
+            aria-label="Refresh requests"
+            title="Refresh"
+            type="button"
+            appearance="subtle"
+            size="small"
+            icon={
+              <ArrowClockwise20Regular
+                className={loading ? "animate-spin" : undefined}
+              />
+            }
+            onClick={() => void refresh()}
+            disabled={loading || saving}
+          />
+        }
       />
+      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
 
       {message ? (
         <MessageBar intent="success">
@@ -318,7 +342,7 @@ export function AttendanceWorkFromHomeClient() {
       {canRequest ? (
         <form
           onSubmit={submitRequest}
-          className="grid gap-3 border-y border-border py-4 sm:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_1fr_auto] sm:items-end"
+          className="grid gap-3 border-b border-border pb-6 sm:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_1fr_auto] sm:items-end"
         >
           <div className="sm:col-span-4">
             <h2 className="font-semibold text-foreground">
@@ -396,29 +420,6 @@ export function AttendanceWorkFromHomeClient() {
                   : "Track your submitted requests and decisions."}
             </p>
           </div>
-          <FluentBadge appearance="tint" color="warning" shape="rounded">
-            {pendingCount} pending
-          </FluentBadge>
-          <FluentBadge appearance="tint" color="success" shape="rounded">
-            {approvedCount} approved
-          </FluentBadge>
-          <FluentBadge appearance="tint" color="informative" shape="rounded">
-            {closedCount} closed
-          </FluentBadge>
-          <FluentButton
-            aria-label="Refresh requests"
-            title="Refresh"
-            type="button"
-            appearance="subtle"
-            size="small"
-            icon={
-              <ArrowClockwise20Regular
-                className={loading ? "animate-spin" : undefined}
-              />
-            }
-            onClick={() => void refresh()}
-            disabled={loading || saving}
-          />
         </div>
         {loading ? (
           <p
@@ -595,6 +596,7 @@ export function AttendanceWorkFromHomeClient() {
           })}
         </div>
       </section>
-    </main>
+      </PageShellBody>
+    </PageShell>
   );
 }

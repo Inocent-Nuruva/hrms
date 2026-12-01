@@ -5,16 +5,19 @@ import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeftIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, DoorOpenIcon, MonitorSmartphoneIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UserPlusIcon, UsersIcon } from "lucide-react";
 
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 import { TableScrollContainer } from "@/components/common/table-scroll-container"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
@@ -954,7 +957,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <PageShell className="overflow-hidden">
       <style jsx>{`
         @keyframes search-result-reveal {
           from {
@@ -967,22 +970,25 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           }
         }
       `}</style>
-      <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-5 shadow-sm lg:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="mb-2">
-              <Link
-                href="/dashboard/access-control/groups"
-                className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
-              >
-                <ArrowLeftIcon className="h-4 w-4" />
-                Back to groups
-              </Link>
-            </div>
-            <h2 className="text-lg font-semibold text-slate-900">{groupName}</h2>
-            <p className="text-sm text-slate-500">Group details, assigned doors, and assigned employees</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <PageShellHeader
+        title={groupName}
+        description="Group details, assigned doors, and assigned employees"
+        icon={UsersIcon}
+        withTabs
+        stats={[
+          { label: "Doors", value: assignedDoors.length },
+          { label: "Devices", value: assignedDevices.length },
+          { label: "Employees", value: employees.length },
+        ]}
+        actions={
+          <>
+            <Link
+              href="/dashboard/access-control/groups"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeftIcon className="h-4 w-4" />
+              Back to groups
+            </Link>
             <button
               type="button"
               onClick={() => void onSyncGroup()}
@@ -1002,34 +1008,25 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             >
               <RefreshCwIcon className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`} />
             </button>
-          </div>
-        </div>
-        {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      </div>
+          </>
+        }
+      />
+      {error ? <p className="px-4 pt-3 text-sm text-red-600 sm:px-6">{error}</p> : null}
 
-      <div className="rounded-xl border border-slate-200 bg-white/80 px-4 py-5 shadow-sm lg:px-6">
-        <div className="mb-4 flex flex-wrap gap-2 border-b border-slate-200 pb-4">
-          {[
-            ["details", "Group Details"],
-            ["doors", "Doors"],
-            ["devices", "Devices"],
-            ["employees", "Employees"],
-          ].map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              className={`rounded-full px-4 py-2 text-sm transition ${
-                activeTab === tabKey
-                  ? "bg-primary !text-white"
-                  : "border border-slate-300 text-slate-700 hover:bg-slate-50"
-              }`}
-              onClick={() => setActiveTab(tabKey as "details" | "doors" | "devices" | "employees")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <PageShellTabs
+        tabs={[
+          { id: "details", label: "Group Details" },
+          { id: "doors", label: "Doors", count: assignedDoors.length },
+          { id: "devices", label: "Devices", count: assignedDevices.length },
+          { id: "employees", label: "Employees", count: employees.length },
+        ]}
+        active={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Access group sections"
+        idPrefix="access-group"
+      />
 
+      <PageShellBody idPrefix="access-group" tabId={activeTab}>
         {activeTab === "details" ? (
           <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {[
@@ -1378,9 +1375,9 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             </TableScrollContainer>
           </div>
         ) : null}
-      </div>
+      </PageShellBody>
 
-      <Dialog
+      <AppDrawer
         open={assignOpen}
         onOpenChange={(open) => {
           setAssignOpen(open)
@@ -1390,14 +1387,36 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             setSelectedTemplateId("")
           }
         }}
+        size="sm"
+        icon={<DoorOpenIcon />}
+        title="Assign Door To Group"
+        description="Select an available door and schedule template to add to this group."
+        busy={assigning}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setAssignOpen(false)
+                setAssignError(null)
+                setSelectedDoorId("")
+                setSelectedTemplateId("")
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() => void onAssignDoor()}
+              disabled={assigning || !selectedDoorId || !selectedTemplateId}
+            >
+              {assigning ? "Assigning..." : "Assign Door"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assign Door To Group</DialogTitle>
-            <DialogDescription>
-              Select an available door and schedule template to add to this group.
-            </DialogDescription>
-          </DialogHeader>
           <div className="grid gap-2">
             {assignError ? <p className="text-sm text-red-600">{assignError}</p> : null}
             <label className="grid gap-1">
@@ -1451,32 +1470,9 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               </p>
             ) : null}
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => {
-                setAssignOpen(false)
-                setAssignError(null)
-                setSelectedDoorId("")
-                setSelectedTemplateId("")
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
-              onClick={() => void onAssignDoor()}
-              disabled={assigning || !selectedDoorId || !selectedTemplateId}
-            >
-              {assigning ? "Assigning..." : "Assign Door"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AlertDialog
         open={removeConfirmOpen}
         onOpenChange={(open) => {
           setRemoveConfirmOpen(open)
@@ -1486,13 +1482,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           }
         }}
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove Assigned Door</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Assigned Door</AlertDialogTitle>
+            <AlertDialogDescription>
               Confirm that you want to remove this door from the access group.
-            </DialogDescription>
-          </DialogHeader>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
           <div className="grid gap-2">
             {removeError ? <p className="text-sm text-red-600">{removeError}</p> : null}
             <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -1513,10 +1509,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               </p>
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          <AlertDialogFooter>
+            <AlertDialogCancel
               onClick={() => {
                 setRemoveConfirmOpen(false)
                 setRemoveError(null)
@@ -1524,7 +1518,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               }}
             >
               Cancel
-            </button>
+            </AlertDialogCancel>
             <button
               type="button"
               className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
@@ -1541,11 +1535,11 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                 ? "Removing..."
                 : "Remove Door"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <Dialog
+      <AppDrawer
         open={assignDeviceOpen}
         onOpenChange={(open) => {
           setAssignDeviceOpen(open)
@@ -1554,12 +1548,35 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             setSelectedDeviceId("")
           }
         }}
+        size="sm"
+        icon={<MonitorSmartphoneIcon />}
+        title="Assign Device To Group"
+        description="Select a device to link to this access group."
+        busy={assigningDevice}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setAssignDeviceOpen(false)
+                setAssignDeviceError(null)
+                setSelectedDeviceId("")
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() => void onAssignDevice()}
+              disabled={assigningDevice || !selectedDeviceId}
+            >
+              {assigningDevice ? "Assigning..." : "Assign Device"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assign Device To Group</DialogTitle>
-            <DialogDescription>Select a device to link to this access group.</DialogDescription>
-          </DialogHeader>
           <div className="grid gap-2">
             {assignDeviceError ? <p className="text-sm text-red-600">{assignDeviceError}</p> : null}
             <label className="grid gap-1">
@@ -1592,31 +1609,9 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               </p>
             ) : null}
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => {
-                setAssignDeviceOpen(false)
-                setAssignDeviceError(null)
-                setSelectedDeviceId("")
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
-              onClick={() => void onAssignDevice()}
-              disabled={assigningDevice || !selectedDeviceId}
-            >
-              {assigningDevice ? "Assigning..." : "Assign Device"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AlertDialog
         open={removeDeviceConfirmOpen}
         onOpenChange={(open) => {
           setRemoveDeviceConfirmOpen(open)
@@ -1626,13 +1621,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           }
         }}
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove Assigned Device</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Assigned Device</AlertDialogTitle>
+            <AlertDialogDescription>
               Confirm that you want to remove this device from the access group.
-            </DialogDescription>
-          </DialogHeader>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
           <div className="grid gap-2">
             {removeDeviceError ? <p className="text-sm text-red-600">{removeDeviceError}</p> : null}
             <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -1645,10 +1640,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               </p>
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          <AlertDialogFooter>
+            <AlertDialogCancel
               onClick={() => {
                 setRemoveDeviceConfirmOpen(false)
                 setRemoveDeviceError(null)
@@ -1656,7 +1649,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               }}
             >
               Cancel
-            </button>
+            </AlertDialogCancel>
             <button
               type="button"
               className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
@@ -1673,11 +1666,11 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                 ? "Removing..."
                 : "Remove Device"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <Dialog
+      <AppDrawer
         open={assignEmployeeOpen}
         onOpenChange={(open) => {
           setAssignEmployeeOpen(open)
@@ -1688,14 +1681,39 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             setAssignEmployeeSearch("")
           }
         }}
+        size="sm"
+        icon={<UserPlusIcon />}
+        title="Assign Employee To Group"
+        description="Select an employee to add to this access group."
+        busy={assigningEmployee}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              onClick={() => {
+                setAssignEmployeeOpen(false)
+                setAssignEmployeeError(null)
+                setAssignEmployeePickerOpen(false)
+                setSelectedEmployeeId("")
+                setAssignEmployeeSearch("")
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+              onClick={() => void onAssignEmployee()}
+              disabled={assigningEmployee || !selectedEmployeeId}
+            >
+              {assigningEmployee ? "Assigning..." : "Assign Employee"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assign Employee To Group</DialogTitle>
-            {organizationEmployeeError ? <p className="text-sm text-red-600">{organizationEmployeeError}</p> : null}
-            <DialogDescription>Select an employee to add to this access group.</DialogDescription>
-          </DialogHeader>
           <div className="grid gap-2">
+            {organizationEmployeeError ? <p className="text-sm text-red-600">{organizationEmployeeError}</p> : null}
             {assignEmployeeError ? <p className="text-sm text-red-600">{assignEmployeeError}</p> : null}
             <div className="grid gap-1">
               <span className="text-xs font-medium uppercase text-slate-600">Employee</span>
@@ -1781,31 +1799,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               />
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => {
-                setAssignEmployeeOpen(false)
-                setAssignEmployeeError(null)
-                setAssignEmployeePickerOpen(false)
-                setSelectedEmployeeId("")
-                setAssignEmployeeSearch("")
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
-              onClick={() => void onAssignEmployee()}
-              disabled={assigningEmployee || !selectedEmployeeId}
-            >
-              {assigningEmployee ? "Assigning..." : "Assign Employee"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       <EmployeeAccessRemovalDialog
         open={removalOpen}
@@ -1818,6 +1812,6 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           void fetchGroupData()
         }}
       />
-    </div>
+    </PageShell>
   )
 }

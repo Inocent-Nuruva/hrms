@@ -85,6 +85,8 @@ export type LeaveRequestsPanelProps = {
   onCancel: (id: number) => void
   /** Where approvers review a request (the Leave Management page). */
   reviewHref: (id: number) => string
+  /** The page header already shows the title: keep only the action buttons. */
+  hideHeading?: boolean
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -386,13 +388,20 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
   return (
     <div className="min-w-0 space-y-4">
       {/* Header */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">Leave Requests</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Manage leave applications, track approvals, and view request history.
-          </p>
-        </div>
+      <header
+        className={cn(
+          "flex flex-col gap-3 sm:flex-row sm:items-start",
+          props.hideHeading ? "sm:justify-end" : "sm:justify-between",
+        )}
+      >
+        {props.hideHeading ? null : (
+          <div className="min-w-0">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">Leave Requests</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Manage leave applications, track approvals, and view request history.
+            </p>
+          </div>
+        )}
         <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"

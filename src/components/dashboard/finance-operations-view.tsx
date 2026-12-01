@@ -1,7 +1,6 @@
 "use client";
 
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import { DateInput } from "@/components/ui/date-input"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,12 +8,13 @@ import * as React from "react";
 import { RefreshCwIcon, UploadIcon } from "lucide-react";
 import {
   Add20Regular,
-  AppsList24Regular,
-  ArrowClockwise20Regular,
   ArrowTrending24Regular,
   CheckmarkCircle20Regular,
   DocumentBulletList24Regular,
-  Money24Regular,
+  Dismiss20Regular,
+  DocumentBulletList20Regular,
+  Money20Regular,
+  Wallet20Regular,
   Wallet24Regular,
 } from "@fluentui/react-icons";
 import { Button, Checkbox } from "@fluentui/react-components";
@@ -28,12 +28,10 @@ import {
   MetricTile,
   StatusChip,
   StatusStack,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecord,
   employeeLabel,
   optionLabel,
-  pageBleedClass,
   prettify,
   primaryButtonClass,
   readNumber,
@@ -42,14 +40,8 @@ import {
   secondaryButtonClass,
   statusChartItems,
 } from "@/components/dashboard/talent-visuals";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import {
   approveEmployeeFinanceDisbursement,
@@ -1489,72 +1481,41 @@ export function FinanceOperationsView({
   if (!canAccess) return null;
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      {activeTab === "overview" ? (
-        <div className={`${pageBleedClass} overflow-hidden border-y border-border bg-background`}>
-          <div className="relative isolate overflow-hidden border-b border-border bg-card px-5 py-7 text-foreground sm:px-8 sm:py-8"
-          >
-            <SharedDashboardHeroBackground />
-            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex max-w-2xl items-center gap-5">
-                <Wallet24Regular className="size-9 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <div className="h-12 w-px shrink-0 bg-border" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-                    Finance workspace
-                  </p>
-                  <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
-                    Staff loans and advances
-                  </h1>
-                </div>
-              </div>
-              <Button
-                appearance="transparent"
-                size="large"
-                icon={
-                  loading ? (
-                    <FluentLoadingIndicator className="size-4 animate-spin" />
-                  ) : (
-                    <ArrowClockwise20Regular aria-hidden="true" />
-                  )
-                }
-                aria-label="Refresh finance overview"
-                title="Refresh"
-                className="!min-w-0 !text-foreground hover:!bg-primary/10"
-                onClick={() => void load()}
-                disabled={loading}
-              />
-            </div>
-          </div>
-          {error ? (
-            <div className="m-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-              {error}
-            </div>
-          ) : null}
-          <div className="p-4 sm:p-6">
-            <div className="grid border-y border-border sm:grid-cols-2 xl:grid-cols-4">
-              {[
+    <>
+    <PageShell>
+      <PageShellHeader
+        icon={Wallet24Regular}
+        title={
+          activeTab === "overview"
+            ? "Staff loans and advances"
+            : activeTab === "products"
+              ? "Finance products"
+              : activeTab === "accounts"
+                ? "Finance accounts"
+                : activeTab === "reports"
+                  ? "Finance reports"
+                  : "Applications"
+        }
+        description={
+          activeTab === "overview"
+            ? "Open accounts, applications and products across the finance workspace."
+            : activeTab === "products"
+              ? "Staff loan and salary advance products."
+              : activeTab === "reports"
+                ? "Loan reports, exports, and audit timeline."
+                : "Act only on records your permissions allow."
+        }
+        stats={
+          activeTab === "overview"
+            ? [
                 {
                   label: "Open accounts",
                   value:
                     readNumber(dashboard, ["open_accounts", "openAccounts"]) ??
                     accounts.length,
-                  hint: "Currently being serviced",
-                  icon: Wallet24Regular,
                 },
-                {
-                  label: "Applications",
-                  value: applications.length,
-                  hint: "Across all stages",
-                  icon: DocumentBulletList24Regular,
-                },
-                {
-                  label: "Available products",
-                  value: products.length,
-                  hint: "Ready for employees",
-                  icon: AppsList24Regular,
-                },
+                { label: "Applications", value: applications.length },
+                { label: "Available products", value: products.length },
                 {
                   label: "Outstanding balance",
                   value: readString(
@@ -1562,127 +1523,39 @@ export function FinanceOperationsView({
                     ["outstanding", "outstanding_balance"],
                     "—",
                   ),
-                  hint: "Across open accounts",
-                  icon: Money24Regular,
                 },
-              ].map((metric, index) => {
-                const Icon = metric.icon;
-                return (
-                  <div
-                    key={metric.label}
-                    className={`flex min-h-28 items-start gap-4 px-3 py-5 sm:px-5 ${index ? "border-t border-border sm:border-l sm:border-t-0" : ""} ${index === 2 ? "sm:border-l-0 sm:border-t xl:border-l xl:border-t-0" : ""}`}
-                  >
-                    <Icon className="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {metric.label}
-                      </p>
-                      <p className="mt-1 truncate text-2xl font-semibold tracking-tight text-foreground">
-                        {metric.value}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">{metric.hint}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.55fr)]">
-              <section className="border-y border-border py-5 xl:pr-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-semibold text-foreground">Application pipeline</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Distribution of applications by their current status.
-                    </p>
-                  </div>
-                  <ArrowTrending24Regular className="size-6 shrink-0 text-primary" aria-hidden="true" />
-                </div>
-                <div className="mt-6">
-                  {applications.length ? (
-                    <StatusStack items={statusChartItems(applications)} />
-                  ) : (
-                    <div className="flex min-h-28 flex-col items-center justify-center px-4 text-center">
-                      <DocumentBulletList24Regular className="text-muted-foreground" aria-hidden="true" />
-                      <p className="mt-2 text-sm font-medium text-foreground">No applications yet</p>
-                      <p className="mt-1 text-xs text-muted-foreground">New applications will appear here as they are submitted.</p>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              <section className="border-y border-border py-5 xl:pl-5">
-                <h2 className="text-base font-semibold text-foreground">Portfolio snapshot</h2>
-                <p className="mt-1 text-sm text-muted-foreground">A quick view of finance activity.</p>
-                <dl className="mt-5 divide-y divide-border">
-                  <div className="flex items-center justify-between gap-3 py-3 first:pt-0">
-                    <dt className="text-sm text-muted-foreground">Products in catalogue</dt>
-                    <dd className="text-sm font-semibold text-foreground">{products.length}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-3">
-                    <dt className="text-sm text-muted-foreground">Applications per product</dt>
-                    <dd className="text-sm font-semibold text-foreground">
-                      {products.length ? (applications.length / products.length).toFixed(1) : "0.0"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-3 last:pb-0">
-                    <dt className="text-sm text-muted-foreground">Open account ratio</dt>
-                    <dd className="text-sm font-semibold text-foreground">
-                      {applications.length
-                        ? `${Math.round(((readNumber(dashboard, ["open_accounts", "openAccounts"]) ?? accounts.length) / applications.length) * 100)}%`
-                        : "0%"}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className={activeTab === "products" ? `${pageBleedClass} flex flex-col gap-4 border-y border-border bg-muted/20 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7` : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "products"
-                ? "Finance products"
-                : activeTab === "accounts"
-                  ? "Finance accounts"
-                  : activeTab === "reports"
-                    ? "Finance reports"
-                    : "Applications"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {activeTab === "products"
-                ? "Staff loan and salary advance products."
-                : activeTab === "reports"
-                  ? "Loan reports, exports, and audit timeline."
-                  : "Act only on records your permissions allow."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {activeTab === "products" ? (
-              <Button
-                appearance="subtle"
-                icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                Refresh
-              </Button>
-            ) : (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                {loading ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCwIcon className="size-4" />
-                )}
-                Refresh
-              </button>
-            )}
+              ]
+            : activeTab === "products"
+              ? [
+                  { label: "Products", value: products.length },
+                  {
+                    label: "Active",
+                    value: products.filter((product) => readString(product, ["status"], "ACTIVE") === "ACTIVE").length,
+                    tone: "success",
+                  },
+                  {
+                    label: "Product types",
+                    value: new Set(products.map((product) => readString(product, ["productType", "product_type"], "STAFF_LOAN"))).size,
+                  },
+                ]
+              : undefined
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => void load()}
+              disabled={loading}
+              aria-label={activeTab === "overview" ? "Refresh finance overview" : undefined}
+            >
+              {loading ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                <RefreshCwIcon className="size-4" />
+              )}
+              Refresh
+            </button>
             {activeTab === "products" ? (
               <>
                 <Button
@@ -1737,9 +1610,70 @@ export function FinanceOperationsView({
                 Reconcile
               </button>
             ) : null}
+          </>
+        }
+      />
+      <PageShellBody className="space-y-4">
+      {activeTab === "overview" ? (
+        <div>
+          {error ? (
+            <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {error}
+            </div>
+          ) : null}
+          <div>
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.55fr)]">
+              <section className="border-y border-border py-5 xl:pr-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">Application pipeline</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Distribution of applications by their current status.
+                    </p>
+                  </div>
+                  <ArrowTrending24Regular className="size-6 shrink-0 text-primary" aria-hidden="true" />
+                </div>
+                <div className="mt-6">
+                  {applications.length ? (
+                    <StatusStack items={statusChartItems(applications)} />
+                  ) : (
+                    <div className="flex min-h-28 flex-col items-center justify-center px-4 text-center">
+                      <DocumentBulletList24Regular className="text-muted-foreground" aria-hidden="true" />
+                      <p className="mt-2 text-sm font-medium text-foreground">No applications yet</p>
+                      <p className="mt-1 text-xs text-muted-foreground">New applications will appear here as they are submitted.</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="border-y border-border py-5 xl:pl-5">
+                <h2 className="text-base font-semibold text-foreground">Portfolio snapshot</h2>
+                <p className="mt-1 text-sm text-muted-foreground">A quick view of finance activity.</p>
+                <dl className="mt-5 divide-y divide-border">
+                  <div className="flex items-center justify-between gap-3 py-3 first:pt-0">
+                    <dt className="text-sm text-muted-foreground">Products in catalogue</dt>
+                    <dd className="text-sm font-semibold text-foreground">{products.length}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-sm text-muted-foreground">Applications per product</dt>
+                    <dd className="text-sm font-semibold text-foreground">
+                      {products.length ? (applications.length / products.length).toFixed(1) : "0.0"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 py-3 last:pb-0">
+                    <dt className="text-sm text-muted-foreground">Open account ratio</dt>
+                    <dd className="text-sm font-semibold text-foreground">
+                      {applications.length
+                        ? `${Math.round(((readNumber(dashboard, ["open_accounts", "openAccounts"]) ?? accounts.length) / applications.length) * 100)}%`
+                        : "0%"}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
           </div>
         </div>
-      )}
+      ) : null}
 
       {activeTab === "reports" ? (
         <div className="space-y-4">
@@ -1996,37 +1930,8 @@ export function FinanceOperationsView({
       ) : null}
 
       {activeTab !== "overview" && activeTab !== "reports" ? (
-        <div className={activeTab === "products" ? `${pageBleedClass} space-y-0` : "space-y-3"}>
-          {activeTab === "products" ? (
-            <div className="grid border-b border-border bg-background sm:grid-cols-3">
-              <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:border-b-0 sm:border-r sm:px-7">
-                <AppsList24Regular className="shrink-0 text-primary" />
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Products</p>
-                  <p className="text-lg font-semibold text-foreground">{products.length}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:border-b-0 sm:border-r sm:px-7">
-                <CheckmarkCircle20Regular className="size-6 shrink-0 text-primary" />
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Active</p>
-                  <p className="text-lg font-semibold text-foreground">
-                    {products.filter((product) => readString(product, ["status"], "ACTIVE") === "ACTIVE").length}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 px-5 py-4 sm:px-7">
-                <DocumentBulletList24Regular className="shrink-0 text-primary" />
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Product types</p>
-                  <p className="text-lg font-semibold text-foreground">
-                    {new Set(products.map((product) => readString(product, ["productType", "product_type"], "STAFF_LOAN"))).size}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          <div className={activeTab === "products" ? "flex items-center justify-between gap-3 border-b border-border bg-background px-5 py-3 sm:px-7" : undefined}>
+        <div className="space-y-3">
+          <div className={activeTab === "products" ? "flex items-center justify-between gap-3" : undefined}>
             <SearchToggleField
               value={search}
               onChange={setSearch}
@@ -2042,7 +1947,7 @@ export function FinanceOperationsView({
               {error}
             </div>
           ) : null}
-          <div className={activeTab === "products" ? "overflow-hidden bg-background" : "overflow-hidden rounded-xl border border-border bg-card"}>
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
             <ResizableTable
               title={activeTab === "products" ? "Finance products" : "Finance records"}
               data={visible}
@@ -2051,7 +1956,6 @@ export function FinanceOperationsView({
               itemsPerPage={20}
               showExport={false}
               showToolbar={activeTab !== "products"}
-              frameClassName={activeTab === "products" ? "!rounded-none !border-x-0 !shadow-none" : undefined}
               storageKey={`finance-${activeTab}`}
               onRowSelect={(_, row) => {
                 if (!row) return;
@@ -2069,6 +1973,8 @@ export function FinanceOperationsView({
           </div>
         </div>
       ) : null}
+      </PageShellBody>
+    </PageShell>
 
       <RecordDetailsDialog
         open={Boolean(detail)}
@@ -2077,7 +1983,7 @@ export function FinanceOperationsView({
         row={detail}
       />
 
-      <Dialog
+      <AppDrawer
         open={Boolean(applicationDetail)}
         onOpenChange={(open) => {
           if (!open) {
@@ -2088,20 +1994,43 @@ export function FinanceOperationsView({
             setApplicationError(null);
           }
         }}
-      >
-        <DialogPopup className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>
-              {applicationDetail
+        size="lg"
+        icon={<DocumentBulletList20Regular />}
+        title={<>{applicationDetail
                 ? `Application ${readString(applicationDetail, ["applicationNo", "application_no"], rowId(applicationDetail))}`
-                : "Application"}
-            </DialogTitle>
-            <DialogDescription>
-              Review supporting records, verify documents, approve stages, and
-              inspect the sanction letter.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
+                : "Application"}</>}
+        description={<>Review supporting records, verify documents, approve stages, and
+              inspect the sanction letter.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() =>
+                applicationDetail &&
+                void loadApplicationDetail(applicationDetail)
+              }
+              disabled={!applicationDetail || applicationLoading}
+            >
+              {applicationLoading ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                <RefreshCwIcon className="size-4" />
+              )}
+              Refresh
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              onClick={() => setApplicationDetail(null)}
+            >
+              Close
+            </button>
+          
+          </>
+        }
+      >
+          <div className="space-y-4">
             {applicationError ? (
               <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {applicationError}
@@ -2437,17 +2366,36 @@ export function FinanceOperationsView({
               </div>
             </div>
           </div>
-          <DialogFooter>
+          
+      </AppDrawer>
+
+      <AppDrawer
+        open={Boolean(accountDetail)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAccountDetail(null);
+            setAccountStatement(null);
+            setAccountError(null);
+          }
+        }}
+        size="lg"
+        icon={<Wallet20Regular />}
+        title={<>{statementAccount
+                ? `Account ${readString(statementAccount, ["accountNo", "account_no"], rowId(statementAccount))}`
+                : "Finance account"}</>}
+        description={<>Review schedule, ledger, disbursements, repayments, restructures,
+              and settlement quotes.</>}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
               onClick={() =>
-                applicationDetail &&
-                void loadApplicationDetail(applicationDetail)
+                accountDetail && void loadAccountDetail(accountDetail)
               }
-              disabled={!applicationDetail || applicationLoading}
+              disabled={!accountDetail || accountLoading}
             >
-              {applicationLoading ? (
+              {accountLoading ? (
                 <FluentLoadingIndicator className="size-4 animate-spin" />
               ) : (
                 <RefreshCwIcon className="size-4" />
@@ -2457,37 +2405,15 @@ export function FinanceOperationsView({
             <button
               type="button"
               className={primaryButtonClass}
-              onClick={() => setApplicationDetail(null)}
+              onClick={() => setAccountDetail(null)}
             >
               Close
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(accountDetail)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAccountDetail(null);
-            setAccountStatement(null);
-            setAccountError(null);
-          }
-        }}
+          
+          </>
+        }
       >
-        <DialogPopup className="max-w-6xl">
-          <DialogHeader>
-            <DialogTitle>
-              {statementAccount
-                ? `Account ${readString(statementAccount, ["accountNo", "account_no"], rowId(statementAccount))}`
-                : "Finance account"}
-            </DialogTitle>
-            <DialogDescription>
-              Review schedule, ledger, disbursements, repayments, restructures,
-              and settlement quotes.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
+          <div className="space-y-4">
             {accountError ? (
               <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                 {accountError}
@@ -3020,38 +2946,15 @@ export function FinanceOperationsView({
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() =>
-                accountDetail && void loadAccountDetail(accountDetail)
-              }
-              disabled={!accountDetail || accountLoading}
-            >
-              {accountLoading ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                <RefreshCwIcon className="size-4" />
-              )}
-              Refresh
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              onClick={() => setAccountDetail(null)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>
-              {(
+      <AppDrawer
+        open={createOpen} onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={<Money20Regular />}
+        title={<>{(
                 {
                   product: "New product",
                   "product-edit": "Edit product",
@@ -3063,10 +2966,8 @@ export function FinanceOperationsView({
                   adjust: "Penalty, waiver, or write-off",
                   settle: "Record early settlement payment",
                 } as const
-              )[createMode]}
-            </DialogTitle>
-            <DialogDescription>
-              {createMode === "product-version"
+              )[createMode]}</>}
+        description={createMode === "product-version"
                 ? "Changed terms apply to applications from the effective date. Loans already granted keep their terms."
                 : createMode === "adjust" ||
                     createMode === "defer" ||
@@ -3074,9 +2975,30 @@ export function FinanceOperationsView({
                     createMode === "settle"
                   ? "This creates a request that a second Finance user must approve."
                   : "Save this finance record for the employee."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid max-h-[70vh] gap-3 overflow-y-auto pr-1">
+        footer={
+          <>
+            <Button
+              appearance="secondary"
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              appearance="primary"
+              onClick={() => void onSave()}
+              disabled={saving}
+            >
+              {saving ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                "Save"
+              )}
+            </Button>
+          
+          </>
+        }
+      >
+          <div className="grid gap-3">
             {createMode === "adjust" ? (
               <>
                 <label className="grid gap-1.5 text-sm">
@@ -3519,29 +3441,10 @@ export function FinanceOperationsView({
               <p className="text-sm text-rose-600">{formError}</p>
             ) : null}
           </div>
-          <DialogFooter>
-            <Button
-              appearance="secondary"
-              onClick={() => setCreateOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              appearance="primary"
-              onClick={() => void onSave()}
-              disabled={saving}
-            >
-              {saving ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                "Save"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(decisionTarget)}
         onOpenChange={(open) => {
           if (!open) {
@@ -3549,28 +3452,17 @@ export function FinanceOperationsView({
             setDecisionComments("");
           }
         }}
-      >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {decisionTarget?.decision === "RETURNED"
+        size="sm"
+        busy={busyId.startsWith("decision-")}
+        icon={<Dismiss20Regular />}
+        title={decisionTarget?.decision === "RETURNED"
                 ? "Return for correction"
                 : "Reject application"}
-            </DialogTitle>
-            <DialogDescription>
-              {decisionTarget?.decision === "RETURNED"
+        description={decisionTarget?.decision === "RETURNED"
                 ? "The employee can change the application and submit it again; it then restarts the approval route."
                 : "The application is closed. The employee will see your reason."}
-            </DialogDescription>
-          </DialogHeader>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Reason for the employee</span>
-            <Textarea
-              value={decisionComments}
-              onChange={(event) => setDecisionComments(event.target.value)}
-            />
-          </label>
-          <DialogFooter>
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -3586,9 +3478,19 @@ export function FinanceOperationsView({
             >
               Confirm
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+          
+          </>
+        }
+      >
+          <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">Reason for the employee</span>
+            <Textarea
+              value={decisionComments}
+              onChange={(event) => setDecisionComments(event.target.value)}
+            />
+          </label>
+          
+      </AppDrawer>
+    </>
   );
 }

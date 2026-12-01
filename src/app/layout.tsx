@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Comfortaa, Fredoka } from "next/font/google";
+import { comfortaa, fredoka } from "@/lib/fonts";
 import Script from "next/script";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -14,14 +14,6 @@ import { cn } from "@/lib/utils";
 import { env } from "@/lib/env";
 import { FluentDialogService } from "@/components/ui/fluent-dialog-service";
 
-const comfortaa = Comfortaa({
-  variable: "--font-comfortaa",
-  subsets: ["latin"],
-});
-const fredoka = Fredoka({
-  variable: "--font-fredoka",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   applicationName: env.NEXT_PUBLIC_APP_NAME,

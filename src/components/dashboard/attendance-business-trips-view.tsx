@@ -4,14 +4,8 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { AccessSkeleton } from "@/components/ui/access-skeleton"
 import { Check, Pencil } from "lucide-react";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { Airplane20Regular, AirplaneTakeOff20Regular, CheckmarkCircle20Regular } from "@fluentui/react-icons"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { LeaveCatalogFrame } from "@/components/dashboard/leave-catalog-frame"
 import { WorkflowChoiceCard, WorkflowSelect } from "@/components/dashboard/leave-workflow-ui"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
@@ -649,7 +643,7 @@ export function AttendanceBusinessTripsView() {
         </ul>
       </LeaveCatalogFrame>
 
-      <Dialog
+      <AppDrawer
         open={detailsOpen}
         onOpenChange={(open) => {
           setDetailsOpen(open)
@@ -657,42 +651,14 @@ export function AttendanceBusinessTripsView() {
             setSelectedTrip(null)
           }
         }}
-      >
-        <DialogPopup from="bottom" className="flex max-h-[min(92dvh,36rem)] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-3 sm:p-4">
-          <DialogHeader className="shrink-0 space-y-1 pr-8 text-left">
-            <DialogTitle className="text-base leading-snug sm:text-lg">
-              {selectedTrip ? getEmployeeLabel(selectedTrip) : "Business trip"}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {selectedTrip
-                ? `${selectedMeta.label} · ${tripDateRange(selectedTrip)}`
-                : "Trip details"}
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedTrip ? (
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
-              <p className="rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-sm text-slate-700">
-                {readString(selectedTrip, ["reason", "notes", "description"], "No purpose recorded.")}
-              </p>
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-md border border-border/60 px-2.5 py-2">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Start</dt>
-                  <dd className="mt-0.5 font-medium">
-                    {formatDateOnly(selectedTrip.start_date ?? selectedTrip.startDate)}
-                  </dd>
-                </div>
-                <div className="rounded-md border border-border/60 px-2.5 py-2">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">End</dt>
-                  <dd className="mt-0.5 font-medium">
-                    {formatDateOnly(selectedTrip.end_date ?? selectedTrip.endDate)}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          ) : null}
-
-          <DialogFooter className="mt-2 shrink-0 flex-wrap border-t border-slate-100 pt-2">
+        size="md"
+        icon={<Airplane20Regular />}
+        title={selectedTrip ? getEmployeeLabel(selectedTrip) : "Business trip"}
+        description={selectedTrip
+            ? `${selectedMeta.label} · ${tripDateRange(selectedTrip)}`
+            : "Trip details"}
+        footer={
+          <>
             <button
               type="button"
               className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700"
@@ -749,11 +715,36 @@ export function AttendanceBusinessTripsView() {
                 Cancel trip
               </button>
             ) : null}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
 
-      <Dialog
+          {selectedTrip ? (
+            <div className="space-y-3">
+              <p className="rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-sm text-slate-700">
+                {readString(selectedTrip, ["reason", "notes", "description"], "No purpose recorded.")}
+              </p>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-md border border-border/60 px-2.5 py-2">
+                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Start</dt>
+                  <dd className="mt-0.5 font-medium">
+                    {formatDateOnly(selectedTrip.start_date ?? selectedTrip.startDate)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border/60 px-2.5 py-2">
+                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">End</dt>
+                  <dd className="mt-0.5 font-medium">
+                    {formatDateOnly(selectedTrip.end_date ?? selectedTrip.endDate)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
+
+      </AppDrawer>
+
+      <AppDrawer
         open={dialogOpen}
         onOpenChange={(open) => {
           setDialogOpen(open)
@@ -763,21 +754,74 @@ export function AttendanceBusinessTripsView() {
             setEditingTripId(null)
           }
         }}
+        size="lg"
+        busy={saving}
+        icon={<AirplaneTakeOff20Regular />}
+        title={editingTripId ? "Edit business trip" : "New business trip"}
+        description={dialogStep === "who"
+            ? "Choose who is travelling."
+            : dialogStep === "when"
+              ? "Set the travel dates."
+              : "Add the purpose, then send for approval or save a draft."}
+        footer={
+          <>
+            {dialogStep !== "who" ? (
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+                onClick={() => setDialogStep(dialogStep === "review" ? "when" : "who")}
+                disabled={saving}
+              >
+                Back
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+              onClick={() => setDialogOpen(false)}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            {dialogStep === "who" ? (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canContinueWho || saving}
+                onClick={() => setDialogStep("when")}
+              >
+                Next: Dates
+              </button>
+            ) : dialogStep === "when" ? (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canContinueWhen || saving}
+                onClick={() => setDialogStep("review")}
+              >
+                Next: Review
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:opacity-60"
+                onClick={() => void handleSave()}
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingTripId
+                    ? "Save changes"
+                    : form.submit
+                      ? "Create and send"
+                      : "Save draft"}
+              </button>
+            )}
+          
+          </>
+        }
       >
-        <DialogPopup
-          from="bottom"
-          className="grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
-        >
-          <DialogHeader>
-            <DialogTitle>{editingTripId ? "Edit business trip" : "New business trip"}</DialogTitle>
-            <DialogDescription>
-              {dialogStep === "who"
-                ? "Choose who is travelling."
-                : dialogStep === "when"
-                  ? "Set the travel dates."
-                  : "Add the purpose, then send for approval or save a draft."}
-            </DialogDescription>
-          </DialogHeader>
+        <div className="grid gap-4">
           <nav className="grid grid-cols-3 gap-2" aria-label="Business trip steps">
             {TRIP_WIZARD_STEPS.map((item, index) => {
               const active = item.key === dialogStep
@@ -817,7 +861,7 @@ export function AttendanceBusinessTripsView() {
               )
             })}
           </nav>
-          <div className="min-h-0 space-y-5 overflow-y-auto pr-1">
+          <div className="space-y-5">
             {dialogStep === "who" ? (
               <section className="space-y-3">
                 <div>
@@ -937,95 +981,24 @@ export function AttendanceBusinessTripsView() {
               </section>
             ) : null}
           </div>
-          <DialogFooter className="border-t border-slate-200 pt-3 dark:border-border">
-            {dialogStep !== "who" ? (
-              <button
-                type="button"
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-                onClick={() => setDialogStep(dialogStep === "review" ? "when" : "who")}
-                disabled={saving}
-              >
-                Back
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setDialogOpen(false)}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            {dialogStep === "who" ? (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canContinueWho || saving}
-                onClick={() => setDialogStep("when")}
-              >
-                Next: Dates
-              </button>
-            ) : dialogStep === "when" ? (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canContinueWhen || saving}
-                onClick={() => setDialogStep("review")}
-              >
-                Next: Review
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:opacity-60"
-                onClick={() => void handleSave()}
-                disabled={saving}
-              >
-                {saving
-                  ? "Saving..."
-                  : editingTripId
-                    ? "Save changes"
-                    : form.submit
-                      ? "Create and send"
-                      : "Save draft"}
-              </button>
-            )}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+        </div>
+      </AppDrawer>
 
-      <Dialog open={actionDialogOpen} onOpenChange={setActionDialogOpen}>
-        <DialogPopup from="bottom" className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {pendingAction === "submit"
-                ? "Send for approval"
-                : pendingAction === "approve"
-                  ? "Approve trip"
-                  : pendingAction === "reject"
-                    ? "Reject trip"
-                    : "Cancel trip"}
-            </DialogTitle>
-            <DialogDescription>
-              {actionTrip ? getEmployeeLabel(actionTrip) : "Business trip"}
-            </DialogDescription>
-          </DialogHeader>
-          {pendingAction === "submit" ? (
-            <p className="text-sm text-slate-600">This trip will move to awaiting approval.</p>
-          ) : (
-            <label className="space-y-1">
-              <span className="text-xs text-slate-500">
-                {pendingAction === "approve" ? "Note (optional)" : "Reason"}
-              </span>
-              <Textarea
-                className="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm"
-                value={actionNote}
-                onChange={(event) => setActionNote(event.target.value)}
-                disabled={saving}
-              />
-            </label>
-          )}
-          <DialogFooter>
+      <AppDrawer
+        open={actionDialogOpen} onOpenChange={setActionDialogOpen}
+        size="sm"
+        busy={saving}
+        icon={<CheckmarkCircle20Regular />}
+        title={pendingAction === "submit"
+            ? "Send for approval"
+            : pendingAction === "approve"
+              ? "Approve trip"
+              : pendingAction === "reject"
+                ? "Reject trip"
+                : "Cancel trip"}
+        description={actionTrip ? getEmployeeLabel(actionTrip) : "Business trip"}
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-4 py-2 text-sm"
@@ -1049,9 +1022,26 @@ export function AttendanceBusinessTripsView() {
                     ? "Reject"
                     : "Cancel trip"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
+          {pendingAction === "submit" ? (
+            <p className="text-sm text-slate-600">This trip will move to awaiting approval.</p>
+          ) : (
+            <label className="grid gap-1">
+              <span className="text-xs text-slate-500">
+                {pendingAction === "approve" ? "Note (optional)" : "Reason"}
+              </span>
+              <Textarea
+                className="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm"
+                value={actionNote}
+                onChange={(event) => setActionNote(event.target.value)}
+                disabled={saving}
+              />
+            </label>
+          )}
+      </AppDrawer>
     </div>
   )
 }

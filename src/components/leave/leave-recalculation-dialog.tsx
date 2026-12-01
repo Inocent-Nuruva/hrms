@@ -269,6 +269,7 @@ function LeaveRecalculationDialog({
       busy={busy}
       bodyClassName="space-y-4"
       title="Recalculate leave balance"
+      icon={<RefreshCcw />}
       description={<>A preview recalculates balances from hire date, probation, policy and leave taken without changing anything.
             Corrections are posted only after you apply them with a reason{canBulk ? "; bulk corrections also need an independent approver" : ""}.</>}
       footer={

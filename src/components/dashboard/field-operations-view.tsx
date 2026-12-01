@@ -9,17 +9,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { PhoneInput } from "@/components/ui/phone-input"
 import * as React from "react"
 import dynamic from "next/dynamic"
-import { PlusIcon, RefreshCwIcon } from "lucide-react";
+import { HistoryIcon, MapPinIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
-  HeroBand,
   MetricTile,
   StatusChip,
   StatusStack,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecordArray,
   employeeLabel,
@@ -35,14 +33,13 @@ import {
   statusChartItems,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+  PageShellTabs,
+} from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   createActivityCategory,
@@ -335,7 +332,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
       return [
         { key: "name", label: "Party", render: (row) => optionLabel(row) },
         { key: "type", label: "Type", render: (row) => prettify(readString(row, ["partyType", "party_type"], "OTHER")) },
-        { key: "contact", label: "Contact", render: (row) => readString(row, ["contactPerson", "contact_person", "phone"], "â€”") },
+        { key: "contact", label: "Contact", render: (row) => readString(row, ["contactPerson", "contact_person", "phone"], "—") },
         {
           key: "actions",
           label: "Actions",
@@ -373,7 +370,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
       { key: "visit", label: "Visit", render: (row) => (
         <div className="space-y-0.5">
           <p className="font-medium">{employeeLabel(row)}</p>
-          <p className="text-xs text-muted-foreground">{readString(row, ["visitName", "visit_name", "purpose"], "Visit")} Â· {prettify(readString(row, ["visitType", "visit_type"], "VISIT"))}</p>
+          <p className="text-xs text-muted-foreground">{readString(row, ["visitName", "visit_name", "purpose"], "Visit")} · {prettify(readString(row, ["visitType", "visit_type"], "VISIT"))}</p>
         </div>
       ) },
       { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "OPEN")} /> },
@@ -381,8 +378,8 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
       { key: "attachments", label: "Evidence", render: (row) => asRecordArray(row.attachments).map((item) => <button key={rowId(item)} type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); const token = readStoredToken(); if (!token) return; const name = readString(item, ["fileName", "file_name"], "attachment"); void downloadFieldAttachment(token, rowId(row), rowId(item), name, true).catch(() => downloadFieldAttachment(token, rowId(row), rowId(item), name, false, true)).then(({ blob, filename }) => { const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url) }).catch((error) => toast.error(error instanceof Error ? error.message : "Download failed.")) }}>{readString(item, ["fileName", "file_name"], "Attachment")}</button>) },
       { key: "commercial", label: "Opportunities / values", render: (row) => {
         const opportunities = Array.isArray(row.opportunities) ? row.opportunities as AdminRecord[] : []
-        if (!opportunities.length) return "â€”"
-        return <div className="space-y-2">{opportunities.map((item, index) => <div key={rowId(item) || index} className="text-xs"><p>{readString(item, ["title"], "Opportunity")} Â· {readString(item, ["status"], "IDENTIFIED")}{item.potentialValue || item.potential_value ? ` Â· Sales ${readString(item, ["currency"], "")} ${readString(item, ["potentialValue", "potential_value"], "")}` : ""}{item.premiumValue || item.premium_value ? ` Â· Premium ${readString(item, ["premiumCurrency", "premium_currency"], "")} ${readString(item, ["premiumValue", "premium_value"], "")}` : ""}{item.actualValue || item.actual_value ? ` Â· Actual ${readString(item, ["currency"], "")} ${readString(item, ["actualValue", "actual_value"], "")}` : ""}{item.validatedByManager || item.validated_by_manager ? " Â· Validated" : " Â· Unvalidated"}</p><button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("opportunity-commercial"); setForm({ id: rowId(item), status: readString(item, ["status"], "IDENTIFIED"), actual_value: readString(item, ["actualValue", "actual_value"], ""), reason: "" }); setCreateOpen(true) }}>Update stage / actual value</button></div>)}</div>
+        if (!opportunities.length) return "—"
+        return <div className="space-y-2">{opportunities.map((item, index) => <div key={rowId(item) || index} className="text-xs"><p>{readString(item, ["title"], "Opportunity")} · {readString(item, ["status"], "IDENTIFIED")}{item.potentialValue || item.potential_value ? ` · Sales ${readString(item, ["currency"], "")} ${readString(item, ["potentialValue", "potential_value"], "")}` : ""}{item.premiumValue || item.premium_value ? ` · Premium ${readString(item, ["premiumCurrency", "premium_currency"], "")} ${readString(item, ["premiumValue", "premium_value"], "")}` : ""}{item.actualValue || item.actual_value ? ` · Actual ${readString(item, ["currency"], "")} ${readString(item, ["actualValue", "actual_value"], "")}` : ""}{item.validatedByManager || item.validated_by_manager ? " · Validated" : " · Unvalidated"}</p><button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("opportunity-commercial"); setForm({ id: rowId(item), status: readString(item, ["status"], "IDENTIFIED"), actual_value: readString(item, ["actualValue", "actual_value"], ""), reason: "" }); setCreateOpen(true) }}>Update stage / actual value</button></div>)}</div>
       } },
       { key: "date", label: "Date", render: (row) => formatDate(row.visitDate ?? row.visit_date ?? row.plannedDate) },
       {
@@ -403,21 +400,63 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
   if (!canAccess) return null
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        withTabs={activeTab === "setup"}
+        icon={MapPinIcon}
+        title={activeTab === "overview" ? "Visit operations" : activeTab === "visits" ? "Field visits" : activeTab === "map" ? "Visit map" : activeTab === "parties" ? "Field parties" : "Field setup"}
+        description={
+          activeTab === "overview"
+            ? "Open visits, exceptions, and the parties your team is covering."
+            : activeTab === "parties"
+              ? "Customers, prospects, and other places visits attach to."
+              : "Review and operate on field activity you are allowed to see."
+        }
+        stats={
+          activeTab === "overview"
+            ? [
+                { label: "Open visits", value: readNumber(dashboard, ["open_visits", "openVisits"]) ?? visitRows.filter((item) => ["PLANNED", "CHECKED_IN"].includes(readString(item, ["status"], ""))).length },
+                { label: "Exceptions", value: readNumber(exceptions, ["total", "count", "exceptions", "returned_visits"]) ?? 0, tone: "warning" },
+                { label: "Checked in", value: readNumber(dashboard, ["checked_in", "checkedIn"]) ?? visitRows.filter((item) => readString(item, ["status"], "") === "CHECKED_IN").length, tone: "info" },
+                { label: "Pending review", value: readNumber(dashboard, ["pending_visit_reviews", "pending_reviews", "pendingReviews"]) ?? visitRows.filter((item) => readString(item, ["status"], "") === "MANAGER_REVIEW_PENDING").length, tone: "warning" }
+              ]
+            : undefined
+        }
+        actions={
+          <>
+          <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
+            {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
+            Refresh
+          </button>
+          {activeTab === "parties" ? (
+            <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("party"); setForm({ party_type: "CUSTOMER" }); setCreateOpen(true) }}>
+              <PlusIcon className="size-4" /> New party
+            </button>
+          ) : null}
+          {activeTab === "visits" && canReview ? <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</button> : null}
+          {activeTab === "setup" ? (
+            <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode(setupKind === "policies" ? "policy" : "category"); setForm({}); setCreateOpen(true) }}>
+              <PlusIcon className="size-4" /> New
+            </button>
+          ) : null}
+          {activeTab === "setup" ? <button type="button" className={secondaryButtonClass} onClick={() => { setCreateMode("commercial-policy"); setForm({ default_currency: readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS"), supported_currencies: Array.isArray(commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) ? ((commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) as string[]).join(", ") : "TZS", allow_employee_opportunity_values: String(commercialPolicy?.allowEmployeeOpportunityValues ?? commercialPolicy?.allow_employee_opportunity_values ?? true) }); setCreateOpen(true) }}>Commercial policy</button> : null}
+          </>
+        }
+      />
+
+      {activeTab === "setup" ? (
+        <PageShellTabs
+          tabs={(["categories", "policies", "logs"] as const).map((kind) => ({ id: kind, label: prettify(kind) }))}
+          active={setupKind}
+          onChange={setSetupKind}
+          ariaLabel="Field setup sections"
+          idPrefix="field-setup"
+        />
+      ) : null}
+
+      <PageShellBody className="space-y-4" idPrefix={activeTab === "setup" ? "field-setup" : undefined} tabId={activeTab === "setup" ? setupKind : undefined}>
       {activeTab === "overview" ? (
         <>
-          <HeroBand
-            eyebrow="Field"
-            title="Visit operations"
-            description="Open visits, exceptions, and the parties your team is covering."
-            actions={
-              <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
-                {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-                Refresh
-              </button>
-            }
-          />
           {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
           <div className="flex flex-wrap items-end gap-3"><FormField label="From"><DateInput className={inputClass} value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></FormField><FormField label="To"><DateInput className={inputClass} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></FormField></div>
           {operationsReport ? <>
@@ -427,61 +466,16 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
               <MetricTile label="Overdue follow-ups" value={readNumber(operationsReport, ["overdue_follow_ups"]) ?? 0} />
               <MetricTile label="Attendance issues" value={readNumber(operationsReport, ["attendance_failures"]) ?? 0} />
             </div>
-            <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visit outcomes and coverage</h2><button type="button" className={secondaryButtonClass} onClick={() => downloadOperationsCsv(operationsReport)}>Download report</button></div><p className="text-sm">Average visit duration: {operationsReport.average_duration_minutes == null ? "-" : `${operationsReport.average_duration_minutes} min`}</p><p className="text-sm">{operationsReport.status_counts && typeof operationsReport.status_counts === "object" ? Object.entries(operationsReport.status_counts as Record<string, unknown>).map(([key, value]) => `${prettify(key)}: ${value}`).join(" Â· ") : "No visits in this period."}</p><p className="text-xs text-muted-foreground">Party coverage counts completed visits in the selected period, ordered by oldest visit; parties without a completed visit are excluded.</p>{asRecordArray(operationsReport.party_coverage).slice(0, 15).map((party) => <p key={rowId(party)} className="text-sm">{readString(party, ["name"], "Party")} â€” {readString(party, ["visits"], "0")} visits, last {formatDate(party.last_visit)}</p>)}</div>
+            <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visit outcomes and coverage</h2><button type="button" className={secondaryButtonClass} onClick={() => downloadOperationsCsv(operationsReport)}>Download report</button></div><p className="text-sm">Average visit duration: {operationsReport.average_duration_minutes == null ? "-" : `${operationsReport.average_duration_minutes} min`}</p><p className="text-sm">{operationsReport.status_counts && typeof operationsReport.status_counts === "object" ? Object.entries(operationsReport.status_counts as Record<string, unknown>).map(([key, value]) => `${prettify(key)}: ${value}`).join(" · ") : "No visits in this period."}</p><p className="text-xs text-muted-foreground">Party coverage counts completed visits in the selected period, ordered by oldest visit; parties without a completed visit are excluded.</p>{asRecordArray(operationsReport.party_coverage).slice(0, 15).map((party) => <p key={rowId(party)} className="text-sm">{readString(party, ["name"], "Party")} — {readString(party, ["visits"], "0")} visits, last {formatDate(party.last_visit)}</p>)}</div>
           </> : null}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricTile label="Open visits" value={readNumber(dashboard, ["open_visits", "openVisits"]) ?? visitRows.filter((item) => ["PLANNED", "CHECKED_IN"].includes(readString(item, ["status"], ""))).length} />
-            <MetricTile label="Exceptions" value={readNumber(exceptions, ["total", "count", "exceptions", "returned_visits"]) ?? 0} />
-            <MetricTile label="Checked in" value={readNumber(dashboard, ["checked_in", "checkedIn"]) ?? visitRows.filter((item) => readString(item, ["status"], "") === "CHECKED_IN").length} />
-            <MetricTile label="Pending review" value={readNumber(dashboard, ["pending_visit_reviews", "pending_reviews", "pendingReviews"]) ?? visitRows.filter((item) => readString(item, ["status"], "") === "MANAGER_REVIEW_PENDING").length} />
-          </div>
           <div className="rounded-xl border border-border bg-card p-4">
             <h2 className="text-sm font-semibold">Visit mix</h2>
             <div className="mt-4"><StatusStack items={statusChartItems(visitRows)} /></div>
           </div>
         </>
-      ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "visits" ? "Field visits" : activeTab === "map" ? "Visit map" : activeTab === "parties" ? "Field parties" : "Field setup"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {activeTab === "parties" ? "Customers, prospects, and other places visits attach to." : "Review and operate on field activity you are allowed to see."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
-              {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-              Refresh
-            </button>
-            {activeTab === "parties" ? (
-              <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("party"); setForm({ party_type: "CUSTOMER" }); setCreateOpen(true) }}>
-                <PlusIcon className="size-4" /> New party
-              </button>
-            ) : null}
-            {activeTab === "visits" && canReview ? <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</button> : null}
-            {activeTab === "setup" ? (
-              <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode(setupKind === "policies" ? "policy" : "category"); setForm({}); setCreateOpen(true) }}>
-                <PlusIcon className="size-4" /> New
-              </button>
-            ) : null}
-            {activeTab === "setup" ? <button type="button" className={secondaryButtonClass} onClick={() => { setCreateMode("commercial-policy"); setForm({ default_currency: readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS"), supported_currencies: Array.isArray(commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) ? ((commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) as string[]).join(", ") : "TZS", allow_employee_opportunity_values: String(commercialPolicy?.allowEmployeeOpportunityValues ?? commercialPolicy?.allow_employee_opportunity_values ?? true) }); setCreateOpen(true) }}>Commercial policy</button> : null}
-          </div>
-        </div>
-      )}
-
-      {activeTab === "setup" ? (
-        <div className="flex flex-wrap gap-1.5">
-          {(["categories", "policies", "logs"] as const).map((kind) => (
-            <button key={kind} type="button" onClick={() => setSetupKind(kind)} className={setupKind === kind ? "rounded-md bg-primary px-3 py-1.5 text-xs font-semibold !text-white" : "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"}>
-              {prettify(kind)}
-            </button>
-          ))}
-        </div>
       ) : null}
 
-      {activeTab === "visits" && commercialSummary ? <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><h2 className="text-sm font-semibold">Commercial values by currency</h2><div className="grid gap-2 md:grid-cols-2">{[...asRecordArray(commercialSummary.sales_by_currency), ...asRecordArray(commercialSummary.premium_by_currency)].map((item, index) => <p key={`${readString(item, ["currency"], "")}-${index}`} className="text-xs">{readString(item, ["currency"], "TZS")}: {item.potential_value !== undefined ? `Potential ${readString(item, ["potential_value"], "0")} Â· validated actual ${readString(item, ["validated_actual_value"], "0")}` : `Premium ${readString(item, ["premium_value"], "0")}`}</p>)}</div><p className="text-xs text-muted-foreground">Stages: {asRecordArray(commercialSummary.opportunity_status_counts).map((item) => `${prettify(readString(item, ["status"], ""))} ${readString(item, ["opportunity_count"], "0")}`).join(" Â· ") || "No opportunities"}</p></div> : null}
+      {activeTab === "visits" && commercialSummary ? <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><h2 className="text-sm font-semibold">Commercial values by currency</h2><div className="grid gap-2 md:grid-cols-2">{[...asRecordArray(commercialSummary.sales_by_currency), ...asRecordArray(commercialSummary.premium_by_currency)].map((item, index) => <p key={`${readString(item, ["currency"], "")}-${index}`} className="text-xs">{readString(item, ["currency"], "TZS")}: {item.potential_value !== undefined ? `Potential ${readString(item, ["potential_value"], "0")} · validated actual ${readString(item, ["validated_actual_value"], "0")}` : `Premium ${readString(item, ["premium_value"], "0")}`}</p>)}</div><p className="text-xs text-muted-foreground">Stages: {asRecordArray(commercialSummary.opportunity_status_counts).map((item) => `${prettify(readString(item, ["status"], ""))} ${readString(item, ["opportunity_count"], "0")}`).join(" · ") || "No opportunities"}</p></div> : null}
 
       {activeTab === "visits" ? <section className="space-y-3 rounded-lg border bg-card p-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Team weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{fieldWeekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visitRows.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{employeeLabel(visit)} - {prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
 
@@ -494,7 +488,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
             <div key={rowId(point) || index} className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
               <p className="font-medium">{optionLabel(point) || employeeLabel(point)}</p>
               <p className="text-xs text-muted-foreground">
-                {readString(point, ["latitude", "lat", "event_latitude"], "â€”")}, {readString(point, ["longitude", "lng", "lon", "event_longitude"], "â€”")}
+                {readString(point, ["latitude", "lat", "event_latitude"], "—")}, {readString(point, ["longitude", "lng", "lon", "event_longitude"], "—")}
               </p>
             </div>
           ))}
@@ -554,9 +548,9 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
                 data={plannedVsActual}
                 columns={[
                   { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
-                  { key: "planned", label: "Planned", render: (row) => readString(row, ["planned", "plannedCount", "planned_count"], "â€”") },
-                  { key: "actual", label: "Actual", render: (row) => readString(row, ["actual", "actualCount", "actual_count"], "â€”") },
-                  { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "â€”")} /> },
+                  { key: "planned", label: "Planned", render: (row) => readString(row, ["planned", "plannedCount", "planned_count"], "—") },
+                  { key: "actual", label: "Actual", render: (row) => readString(row, ["actual", "actualCount", "actual_count"], "—") },
+                  { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "—")} /> },
                 ]}
                 loading={false}
                 itemsPerPage={20}
@@ -569,15 +563,26 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
         </div>
       ) : null}
 
-      <RecordDetailsDialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)} title={optionLabel(detail)} row={detail} />
-      <Dialog open={Boolean(partyHistory)} onOpenChange={(open) => { if (!open) setPartyHistory(null) }}><DialogPopup className="max-h-[90vh] max-w-xl overflow-y-auto"><DialogHeader><DialogTitle>Party visit history</DialogTitle><DialogDescription>Visits visible to your role, including outcomes and follow-ups.</DialogDescription></DialogHeader><div className="space-y-3 text-sm">{asRecordArray(partyHistory?.visits).length ? asRecordArray(partyHistory?.visits).map((visit) => <div key={rowId(visit)} className="rounded-md border p-3"><p className="font-semibold">{readString(visit, ["visit_name", "purpose"], "Visit")} Â· {formatDate(visit.visit_date)}</p><p>{prettify(readString(visit, ["status"], ""))}: {readString(visit, ["outcome"], "No outcome recorded")}</p><p>{asRecordArray(visit.follow_ups).filter((item) => readString(item, ["status"], "") === "OPEN").length} open follow-ups</p></div>) : <p>No visits in your access scope.</p>}</div></DialogPopup></Dialog>
+      </PageShellBody>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{createMode === "party" ? "Field party" : createMode === "review" ? "Review" : createMode === "correction-review" ? "Review checkout correction" : createMode === "policy" ? "Activity policy" : createMode === "assign-follow-up" ? "Assign follow-up" : createMode === "assign-visit" ? "Assign visit" : createMode === "commercial-policy" ? "Field visit commercial policy" : createMode === "opportunity-commercial" ? "Update opportunity stage and realized value" : "Activity category"}</DialogTitle>
-            <DialogDescription>Save this field setup item.</DialogDescription>
-          </DialogHeader>
+      <RecordDetailsDialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)} title={optionLabel(detail)} row={detail} />
+      <AppDrawer open={Boolean(partyHistory)} onOpenChange={(open) => { if (!open) setPartyHistory(null) }} size="md" icon={<HistoryIcon />} title="Party visit history" description="Visits visible to your role, including outcomes and follow-ups."><div className="space-y-3 text-sm">{asRecordArray(partyHistory?.visits).length ? asRecordArray(partyHistory?.visits).map((visit) => <div key={rowId(visit)} className="rounded-md border p-3"><p className="font-semibold">{readString(visit, ["visit_name", "purpose"], "Visit")} · {formatDate(visit.visit_date)}</p><p>{prettify(readString(visit, ["status"], ""))}: {readString(visit, ["outcome"], "No outcome recorded")}</p><p>{asRecordArray(visit.follow_ups).filter((item) => readString(item, ["status"], "") === "OPEN").length} open follow-ups</p></div>) : <p>No visits in your access scope.</p>}</div></AppDrawer>
+
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={createMode === "party" ? <MapPinIcon /> : <PlusIcon />}
+        title={createMode === "party" ? "Field party" : createMode === "review" ? "Review" : createMode === "correction-review" ? "Review checkout correction" : createMode === "policy" ? "Activity policy" : createMode === "assign-follow-up" ? "Assign follow-up" : createMode === "assign-visit" ? "Assign visit" : createMode === "commercial-policy" ? "Field visit commercial policy" : createMode === "opportunity-commercial" ? "Update opportunity stage and realized value" : "Activity category"}
+        description="Save this field setup item."
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</button>
+            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
+          </>
+        }
+      >
           <div className="grid gap-3">
             {createMode === "party" ? (
               <>
@@ -645,16 +650,11 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
                 {form.kind !== "plan" ? <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.validate_opportunities === "true"} onCheckedChange={(checked) => setForm((current) => ({ ...current, validate_opportunities: checked ? "true" : "false" }))} /><span>Validate all opportunities on this visit</span></label> : null}
               </>
             ) : null}
-            {createMode === "commercial-policy" ? <><FormField label="Default currency"><Input maxLength={3} value={form.default_currency ?? "TZS"} onChange={(event) => setForm((current) => ({ ...current, default_currency: event.target.value }))} /></FormField><FormField label="Supported currencies (comma separated)"><Input value={form.supported_currencies ?? "TZS"} onChange={(event) => setForm((current) => ({ ...current, supported_currencies: event.target.value }))} /><span className="text-xs text-muted-foreground">Current default: {readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS")} Â· HRMS validates employee entered values against this list.</span></FormField><label className="flex items-center gap-2 text-sm"><Checkbox checked={form.allow_employee_opportunity_values === "true"} onCheckedChange={(checked) => setForm((current) => ({ ...current, allow_employee_opportunity_values: checked ? "true" : "false" }))} /><span>Allow employees to record opportunity forecasts</span></label></> : null}
+            {createMode === "commercial-policy" ? <><FormField label="Default currency"><Input maxLength={3} value={form.default_currency ?? "TZS"} onChange={(event) => setForm((current) => ({ ...current, default_currency: event.target.value }))} /></FormField><FormField label="Supported currencies (comma separated)"><Input value={form.supported_currencies ?? "TZS"} onChange={(event) => setForm((current) => ({ ...current, supported_currencies: event.target.value }))} /><span className="text-xs text-muted-foreground">Current default: {readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS")} · HRMS validates employee entered values against this list.</span></FormField><label className="flex items-center gap-2 text-sm"><Checkbox checked={form.allow_employee_opportunity_values === "true"} onCheckedChange={(checked) => setForm((current) => ({ ...current, allow_employee_opportunity_values: checked ? "true" : "false" }))} /><span>Allow employees to record opportunity forecasts</span></label></> : null}
             {createMode === "opportunity-commercial" ? <><FormField label="Opportunity stage"><FluentSelect ariaLabel="Opportunity stage" value={form.status ?? "IDENTIFIED"} onChange={(value) => setForm((current) => ({ ...current, status: value }))} options={["IDENTIFIED", "FOLLOW_UP", "QUOTATION_ISSUED", "WON", "LOST", "DEFERRED", "CANCELLED"].map((item) => ({ value: item, label: prettify(item) }))} /></FormField><FormField label="Realized sales value"><Input type="number" min="0" step="0.01" value={form.actual_value ?? ""} onChange={(event) => setForm((current) => ({ ...current, actual_value: event.target.value }))} /></FormField><FormField label="Reason for change (audit)"><Textarea className={textareaClass} value={form.reason ?? ""} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} /></FormField></> : null}
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   )
 }

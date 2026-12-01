@@ -65,7 +65,7 @@ test.describe("leave policy engine (HR admin)", () => {
     await expect(page.getByText("Which rules apply to whom")).toBeVisible()
     await page.getByRole("button", { name: "New rule set" }).click()
     await expect(page.getByLabel("Statutory rule set editor")).toBeVisible()
-    await page.getByRole("button", { name: "Close" }).click()
+    await page.getByRole("button", { name: "Cancel" }).click()
     await page.screenshot({ path: "test-results/leave-engine/statutory-desktop.png", fullPage: true })
     expect(errors).toEqual([])
   })

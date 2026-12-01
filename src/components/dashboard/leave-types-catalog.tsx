@@ -3,18 +3,11 @@
 import * as React from "react"
 import { evidenceRuleText } from "@/lib/leave-evidence"
 import { Switch } from "@/components/ui/switch"
-import { ListFilter, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react"
-import { SearchSparkle20Regular as Search } from "@fluentui/react-icons"
+import { Pencil, Trash2 } from "lucide-react"
+import { CalendarLtr20Regular, TagMultiple20Regular } from "@fluentui/react-icons"
 
-import { TalentDoodle, TalentDoodleSprites } from "@/components/dashboard/talent-visuals"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { LeaveCatalogFrame } from "@/components/dashboard/leave-catalog-frame"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import type { AdminRecord } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
 
@@ -88,99 +81,6 @@ function formatDateTime(value: string): string {
     hour: "2-digit",
     minute: "2-digit",
   })
-}
-
-function HeaderSearch({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [open, setOpen] = React.useState(Boolean(value.trim()))
-  const inputRef = React.useRef<HTMLInputElement | null>(null)
-
-  React.useEffect(() => {
-    if (value.trim()) setOpen(true)
-  }, [value])
-
-  React.useEffect(() => {
-    if (!open) return
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
-    return () => window.cancelAnimationFrame(frame)
-  }, [open])
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        aria-label="Search leave types"
-        title="Search"
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-white/25 bg-white/10 text-white transition hover:bg-white/20"
-        onClick={() => setOpen(true)}
-      >
-        <Search className="size-3.5" />
-      </button>
-    )
-  }
-
-  return (
-    <div className="flex h-8 w-44 items-center gap-1.5 rounded-md border border-white/25 bg-white px-2">
-      <Search className="size-3.5 shrink-0 text-primary" />
-      <input
-        ref={inputRef}
-        aria-label="Search leave types"
-        className="min-w-0 w-full border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400"
-        placeholder="Search leave types"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <button
-        type="button"
-        aria-label="Close search"
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-        onClick={() => {
-          onChange("")
-          setOpen(false)
-        }}
-      >
-        <X className="size-3.5" />
-      </button>
-    </div>
-  )
-}
-
-function FilterChoice({
-  options,
-  value,
-  onChange,
-}: {
-  options: Array<{ value: string; label: string }>
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "inline-flex h-7 items-center rounded-md px-2 text-[11px] font-semibold transition",
-              active
-                ? "bg-primary text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-muted dark:text-slate-300",
-            )}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
-  )
 }
 
 function metaParts(item: {
@@ -271,98 +171,56 @@ export function LeaveTypesCatalog({
   const selectedActive = readText(selected, ["status"], "active").toLowerCase() !== "inactive"
 
   return (
-    <div className="rounded-md border border-slate-200 bg-white dark:border-border dark:bg-background">
-      <div className="sticky top-11 z-30 overflow-hidden rounded-t-md bg-primary text-white">
-        <TalentDoodleSprites />
-        <TalentDoodle />
-        <div className="relative z-10 flex flex-wrap items-center gap-2 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-white">Leave types</h2>
-          <p className="text-[11px] text-white/75">
-            {rows.length} {rows.length === 1 ? "type" : "types"}
-            {rows.length ? ` · ${activeCount} active` : ""}
-          </p>
-        </div>
-        <HeaderSearch value={search} onChange={setSearch} />
-        <Popover>
-          <PopoverTrigger
-            type="button"
-            aria-label="Filter leave types"
-            title="Filter"
-            className={cn(
-              "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-white/25 bg-white/10 text-white transition hover:bg-white/20",
-              filtersActive && "bg-white text-primary hover:bg-white",
-            )}
-          >
-            <ListFilter className="size-3.5" />
-            {filtersActive ? (
-              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-300" />
-            ) : null}
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 space-y-3 p-3">
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold text-slate-500">Status</p>
-              <FilterChoice
-                value={statusFilter}
-                onChange={setStatusFilter}
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" },
-                ]}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold text-slate-500">Pay</p>
-              <FilterChoice
-                value={payFilter}
-                onChange={setPayFilter}
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "paid", label: "Paid" },
-                  { value: "unpaid", label: "Unpaid" },
-                ]}
-              />
-            </div>
-          </PopoverContent>
-        </Popover>
-        <button
-          type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-white/25 bg-white/10 text-white transition hover:bg-white/20"
-          onClick={onRefresh}
-          disabled={loading}
-          aria-label="Refresh"
-          title="Refresh"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-        </button>
-        {canEdit ? (
-          <button
-            type="button"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-2.5 text-xs font-semibold text-primary shadow-sm transition hover:bg-white/90"
-            onClick={onCreate}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Create leave type
-          </button>
-        ) : null}
-        </div>
-      </div>
-
-      {loading && rows.length === 0 ? (
-        <div className="divide-y divide-slate-100 dark:divide-border">
-          {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className="h-14 animate-pulse bg-slate-50 dark:bg-muted/30" />
-          ))}
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="px-3 py-10 text-center">
-          <p className="text-sm font-medium text-slate-900 dark:text-white">No leave types</p>
-          <p className="mt-1 text-xs text-slate-500">
-            {rows.length === 0 ? "Create a type before employees can request leave." : "Nothing matches these filters."}
-          </p>
-        </div>
-      ) : (
+    <>
+    <LeaveCatalogFrame
+      icon={TagMultiple20Regular}
+      title="Leave types"
+      subtitle="Kinds of leave employees can request, with their pay, evidence and carry-forward rules."
+      stats={rows.length ? [
+        { label: "Types", value: rows.length },
+        { label: "Active", value: activeCount, tone: "success" },
+      ] : undefined}
+      search={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search leave types"
+      searchAriaLabel="Search leave types"
+      filterAriaLabel="Filter leave types"
+      filtersActive={filtersActive}
+      filterGroups={[
+        {
+          key: "status",
+          label: "Status",
+          value: statusFilter,
+          options: [
+            { value: "all", label: "All" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ],
+        },
+        {
+          key: "pay",
+          label: "Pay",
+          value: payFilter,
+          options: [
+            { value: "all", label: "All" },
+            { value: "paid", label: "Paid" },
+            { value: "unpaid", label: "Unpaid" },
+          ],
+        },
+      ]}
+      onFilterChange={(key, value) => (key === "pay" ? setPayFilter(value) : setStatusFilter(value))}
+      onRefresh={onRefresh}
+      loading={loading}
+      createLabel="Create leave type"
+      onCreate={onCreate}
+      canCreate={canEdit}
+      emptyTitle="No leave types"
+      emptyDescription={
+        rows.length === 0 ? "Create a type before employees can request leave." : "Nothing matches these filters."
+      }
+      isEmpty={visible.length === 0}
+      showSkeleton={loading && rows.length === 0}
+    >
         <ul className="divide-y divide-slate-100 dark:divide-border">
           {visible.map((item) => {
             const inactive = item.status !== "active"
@@ -371,7 +229,7 @@ export function LeaveTypesCatalog({
               <li key={readText(item.row, ["id", "code", "name"]) || item.name}>
                 <div
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-muted/40",
+                    "flex items-center gap-3 px-4 py-2.5 sm:px-6 hover:bg-slate-50 dark:hover:bg-muted/40",
                     inactive && "opacity-60",
                   )}
                 >
@@ -427,16 +285,17 @@ export function LeaveTypesCatalog({
             )
           })}
         </ul>
-      )}
+    </LeaveCatalogFrame>
 
-      <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
-        <SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-md data-[side=right]:sm:max-w-md">
-          <header className="shrink-0 border-b border-slate-200 px-4 py-3 pr-11 dark:border-border">
-            <div className="flex items-center gap-2">
-              <SheetTitle className="text-sm font-semibold text-slate-900 dark:text-white">
-                {selectedName}
-              </SheetTitle>
-              {selected ? (
+      <AppDrawer
+        open={Boolean(selected)}
+        onOpenChange={(open) => !open && setSelected(null)}
+        size="sm"
+        icon={<CalendarLtr20Regular />}
+        title={selectedName}
+        description={selectedCode || "Leave type"}
+        headerAside={
+              selected ? (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 text-[11px] font-medium",
@@ -446,13 +305,33 @@ export function LeaveTypesCatalog({
                   <span className={cn("size-1.5 rounded-full", selectedActive ? "bg-emerald-500" : "bg-slate-400")} />
                   {selectedActive ? "Active" : "Inactive"}
                 </span>
-              ) : null}
-            </div>
-            <SheetDescription className="mt-0.5 text-xs text-slate-500">
-              {selectedCode || "Leave type"}
-            </SheetDescription>
-          </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              ) : null
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 dark:border-border dark:text-foreground"
+              onClick={() => setSelected(null)}
+            >
+              Close
+            </button>
+            {canEdit && selected ? (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold !text-white"
+                onClick={() => {
+                  const row = selected
+                  setSelected(null)
+                  onEdit(row)
+                }}
+              >
+                Edit
+              </button>
+            ) : null}
+          </>
+        }
+      >
             {selected ? (
               <div className="space-y-3">
                 <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -499,31 +378,7 @@ export function LeaveTypesCatalog({
                 </dl>
               </div>
             ) : null}
-          </div>
-          <SheetFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-1.5 border-t border-slate-200 px-4 py-2 dark:border-border">
-            <button
-              type="button"
-              className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 dark:border-border dark:text-foreground"
-              onClick={() => setSelected(null)}
-            >
-              Close
-            </button>
-            {canEdit && selected ? (
-              <button
-                type="button"
-                className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold !text-white"
-                onClick={() => {
-                  const row = selected
-                  setSelected(null)
-                  onEdit(row)
-                }}
-              >
-                Edit
-              </button>
-            ) : null}
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-    </div>
+      </AppDrawer>
+    </>
   )
 }

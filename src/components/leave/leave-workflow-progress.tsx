@@ -6,7 +6,7 @@ import { LeaveSignaturesPanel } from "./leave-signatures-panel"
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
-import { CircleAlert, CircleCheck, Download, FileText, Paperclip, Stethoscope } from "lucide-react"
+import { CalendarDays, CircleAlert, CircleCheck, Download, FileText, Paperclip, Stethoscope } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
@@ -1342,6 +1342,7 @@ export function LeaveWorkflowDialog({
    open={open}
    onOpenChange={onOpenChange}
    size="lg"
+   icon={<CalendarDays />}
    title={requestLabel}
    description={[employeeName, leaveType].filter(Boolean).join(" · ")}
    headerAside={<StatusPill tone={tone} label={formatStatusLabel(status)} />}

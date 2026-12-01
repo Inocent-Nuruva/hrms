@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { Button, Combobox, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, TeachingPopover, TeachingPopoverBody, TeachingPopoverSurface, TeachingPopoverTitle, TeachingPopoverTrigger, Textarea } from "@fluentui/react-components"
-import { InfoRegular } from "@fluentui/react-icons"
+import { Button, Combobox, Dropdown, Field, Input, Option, TeachingPopover, TeachingPopoverBody, TeachingPopoverSurface, TeachingPopoverTitle, TeachingPopoverTrigger, Textarea } from "@fluentui/react-components"
+import { InfoRegular, TargetAdd20Regular } from "@fluentui/react-icons"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { kpiApi, type KpiDefinitionForm, type KpiPeriod } from "@/lib/kpi-api"
 import { readKpiToken } from "@/lib/kpi-session"
 import { kpiNumericCodeFromName } from "./kpi-identifier"
@@ -89,15 +90,17 @@ export function EmployeeKpiProposalDialog({ open, onClose, onCreated }: { open: 
       : ["milestone", "qualitative"].includes(form.measurementType)
         ? "Describe the result you expect. Make it specific enough for your manager to review."
         : `Enter the number you aim to reach in this period${form.measurementUnit ? `, measured in ${form.measurementUnit}` : ""}. The unit is recorded separately.`
-  return <Dialog open={open} onOpenChange={(_, data) => { if (!data.open) close() }}>
-    <DialogSurface ref={setDialogSurface} className="!w-[min(42rem,calc(100vw-2rem))] !max-w-[calc(100vw-2rem)] !overflow-hidden !p-0">
-      <DialogBody className="!flex !max-h-[90dvh] !min-h-0 !flex-col !gap-0 !overflow-hidden">
-        <div className="shrink-0 border-b border-border px-5 py-4">
-          <DialogTitle>Propose a KPI</DialogTitle>
-          <p className="mt-1 text-sm text-muted-foreground">Set your target. Your manager reviews it before the KPI becomes active.</p>
-        </div>
-        <DialogContent className="!block !min-h-0 !overflow-x-hidden !overflow-y-auto !p-0">
-          <div className="grid min-w-0 grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2">
+  return <AppDrawer
+    open={open}
+    onOpenChange={(next) => { if (!next) close() }}
+    busy={busy}
+    icon={<TargetAdd20Regular />}
+    title="Propose a KPI"
+    description="Set your target. Your manager reviews it before the KPI becomes active."
+    footer={<><Button appearance="secondary" onClick={close} disabled={busy}>Cancel</Button><Button appearance="primary" className={primaryButtonStyles.button} onClick={() => void submit()} disabled={busy || periodLoading || Boolean(periodError)}>{busy ? "Sending…" : "Send for manager approval"}</Button></>}
+  >
+        <div ref={setDialogSurface} className="relative min-w-0">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={<HelpLabel text="KPI name" explanation="Name the result you will track. Use a clear, specific outcome, such as Incidents resolved on time." mountNode={dialogSurface} />} required className="min-w-0 sm:col-span-2"><Input className="!w-full" value={form.name} maxLength={160} onChange={(_, data) => setForm((current) => ({ ...current, name: data.value, code: !current.code || current.code === kpiNumericCodeFromName(current.name) ? kpiNumericCodeFromName(data.value) : current.code }))} /></Field>
             <Field label={<HelpLabel text="KPI code" explanation="A five-digit reference is generated from the name. Use a different five-digit code if that reference is already taken." mountNode={dialogSurface} />} required className="min-w-0"><Input className="!w-full" inputMode="numeric" maxLength={5} value={form.code} onChange={(_, data) => change("code", data.value.replace(/\D/g, "").slice(0, 5))} /></Field>
             <Field label={<HelpLabel text="Category" explanation="Group related KPIs under a shared topic, such as IT operations, service quality, or security." mountNode={dialogSurface} />} required className="min-w-0"><Input className="!w-full" value={form.category} onChange={(_, data) => change("category", data.value)} /></Field>
@@ -114,9 +117,6 @@ export function EmployeeKpiProposalDialog({ open, onClose, onCreated }: { open: 
             <Field label={<HelpLabel text={form.direction === "range" ? "Target range (minimum, maximum)" : "Your target"} explanation={targetHint} mountNode={dialogSurface} />} required className="min-w-0">{form.measurementType === "binary" ? <Dropdown className="!w-full" value={target === "true" ? "Yes" : target === "false" ? "No" : "Select"} selectedOptions={target ? [target] : []} onOptionSelect={(_, data) => setTarget(data.optionValue ?? "")}><Option value="true">Yes</Option><Option value="false">No</Option></Dropdown> : <Input className="!w-full" type={["numeric", "percentage", "currency", "duration"].includes(form.measurementType) && form.direction !== "range" ? "number" : "text"} value={target} onChange={(_, data) => setTarget(data.value)} />}</Field>
             {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
           </div>
-        </DialogContent>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-5 py-4"><Button appearance="secondary" onClick={close} disabled={busy}>Cancel</Button><Button appearance="primary" className={primaryButtonStyles.button} onClick={() => void submit()} disabled={busy || periodLoading || Boolean(periodError)}>{busy ? "Sending…" : "Send for manager approval"}</Button></div>
-      </DialogBody>
-    </DialogSurface>
-  </Dialog>
+        </div>
+  </AppDrawer>
 }

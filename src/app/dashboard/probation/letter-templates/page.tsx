@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { ArrowRightIcon } from "lucide-react"
+import { DocumentText20Regular } from "@fluentui/react-icons"
 
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 
@@ -10,6 +11,7 @@ export default function ProbationLetterTemplates() {
   return (
     <PageShell>
       <PageShellHeader
+        icon={DocumentText20Regular}
         title="Probation letter templates"
         description="Confirmation, extension and non-confirmation letters are now managed with all other employee letters."
       />

@@ -5,7 +5,8 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle2, Filter, RefreshCw, Undo2, XCircle } from "lucide-react";
-import { CheckmarkCircle20Filled, MailInboxRegular } from "@fluentui/react-icons"
+import { CheckmarkCircle20Filled, DocumentEdit20Regular, MailInboxRegular } from "@fluentui/react-icons"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -1101,22 +1102,6 @@ export function HrAttendanceCorrectionApprovalsView() {
     setFeedback(null)
   }, [])
 
-  const sectionTitleBlock = (
-    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-[22px]">
-        Correction Requests
-      </h1>
-      <div className="flex flex-wrap items-center gap-x-2 text-[11px]">
-        <span className="text-sky-700 dark:text-sky-300">
-          <span className="font-semibold tabular-nums">{requests.length}</span> total
-        </span>
-        <span className="text-border">·</span>
-        <span className="text-amber-700 dark:text-amber-300">
-          <span className="font-semibold tabular-nums">{pendingCount}</span> pending
-        </span>
-      </div>
-    </div>
-  )
 
   const selectedDetailTitle = activeRequest
     ? requestEmployeeLabel(activeRequest)
@@ -1134,13 +1119,23 @@ export function HrAttendanceCorrectionApprovalsView() {
   }, [])
 
   return (
-    <div className="w-full space-y-2">
+    <PageShell>
+      <PageShellHeader
+        title="Correction Requests"
+        description="Review attendance corrections submitted by employees and approve, return or reject them."
+        icon={DocumentEdit20Regular}
+        stats={[
+          { label: "Total", value: requests.length, tone: "info" },
+          { label: "Pending", value: pendingCount, tone: "warning" },
+        ]}
+      />
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
+      <PageShellBody>
       <ResizableTable
         title="Correction Requests"
         data={requests}
@@ -1149,7 +1144,6 @@ export function HrAttendanceCorrectionApprovalsView() {
         loading={loading}
         showExport={false}
         storageKey="hr-attendance-correction-approval-requests-v3"
-        toolbarStart={sectionTitleBlock}
         toolbarActions={
           <>
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -1289,7 +1283,7 @@ export function HrAttendanceCorrectionApprovalsView() {
         emptyContent={
           <div className="flex flex-col items-center gap-1.5 py-5">
             <div
-              className="relative grid size-11 place-items-center rounded-xl bg-sky-50 text-primary dark:bg-sky-950/40"
+              className="relative grid size-11 place-items-center rounded-full bg-sky-50 text-primary dark:bg-sky-950/40"
               aria-hidden
             >
               <MailInboxRegular className="size-6" />
@@ -1316,6 +1310,7 @@ export function HrAttendanceCorrectionApprovalsView() {
           </div>
         }
       />
+      </PageShellBody>
 
       <AppDrawer
         open={detailSheetOpen}
@@ -1325,6 +1320,7 @@ export function HrAttendanceCorrectionApprovalsView() {
           }
         }}
         size="md"
+        icon={<DocumentEdit20Regular />}
         busy={actionLoading !== null}
         title={<span title={selectedDetailTitle}>{selectedDetailTitle}</span>}
         description="Selected request"
@@ -1562,6 +1558,6 @@ export function HrAttendanceCorrectionApprovalsView() {
             ) : null}
           </div>
       </AppDrawer>
-    </div>
+    </PageShell>
   )
 }

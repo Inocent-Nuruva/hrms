@@ -16,7 +16,7 @@ export function WelcomeCardBackground({ background }: { background: WelcomeBackg
   return (
     background === "aurora" ? <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 isolate overflow-hidden rounded-none dark:opacity-100"
+            className="pointer-events-none absolute inset-0 z-0 isolate overflow-hidden rounded-[inherit] dark:opacity-100"
             style={{ backgroundColor: "var(--primary)" }}
           >
             <div
@@ -35,7 +35,7 @@ export function WelcomeCardBackground({ background }: { background: WelcomeBackg
           </div> : background === "glow" ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+              className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit]"
               style={{
                 background: "radial-gradient(ellipse at 85% 15%, color-mix(in srgb, var(--primary) 35%, transparent), transparent 55%), radial-gradient(ellipse at 55% 110%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 60%)",
               }}
@@ -43,7 +43,7 @@ export function WelcomeCardBackground({ background }: { background: WelcomeBackg
               <div className="absolute inset-0 opacity-20" style={{ backgroundImage: "radial-gradient(var(--primary) 1px, transparent 1px)", backgroundSize: "20px 20px", maskImage: "linear-gradient(to right, transparent 25%, black)" }} />
             </div>
           ) : (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden text-primary">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit] text-primary">
               <div className="absolute -right-12 -top-16 size-56 rounded-full border-[28px] border-current opacity-[0.06]" />
               <div className="absolute right-6 top-8 size-28 rounded-full border border-current opacity-[0.12]" />
               <div className="absolute -bottom-10 right-20 h-40 w-20 rotate-[25deg] bg-current opacity-[0.035]" />

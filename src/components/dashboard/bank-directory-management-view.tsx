@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import { refreshBankDirectory } from "@/components/common/bank-select"
-import { BuildingBank20Regular } from "@fluentui/react-icons"
+import { Add20Regular, BuildingBank20Regular, Edit20Regular } from "@fluentui/react-icons"
 import { Button, Card } from "@fluentui/react-components"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 import { FormField } from "@/components/ui/form-field"
@@ -52,7 +54,15 @@ function CompanyBankDirectory() {
   const [loadError, setLoadError] = React.useState("")
   const [error, setError] = React.useState("")
   const [message, setMessage] = React.useState("")
+  const [formOpen, setFormOpen] = React.useState(false)
   const nameInput = React.useRef<HTMLInputElement>(null)
+
+  // The form lives in a drawer: focus the name field once it has mounted.
+  React.useEffect(() => {
+    if (!formOpen) return
+    const frame = window.requestAnimationFrame(() => nameInput.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
+  }, [formOpen])
 
   React.useEffect(() => {
     let current = true
@@ -125,6 +135,7 @@ function CompanyBankDirectory() {
       if (file)
         showBank(await uploadCompanyBankLogo(token, Number(saved.id), file))
       openForm(null)
+      setFormOpen(false)
       setMessage(editing ? "Bank updated." : "Bank added.")
     } catch (e) {
       const detail = e instanceof Error ? e.message : "The request failed."
@@ -170,17 +181,133 @@ function CompanyBankDirectory() {
       <p role="alert">You do not have access to manage this bank directory.</p>
     )
   return (
-    <section className="space-y-5 p-4 sm:p-6">
-      <h1 className="text-xl font-semibold">Bank directory</h1>
-      <Card>
-        <form onSubmit={save}>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title="Bank directory"
+        description="Banks employees and payroll can pick from."
+        icon={BuildingBank20Regular}
+        stats={[
+          { label: "Banks", value: banks.length },
+          { label: "Active", value: banks.filter((bank) => bank.is_active !== false).length, tone: "success" },
+        ]}
+        actions={
+          <Button
+            appearance="primary"
+            icon={<Add20Regular />}
+            disabled={busy || loading}
+            onClick={() => {
+              openForm(null)
+              setFormOpen(true)
+            }}
+          >
+            New bank
+          </Button>
+        }
+      />
+      <PageShellBody className="space-y-3">
+        {error && !formOpen && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {message && <p role="status">{message}</p>}
+        {loadError && (
+          <div role="alert">
+            {loadError}{" "}
+            <Button onClick={() => setLoadAttempt((n) => n + 1)}>
+              Retry loading banks
+            </Button>
+          </div>
+        )}
+        {loading ? (
+          <p role="status">Loading banks…</p>
+        ) : (
+          !loadError && !banks.length && <p>No banks in this directory.</p>
+        )}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {banks.map((bank) => {
+            const logo = resolveBackendMediaUrl(bankLogo(bank))
+            return (
+              <Card key={String(bank.id)} className="!gap-3 !p-4">
+                <div className="flex items-center gap-3">
+                  {logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={logo}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      alt=""
+                      className="size-10 object-contain"
+                    />
+                  ) : (
+                    <BuildingBank20Regular className="size-10 text-primary" />
+                  )}
+                  <strong className="break-words">{String(bank.name)}</strong>
+                  {bank.is_active === false && <span>Inactive</span>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={busy}
+                    aria-label={`Edit ${bank.name}`}
+                    onClick={() => {
+                      openForm(bank)
+                      setFormOpen(true)
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    aria-label={`Delete ${bank.name}`}
+                    onClick={() => void remove(bank)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </PageShellBody>
+      <AppDrawer
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (open) return
+          openForm(null)
+          setFormOpen(false)
+        }}
+        size="md"
+        busy={busy}
+        icon={editing ? <Edit20Regular /> : <Add20Regular />}
+        title={editing ? "Edit bank" : "Add bank"}
+        footer={
+          <>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                openForm(null)
+                setFormOpen(false)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              appearance="primary"
+              type="submit"
+              form="bank-directory-form"
+              disabled={busy || loading || !name.trim()}
+            >
+              {editing ? "Save changes" : "Add bank"}
+            </Button>
+          </>
+        }
+      >
+        <form id="bank-directory-form" onSubmit={save}>
           <fieldset
             disabled={busy || loading}
-            className="grid gap-4 p-2 md:grid-cols-2"
+            className="grid gap-4"
           >
-            <h2 className="font-semibold md:col-span-2">
-              {editing ? "Edit bank" : "Add bank"}
-            </h2>
             <FormField label="Bank name" required>
               <Input
                 ref={nameInput}
@@ -226,87 +353,14 @@ function CompanyBankDirectory() {
                 </label>
               )}
             </div>
-            <div className="flex gap-2 md:col-span-2">
-              <Button
-                appearance="primary"
-                type="submit"
-                disabled={busy || loading || !name.trim()}
-              >
-                {editing ? "Save changes" : "Add bank"}
-              </Button>
-              {editing && (
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => openForm(null)}
-                >
-                  Cancel
-                </Button>
-              )}
-            </div>
           </fieldset>
         </form>
-      </Card>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {message && <p role="status">{message}</p>}
-      {loadError && (
-        <div role="alert">
-          {loadError}{" "}
-          <Button onClick={() => setLoadAttempt((n) => n + 1)}>
-            Retry loading banks
-          </Button>
-        </div>
-      )}
-      {loading ? (
-        <p role="status">Loading banks…</p>
-      ) : (
-        !loadError && !banks.length && <p>No banks in this directory.</p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {banks.map((bank) => {
-          const logo = resolveBackendMediaUrl(bankLogo(bank))
-          return (
-            <Card key={String(bank.id)} className="!gap-3 !p-4">
-              <div className="flex items-center gap-3">
-                {logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={logo}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    alt=""
-                    className="size-10 object-contain"
-                  />
-                ) : (
-                  <BuildingBank20Regular className="size-10 text-primary" />
-                )}
-                <strong className="break-words">{String(bank.name)}</strong>
-                {bank.is_active === false && <span>Inactive</span>}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={busy}
-                  aria-label={`Edit ${bank.name}`}
-                  onClick={() => openForm(bank)}
-                >
-                  Edit
-                </Button>
-                <Button
-                  disabled={busy}
-                  aria-label={`Delete ${bank.name}`}
-                  onClick={() => void remove(bank)}
-                >
-                  Delete
-                </Button>
-              </div>
-            </Card>
-          )
-        })}
-      </div>
-    </section>
+        {error && formOpen && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </AppDrawer>
+    </PageShell>
   )
 }

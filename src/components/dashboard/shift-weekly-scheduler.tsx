@@ -6,7 +6,7 @@ import {
   Add20Regular,
   ArrowDownload20Regular,
   ArrowSync20Regular,
-  CalendarClock24Color,
+  CalendarClock20Regular,
   CalendarLtr20Regular,
   ChevronLeft20Regular,
   ChevronRight20Regular,
@@ -22,6 +22,7 @@ import { toast } from "@/components/ui/fluent-toast-store"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { IconBadge } from "@/components/ui/icon-badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -849,15 +850,13 @@ export function ShiftWeeklyScheduler({
 
   return (
     <section className="min-w-0 bg-background">
-      <div className="border-b border-border bg-gradient-to-r from-primary/[0.06] via-background to-background px-3 py-2 sm:px-4 sm:py-2.5">
+      <div className="border-b border-border px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-2 sm:gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-background shadow-sm ring-1 ring-border/70 sm:grid" data-icon-unboxed="">
-              <CalendarClock24Color aria-hidden="true" className="size-7" />
-            </span>
+            <IconBadge icon={CalendarClock20Regular} size="sm" className="hidden sm:inline-flex" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">Shift rostering</h1>
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">Shift rostering</h2>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/8 px-2 py-0.5 text-[10px] font-semibold text-primary">
                   <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
                   Weekly planner
@@ -902,7 +901,7 @@ export function ShiftWeeklyScheduler({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2.5 border-b border-border bg-muted/[0.12] px-3 py-2.5 sm:px-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-2.5 border-b border-border bg-muted/[0.12] px-4 py-2.5 sm:px-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -980,7 +979,7 @@ export function ShiftWeeklyScheduler({
         </div>
       </div>
 
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border/60 bg-background px-3 py-1.5 text-[10px] text-muted-foreground sm:px-4">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border/60 bg-background px-4 py-1.5 text-[10px] text-muted-foreground sm:px-6">
         <div className="flex items-center gap-x-3">
           <span><span className="font-semibold text-foreground">{filteredEmployeeViews.length}</span> {filteredEmployeeViews.length === 1 ? "employee" : "employees"}</span>
           <span aria-hidden="true" className="text-border">·</span>

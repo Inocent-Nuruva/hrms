@@ -5,11 +5,6 @@ import Link from "next/link"
 import {
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
   Field,
   Input,
   ProgressBar,
@@ -21,7 +16,9 @@ import {
   TableRow,
   Tooltip,
 } from "@fluentui/react-components"
-import { Add16Regular, Delete16Regular, Dismiss20Regular, Info20Regular } from "@fluentui/react-icons"
+import { Add16Regular, Calculator20Regular, Delete16Regular, Info20Regular } from "@fluentui/react-icons"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
 import { scorecardApi, type RatingBand, type ScoringConfig, type ScoringPolicy } from "@/lib/scorecard-api"
@@ -92,7 +89,8 @@ export function ScorecardPolicies() {
   const loadSequence = React.useRef(0)
   const saveInFlight = React.useRef(false)
   const contentRef = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => { contentRef.current?.scrollTo({ top: 0 }) }, [step])
+  // The drawer body is the scroll container; return to its top on every step.
+  React.useEffect(() => { contentRef.current?.closest<HTMLElement>("[data-slot='app-drawer-body']")?.scrollTo({ top: 0 }) }, [step])
 
   const load = React.useCallback(async () => {
     if (!token || !scorecardsEnabled) return
@@ -193,27 +191,36 @@ export function ScorecardPolicies() {
   }
 
   if (!scorecardsEnabled) return <p className="p-6">Scorecards are disabled in this environment.</p>
-  return <div className="space-y-4">
-    <KpiPageHeader title="Scoring Policies" description="Set the rules for calculating KPI scorecards." actions={<Link className="inline-flex h-8 items-center border border-border px-3 text-xs font-medium hover:bg-muted" href="/dashboard/kpi/scorecards">Back to scorecards</Link>} />
+  const publishedPolicies = policies.filter((policy) => policy.versions[0]?.publishedAt).length
+  return <PageShell>
+    <KpiPageHeader title="Scoring Policies" icon={Calculator20Regular} description="Set the rules for calculating KPI scorecards." stats={loading ? undefined : [{ label: "Policies", value: policies.length }, { label: "Published", value: publishedPolicies, tone: "success" }, { label: "Draft", value: policies.length - publishedPolicies, tone: "warning" }]} actions={<>
+      <Link className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted" href="/dashboard/kpi/scorecards">Back to scorecards</Link>
+      {canEdit && <Button appearance="primary" icon={<Add16Regular />} onClick={() => { reset(); setDialogOpen(true) }}>Create scoring policy</Button>}
+    </>} />
+    <PageShellBody><div className="flex min-w-0 flex-col gap-4">
     {loading && <p>Loading policies…</p>}
     {!dialogOpen && error && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
-    {canEdit && <Button appearance="primary" icon={<Add16Regular />} onClick={() => { reset(); setDialogOpen(true) }}>Create scoring policy</Button>}
     <FluentSearchBox aria-label="Search scoring policies" placeholder="Search policy name, code or method" value={policySearch} onChange={(_, data) => setPolicySearch(data.value)} className="w-full sm:max-w-sm" />
 
-    <Dialog open={canEdit && dialogOpen} onOpenChange={(_, data) => { if (!data.open) closeDialog() }}>
-      <DialogSurface style={{ width: "min(92vw, 760px)", maxWidth: "none" }} className="!h-[min(90dvh,42rem)] !rounded-none !p-0">
-        <DialogBody className="!flex h-full min-h-0 flex-col gap-0">
-          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-5 sm:px-8">
-            <DialogTitle className="text-xl font-semibold sm:text-2xl">{editing ? "Edit scoring policy" : "Create scoring policy"}</DialogTitle>
-            <Button appearance="subtle" icon={<Dismiss20Regular />} aria-label="Close scoring policy" onClick={closeDialog} />
-          </div>
-          <div className="shrink-0 border-b border-border px-6 py-4 sm:px-8">
+    <AppDrawer
+      open={canEdit && dialogOpen}
+      onOpenChange={(next) => { if (!next) closeDialog() }}
+      size="md"
+      busy={busy}
+      icon={<Calculator20Regular />}
+      title={editing ? "Edit scoring policy" : "Create scoring policy"}
+      description={`Step ${step + 1} of ${policySteps.length} · ${policySteps[step]}`}
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <Button appearance="subtle" disabled={busy} onClick={closeDialog}>Cancel</Button>
+            <div className="flex flex-wrap gap-2">{step > 0 && <Button appearance="secondary" disabled={busy} onClick={() => { setError(""); setStep((current) => current - 1) }}>Back</Button>}{step < policySteps.length - 1 ? <Button appearance="primary" disabled={busy} onClick={nextStep}>Continue</Button> : <><Button type="submit" form="scoring-policy-form" appearance="secondary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</Button><Button type="button" appearance="primary" disabled={busy} onClick={() => void save(undefined, true)}>{busy ? "Publishing…" : "Save & publish"}</Button></>}</div>
+      </div>}
+    >
+          <div ref={contentRef} className="mb-8 border-b border-border pb-4">
             <div className="flex items-center justify-between gap-3 text-sm"><strong>{policySteps[step]}</strong><span className="text-muted-foreground">Step {step + 1} of {policySteps.length}</span></div>
             <ProgressBar className="mt-2" value={(step + 1) / policySteps.length} aria-label={`Step ${step + 1} of ${policySteps.length}`} />
             <ol className="mt-3 grid grid-cols-5 gap-2" aria-label="Scoring policy steps">{policySteps.map((label, index) => <li key={label} className={`flex min-w-0 items-center gap-2 text-xs ${index === step ? "font-semibold text-primary" : index < step ? "text-foreground" : "text-muted-foreground"}`} aria-current={index === step ? "step" : undefined}><span className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${index <= step ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{index + 1}</span><span className="hidden truncate sm:inline">{label}</span></li>)}</ol>
           </div>
-          <DialogContent ref={contentRef} style={{ padding: "clamp(24px, 3vw, 36px) clamp(24px, 4vw, 40px)" }} className="!m-0 min-h-0 flex-1 overflow-y-auto">
             <form id="scoring-policy-form" onSubmit={(event) => void save(event)} className="space-y-10">
               {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
 
@@ -279,19 +286,13 @@ export function ScorecardPolicies() {
                 <div><h4 className="font-semibold">Rating scale</h4><div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">{[...bands].sort((a, b) => a.from - b.from).map((band, index) => <span key={index}><strong>{band.label}</strong> · {band.from}–{band.to}</span>)}</div></div>
               </section>}
             </form>
-          </DialogContent>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-background px-6 py-4 sm:px-8">
-            <Button appearance="subtle" disabled={busy} onClick={closeDialog}>Cancel</Button>
-            <div className="flex flex-wrap gap-2">{step > 0 && <Button appearance="secondary" disabled={busy} onClick={() => { setError(""); setStep((current) => current - 1) }}>Back</Button>}{step < policySteps.length - 1 ? <Button appearance="primary" disabled={busy} onClick={nextStep}>Continue</Button> : <><Button type="submit" form="scoring-policy-form" appearance="secondary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</Button><Button type="button" appearance="primary" disabled={busy} onClick={() => void save(undefined, true)}>{busy ? "Publishing…" : "Save & publish"}</Button></>}</div>
-          </div>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    </AppDrawer>
 
     <section className="space-y-3">
-      <h2 className="text-xl font-semibold">Policy library</h2>
+      <h2 className="text-base font-semibold">Policy library</h2>
       <div className="overflow-x-auto border border-border"><Table aria-label="Scoring policies" size="small" className="min-w-[44rem] w-full"><TableHeader><TableRow><TableHeaderCell>Policy</TableHeaderCell><TableHeaderCell>Method</TableHeaderCell><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Actions</TableHeaderCell></TableRow></TableHeader><TableBody>{policies.filter((policy) => { const version = policy.versions[0]; return !policySearch.trim() || `${version?.name ?? ""} ${policy.code} ${version?.method ?? ""}`.toLowerCase().includes(policySearch.trim().toLowerCase()) }).map((policy) => { const version = policy.versions[0]; return <TableRow key={policy.id}><TableCell><span className="block font-semibold">{version.name}</span><span className="text-xs text-muted-foreground">{policy.code}</span></TableCell><TableCell>{version.method === "weighted" ? "Weighted score" : "Strategic status"}</TableCell><TableCell>v{version.version}</TableCell><TableCell><Badge appearance="outline" color={version.publishedAt ? "success" : "warning"}>{version.publishedAt ? "Published" : "Draft"}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-2">{canEdit && (version.publishedAt ? <Button appearance="subtle" disabled={busy} onClick={() => void action(() => scorecardApi.revisePolicy(token, policy.id), "New policy draft created")}>Create revision</Button> : <><Button appearance="subtle" onClick={() => edit(policy)}>Edit draft</Button><Button appearance="primary" disabled={busy} onClick={() => void action(() => scorecardApi.publishPolicy(token, policy.id), "Policy version published")}>Publish</Button></>)}</div></TableCell></TableRow> })}</TableBody></Table></div>
       {!loading && policies.length === 0 && <p className="text-sm text-muted-foreground">No scoring policies yet. Create one to calculate weighted scorecards.</p>}
     </section>
-  </div>
+    </div></PageShellBody>
+  </PageShell>
 }

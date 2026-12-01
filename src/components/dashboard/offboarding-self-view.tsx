@@ -3,19 +3,24 @@
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { CheckIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
+import { Button as FluentButton } from "@fluentui/react-components"
+import {
+  ArrowClockwise20Regular,
+  CalendarLtr16Regular,
+  CheckmarkCircle16Regular,
+  DoorArrowLeft20Regular,
+  Flag16Regular,
+  TaskListSquareLtr16Regular,
+} from "@fluentui/react-icons"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
-  CompactStatStrip,
   CycleRail,
-  HeroBand,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   formatDate,
-  heroGhostButtonClass,
-  pageBleedClass,
   prettify,
   readString,
   rowId,
@@ -160,34 +165,39 @@ export function OffboardingSelfView() {
   const doneClearances = requestClearances.filter(isDone).length
 
   return (
-    <section className="w-full min-w-0 space-y-4">
-      <TalentDoodleSprites />
-      <HeroBand
-        variant="dashboard"
-        eyebrow="My offboarding"
-        title={selected ? readString(selected, ["title", "exit_type", "exitType"], "Your exit checklist") : "No exit in progress"}
-        description={
-          selected
-            ? "Complete the tasks and clearances HR assigned after reviewing your resignation request. This checklist tracks the exit process through to completion."
-            : "Offboarding is the clearance checklist HR starts after a resignation is reviewed. Submit a resignation from My Requests; any assigned exit tasks will appear here."
-        }
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={heroGhostButtonClass}
-              onClick={() => void load()}
-              disabled={mounted ? loading : undefined}
-            >
-              {mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-              Refresh
-            </button>
-          </div>
-        }
-      />
-
+    <SelfServicePage
+      icon={DoorArrowLeft20Regular}
+      title="My offboarding"
+      description={
+        selected
+          ? "Complete the tasks and clearances HR assigned after reviewing your resignation request. This checklist tracks the exit process through to completion."
+          : "Offboarding is the clearance checklist HR starts after a resignation is reviewed. Submit a resignation from My Requests; any assigned exit tasks will appear here."
+      }
+      badges={selected ? <StatusChip value={statusOf(selected)} /> : null}
+      actions={
+        <FluentButton
+          appearance="secondary"
+          icon={mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
+          onClick={() => void load()}
+          disabled={mounted ? loading : undefined}
+        >
+          Refresh
+        </FluentButton>
+      }
+      facts={
+        selected
+          ? [
+              { icon: <Flag16Regular />, label: "Status", value: loading ? "…" : prettify(statusOf(selected)), hint: readString(selected, ["title", "exit_type", "exitType"], "Your exit checklist") },
+              { icon: <TaskListSquareLtr16Regular />, label: "Tasks", value: loading ? "…" : `${doneTasks}/${requestTasks.length}` },
+              { icon: <CheckmarkCircle16Regular />, label: "Clearances", value: loading ? "…" : `${doneClearances}/${requestClearances.length}` },
+              { icon: <CalendarLtr16Regular />, label: "Notice", value: selected.notice_period_waived ? "Waived" : `${readString(selected, ["notice_period_days"], "—")} days` },
+            ]
+          : undefined
+      }
+    >
+    <div className="flex w-full min-w-0 flex-col gap-6">
       {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -215,19 +225,11 @@ export function OffboardingSelfView() {
       ) : null}
 
       <AnimatePresence mode="wait">
-        <motion.div key={rowId(selected) || "empty"} className="w-full min-w-0 space-y-4" {...motionProps} transition={{ duration: 0.22 }}>
+        <motion.div key={rowId(selected) || "empty"} className="flex w-full min-w-0 flex-col gap-6" {...motionProps} transition={{ duration: 0.22 }}>
           {selected ? (
             <>
-              <CompactStatStrip
-                items={[
-                  { label: "Status", value: loading ? "…" : prettify(statusOf(selected)) },
-                  { label: "Tasks", value: loading ? "…" : `${doneTasks}/${requestTasks.length}` },
-                  { label: "Clearances", value: loading ? "…" : `${doneClearances}/${requestClearances.length}` },
-                  { label: "Notice", value: selected.notice_period_waived ? "Waived" : `${readString(selected, ["notice_period_days"], "—")} days` },
-                ]}
-              />
               <CycleRail steps={STEPS} current={resolveOffboardingProgressStage(statusOf(selected))} />
-              <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+              <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium text-foreground">Resignation and exit status</p>
@@ -269,18 +271,19 @@ export function OffboardingSelfView() {
               />
             </>
           ) : loading ? (
-            <div className={cn("flex items-center justify-center gap-2 border-y border-border bg-card px-4 py-10 text-sm text-muted-foreground sm:border-x", pageBleedClass)}>
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-10 text-sm text-muted-foreground">
               <FluentLoadingIndicator className="size-4 animate-spin" />
               Loading your offboarding...
             </div>
           ) : (
-            <div className={cn("px-4 py-10 text-center text-sm text-muted-foreground border-y border-border bg-card sm:border-x", pageBleedClass)}>
+            <div className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
               You do not have an active offboarding request. Use Resignation if you want to start an exit.
             </div>
           )}
         </motion.div>
       </AnimatePresence>
-    </section>
+    </div>
+    </SelfServicePage>
   )
 }
 
@@ -304,10 +307,10 @@ function ItemList({
   status?: string
 }) {
   return (
-    <div className={cn("overflow-hidden border-y border-border bg-card sm:border-x", pageBleedClass)}>
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">{title}</p>
+          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
           {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
         </div>
         {status ? <StatusChip value={status} /> : (

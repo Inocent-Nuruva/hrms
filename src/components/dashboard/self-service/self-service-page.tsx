@@ -6,6 +6,7 @@ import { ArrowLeft16Regular } from "@fluentui/react-icons"
 
 import { PageShell, PageShellBody, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { ProfileFact, ProfileFactRow } from "@/components/dashboard/employee-profile/employee-profile-hero"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 export type SelfServiceFact = {
   icon: React.ReactNode
@@ -69,9 +70,7 @@ export function SelfServicePage<T extends string = string>({
         ) : null}
         <div className="flex flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Icon className="size-6" />
-            </span>
+            <IconBadge icon={Icon} size="lg" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-semibold break-words text-foreground">{title}</h1>

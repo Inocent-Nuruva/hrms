@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 function messageFrom(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim()
@@ -136,13 +137,13 @@ export default function InvitationRegistrationPage() {
       <main className="relative z-10 flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md shadow-xl">
           <CardHeader className="text-center">
-            <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <IconBadge size="lg" className="mx-auto mb-2">
               {complete ? (
-                <CheckCircle2Icon className="size-6" />
+                <CheckCircle2Icon />
               ) : (
-                <UserRoundCheckIcon className="size-6" />
+                <UserRoundCheckIcon />
               )}
-            </div>
+            </IconBadge>
             <CardTitle>
               {complete
                 ? "Registration complete"

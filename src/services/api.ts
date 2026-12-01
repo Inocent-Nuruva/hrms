@@ -22,10 +22,16 @@ export async function apiRequest<S extends z.ZodType>(
   options: RequestOptions = {},
 ): Promise<z.output<S>> {
   const { method = "GET", body, token, headers, signal } = options;
-  return requestJson(buildUrl(path), schema, {
+  const webSession = process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" &&
+    typeof window !== "undefined" && path.startsWith("/api/");
+  if (webSession && !window.isSecureContext) {
+    throw new Error("A secure connection is required to use this workspace.");
+  }
+  return requestJson(webSession ? path : buildUrl(path), schema, {
     method,
     headers: {
       "Content-Type": "application/json",
+      ...(webSession ? { "X-HRMS-Web-Session": "1" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

@@ -13,6 +13,7 @@ import {
   ArrowClockwise20Regular,
   ArrowSwap20Regular,
   BuildingBank20Regular,
+  CalendarEdit20Regular,
   CheckmarkCircle20Regular,
   CloudArrowUp20Regular,
   Delete20Regular,
@@ -26,7 +27,6 @@ import {
   Badge as FluentBadge,
   Button as FluentButton,
   Card as FluentCard,
-  CardHeader as FluentCardHeader,
   Input as FluentInput,
   Field as FluentField,
   MessageBar,
@@ -145,14 +145,13 @@ import {
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { cn } from "@/lib/utils";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+  PageShellTabs,
+} from "@/components/dashboard/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
@@ -8901,7 +8900,7 @@ export function PayrollOperationsView() {
   }
 
   return (
-    <div className="w-full space-y-5 pb-6">
+    <>
       <PayrollContractWarningsDialog
         token={readStoredToken() ?? ""}
         warnings={contractWarnings}
@@ -8913,35 +8912,31 @@ export function PayrollOperationsView() {
           if (row) void onLockRun(row, true);
         }}
       />
-      <section>
-        <header className="flex min-h-14 items-center gap-3 border-b border-border/70 px-1 pb-3">
-          <PersonMoney20Regular
-            className="size-6 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <Text as="h1" size={500} weight="semibold">
-            Payroll
-          </Text>
-        </header>
-
-        <div className="tab-rail-scroll">
-          <TabList
-            aria-label="Payroll sections"
-            size="small"
-            selectedValue={tab}
-            onTabSelect={(_, data) => setTab(data.value as PayrollTab)}
-          >
-            {TABS.map((entry) => {
-              return (
-                <Tab key={entry.id} value={entry.id} className="shrink-0">
-                  {entry.label}
-                </Tab>
-              );
-            })}
-          </TabList>
-        </div>
-      </section>
-
+      <PageShell>
+        <PageShellHeader
+          icon={PersonMoney20Regular}
+          title="Payroll"
+          description="Runs, inputs, profiles, periods, reports and payroll configuration."
+          stats={
+            tab === "overview"
+              ? [
+                  { label: "Active runs", value: overviewStats.activeRuns, tone: "info" },
+                  { label: "Open inputs", value: overviewStats.openInputs, tone: "warning" },
+                  { label: "Enabled profiles", value: overviewStats.enabledProfiles, tone: "success" },
+                  { label: "Periods", value: overviewStats.totalPeriods },
+                ]
+              : undefined
+          }
+          withTabs
+        />
+        <PageShellTabs
+          tabs={TABS}
+          active={tab}
+          onChange={(next) => setTab(next)}
+          ariaLabel="Payroll sections"
+          idPrefix="payroll"
+        />
+        <PageShellBody idPrefix="payroll" tabId={tab} className="space-y-5">
       {tab === "configuration" ? (
         <FluentCard className="overflow-hidden p-0">
           <div className="border-b border-border/70 px-4 py-3">
@@ -8984,76 +8979,6 @@ export function PayrollOperationsView() {
 
       {tab === "overview" ? (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: "Active runs",
-                tone: "text-blue-600 dark:text-blue-400",
-                value: overviewStats.activeRuns,
-                hint: "Processing or waiting for approval",
-                icon: <ArrowClockwise20Regular aria-hidden="true" />,
-              },
-              {
-                label: "Open inputs",
-                tone: "text-orange-600 dark:text-orange-400",
-                value: overviewStats.openInputs,
-                hint: "Not yet approved",
-                icon: <DocumentBulletList20Regular aria-hidden="true" />,
-              },
-              {
-                label: "Enabled profiles",
-                tone: "text-emerald-600 dark:text-emerald-400",
-                value: overviewStats.enabledProfiles,
-                hint: "Employees included in payroll",
-                icon: <PersonMoney20Regular aria-hidden="true" />,
-              },
-              {
-                label: "Periods",
-                tone: "text-violet-600 dark:text-violet-400",
-                value: overviewStats.totalPeriods,
-                hint: "Generated pay periods",
-                icon: <CheckmarkCircle20Regular aria-hidden="true" />,
-              },
-            ].map((item) => (
-              <FluentCard key={item.label} className="relative isolate overflow-hidden min-h-32 p-4 shadow-sm">
-                <div aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden ${item.tone}`}>
-                  <div className="absolute -right-12 -top-16 size-56 rounded-full border-[28px] border-current opacity-[0.06]" />
-                  <div className="absolute right-6 top-8 size-28 rounded-full border border-current opacity-[0.12]" />
-                  <div className="absolute -bottom-10 right-20 h-40 w-20 rotate-[25deg] bg-current opacity-[0.035]" />
-                  <div className="absolute left-[55%] top-8 h-20 w-px rotate-[38deg] bg-current opacity-[0.12]" />
-                  <div className="absolute left-[58%] top-10 size-1.5 rounded-full bg-current opacity-[0.15]" />
-                  <div className="absolute left-[62%] top-16 size-1 rounded-full bg-current opacity-[0.12]" />
-                </div>
-                <FluentCardHeader
-                  image={
-                    <span className={`flex size-7 items-center justify-center ${item.tone}`}>
-                      {item.icon}
-                    </span>
-                  }
-                  header={
-                    <Text
-                      size={200}
-                      weight="semibold"
-                      className="uppercase tracking-wide text-muted-foreground"
-                    >
-                      {item.label}
-                    </Text>
-                  }
-                />
-                <Text
-                  size={700}
-                  weight="semibold"
-                  className="mt-2 tabular-nums"
-                >
-                  {item.value}
-                </Text>
-                <Text size={200} className="text-muted-foreground">
-                  {item.hint}
-                </Text>
-              </FluentCard>
-            ))}
-          </div>
-
           <FluentCard className="overflow-hidden p-0 shadow-sm">
             <div className="flex items-start gap-3 border-b border-border/70 px-5 py-4">
               <BuildingBank20Regular
@@ -11293,8 +11218,10 @@ export function PayrollOperationsView() {
           ) : null}
         </div>
       )}
+        </PageShellBody>
+      </PageShell>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(openIssueGroup)}
         onOpenChange={(open) => {
           if (!open) {
@@ -11302,33 +11229,56 @@ export function PayrollOperationsView() {
             setIssueSearch("");
           }
         }}
-      >
-        <DialogPopup className="flex max-h-[90vh] w-[min(720px,96vw)] flex-col overflow-hidden sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {openIssueGroup ? (
+        size="md"
+        icon={<DocumentSearch20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title={<>{openIssueGroup ? (
                 <span
                   className={cn(
-                    "size-2.5 rounded-full",
+                    "mr-2 inline-block size-2.5 rounded-full align-middle",
                     issueGroupDot(openIssueGroup.code),
                   )}
                 />
               ) : null}
-              {openIssueGroup ? prettify(openIssueGroup.code) : "Issues"}
-            </DialogTitle>
-            <DialogDescription>
-              {openIssueGroup
+              {openIssueGroup ? prettify(openIssueGroup.code) : "Issues"}</>}
+        description={<>{openIssueGroup
                 ? `${openIssueGroup.count} ${openIssueGroup.count === 1 ? "record" : "records"}`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 space-y-3 overflow-hidden">
+                : ""}</>}
+        footer={
+          <>
+            {openIssueGroup?.code === "EMPLOYEE_PAYROLL_PROFILE_MISSING" ? (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => {
+                  setIssueDialogCode("");
+                  setTab("profiles");
+                }}
+              >
+                Open profiles
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={primaryButtonClass}
+              onClick={() => {
+                setIssueDialogCode("");
+                setIssueSearch("");
+              }}
+            >
+              Close
+            </button>
+          
+          </>
+        }
+      >
+          <div className="space-y-3">
             <Input
               value={issueSearch}
               onChange={(event) => setIssueSearch(event.target.value)}
               placeholder="Search these issues"
             />
-            <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {visibleIssueRows.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   No matching records.
@@ -11359,32 +11309,8 @@ export function PayrollOperationsView() {
               )}
             </div>
           </div>
-          <DialogFooter>
-            {openIssueGroup?.code === "EMPLOYEE_PAYROLL_PROFILE_MISSING" ? (
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => {
-                  setIssueDialogCode("");
-                  setTab("profiles");
-                }}
-              >
-                Open profiles
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={primaryButtonClass}
-              onClick={() => {
-                setIssueDialogCode("");
-                setIssueSearch("");
-              }}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
       <PayrollEmployeeSalaryDialog
         open={Boolean(salaryTarget)}
@@ -11399,28 +11325,21 @@ export function PayrollOperationsView() {
         onChanged={() => void loadRows({ refreshLookups: true })}
       />
 
-      <Dialog
+      <AppDrawer
         open={Boolean(versionTarget)}
         onOpenChange={(open) => {
           if (!open) setVersionTarget(null);
         }}
-      >
-        <DialogPopup className="w-[min(480px,96vw)]">
-          <DialogHeader>
-            <DialogTitle>New structure version</DialogTitle>
-            <DialogDescription>
-              Copies {versionTarget ? optionLabel(versionTarget) : ""} into a
+        size="sm"
+        busy={structureActionId === rowId(versionTarget)}
+        icon={<Add20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="New structure version"
+        description={<>Copies {versionTarget ? optionLabel(versionTarget) : ""} into a
               draft version. Employees on this code move to it automatically
-              once it is activated and its start date is reached.
-            </DialogDescription>
-          </DialogHeader>
-          <Field label="Effective from">
-            <DateInput
-              value={versionEffectiveFrom}
-              onChange={(event) => setVersionEffectiveFrom(event.target.value)}
-            />
-          </Field>
-          <DialogFooter>
+              once it is activated and its start date is reached.</>}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -11439,9 +11358,18 @@ export function PayrollOperationsView() {
             >
               Create draft
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
+          <Field label="Effective from">
+            <DateInput
+              value={versionEffectiveFrom}
+              onChange={(event) => setVersionEffectiveFrom(event.target.value)}
+            />
+          </Field>
+          
+      </AppDrawer>
 
       <RecordDetailsDialog
         open={detailOpen}
@@ -11486,35 +11414,26 @@ export function PayrollOperationsView() {
         }
       />
 
-      <Dialog
+      <AppDrawer
         open={createOpen}
         onOpenChange={(open) => {
           setCreateOpen(open);
           if (!open) setEditingCalendar(null);
         }}
-      >
-        <DialogPopup className="flex max-h-[90vh] w-[min(980px,96vw)] flex-col overflow-hidden sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editingCalendar ? "Edit payroll calendar" : createButtonLabel}
-            </DialogTitle>
-            <DialogDescription>
-              {createMode === "profile"
+        size="lg"
+        busy={saving}
+        icon={<Add20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title={editingCalendar ? "Edit payroll calendar" : createButtonLabel}
+        description={<>{createMode === "profile"
                 ? "Create or update an employee payroll profile."
                 : createMode === "period"
                   ? "Generate a pay period from a calendar."
                   : createMode === "adjustment"
                     ? "Add a payroll adjustment."
-                  : `Add a ${createButtonLabel.replace(/^New /, "").toLowerCase()}.`}
-            </DialogDescription>
-          </DialogHeader>
-          {formError ? (
-            <p className="text-sm text-rose-600">{formError}</p>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            {renderCreateFields()}
-          </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+                  : `Add a ${createButtonLabel.replace(/^New /, "").toLowerCase()}.`}</>}
+        footer={
+          <>
             <div className="flex w-full flex-wrap items-center justify-end gap-2">
               <FluentButton
                 type="button"
@@ -11538,11 +11457,20 @@ export function PayrollOperationsView() {
                       : "Create"}
               </FluentButton>
             </div>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
+          {formError ? (
+            <p className="text-sm text-rose-600">{formError}</p>
+          ) : null}
+          <div>
+            {renderCreateFields()}
+          </div>
+          
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(processTarget)}
         onOpenChange={(open) => {
           if (!open) {
@@ -11550,31 +11478,17 @@ export function PayrollOperationsView() {
             setProcessAuthenticatorCode("");
           }
         }}
-      >
-        <DialogPopup className="w-[min(520px,96vw)]">
-          <DialogHeader>
-            <DialogTitle>Generate payroll run</DialogTitle>
-            <DialogDescription>
-              {`Run ${readString(processTarget, ["runNo", "run_no"], rowId(processTarget))} will be calculated and sent through HR, Finance, and Management approval.`}{" "}
+        size="sm"
+        busy={processingRunId === rowId(processTarget)}
+        icon={<PersonMoney20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Generate payroll run"
+        description={<>{`Run ${readString(processTarget, ["runNo", "run_no"], rowId(processTarget))} will be calculated and sent through HR, Finance, and Management approval.`}{" "}
               If your current login completed 2FA, you may continue without a
               code. Otherwise enter a fresh authenticator code if that method is
-              enabled.
-            </DialogDescription>
-          </DialogHeader>
-          <Field label="Fresh six-digit authenticator code (optional for verified login)">
-            <Input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={processAuthenticatorCode}
-              onChange={(event) =>
-                setProcessAuthenticatorCode(
-                  event.target.value.replace(/\D/g, "").slice(0, 6),
-                )
-              }
-            />
-          </Field>
-          <DialogFooter>
+              enabled.</>}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -11602,11 +11516,27 @@ export function PayrollOperationsView() {
                 ? "Processing…"
                 : "Generate payroll"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
+          <Field label="Fresh six-digit authenticator code (optional for verified login)">
+            <Input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={processAuthenticatorCode}
+              onChange={(event) =>
+                setProcessAuthenticatorCode(
+                  event.target.value.replace(/\D/g, "").slice(0, 6),
+                )
+              }
+            />
+          </Field>
+          
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(periodDatesTarget)}
         onOpenChange={(open) => {
           if (!open) {
@@ -11614,15 +11544,34 @@ export function PayrollOperationsView() {
             setFormError(null);
           }
         }}
+        size="sm"
+        busy={saving}
+        icon={<CalendarEdit20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Edit payroll period dates"
+        description={<>Edit before payroll processing. Locked, paid, closed, or cancelled
+              periods cannot be changed. Each change is audited.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setPeriodDatesTarget(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving}
+              onClick={() => void onSavePeriodDates()}
+            >
+              {saving ? "Saving…" : "Save dates"}
+            </button>
+          
+          </>
+        }
       >
-        <DialogPopup className="w-[min(560px,96vw)]">
-          <DialogHeader>
-            <DialogTitle>Edit payroll period dates</DialogTitle>
-            <DialogDescription>
-              Edit before payroll processing. Locked, paid, closed, or cancelled
-              periods cannot be changed. Each change is audited.
-            </DialogDescription>
-          </DialogHeader>
           {formError ? (
             <p className="text-sm text-rose-600">{formError}</p>
           ) : null}
@@ -11661,38 +11610,44 @@ export function PayrollOperationsView() {
               />
             </Field>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setPeriodDatesTarget(null)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              onClick={() => void onSavePeriodDates()}
-            >
-              {saving ? "Saving…" : "Save dates"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog open={ruleOpen} onOpenChange={setRuleOpen}>
-        <DialogPopup className="flex max-h-[90vh] w-[min(920px,96vw)] flex-col overflow-hidden sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Create statutory rule</DialogTitle>
-            <DialogDescription>
-              Tax or contribution rule for an existing scheme.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={ruleOpen} onOpenChange={setRuleOpen}
+        size="lg"
+        busy={saving}
+        icon={<BuildingBank20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Create statutory rule"
+        description="Tax or contribution rule for an existing scheme."
+        footer={
+          <>
+            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setRuleOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                disabled={saving}
+                onClick={() => void onCreateRule()}
+              >
+                {saving ? "Saving…" : "Create rule"}
+              </button>
+            </div>
+          
+          </>
+        }
+      >
           {formError ? (
             <p className="text-sm text-rose-600">{formError}</p>
           ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div>
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="Scheme">
                 <FluentSelect
@@ -11933,37 +11888,47 @@ export function PayrollOperationsView() {
               </Field>
             </div>
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => setRuleOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={primaryButtonClass}
-                disabled={saving}
-                onClick={() => void onCreateRule()}
-              >
-                {saving ? "Saving…" : "Create rule"}
-              </button>
-            </div>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog open={approveOpen} onOpenChange={setApproveOpen}>
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Approve payroll run</DialogTitle>
-            <DialogDescription>
-              Choose the approval stage and enter the calculation hash. To
-              reject, enter the reason in Comments.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={approveOpen} onOpenChange={setApproveOpen}
+        size="sm"
+        busy={saving}
+        icon={<CheckmarkCircle20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Approve payroll run"
+        description={<>Choose the approval stage and enter the calculation hash. To
+              reject, enter the reason in Comments.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setApproveOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={saving}
+              onClick={() => void onRejectRun()}
+            >
+              Reject to preparer
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving}
+              onClick={() => void onApproveRun()}
+            >
+              {saving ? "Saving…" : "Approve run"}
+            </button>
+          
+          </>
+        }
+      >
           {formError ? (
             <p className="text-sm text-rose-600">{formError}</p>
           ) : null}
@@ -12008,56 +11973,54 @@ export function PayrollOperationsView() {
               />
             </Field>
           </div>
-          <DialogFooter className="mt-4">
+          
+      </AppDrawer>
+      <AppDrawer
+        open={lifecycleAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setLifecycleAction(null);
+        }}
+        size="sm"
+        busy={saving}
+        icon={<ArrowSwap20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title={lifecycleAction?.kind === "reverse"
+                ? "Reverse payroll run"
+                : lifecycleAction?.kind === "paid"
+                  ? "Confirm salary payment"
+                  : "Cancel payroll run"}
+        description={lifecycleAction?.kind === "reverse"
+                ? "Reversal is only allowed when no salary payment is confirmed. Reverse the payroll journal first if one was posted. Calculations and history are kept."
+                : lifecycleAction?.kind === "paid"
+                  ? "Use this only when the bank has confirmed the transfer and no statement will be imported. Confirming posts loan repayments and cannot be undone except by a correction run. Prefer importing the bank statement."
+                  : "Cancelling keeps the calculations and approval history, and releases loan deductions back to the next run. Locked or paid payroll must be reversed instead."}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={() => setApproveOpen(false)}
+              onClick={() => setLifecycleAction(null)}
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              disabled={saving}
-              onClick={() => void onRejectRun()}
-            >
-              Reject to preparer
+              Back
             </button>
             <button
               type="button"
               className={primaryButtonClass}
               disabled={saving}
-              onClick={() => void onApproveRun()}
+              onClick={() => void onSubmitLifecycleAction()}
             >
-              {saving ? "Saving…" : "Approve run"}
+              {saving
+                ? "Saving…"
+                : lifecycleAction?.kind === "reverse"
+                  ? "Reverse run"
+                  : lifecycleAction?.kind === "paid"
+                    ? "Confirm payment"
+                    : "Cancel run"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-      <Dialog
-        open={lifecycleAction !== null}
-        onOpenChange={(open) => {
-          if (!open) setLifecycleAction(null);
-        }}
+          
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {lifecycleAction?.kind === "reverse"
-                ? "Reverse payroll run"
-                : lifecycleAction?.kind === "paid"
-                  ? "Confirm salary payment"
-                  : "Cancel payroll run"}
-            </DialogTitle>
-            <DialogDescription>
-              {lifecycleAction?.kind === "reverse"
-                ? "Reversal is only allowed when no salary payment is confirmed. Reverse the payroll journal first if one was posted. Calculations and history are kept."
-                : lifecycleAction?.kind === "paid"
-                  ? "Use this only when the bank has confirmed the transfer and no statement will be imported. Confirming posts loan repayments and cannot be undone except by a correction run. Prefer importing the bank statement."
-                  : "Cancelling keeps the calculations and approval history, and releases loan deductions back to the next run. Locked or paid payroll must be reversed instead."}
-            </DialogDescription>
-          </DialogHeader>
           {lifecycleError ? (
             <p className="text-sm text-rose-600">{lifecycleError}</p>
           ) : null}
@@ -12110,51 +12073,26 @@ export function PayrollOperationsView() {
               </label>
             ) : null}
           </div>
-          <DialogFooter className="mt-4">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setLifecycleAction(null)}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              onClick={() => void onSubmitLifecycleAction()}
-            >
-              {saving
-                ? "Saving…"
-                : lifecycleAction?.kind === "reverse"
-                  ? "Reverse run"
-                  : lifecycleAction?.kind === "paid"
-                    ? "Confirm payment"
-                    : "Cancel run"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
       <PayrollPaymentProgressDialog
         runId={paymentProgressRunId}
         canRetry={canRetryPayments}
         onClose={() => setPaymentProgressRunId(null)}
         onChanged={() => void loadRows({ refreshLookups: true })}
       />
-      <Dialog
+      <AppDrawer
         open={eligibilityReport !== null}
         onOpenChange={(open) => {
           if (!open) setEligibilityReport(null);
         }}
+        size="lg"
+        icon={<DocumentBulletList20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Payroll eligibility"
+        description={<>Everyone employed during the period. Errors must be fixed before
+              the run can be processed; exclusions are deliberate.</>}
       >
-        <DialogPopup className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Payroll eligibility</DialogTitle>
-            <DialogDescription>
-              Everyone employed during the period. Errors must be fixed before
-              the run can be processed; exclusions are deliberate.
-            </DialogDescription>
-          </DialogHeader>
           {eligibilityReport?.loading ? (
             <div className="flex justify-center py-6">
               <FluentLoadingIndicator className="size-5 animate-spin" />
@@ -12180,7 +12118,7 @@ export function PayrollOperationsView() {
                   </div>
                 ))}
               </div>
-              <div className="max-h-[50vh] overflow-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-muted-foreground">
                     <tr>
@@ -12240,9 +12178,9 @@ export function PayrollOperationsView() {
               </div>
             </div>
           ) : null}
-        </DialogPopup>
-      </Dialog>
-    </div>
+        
+      </AppDrawer>
+    </>
   );
 }
 

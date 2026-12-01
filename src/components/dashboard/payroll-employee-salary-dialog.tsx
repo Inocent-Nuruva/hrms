@@ -16,6 +16,7 @@ import {
 
 import { toast } from "@/components/ui/fluent-toast-store";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { Money20Regular } from "@fluentui/react-icons";
 
 import { formatAdminValue } from "@/components/dashboard/admin-view-shared";
 import { FluentSelect } from "@/components/ui/fluent-select";
@@ -775,6 +776,7 @@ function SalarySurface({
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
+      icon={<Money20Regular />}
       title={drawer ? "Joining salary & payroll" : "Salary & structure"}
       description={employeeLabel}
       footer={footer}

@@ -18,9 +18,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const hasAuthCookie =
-    request.cookies.get(DASHBOARD_AUTH_COOKIE)?.value === "1" ||
-    Boolean(request.cookies.get(DASHBOARD_TOKEN_COOKIE)?.value)
+  const hasAuthCookie = process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true"
+    ? Boolean(request.cookies.get("__Host-hrms-access")?.value || request.cookies.get("__Host-hrms-refresh")?.value)
+    : request.cookies.get(DASHBOARD_AUTH_COOKIE)?.value === "1" || Boolean(request.cookies.get(DASHBOARD_TOKEN_COOKIE)?.value)
 
   if (!hasAuthCookie) {
     const loginUrl = new URL("/login", request.url)

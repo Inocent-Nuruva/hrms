@@ -3500,7 +3500,7 @@ export function EmployeeRegisterForm() {
           <div className="flex flex-col gap-5 px-4 py-5 sm:px-6 sm:py-6">
             {!isInviteMode ? (
               <div className="flex items-start gap-3">
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">
                   {Math.max(currentVisibleStepIndex + 1, 1)}
                 </span>
                 <div className="min-w-0">

@@ -292,7 +292,7 @@ export function ProfileSectionHeader({
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <SectionGlyph title={title} className="size-5" />
         </span>
         <div className="min-w-0">
@@ -408,7 +408,7 @@ function RecordCollectionBody({
             className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:gap-4"
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <SectionGlyph title={title} className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
@@ -441,7 +441,7 @@ function RecordCollectionBody({
           className="flex min-w-0 flex-col rounded-lg border border-border bg-background transition-colors hover:border-primary/40"
         >
           <div className="flex items-start gap-2.5 p-4 pb-3">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               <SectionGlyph title={title} className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -666,7 +666,7 @@ export function ProfileGroupCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={cn(
-              "inline-flex size-9 shrink-0 items-center justify-center rounded-md",
+              "inline-flex size-9 shrink-0 items-center justify-center rounded-full",
               hasMissing ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "bg-primary/10 text-primary",
             )}
           >

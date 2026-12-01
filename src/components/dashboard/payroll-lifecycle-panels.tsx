@@ -9,14 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { toast } from "@/components/ui/fluent-toast-store";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+  CalendarClock20Regular,
+  CheckmarkCircle20Regular,
+  Flow20Regular,
+  Payment20Regular,
+  ReceiptMoney20Regular,
+  ShieldCheckmark20Regular,
+} from "@fluentui/react-icons";
 import {
   activatePayrollAttendanceDeductionPolicy,
   cancelPayrollRecovery,
@@ -448,15 +449,36 @@ export function PayrollRecoveriesPanel({
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Raise overpayment recovery</DialogTitle>
-            <DialogDescription>
-              For salary already paid. Use the original paid run and the
-              employee who was overpaid.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={createOpen} onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={<ReceiptMoney20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Raise overpayment recovery"
+        description={<>For salary already paid. Use the original paid run and the
+              employee who was overpaid.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setCreateOpen(false)}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving}
+              onClick={() => void submitCreate()}
+            >
+              {saving ? "Saving…" : "Raise recovery"}
+            </button>
+          
+          </>
+        }
+      >
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Employee ID">
@@ -550,11 +572,27 @@ export function PayrollRecoveriesPanel({
               />
             </Field>
           </div>
-          <DialogFooter className="mt-4">
+          
+      </AppDrawer>
+
+      <AppDrawer
+        open={action !== null}
+        onOpenChange={(open) => !open && setAction(null)}
+        size="sm"
+        busy={saving}
+        icon={<CheckmarkCircle20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title={action ? pretty(action.kind.replace(/-/g, "_")) : ""}
+        description={action?.kind === "refunds" ||
+              action?.kind === "accounting-adjustments"
+                ? "Recorded once per reference and only within the open balance."
+                : "Your decision is recorded in the payroll audit log."}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={() => setCreateOpen(false)}
+              onClick={() => setAction(null)}
             >
               Back
             </button>
@@ -562,30 +600,14 @@ export function PayrollRecoveriesPanel({
               type="button"
               className={primaryButtonClass}
               disabled={saving}
-              onClick={() => void submitCreate()}
+              onClick={() => void submitAction()}
             >
-              {saving ? "Saving…" : "Raise recovery"}
+              {saving ? "Saving…" : "Confirm"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={action !== null}
-        onOpenChange={(open) => !open && setAction(null)}
+          
+          </>
+        }
       >
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {action ? pretty(action.kind.replace(/-/g, "_")) : ""}
-            </DialogTitle>
-            <DialogDescription>
-              {action?.kind === "refunds" ||
-              action?.kind === "accounting-adjustments"
-                ? "Recorded once per reference and only within the open balance."
-                : "Your decision is recorded in the payroll audit log."}
-            </DialogDescription>
-          </DialogHeader>
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           {action?.kind === "refunds" ||
           action?.kind === "accounting-adjustments" ? (
@@ -626,25 +648,8 @@ export function PayrollRecoveriesPanel({
               />
             </Field>
           )}
-          <DialogFooter className="mt-4">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setAction(null)}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              onClick={() => void submitAction()}
-            >
-              {saving ? "Saving…" : "Confirm"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
     </PanelShell>
   );
 }
@@ -806,15 +811,36 @@ export function PayrollApprovalWorkflowsPanel({
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>New approval workflow version</DialogTitle>
-            <DialogDescription>
-              Saving replaces the active workflow for this scope. Leave
-              approvers empty to allow anyone with payroll approval permission.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={open} onOpenChange={setOpen}
+        size="md"
+        busy={saving}
+        icon={<Flow20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="New approval workflow version"
+        description={<>Saving replaces the active workflow for this scope. Leave
+              approvers empty to allow anyone with payroll approval permission.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setOpen(false)}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save workflow"}
+            </button>
+          
+          </>
+        }
+      >
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Name">
@@ -919,25 +945,8 @@ export function PayrollApprovalWorkflowsPanel({
               </div>
             ))}
           </div>
-          <DialogFooter className="mt-4">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setOpen(false)}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              onClick={() => void save()}
-            >
-              {saving ? "Saving…" : "Save workflow"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
     </PanelShell>
   );
 }
@@ -1185,14 +1194,35 @@ export function PayrollAttendanceDeductionPoliciesPanel({
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>New draft attendance deduction policy</DialogTitle>
-            <DialogDescription>
-              Drafts are saved for review and never change pay.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={open} onOpenChange={setOpen}
+        size="md"
+        busy={saving}
+        icon={<CalendarClock20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="New draft attendance deduction policy"
+        description="Drafts are saved for review and never change pay."
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setOpen(false)}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving}
+              onClick={() => void create()}
+            >
+              {saving ? "Saving…" : "Save draft"}
+            </button>
+          
+          </>
+        }
+      >
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Name" className="md:col-span-3">
@@ -1300,47 +1330,22 @@ export function PayrollAttendanceDeductionPoliciesPanel({
               />
             </Field>
           </div>
-          <DialogFooter className="mt-4">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setOpen(false)}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving}
-              onClick={() => void create()}
-            >
-              {saving ? "Saving…" : "Save draft"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={activateRow !== null}
         onOpenChange={(value) => !value && setActivateRow(null)}
-      >
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Activate monetary deductions</DialogTitle>
-            <DialogDescription>
-              Only activate after HR and Legal have approved these rules under
+        size="sm"
+        busy={saving}
+        icon={<ShieldCheckmark20Regular />}
+        bodyClassName="flex flex-col gap-3"
+        title="Activate monetary deductions"
+        description={<>Only activate after HR and Legal have approved these rules under
               Tanzanian employment law. You cannot activate a policy you
-              authored.
-            </DialogDescription>
-          </DialogHeader>
-          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-          <Field label="HR / legal review reference">
-            <Input
-              value={legalReference}
-              onChange={(e) => setLegalReference(e.target.value)}
-            />
-          </Field>
-          <DialogFooter className="mt-4">
+              authored.</>}
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -1356,9 +1361,19 @@ export function PayrollAttendanceDeductionPoliciesPanel({
             >
               {saving ? "Saving…" : "Activate"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+          </>
+        }
+      >
+          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+          <Field label="HR / legal review reference">
+            <Input
+              value={legalReference}
+              onChange={(e) => setLegalReference(e.target.value)}
+            />
+          </Field>
+          
+      </AppDrawer>
     </PanelShell>
   );
 }
@@ -1422,16 +1437,39 @@ export function PayrollPaymentProgressDialog({
   );
 
   return (
-    <Dialog open={runId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogPopup className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Payment progress</DialogTitle>
-          <DialogDescription>
-            From imported bank statements. A payment file alone is not proof of
+    <AppDrawer
+      open={runId !== null} onOpenChange={(open) => !open && onClose()}
+      size="lg"
+      busy={saving}
+      icon={<Payment20Regular />}
+      bodyClassName="flex flex-col gap-3"
+      title="Payment progress"
+      description={<>From imported bank statements. A payment file alone is not proof of
             payment. Loan and recovery deductions post only for fully paid
-            employees.
-          </DialogDescription>
-        </DialogHeader>
+            employees.</>}
+      footer={
+        <>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={onClose}
+          >
+            Close
+          </button>
+          {canRetry && retryable ? (
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={saving || !reason.trim()}
+              onClick={() => void retry()}
+            >
+              {saving ? "Saving…" : "Generate retry file"}
+            </button>
+          ) : null}
+        
+        </>
+      }
+    >
         {error ? <p className="text-sm text-rose-600">{error}</p> : null}
         {loading ? (
           <div className="flex justify-center py-6">
@@ -1512,26 +1550,7 @@ export function PayrollPaymentProgressDialog({
             ) : null}
           </div>
         ) : null}
-        <DialogFooter className="mt-4">
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={onClose}
-          >
-            Close
-          </button>
-          {canRetry && retryable ? (
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={saving || !reason.trim()}
-              onClick={() => void retry()}
-            >
-              {saving ? "Saving…" : "Generate retry file"}
-            </button>
-          ) : null}
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+        
+    </AppDrawer>
   );
 }

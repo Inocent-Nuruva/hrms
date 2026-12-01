@@ -1,6 +1,9 @@
 "use client"
 
 import { useEffect, useState, type FormEvent } from "react"
+import { Settings2 } from "lucide-react"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FormField } from "@/components/ui/form-field"
@@ -97,19 +100,24 @@ export function MovementSettingsView() {
 
   if (!allowed) return null
   return (
-    <section className="max-w-2xl space-y-5">
-      <h1 className="text-2xl font-semibold">Movement settings</h1>
+    <PageShell>
+      <PageShellHeader
+        icon={Settings2}
+        title="Movement settings"
+        description="Approval and backdating rules for employee movements."
+      />
+      <PageShellBody className="space-y-5">
       {error && (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      {!policy && !error && <p role="status">Loading movement settings…</p>}
+      {!policy && !error && <ProfileLoadingState label="Loading movement settings…" />}
       {policy && (
         <form
           onSubmit={submit}
-          className="space-y-5 rounded-xl border bg-card p-5"
+          className="max-w-2xl space-y-5"
         >
           <p className="text-sm text-muted-foreground">
             {policy.source === "installation"
@@ -172,6 +180,7 @@ export function MovementSettingsView() {
           </fieldset>
         </form>
       )}
-    </section>
+      </PageShellBody>
+    </PageShell>
   )
 }
