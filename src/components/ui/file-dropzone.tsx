@@ -63,7 +63,7 @@ export function FileDropzone({
           className
         )}
       >
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
           <FileIcon className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -120,7 +120,7 @@ export function FileDropzone({
           if (!disabled) accept_(event.dataTransfer.files?.[0])
         }}
       >
-        <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary" data-icon-unboxed="">
           <UploadCloudIcon className="size-4" aria-hidden="true" />
         </span>
         <span className="text-sm font-medium text-foreground">

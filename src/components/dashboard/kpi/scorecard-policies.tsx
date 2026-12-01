@@ -27,6 +27,7 @@ import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
 import { scorecardApi, type RatingBand, type ScoringConfig, type ScoringPolicy } from "@/lib/scorecard-api"
 import { KpiFluentSelect } from "./kpi-fluent-fields"
 import { kpiIdentifierFromName } from "./kpi-identifier"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { KpiFeedback, KpiPageHeader } from "./kpi-page-elements"
 
 const initialBands: RatingBand[] = [
@@ -75,6 +76,7 @@ export function ScorecardPolicies() {
   const actor = useDashboardActor()
   const token = readKpiToken()
   const [policies, setPolicies] = React.useState<ScoringPolicy[]>([])
+  const [policySearch, setPolicySearch] = React.useState("")
   const [loading, setLoading] = React.useState(true)
   const [editing, setEditing] = React.useState<number | null>(null)
   const [code, setCode] = React.useState("")
@@ -197,6 +199,7 @@ export function ScorecardPolicies() {
     {!dialogOpen && error && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
     {canEdit && <Button appearance="primary" icon={<Add16Regular />} onClick={() => { reset(); setDialogOpen(true) }}>Create scoring policy</Button>}
+    <FluentSearchBox aria-label="Search scoring policies" placeholder="Search policy name, code or method" value={policySearch} onChange={(_, data) => setPolicySearch(data.value)} className="w-full sm:max-w-sm" />
 
     <Dialog open={canEdit && dialogOpen} onOpenChange={(_, data) => { if (!data.open) closeDialog() }}>
       <DialogSurface style={{ width: "min(92vw, 760px)", maxWidth: "none" }} className="!h-[min(90dvh,42rem)] !rounded-none !p-0">
@@ -287,7 +290,7 @@ export function ScorecardPolicies() {
 
     <section className="space-y-3">
       <h2 className="text-xl font-semibold">Policy library</h2>
-      <div className="overflow-x-auto border border-border"><Table aria-label="Scoring policies" size="small" className="min-w-[44rem] w-full"><TableHeader><TableRow><TableHeaderCell>Policy</TableHeaderCell><TableHeaderCell>Method</TableHeaderCell><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Actions</TableHeaderCell></TableRow></TableHeader><TableBody>{policies.map((policy) => { const version = policy.versions[0]; return <TableRow key={policy.id}><TableCell><span className="block font-semibold">{version.name}</span><span className="text-xs text-muted-foreground">{policy.code}</span></TableCell><TableCell>{version.method === "weighted" ? "Weighted score" : "Strategic status"}</TableCell><TableCell>v{version.version}</TableCell><TableCell><Badge appearance="outline" color={version.publishedAt ? "success" : "warning"}>{version.publishedAt ? "Published" : "Draft"}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-2">{canEdit && (version.publishedAt ? <Button appearance="subtle" disabled={busy} onClick={() => void action(() => scorecardApi.revisePolicy(token, policy.id), "New policy draft created")}>Create revision</Button> : <><Button appearance="subtle" onClick={() => edit(policy)}>Edit draft</Button><Button appearance="primary" disabled={busy} onClick={() => void action(() => scorecardApi.publishPolicy(token, policy.id), "Policy version published")}>Publish</Button></>)}</div></TableCell></TableRow> })}</TableBody></Table></div>
+      <div className="overflow-x-auto border border-border"><Table aria-label="Scoring policies" size="small" className="min-w-[44rem] w-full"><TableHeader><TableRow><TableHeaderCell>Policy</TableHeaderCell><TableHeaderCell>Method</TableHeaderCell><TableHeaderCell>Version</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Actions</TableHeaderCell></TableRow></TableHeader><TableBody>{policies.filter((policy) => { const version = policy.versions[0]; return !policySearch.trim() || `${version?.name ?? ""} ${policy.code} ${version?.method ?? ""}`.toLowerCase().includes(policySearch.trim().toLowerCase()) }).map((policy) => { const version = policy.versions[0]; return <TableRow key={policy.id}><TableCell><span className="block font-semibold">{version.name}</span><span className="text-xs text-muted-foreground">{policy.code}</span></TableCell><TableCell>{version.method === "weighted" ? "Weighted score" : "Strategic status"}</TableCell><TableCell>v{version.version}</TableCell><TableCell><Badge appearance="outline" color={version.publishedAt ? "success" : "warning"}>{version.publishedAt ? "Published" : "Draft"}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-2">{canEdit && (version.publishedAt ? <Button appearance="subtle" disabled={busy} onClick={() => void action(() => scorecardApi.revisePolicy(token, policy.id), "New policy draft created")}>Create revision</Button> : <><Button appearance="subtle" onClick={() => edit(policy)}>Edit draft</Button><Button appearance="primary" disabled={busy} onClick={() => void action(() => scorecardApi.publishPolicy(token, policy.id), "Policy version published")}>Publish</Button></>)}</div></TableCell></TableRow> })}</TableBody></Table></div>
       {!loading && policies.length === 0 && <p className="text-sm text-muted-foreground">No scoring policies yet. Create one to calculate weighted scorecards.</p>}
     </section>
   </div>

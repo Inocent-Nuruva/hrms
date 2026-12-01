@@ -709,7 +709,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
         <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted">
+              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted text-emerald-600 dark:text-emerald-400" data-icon-unboxed="">
                 <FileSpreadsheetIcon className="size-4" />
               </span>
               <div>
@@ -849,7 +849,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
         <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted">
+              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted text-violet-600 dark:text-violet-400" data-icon-unboxed="">
                 <BarChart3Icon className="size-4" />
               </span>
               <div>

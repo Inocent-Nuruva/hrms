@@ -87,7 +87,7 @@ function Section({
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="inline-flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="inline-flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
           <Icon className="size-3" />
         </span>
         <div className="min-w-0">

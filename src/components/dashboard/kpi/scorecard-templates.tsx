@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  Badge, Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle,
+  Badge, Button, Combobox, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle,
   Dropdown, Field, Input, Option, ProgressBar, Table, TableBody, TableCell,
   TableHeader, TableHeaderCell, TableRow,
 } from "@fluentui/react-components"
@@ -17,6 +17,7 @@ import { scorecardApi, type ScorecardTemplate, type ScoringPolicy } from "@/lib/
 import { KpiFeedback, KpiPageHeader } from "./kpi-page-elements"
 import { kpiIdentifierFromName } from "./kpi-identifier"
 import { KpiSearchSelect, type KpiChoice } from "./kpi-search-select"
+import { kpiEmployeeLabel } from "./kpi-employee-label"
 
 type TemplateItem = ScorecardTemplate["items"][number]
 const steps = ["Details", "Select KPIs", "Weights and policy", "Review"] as const
@@ -43,6 +44,7 @@ export function ScorecardTemplates() {
   const [code, setCode] = React.useState("")
   const [mode, setMode] = React.useState<"weighted" | "strategic">("weighted")
   const [policyId, setPolicyId] = React.useState("")
+  const [policySearch, setPolicySearch] = React.useState("")
   const [items, setItems] = React.useState<TemplateItem[]>([])
   const [selectedKpi, setSelectedKpi] = React.useState("")
   const [useId, setUseId] = React.useState<number | null>(null)
@@ -60,7 +62,7 @@ export function ScorecardTemplates() {
     return result.rows.map((row: AdminRecord) => {
       const id = Number(row.id)
       const fullName = [row.first_name ?? row.firstName, row.last_name ?? row.lastName].filter(Boolean).join(" ")
-      return { id, label: String(row.full_name ?? row.fullName ?? (fullName || row.name || row.email || subjectType + " #" + id)) }
+      return { id, label: subjectType === "employee" ? kpiEmployeeLabel(row) : String(row.full_name ?? row.fullName ?? (fullName || row.name || row.email || subjectType + " #" + id)) }
     }).filter((choice) => Number.isInteger(choice.id) && choice.id > 0)
   }, [subjectType, token])
 
@@ -200,7 +202,7 @@ export function ScorecardTemplates() {
                 {items.length === 0 ? <p className="border-t border-border py-5 text-sm text-muted-foreground">No KPIs added yet.</p> : <ul className="divide-y divide-border border-y border-border">{items.map((item) => <li key={item.definitionId} className="flex items-center justify-between gap-3 py-3"><span>{kpiName(item.definitionId)}</span><Button appearance="subtle" icon={<Delete16Regular />} aria-label={"Remove " + kpiName(item.definitionId)} onClick={() => setItems((current) => current.filter((entry) => entry.definitionId !== item.definitionId))} /></li>)}</ul>}
               </section>}
               {step === 2 && <section className="space-y-6"><div><h3 className="text-lg font-semibold">Weights and policy</h3><p className="mt-1 text-sm text-muted-foreground">{mode === "weighted" ? "Give each KPI a share of the total. Weights must add up to 100%." : "Strategic scorecards track status, so weights are not used."}</p></div>
-                {mode === "weighted" && <Field label="Published scoring policy" hint="Turns approved KPI results into a score. Required to publish a weighted template."><Dropdown className="w-full" value={publishedPolicies.find((row) => String(row.id) === policyId)?.label ?? "Select a policy"} selectedOptions={policyId ? [policyId] : []} onOptionSelect={(_, data) => setPolicyId(data.optionValue ?? "")}><Option value="">Select a policy</Option>{publishedPolicies.map((row) => <Option key={row.id} value={String(row.id)}>{row.label}</Option>)}</Dropdown></Field>}
+                {mode === "weighted" && <Field label="Published scoring policy" hint="Search policies by name. A published policy is required before publishing the template."><Combobox className="w-full" placeholder="Search scoring policies" value={policySearch || publishedPolicies.find((row) => String(row.id) === policyId)?.label || ""} selectedOptions={policyId ? [policyId] : []} onChange={(event) => { setPolicySearch(event.target.value); setPolicyId("") }} onOptionSelect={(_, data) => { setPolicyId(data.optionValue ?? ""); setPolicySearch("") }} listbox={{ style: { maxHeight: 240, overflowY: "auto" } }}>{publishedPolicies.filter((row) => !policySearch || row.label.toLowerCase().includes(policySearch.toLowerCase())).map((row) => <Option key={row.id} value={String(row.id)}>{row.label}</Option>)}</Combobox></Field>}
                 <div className="divide-y divide-border border-y border-border">{items.map((item) => <div key={item.definitionId} className="grid items-center gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_9rem] sm:gap-5"><label htmlFor={"template-weight-" + item.definitionId} className="text-sm font-medium">{kpiName(item.definitionId)}</label>{mode === "weighted" ? <Input id={"template-weight-" + item.definitionId} aria-label={"Weight for " + kpiName(item.definitionId)} className="w-full" type="number" min={0} max={100} step="any" value={item.weight} contentAfter="%" onChange={(_, data) => setItems((current) => current.map((entry) => entry.definitionId === item.definitionId ? { ...entry, weight: data.value } : entry))} /> : <span className="text-sm text-muted-foreground">No weight</span>}</div>)}</div>
                 {mode === "weighted" && <p className="text-sm font-semibold tabular-nums">Total weight: {totalWeight(items).toFixed(2)}% of 100%</p>}
               </section>}

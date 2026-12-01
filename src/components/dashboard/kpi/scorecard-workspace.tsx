@@ -15,6 +15,7 @@ import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
 import { scorecardApi, type Scorecard, type ScorecardCreate, type ScorecardDraft, type ScoringPolicy } from "@/lib/scorecard-api"
 import { scorecardEmployeeNames } from "./scorecard-subject-names"
 import { ScorecardDetail } from "./scorecard-detail"
+import { kpiEmployeeLabel } from "./kpi-employee-label"
 
 const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
 const selectInput = "w-full min-w-0"
@@ -22,12 +23,12 @@ const button = "rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium tex
 const roles = ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER"]
 function errorText(error: unknown) { return error instanceof Error ? error.message : "Request failed" }
 function directoryLabel(row: AdminRecord) {
+  if (row.first_name || row.firstName || row.employee_no || row.employeeNo) return kpiEmployeeLabel(row)
   const read = (...keys: string[]) => keys.map((key) => row[key]).find((part): part is string => typeof part === "string" && !!part.trim())?.trim() ?? ""
   const fullName = [read("first_name", "firstName"), read("middle_name", "middleName"), read("last_name", "lastName")].filter(Boolean).join(" ")
   const name = fullName || read("full_name", "fullName", "display_name", "displayName", "name", "employee_name", "employeeName", "department_name", "departmentName", "branch_name", "branchName", "title")
   if (name) return name
-  const employeeNo = read("employee_no", "employeeNo", "employee_number", "employeeNumber")
-  return employeeNo ? `Employee (${employeeNo})` : "Unnamed"
+  return read("email", "work_email", "workEmail") || "Unnamed"
 }
 function recordId(row: AdminRecord) { return Number(row.id ?? row.employee_id ?? row.employeeId ?? row.department_id ?? row.departmentId ?? row.branch_id ?? row.branchId) }
 function targetSummary(target: Record<string, unknown> | undefined) { return target ? Object.values(target).map(String).join(" · ") : "Not set" }

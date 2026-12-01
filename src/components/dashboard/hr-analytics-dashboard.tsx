@@ -736,7 +736,7 @@ function DashboardPriorityCard({ priority }: { priority: DashboardPriority }) {
     >
       <UiCardHeader className="border-b border-border/60 py-3">
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/50 [&_svg]:size-4">
+          <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/50 [&_svg]:size-4" data-icon-unboxed="">
             {priority.icon}
           </span>
           <div className="min-w-0">
@@ -784,7 +784,7 @@ function DashboardLifecycle({ stages }: { stages: LifecycleStage[] }) {
         {stages.map((stage) => {
           const content = (
             <div className="flex min-h-16 items-center gap-3 px-3 py-2 transition hover:bg-muted/25">
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-muted/30 [&_svg]:size-5">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-muted/30 [&_svg]:size-5" data-icon-unboxed="">
                 {stage.icon}
               </span>
               <div className="min-w-0 flex-1">
@@ -831,7 +831,7 @@ function DashboardIntelligence({ insights }: { insights: DashboardInsight[] }) {
   return (
     <section className="border-b border-border/70 pb-4">
       <div className="flex items-center gap-2 px-1">
-        <span className="inline-flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="inline-flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
           <SparklesIcon className="size-4" aria-hidden="true" />
         </span>
         <div>
@@ -3375,7 +3375,7 @@ export default function HrAnalyticsDashboard({
                             ? "text-destructive"
                             : "text-primary",
                         )}
-                      >
+                       data-icon-unboxed="">
                         {priority.icon}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -3804,7 +3804,7 @@ export default function HrAnalyticsDashboard({
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-primary/20 bg-primary/4 px-4 py-8 text-center">
-                      <span className="inline-flex size-11 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-primary">
+                      <span className="inline-flex size-11 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-primary" data-icon-unboxed="">
                         <CalendarIcon className="size-4" />
                       </span>
                       <p className="mt-3 text-sm font-semibold text-foreground">

@@ -16,7 +16,7 @@ export function EmployeeProfileRequiredState({
     <section className="flex min-h-[calc(100svh-11rem)] items-center justify-center px-3 py-6 sm:px-6">
       <div className="relative w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
         <div className="flex flex-col items-center gap-5 p-6 sm:gap-6 sm:p-9">
-          <div className="flex size-28 items-center justify-center rounded-full bg-gradient-to-br from-sky-50 via-blue-50 to-violet-100 ring-1 ring-blue-100 sm:size-32 dark:from-sky-950/40 dark:via-blue-950/40 dark:to-violet-950/50 dark:ring-blue-900">
+          <div className="flex size-28 items-center justify-center rounded-full bg-gradient-to-br from-sky-50 via-blue-50 to-violet-100 ring-1 ring-blue-100 sm:size-32 dark:from-sky-950/40 dark:via-blue-950/40 dark:to-violet-950/50 dark:ring-blue-900" data-icon-unboxed="">
             <ContactCard48Color className="size-20 sm:size-24" aria-hidden="true" />
           </div>
           <div className="w-full max-w-2xl text-center">

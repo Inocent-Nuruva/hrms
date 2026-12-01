@@ -145,7 +145,7 @@ export function EmployeeLeaveBalanceCard({
       {items.length > 0 ? <LeaveBalanceShowcase items={items} fiscalYear={rows?.[0]?.fiscal_year ?? String(new Date().getFullYear())} title="Leave balance" description={employeeName ? `Entitlement, usage and availability for ${employeeName}.` : "Employee leave entitlement, usage and availability."} ariaLabel="Employee leave balances" actions={action} headingIcon={<CalendarDaysIcon className="size-5" aria-hidden="true" />} /> : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
               <CalendarDaysIcon className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">

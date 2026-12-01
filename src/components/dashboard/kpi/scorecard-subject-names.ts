@@ -1,12 +1,9 @@
 import { getEmployeeById, listEmployees, type AdminRecord } from "@/lib/admin-api"
+import { kpiEmployeeLabel } from "./kpi-employee-label"
 
 function employeeLabel(row: AdminRecord | null) {
   if (!row) return ""
-  const read = (...keys: string[]) => keys.map((key) => row[key]).find((value): value is string => typeof value === "string" && !!value.trim())?.trim() ?? ""
-  const name = read("full_name", "fullName", "display_name", "displayName", "name", "employee_name", "employeeName")
-    || [read("first_name", "firstName"), read("middle_name", "middleName"), read("last_name", "lastName")].filter(Boolean).join(" ")
-  const number = read("employee_no", "employeeNo", "employee_number", "employeeNumber")
-  return name ? `${name}${number ? ` (${number})` : ""}` : ""
+  return kpiEmployeeLabel(row)
 }
 
 function employeeId(row: AdminRecord) {

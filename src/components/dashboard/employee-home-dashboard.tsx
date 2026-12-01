@@ -2711,7 +2711,7 @@ export function EmployeeDashboardView({
             barClassName="bg-amber-500"
           >
             <div className="flex items-center gap-3 px-3 py-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400" data-icon-unboxed="">
                 <BadgeCheck className="size-4" />
               </div>
               <div className="min-w-0">
@@ -3921,7 +3921,7 @@ export function EmployeeHomeDashboard() {
         >
             <DialogHeader className="!m-0 shrink-0 border-b border-border !px-4 !py-4 sm:!px-5">
               <div className="flex flex-wrap items-start gap-2.5">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15" data-icon-unboxed="">
                   <UserCheck className="size-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -4028,7 +4028,7 @@ export function EmployeeHomeDashboard() {
                     <div className="min-w-0 p-2.5 sm:p-3">
                       <div className="mb-2 flex items-start justify-between gap-2 border-b border-border pb-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-primary/15 [&_svg]:size-4">
+                          <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-primary/15 [&_svg]:size-4" data-icon-unboxed="">
                             {currentFillingItem.icon}
                           </div>
                           <div className="min-w-0">
@@ -4406,7 +4406,7 @@ export function EmployeeHomeDashboard() {
                         onClick={() => startFilling(item.key)}
                         className="group flex min-h-12 w-full items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-left transition hover:border-primary/30 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       >
-                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground [&_svg]:size-4">
+                        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary transition [&_svg]:size-4" data-icon-unboxed="">
                             {item.icon}
                         </div>
                         <div className="min-w-0 flex-1">

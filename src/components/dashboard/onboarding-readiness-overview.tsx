@@ -138,7 +138,7 @@ export function OnboardingReadinessOverview({ token, requestId, employeeName, ow
               key={stage.label}
               className="flex min-w-0 items-center gap-2.5 border-b border-border/70 px-3 py-3 last:border-b-0 sm:[&:nth-last-child(-n+2)]:border-b-0 lg:border-b-0"
             >
-              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${stageComplete ? "bg-emerald-50 text-emerald-700" : remaining.length ? "bg-amber-50 text-amber-700" : "bg-muted text-muted-foreground"}`} aria-hidden="true">
+              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${stageComplete ? "bg-emerald-50 text-emerald-700" : remaining.length ? "bg-amber-50 text-amber-700" : "bg-muted text-muted-foreground"}`} aria-hidden="true" data-icon-unboxed="">
                 {stageComplete ? <CheckmarkCircle20Regular /> : <Clock20Regular />}
               </span>
               <div className="min-w-0 flex-1">

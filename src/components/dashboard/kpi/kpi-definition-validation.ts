@@ -7,7 +7,7 @@ export function validateKpiDefinitionStep(form: KpiDefinitionForm, step: KpiDefi
   if (step === "basic") {
     if (!form.name.trim()) return "Enter a KPI name."
     if (form.name.trim().length > 160) return "KPI name must be 160 characters or fewer."
-    if (!/^[A-Z][A-Z0-9_-]{1,79}$/.test(form.code.trim().toUpperCase())) return "Use 2–80 letters, numbers, underscores or hyphens for the KPI code; start with a letter."
+    if (!(/^[A-Z][A-Z0-9_-]{1,79}$/.test(form.code.trim().toUpperCase()) || /^\d{5}$/.test(form.code.trim()))) return "Use a five-digit KPI code, or an existing letter-led identifier."
     if (!form.category.trim()) return "Enter a KPI category."
     if (form.category.trim().length > 100) return "KPI category must be 100 characters or fewer."
   }
