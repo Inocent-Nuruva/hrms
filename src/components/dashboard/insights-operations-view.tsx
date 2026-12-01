@@ -1672,7 +1672,7 @@ function ManagerDashboardPanels({
       record: asRecord(
         capabilities?.activity_review ?? capabilities?.activityReview,
       ),
-      href: "/dashboard/activities/reviews",
+      href: "/dashboard/activities/team",
       linkLabel: "Open activity reviews",
       stats: [
         {

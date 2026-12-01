@@ -4896,13 +4896,14 @@ export function EmployeeRegisterForm() {
                             </div>
                           </div>
                           <div className="flex gap-1">
-                            <Button size="icon-sm" variant="outline" onClick={() => openEditAcademic(index)}>
+                            <Button size="icon-sm" variant="outline" aria-label={`Edit academic qualification ${index + 1}`} onClick={() => openEditAcademic(index)}>
                               <PencilIcon />
                             </Button>
                             <Button
                               size="icon-sm"
                               variant="outline"
                               className="border-destructive/30 text-destructive"
+                              aria-label={`Remove academic qualification ${index + 1}`}
                               onClick={() => requestDelete("academic", index, `Academic ${index + 1}`)}
                             >
                               <Trash2Icon />
@@ -4936,13 +4937,14 @@ export function EmployeeRegisterForm() {
                             <div className="text-xs text-muted-foreground">{p.institutionName}</div>
                           </div>
                           <div className="flex gap-1">
-                            <Button size="icon-sm" variant="outline" onClick={() => openEditProfessional(index)}>
+                            <Button size="icon-sm" variant="outline" aria-label={`Edit professional qualification ${index + 1}`} onClick={() => openEditProfessional(index)}>
                               <PencilIcon />
                             </Button>
                             <Button
                               size="icon-sm"
                               variant="outline"
                               className="border-destructive/30 text-destructive"
+                              aria-label={`Remove professional qualification ${index + 1}`}
                               onClick={() => requestDelete("professional", index, `Professional ${index + 1}`)}
                             >
                               <Trash2Icon />
@@ -4980,13 +4982,14 @@ export function EmployeeRegisterForm() {
                             </div>
                           </div>
                           <div className="flex gap-1">
-                            <Button size="icon-sm" variant="outline" onClick={() => openEditExperience(index)}>
+                            <Button size="icon-sm" variant="outline" aria-label={`Edit work experience ${index + 1}`} onClick={() => openEditExperience(index)}>
                               <PencilIcon />
                             </Button>
                             <Button
                               size="icon-sm"
                               variant="outline"
                               className="border-destructive/30 text-destructive"
+                              aria-label={`Remove work experience ${index + 1}`}
                               onClick={() => requestDelete("experience", index, `Experience ${index + 1}`)}
                             >
                               <Trash2Icon />

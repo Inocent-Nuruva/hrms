@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { workspacePageTitle } from "@/lib/workspace-page-title"
 
 import {
   DASHBOARD_AUTH_COOKIE,
@@ -27,7 +28,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  return NextResponse.next()
+  const headers = new Headers(request.headers)
+  // Only route catalogue labels are forwarded. Discard any caller-supplied title.
+  headers.set("x-hrms-page-title", encodeURIComponent(workspacePageTitle(pathname)))
+  return NextResponse.next({ request: { headers } })
 }
 
 export const config = {

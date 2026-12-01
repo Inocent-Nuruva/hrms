@@ -25,6 +25,8 @@ const fredoka = Fredoka({
 
 export const metadata: Metadata = {
   applicationName: env.NEXT_PUBLIC_APP_NAME,
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
   title: {
     default: env.NEXT_PUBLIC_APP_NAME,
     template: `%s | ${env.NEXT_PUBLIC_APP_NAME}`,
@@ -41,6 +43,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
       { url: "/icon.png", type: "image/png", sizes: "512x512" },
     ],
@@ -49,6 +52,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: "#303194",
   colorScheme: "light dark",
 };

@@ -54,14 +54,9 @@ describe("activity section navigation", () => {
   it("keeps my activities and team activities on one tab row", () => {
     expect(activitySectionTabGroups).toHaveLength(1)
     expect(activitySectionTabGroups[0]?.title).toBeUndefined()
-    expect(activitySectionTabGroups[0]?.items.map((item) => item.title)).toEqual([
-      "My Activities",
-      "Team work",
-      "Overview",
-      "Reports",
-      "Reviews",
-      "Exceptions",
-      "Setup",
+    expect(activitySectionTabGroups[0]?.items).toEqual([
+      { title: "My Activities", url: "/dashboard/me/activities/today" },
+      { title: "Team work", url: "/dashboard/activities/team" },
     ])
   })
 })

@@ -54,7 +54,7 @@ function rewriteLegacyManagerUrl(url: string) {
   const destinations: Record<string, string> = {
     attendance: "/dashboard/me/team/attendance",
     team: "/dashboard/me/team/members",
-    activities: "/dashboard/activities/reviews",
+    activities: "/dashboard/activities/team",
   }
   return `${destinations[section] ?? "/dashboard/me/team/overview"}${suffix}`
 }

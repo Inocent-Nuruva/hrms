@@ -3070,6 +3070,7 @@ async function waitForRetry(ms: number, signal?: AbortSignal) {
 }
 
 function extractMessage(payload: unknown, status: number) {
+  if (status >= 500) return "The service is temporarily unavailable. Please try again shortly.";
   if (status === 429) {
     return "Too many requests. Please wait a moment and try again.";
   }

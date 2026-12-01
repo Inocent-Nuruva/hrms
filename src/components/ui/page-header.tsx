@@ -46,11 +46,10 @@ export function PageHeader({
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {stats?.length || actions ? (
-        <div className="flex flex-col gap-2 sm:items-end">
+        <div className="flex min-w-0 max-w-full flex-col gap-2 sm:items-end">
           {stats?.length ? (
             <div
-              className="grid gap-2 sm:flex"
-              style={{ gridTemplateColumns: `repeat(${Math.min(stats.length, 4)}, minmax(0, 1fr))` }}
+              className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
             >
               {stats.map((stat) => (
                 <div key={stat.label} className="min-w-20 rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-center">
@@ -60,7 +59,7 @@ export function PageHeader({
               ))}
             </div>
           ) : null}
-          {actions ? <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div> : null}
+          {actions ? <div className="order-first flex flex-wrap items-center gap-2 sm:order-last sm:justify-end">{actions}</div> : null}
         </div>
       ) : null}
     </div>

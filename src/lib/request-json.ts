@@ -88,6 +88,9 @@ export async function requestJson<S extends z.ZodType>(
     }
   }
   if (!response.ok) {
+    if (response.status >= 500) {
+      throw new ApiError("The service is temporarily unavailable. Please try again shortly.", response.status);
+    }
     const details = z
       .record(z.string(), z.union([z.string(), z.array(z.string())]))
       .safeParse(record(raw).details);

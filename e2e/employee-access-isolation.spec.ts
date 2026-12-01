@@ -1,5 +1,7 @@
 ﻿import { expect, test } from "@playwright/test"
 import { DASHBOARD_AUTH_COOKIE } from "../src/lib/dashboard-permissions"
+import { reportsEnabled } from "../src/lib/kpi-session"
+import type { KpiReportDocument } from "../src/lib/kpi-report-api"
 
 test.use({ video: "off" })
 
@@ -19,12 +21,30 @@ test("employee can use personal pages but cannot open management routes", async 
   }, { token, user, permissions })
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === "/api/hr/kpi/reports/individual") {
+      const report: KpiReportDocument = {
+        kind: "individual", title: "Personal KPI results", company: "Fixture company",
+        generatedAt: "2026-01-01T00:00:00Z", period: "Fixture period", filters: {},
+        page: 1, pageSize: 20, summary: [], sections: [], limitations: [],
+      }
+      return route.fulfill({ json: report })
+    }
+    if (path.endsWith("/me/assignments")) return route.fulfill({ json: [] })
     return route.fulfill({ status: 200, json: path.includes("auth/me") ? { ...user, dashboard_type: "employee" } : { data: [] } })
   })
   await page.goto("/dashboard/me/leave/requests", { waitUntil: "domcontentloaded", timeout: 120000 })
   await expect(page).toHaveURL(/\/dashboard\/me\/leave\/requests/)
-  for (const path of ["/dashboard/employees/all", "/dashboard/leave-management/balances", "/dashboard/attendance/daily-summaries", "/dashboard/me/team/members", "/dashboard/operations/reports"]) {
+  for (const path of ["/dashboard/employees/all", "/dashboard/leave-management/balances", "/dashboard/attendance/daily-summaries", "/dashboard/me/team/members", "/dashboard/operations/payroll"]) {
     await page.goto(path, { waitUntil: "domcontentloaded", timeout: 120000 })
     await expect(page).not.toHaveURL(new RegExp(path.replaceAll("/", "\\/") + "(?:[/?]|$)"), { timeout: 20000 })
+  }
+  const reports = "/dashboard/operations/reports"
+  await page.goto(reports + "?tab=operations")
+  if (reportsEnabled) {
+    await expect(page.getByRole("heading", { name: "Reports & Analytics" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Operational reports" })).toHaveCount(0)
+    await expect(page.getByRole("heading", { name: "Personal KPI results" })).toBeVisible()
+  } else {
+    await expect(page).not.toHaveURL(/\/dashboard\/operations\/reports(?:[/?]|$)/)
   }
 })

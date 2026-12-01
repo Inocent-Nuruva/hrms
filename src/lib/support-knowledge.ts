@@ -34,7 +34,7 @@ export const SUPPORT_PAGES: SupportPage[] = [
   { title: "Probation", url: "/dashboard/probation/overview", hint: "Confirmation cases and policies", keywords: ["probation", "confirmation"] },
   { title: "Field", url: "/dashboard/field/overview", hint: "Visits, map, and parties", keywords: ["field", "visit", "map"] },
   { title: "Finance", url: "/dashboard/finance/overview", hint: "Products, applications, and accounts", keywords: ["finance", "loan", "advance"] },
-  { title: "Activities", url: "/dashboard/activities/overview", hint: "Team reports and reviews", keywords: ["activity", "report"] },
+  { title: "Team activities", url: "/dashboard/activities/team", hint: "Review team daily activity reports", keywords: ["activity", "report"] },
   { title: "Movements", url: "/dashboard/movements/overview", hint: "Transfers and promotions", keywords: ["movement", "transfer", "promotion"] },
   { title: "Cost centers", url: "/dashboard/structure/cost-centers", hint: "Where spend is assigned", keywords: ["cost", "center", "structure"] },
   { title: "Grades", url: "/dashboard/structure/grades", hint: "Pay grades and ranks", keywords: ["grade", "structure"] },

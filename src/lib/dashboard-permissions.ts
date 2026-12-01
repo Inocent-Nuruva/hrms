@@ -608,7 +608,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/probation/overview",
   "/dashboard/field/overview",
   "/dashboard/finance/overview",
-  "/dashboard/activities/overview",
+  "/dashboard/activities/team",
   "/dashboard/movements/overview",
   "/dashboard/sms/overview",
   "/dashboard/smtp",

@@ -137,7 +137,7 @@ export default function ChangePasswordPage() {
                     <div className="mb-3 flex justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src="/assets/alliance-logo.png"
+                        src="/assets/alliance-logo-small.webp" width={96} height={86}
                         alt="Alliance Insurance"
                         className="h-7 w-auto dark:brightness-0 dark:invert"
                       />

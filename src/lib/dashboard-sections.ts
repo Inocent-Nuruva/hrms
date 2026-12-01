@@ -446,11 +446,6 @@ export const activitySectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "My Activities", url: "/dashboard/me/activities/today" },
       { title: "Team work", url: "/dashboard/activities/team" },
-      { title: "Overview", url: "/dashboard/activities/overview" },
-      { title: "Reports", url: "/dashboard/activities/reports" },
-      { title: "Reviews", url: "/dashboard/activities/reviews" },
-      { title: "Exceptions", url: "/dashboard/activities/exceptions" },
-      { title: "Setup", url: "/dashboard/activities/setup" },
     ],
   },
 ];

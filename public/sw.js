@@ -1,7 +1,7 @@
-const STATIC_CACHE = "hrms-static-v3";
-const RUNTIME_CACHE = "hrms-runtime-v3";
+const STATIC_CACHE = "hrms-static-v4";
+const RUNTIME_CACHE = "hrms-runtime-v4";
 const OFFLINE_URL = "/offline";
-const PRECACHE_URLS = ["/offline", "/login", "/manifest.webmanifest", "/icon.png", "/apple-icon.png", "/favicon.ico"];
+const PRECACHE_URLS = ["/offline", "/manifest.webmanifest", "/icon.png", "/apple-icon.png", "/favicon.ico"];
 const IS_DEV = new URL(self.location.href || "/sw.js", self.location.origin).searchParams.has("dev");
 
 self.addEventListener("install", (event) => {
@@ -21,7 +21,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== STATIC_CACHE && key !== RUNTIME_CACHE)
+            .filter((key) => /^hrms-(static|runtime)-/.test(key) && key !== STATIC_CACHE && key !== RUNTIME_CACHE)
             .map((key) => caches.delete(key))
         )
       )

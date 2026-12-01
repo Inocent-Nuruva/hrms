@@ -1,7 +1,12 @@
 import { Suspense } from "react"
 
 import AdminDashboardView from "@/components/dashboard/admin-dashboard-view"
+import { headers } from "next/headers"
 import { DashboardShellSkeleton } from "@/components/ui/access-skeleton"
+
+export async function generateMetadata() {
+  return { title: decodeURIComponent((await headers()).get("x-hrms-page-title") ?? "Dashboard") }
+}
 
 export default function DashboardLayout({
   children,
