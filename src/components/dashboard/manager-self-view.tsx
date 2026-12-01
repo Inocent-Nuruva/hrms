@@ -15,7 +15,6 @@ import {
   TalentDoodleSprites,
   employeeLabel,
   formatDate,
-  inputClass,
   optionLabel,
   prettify,
   readNumber,
@@ -42,6 +41,33 @@ import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { Checkbox } from "@/components/ui/checkbox"
+import { Button as FluentButton } from "@fluentui/react-components";
+import {
+  ArrowClockwise20Regular,
+  CalendarPerson20Regular,
+  DataUsage20Regular,
+  PeopleTeam20Regular,
+  TaskListSquareLtr20Regular,
+} from "@fluentui/react-icons";
+import { EyeIcon } from "lucide-react";
+import { FormField } from "@/components/ui/form-field";
+import { SelfServicePage, SelfServiceStack } from "@/components/dashboard/self-service/self-service-page";
+import {
+  ProfileRecordCollection,
+  ProfileRecordEmpty,
+  ProfileSectionHeader,
+  RecordActionButton,
+  RecordBadges,
+  useProfileRecordView,
+  type ProfileRecordDisplay,
+} from "@/components/dashboard/employee-profile/profile-record-views";
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  ProfileStatGrid,
+  RecordFilterChips,
+  RecordStatusTag,
+} from "@/components/dashboard/employee-profile/profile-kit";
 
 export type ManagerSelfTab =
   "overview" | "members" | "attendance" | "actions" | "activity-summary";
@@ -58,6 +84,64 @@ function formatClock(value: unknown) {
 
 function readStoredToken() {
   return readStoredSessionTokens().accessToken.trim();
+}
+
+const TAB_META: Record<
+  Exclude<ManagerSelfTab, "overview">,
+  {
+    title: string;
+    description: string;
+    sectionTitle: string;
+    empty: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
+> = {
+  members: {
+    title: "My team members",
+    description: "The people who report to you.",
+    sectionTitle: "Team members",
+    empty: "No team members match.",
+    icon: PeopleTeam20Regular,
+  },
+  attendance: {
+    title: "My team attendance",
+    description: "Daily attendance for the people you manage. Pick a date range to narrow it down.",
+    sectionTitle: "Team attendance",
+    empty: "No attendance records for this period.",
+    icon: CalendarPerson20Regular,
+  },
+  actions: {
+    title: "My team actions",
+    description: "Open items for the people you manage.",
+    sectionTitle: "Team actions",
+    empty: "No action items.",
+    icon: TaskListSquareLtr20Regular,
+  },
+  "activity-summary": {
+    title: "My team activity summary",
+    description: "Daily report submissions and planned work for your team.",
+    sectionTitle: "Team activity",
+    empty: "No activity for this period.",
+    icon: DataUsage20Regular,
+  },
+};
+
+type AttendanceBucket = "" | "present" | "late" | "absent" | "leave" | "other";
+
+/** Groups a team attendance row for the summary cards and status filter. */
+function attendanceBucket(row: AdminRecord): Exclude<AttendanceBucket, ""> {
+  const status = readString(row, ["status", "attendanceStatus", "attendance_status", "day_status"], "").toLowerCase();
+  if (status.includes("leave") || status.includes("holiday")) return "leave";
+  if (status.includes("absent")) return "absent";
+  if ((readNumber(row, ["late_minutes"]) ?? 0) > 0 || status.includes("late")) return "late";
+  if (status.includes("present") || status.includes("checked") || status.includes("complete")) return "present";
+  return "other";
+}
+
+function countAttendance(rows: AdminRecord[]) {
+  const counts = { present: 0, late: 0, absent: 0, leave: 0, other: 0 };
+  for (const row of rows) counts[attendanceBucket(row)] += 1;
+  return counts;
 }
 
 export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
@@ -86,6 +170,23 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
   const [activitySummaryPage, setActivitySummaryPage] = React.useState(1);
   const [activitySummary, setActivitySummary] =
     React.useState<AdminRecord | null>(null);
+  const [recordView, setRecordView] = useProfileRecordView();
+  const [attendanceFilter, setAttendanceFilter] =
+    React.useState<AttendanceBucket>("");
+
+  const openMember = React.useCallback(
+    (row: AdminRecord) => {
+      setDetail(row);
+      const token = readStoredToken();
+      const id = rowId(row, ["employeeId", "employee_id"]);
+      if (token && id && activeTab === "members") {
+        void getManagerTeamMember(token, id)
+          .then((record) => record && setDetail(record))
+          .catch(() => undefined);
+      }
+    },
+    [activeTab],
+  );
 
   React.useEffect(() => {
     setActivitySummaryPage(1);
@@ -460,318 +561,326 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
     ];
   }, [activeTab]);
 
-  return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      {activeTab === "overview" ? (
-        <>
-          <HeroBand
-            eyebrow="My team"
-            title="Manager workspace"
-            description="Your dashboard, direct reports, and open action items from /api/manager."
-            actions={
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                {loading ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCwIcon className="size-4" />
-                )}
-                Refresh
-              </button>
+  const detailDialog = (
+    <RecordDetailsDialog
+      open={Boolean(detail)}
+      onOpenChange={(open) => !open && setDetail(null)}
+      title={optionLabel(detail) || employeeLabel(detail)}
+      row={detail}
+    />
+  );
+
+  if (activeTab === "overview") {
+    return (
+      <section className="space-y-4">
+        <TalentDoodleSprites />
+        <HeroBand
+          eyebrow="My team"
+          title="Manager workspace"
+          description="Your dashboard, direct reports, and open action items from /api/manager."
+          actions={
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              {loading ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                <RefreshCwIcon className="size-4" />
+              )}
+              Refresh
+            </button>
+          }
+        />
+        {error ? (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+            {error}
+          </div>
+        ) : null}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricTile
+            label="Team"
+            value={
+              readNumber(dashboard, ["team_count", "teamCount", "direct_reports"]) ??
+              members.length
             }
           />
-          {error ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-              {error}
-            </div>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricTile
-              label="Team"
-              value={
-                readNumber(dashboard, [
-                  "team_count",
-                  "teamCount",
-                  "direct_reports",
-                ]) ?? members.length
-              }
-            />
-            <MetricTile
-              label="Open actions"
-              value={
-                readNumber(dashboard, [
-                  "open_actions",
-                  "openActions",
-                  "pending_actions",
-                ]) ?? actions.length
-              }
-            />
-            <MetricTile
-              label="Present today"
-              value={
-                readNumber(dashboard, ["present_today", "presentToday"]) ?? "—"
-              }
-            />
-            <MetricTile
-              label="Exceptions"
-              value={
-                readNumber(dashboard, [
-                  "exceptions",
-                  "attendance_exceptions",
-                ]) ?? "—"
-              }
-            />
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "members"
-                ? "Team members"
-                : activeTab === "attendance"
-                  ? "Team attendance"
-                  : activeTab === "activity-summary"
-                    ? "Team activity summary"
-                    : "Action items"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {activeTab === "attendance"
-                ? "Daily attendance for the people you manage. Pick a date range to narrow it down."
-                : "Records for the people you manage."}
-            </p>
-          </div>
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            {loading ? (
-              <FluentLoadingIndicator className="size-4 animate-spin" />
-            ) : (
-              <RefreshCwIcon className="size-4" />
-            )}
-            Refresh
-          </button>
+          <MetricTile
+            label="Open actions"
+            value={
+              readNumber(dashboard, ["open_actions", "openActions", "pending_actions"]) ??
+              actions.length
+            }
+          />
+          <MetricTile
+            label="Present today"
+            value={readNumber(dashboard, ["present_today", "presentToday"]) ?? "—"}
+          />
+          <MetricTile
+            label="Exceptions"
+            value={readNumber(dashboard, ["exceptions", "attendance_exceptions"]) ?? "—"}
+          />
         </div>
-      )}
+        {detailDialog}
+      </section>
+    );
+  }
 
-      {activeTab !== "overview" ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+  const meta = TAB_META[activeTab];
+  const supportsCards = activeTab === "attendance" || activeTab === "members";
+  const showCards = supportsCards && recordView === "cards";
+  const attendanceCounts = countAttendance(attendance);
+  const filteredRows =
+    activeTab === "attendance" && attendanceFilter
+      ? visible.filter((row) => attendanceBucket(row) === attendanceFilter)
+      : visible;
+
+  const cardRecords: ProfileRecordDisplay[] = filteredRows.map((row, index) => {
+    const name = employeeLabel(row);
+    const number = readString(row, ["employee_no", "employeeNo"], "");
+    if (activeTab === "attendance") {
+      const late = readNumber(row, ["late_minutes"]) ?? 0;
+      const early = readNumber(row, ["early_departure_minutes"]) ?? 0;
+      return {
+        key: `attendance-${rowId(row) || index}`,
+        heading: name,
+        badges: (
+          <RecordBadges inline>
+            {readAttendanceDimensions(row) ? (
+              <AttendanceStatusStack row={row} />
+            ) : (
+              <RecordStatusTag status={readString(row, ["status", "attendanceStatus", "attendance_status"], "")} />
+            )}
+          </RecordBadges>
+        ),
+        fields: [
+          ...(number ? [{ label: "Employee no.", value: number }] : []),
+          { label: "Date", value: formatDate(row.date ?? row.attendanceDate ?? row.attendance_date) },
+          { label: "Check in", value: formatClock(row.check_in_at ?? row.checkInAt) },
+          { label: "Check out", value: formatClock(row.check_out_at ?? row.checkOutAt) },
+          ...(late || early
+            ? [{ label: "Late / early", value: [late ? `${late}m late` : "", early ? `${early}m early` : ""].filter(Boolean).join(" · ") }]
+            : []),
+        ],
+        actions: (
+          <RecordActionButton label="View" icon={<EyeIcon className="size-3.5" />} onClick={() => setDetail(row)} iconOnly />
+        ),
+      };
+    }
+    return {
+      key: `member-${rowId(row) || index}`,
+      heading: name,
+      badges: (
+        <RecordBadges inline>
+          <RecordStatusTag status={readString(row, ["status", "employmentStatus", "employment_status"], "ACTIVE")} />
+        </RecordBadges>
+      ),
+      fields: [
+        ...(number ? [{ label: "Employee no.", value: number }] : []),
+        { label: "Position", value: readString(row, ["positionName", "position_name", "jobTitle", "job_title"], "—") },
+        { label: "Department", value: readString(row, ["departmentName", "department_name"], "—") },
+      ],
+      actions: (
+        <RecordActionButton label="View" icon={<EyeIcon className="size-3.5" />} onClick={() => openMember(row)} iconOnly />
+      ),
+    };
+  });
+
+  const period = activitySummary?.period as AdminRecord | null;
+  const totals = activitySummary?.totals as AdminRecord | null;
+  const pagination = activitySummary?.pagination as AdminRecord | null;
+
+  return (
+    <SelfServicePage
+      icon={meta.icon}
+      title={meta.title}
+      description={meta.description}
+      actions={
+        <FluentButton
+          appearance="secondary"
+          icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          Refresh
+        </FluentButton>
+      }
+    >
+      <SelfServiceStack>
+        {activeTab === "attendance" ? (
+          <ProfileStatGrid
+            columns={6}
+            items={[
+              { label: "Records", value: loading ? "…" : attendance.length, hint: dateFrom || dateTo ? `${dateFrom || "…"} – ${dateTo || "…"}` : "Latest 50" },
+              { label: "Present", value: loading ? "…" : attendanceCounts.present, tone: "success" },
+              { label: "Late", value: loading ? "…" : attendanceCounts.late, tone: attendanceCounts.late ? "warning" : "neutral" },
+              { label: "Absent", value: loading ? "…" : attendanceCounts.absent, tone: attendanceCounts.absent ? "danger" : "neutral" },
+              { label: "On leave", value: loading ? "…" : attendanceCounts.leave, tone: "primary" },
+              { label: "Other", value: loading ? "…" : attendanceCounts.other },
+            ]}
+          />
+        ) : null}
+        {activeTab === "activity-summary" ? (
+          <ProfileStatGrid
+            items={[
+              { label: "Team members", value: readNumber(totals, ["team_members"]) ?? 0 },
+              { label: "Eligible days", value: readNumber(totals, ["eligible_days"]) ?? 0 },
+              { label: "Missing days", value: readNumber(totals, ["missing_days"]) ?? 0, tone: (readNumber(totals, ["missing_days"]) ?? 0) ? "warning" : "neutral" },
+              {
+                label: "Planned / completed",
+                value: `${readNumber(totals, ["planned_activities"]) ?? 0} / ${readNumber(totals, ["completed_activities"]) ?? 0}`,
+                hint: [readString(period, ["date_from"], ""), readString(period, ["date_to"], "")].filter(Boolean).join(" – ") || null,
+              },
+            ]}
+          />
+        ) : null}
+
+        <section className="min-w-0">
+          <ProfileSectionHeader
+            title={meta.sectionTitle}
+            count={loading ? undefined : filteredRows.length}
+            description={loading ? "Loading…" : undefined}
+            view={supportsCards ? recordView : undefined}
+            onViewChange={supportsCards ? setRecordView : undefined}
+          />
+          <div className="mb-3 flex flex-wrap items-end gap-3">
             {activeTab === "members" ? (
-              <SearchToggleField
-                value={search}
-                onChange={setSearch}
-                placeholder="Search team"
-              />
+              <>
+                <SearchToggleField value={search} onChange={setSearch} placeholder="Search team" />
+                <label className="flex h-9 items-center gap-2 text-sm">
+                  <Checkbox checked={directOnly} onCheckedChange={(next) => setDirectOnly(Boolean(next))} />
+                  Direct reports only
+                </label>
+              </>
             ) : null}
-            {activeTab === "members" ? (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={directOnly}
-                  onCheckedChange={(next) => setDirectOnly(Boolean(next))}
-                />
-                Direct reports only
-              </label>
+            {activeTab === "attendance" || activeTab === "activity-summary" || activeTab === "actions" ? (
+              <SearchToggleField value={search} onChange={setSearch} placeholder="Search records" />
             ) : null}
             {activeTab === "attendance" ? (
               <>
-                <DateInput
-                  className={inputClass + " max-w-40"}
-                  value={dateFrom}
-                  onChange={(event) => setDateFrom(event.target.value)}
-                />
-                <DateInput
-                  className={inputClass + " max-w-40"}
-                  value={dateTo}
-                  onChange={(event) => setDateTo(event.target.value)}
-                />
+                <FormField label="From" className="w-full sm:w-40">
+                  <DateInput className="max-w-none" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+                </FormField>
+                <FormField label="To" className="w-full sm:w-40">
+                  <DateInput className="max-w-none" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+                </FormField>
               </>
             ) : null}
             {activeTab === "activity-summary" ? (
               <>
-                <FluentSelect
-                  ariaLabel="Summary period"
-                  className="max-w-44"
-                  value={summaryPeriodType}
-                  onChange={setSummaryPeriodType}
-                  options={[
-                    { value: "WEEKLY", label: "Calendar week" },
-                    { value: "MONTHLY", label: "Calendar month" },
-                  ]}
-                />
-                <DateInput
-                  className={inputClass + " max-w-40"}
-                  value={summaryAnchorDate}
-                  onChange={(event) => setSummaryAnchorDate(event.target.value)}
-                />
+                <FormField label="Period" className="w-full sm:w-44">
+                  <FluentSelect
+                    ariaLabel="Summary period"
+                    className="w-full"
+                    value={summaryPeriodType}
+                    onChange={setSummaryPeriodType}
+                    options={[
+                      { value: "WEEKLY", label: "Calendar week" },
+                      { value: "MONTHLY", label: "Calendar month" },
+                    ]}
+                  />
+                </FormField>
+                <FormField label="Anchor date" className="w-full sm:w-40">
+                  <DateInput className="max-w-none" value={summaryAnchorDate} onChange={(event) => setSummaryAnchorDate(event.target.value)} />
+                </FormField>
               </>
             ) : null}
             {activeTab === "actions" ? (
-              <FluentSelect
-                ariaLabel="Action status"
-                className="max-w-40"
-                value={actionStatus}
-                placeholder="All statuses"
-                onChange={setActionStatus}
-                options={[
-                  { value: "", label: "All statuses" },
-                  { value: "OPEN", label: "Open" },
-                  { value: "PENDING", label: "Pending" },
-                  { value: "DONE", label: "Done" },
-                ]}
-              />
+              <FormField label="Status" className="w-full sm:w-40">
+                <FluentSelect
+                  ariaLabel="Action status"
+                  className="w-full"
+                  value={actionStatus}
+                  placeholder="All statuses"
+                  onChange={setActionStatus}
+                  options={[
+                    { value: "", label: "All statuses" },
+                    { value: "OPEN", label: "Open" },
+                    { value: "PENDING", label: "Pending" },
+                    { value: "DONE", label: "Done" },
+                  ]}
+                />
+              </FormField>
             ) : null}
           </div>
-          {activeTab === "activity-summary" ? (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {readString(
-                  activitySummary?.period as AdminRecord | null,
-                  ["date_from"],
-                  "",
-                )}{" "}
-                –{" "}
-                {readString(
-                  activitySummary?.period as AdminRecord | null,
-                  ["date_to"],
-                  "",
-                )}
-                {readString(
-                  activitySummary?.period as AdminRecord | null,
-                  ["period_type"],
-                  "",
-                )
-                  ? ` · ${prettify(readString(activitySummary?.period as AdminRecord | null, ["period_type"], ""))}`
-                  : ""}
-                {readString(
-                  activitySummary?.period as AdminRecord | null,
-                  ["timezone"],
-                  "",
-                )
-                  ? ` · ${readString(activitySummary?.period as AdminRecord | null, ["timezone"], "")}`
-                  : ""}
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <MetricTile
-                  label="Team members"
-                  value={
-                    readNumber(activitySummary?.totals as AdminRecord | null, [
-                      "team_members",
-                    ]) ?? 0
-                  }
-                />
-                <MetricTile
-                  label="Eligible days"
-                  value={
-                    readNumber(activitySummary?.totals as AdminRecord | null, [
-                      "eligible_days",
-                    ]) ?? 0
-                  }
-                />
-                <MetricTile
-                  label="Missing days"
-                  value={
-                    readNumber(activitySummary?.totals as AdminRecord | null, [
-                      "missing_days",
-                    ]) ?? 0
-                  }
-                />
-                <MetricTile
-                  label="Planned / completed"
-                  value={`${readNumber(activitySummary?.totals as AdminRecord | null, ["planned_activities"]) ?? 0} / ${readNumber(activitySummary?.totals as AdminRecord | null, ["completed_activities"]) ?? 0}`}
-                />
-              </div>
-            </>
-          ) : null}
-          {error ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-              {error}
+          {activeTab === "attendance" && attendance.length ? (
+            <div className="mb-3">
+              <RecordFilterChips<AttendanceBucket>
+                ariaLabel="Filter by attendance status"
+                value={attendanceFilter}
+                onChange={setAttendanceFilter}
+                options={[
+                  { value: "", label: "All", count: attendance.length },
+                  { value: "present", label: "Present", count: attendanceCounts.present },
+                  { value: "late", label: "Late", count: attendanceCounts.late },
+                  { value: "absent", label: "Absent", count: attendanceCounts.absent },
+                  { value: "leave", label: "On leave", count: attendanceCounts.leave },
+                ]}
+              />
             </div>
           ) : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="Team records"
-              data={visible}
-              columns={columns}
-              loading={loading}
-              itemsPerPage={activeTab === "activity-summary" ? 25 : 20}
-              showExport={false}
-              storageKey={`manager-${activeTab}`}
-              onRowSelect={(_, row) => {
-                if (!row) return;
-                setDetail(row);
-                const token = readStoredToken();
-                const id = rowId(row, ["employeeId", "employee_id"]);
-                if (token && id && activeTab === "members") {
-                  void getManagerTeamMember(token, id)
-                    .then((record) => record && setDetail(record))
-                    .catch(() => undefined);
-                }
-              }}
-            />
-          </div>
+          {error ? (
+            <div className="mb-3">
+              <ProfileErrorState message={error} onRetry={() => void load()} />
+            </div>
+          ) : null}
+          {showCards ? (
+            loading ? (
+              <ProfileLoadingState />
+            ) : cardRecords.length ? (
+              <ProfileRecordCollection title={meta.sectionTitle} view="cards" records={cardRecords} pageSize={24} />
+            ) : (
+              <ProfileRecordEmpty title={meta.sectionTitle} message={meta.empty} />
+            )
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-border bg-background">
+              <ResizableTable
+                title={meta.sectionTitle}
+                data={filteredRows}
+                columns={columns}
+                loading={loading}
+                itemsPerPage={activeTab === "activity-summary" ? 25 : 20}
+                showExport={false}
+                storageKey={`manager-${activeTab}`}
+                emptyContent={<ProfileRecordEmpty title={meta.sectionTitle} message={meta.empty} />}
+                onRowSelect={(_, row) => {
+                  if (!row) return;
+                  openMember(row);
+                }}
+              />
+            </div>
+          )}
           {activeTab === "activity-summary" ? (
-            <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>
-                Page{" "}
-                {readNumber(activitySummary?.pagination as AdminRecord | null, [
-                  "page",
-                ]) ?? 1}
-                {" of "}
-                {readNumber(activitySummary?.pagination as AdminRecord | null, [
-                  "total_pages",
-                ]) ?? 0}
-                {" · "}
-                {readNumber(activitySummary?.pagination as AdminRecord | null, [
-                  "total",
-                ]) ?? 0}{" "}
-                team members
+                Page {readNumber(pagination, ["page"]) ?? 1} of {readNumber(pagination, ["total_pages"]) ?? 0} ·{" "}
+                {readNumber(pagination, ["total"]) ?? 0} team members
               </span>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
+                <FluentButton
+                  appearance="secondary"
+                  size="small"
                   disabled={activitySummaryPage <= 1 || loading}
-                  onClick={() =>
-                    setActivitySummaryPage((page) => Math.max(1, page - 1))
-                  }
+                  onClick={() => setActivitySummaryPage((page) => Math.max(1, page - 1))}
                 >
                   Previous
-                </button>
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
-                  disabled={
-                    activitySummaryPage >=
-                      (readNumber(
-                        activitySummary?.pagination as AdminRecord | null,
-                        ["total_pages"],
-                      ) ?? 0) || loading
-                  }
+                </FluentButton>
+                <FluentButton
+                  appearance="secondary"
+                  size="small"
+                  disabled={activitySummaryPage >= (readNumber(pagination, ["total_pages"]) ?? 0) || loading}
                   onClick={() => setActivitySummaryPage((page) => page + 1)}
                 >
                   Next
-                </button>
+                </FluentButton>
               </div>
             </div>
           ) : null}
-        </div>
-      ) : null}
-
-      <RecordDetailsDialog
-        open={Boolean(detail)}
-        onOpenChange={(open) => !open && setDetail(null)}
-        title={optionLabel(detail) || employeeLabel(detail)}
-        row={detail}
-      />
-    </section>
+        </section>
+      </SelfServiceStack>
+      {detailDialog}
+    </SelfServicePage>
   );
 }

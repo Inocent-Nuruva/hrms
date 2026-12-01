@@ -16,6 +16,7 @@ import { authService } from "@/services/authService"
 import { ApiError } from "@/services/api"
 import { ROUTES } from "@/utils/constants"
 import { isValidEmail } from "@/utils/validators"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 function readQueryString(value: string | string[] | undefined) {
   if (typeof value === "string") {
@@ -132,13 +133,13 @@ export default function VerifyEmailPage() {
             <div className="relative z-10 overflow-hidden rounded-[10px] bg-card text-card-foreground md:rounded-[14px]">
               <div className="grid gap-6 p-4 md:grid-cols-[1.1fr_0.9fr] md:p-8">
                 <div className="space-y-4">
-                  <div className="inline-flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <IconBadge size="md">
                     {status === "verifying" ? (
                       <FluentLoadingIndicator className="size-5 animate-spin" />
                     ) : (
                       <MailCheckIcon className="size-5" />
                     )}
-                  </div>
+                  </IconBadge>
                   <div className="space-y-2">
                     <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                       Verify your email

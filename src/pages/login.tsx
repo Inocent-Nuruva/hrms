@@ -1,10 +1,20 @@
 import { useRouter } from "next/router";
+import { publishedDocuments, publicDocuments, type PublicDocument } from "@/lib/public-documents";
+import type { GetServerSideProps } from "next";
 import { Card } from "@fluentui/react-components";
 import { LoginFlow } from "@/components/auth/LoginFlow";
 import { ThemeTogglerButton } from "@/components/animate-ui/components/buttons/theme-toggler";
 import { Toaster } from "@/components/ui/sonner";
 
-export default function LoginPage() {
+export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const keys = await publishedDocuments();
+  const email = process.env.HRMS_PUBLIC_SUPPORT_EMAIL?.trim() ?? "";
+  const supportEmail = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email) ? email : null;
+  return { props: { supportEmail, documents: keys.map(key => ({ key, title: publicDocuments[key].title })) } };
+};
+
+export default function LoginPage({ documents = [], supportEmail }: { documents?: { key: PublicDocument; title: string }[]; supportEmail?: string | null }) {
   const router = useRouter();
   const prefillEmail =
     typeof router.query.email === "string" ? router.query.email : "";
@@ -85,7 +95,7 @@ export default function LoginPage() {
                     <div className="mb-3 flex justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src="/assets/alliance-logo.png"
+                        src="/assets/alliance-logo-small.webp" width={96} height={86}
                         alt="Alliance Insurance"
                         className="h-7 w-auto dark:brightness-0 dark:invert"
                       />
@@ -106,6 +116,10 @@ export default function LoginPage() {
               </div>
             </div>
           </Card>
+          {(documents.length > 0 || supportEmail) && <nav aria-label="Legal information and support" className="mt-4 flex flex-wrap justify-center gap-4 text-sm">
+            {documents.map(doc => <a key={doc.key} className="underline" href={"/" + doc.key}>{doc.title}</a>)}
+            {supportEmail && <a className="underline" href={"mailto:" + supportEmail}>Contact support</a>}
+          </nav>}
 
           <p className="mt-6 text-center text-[10px] text-muted-foreground md:hidden">
             © {new Date().getFullYear()} Alliance Insurance Corporation Ltd

@@ -19,6 +19,17 @@ export function resolveBackendOrigin() {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Authentication and document-verification URLs can contain bearer values.
+  logging: { incomingRequests: false },
+  async headers() {
+    return [
+      { source: "/:path((?!privacy$|terms$|sitemap\\.xml$|robots\\.txt$|assets/hrms-sharing\\.png$).*)", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      ...["dashboard", "verify", "onboarding", "recruitment", "api", "auth", "me", "login", "register", "change-password", "reset-password", "forgot-password", "verify-email"].map(prefix => ({
+        source: "/" + prefix + "/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
+    ]
+  },
   allowedDevOrigins: ["127.0.0.1", "192.168.1.165", "192.168.2.22"],
   bundlePagesRouterDependencies: true,
   // Dashboard routes are large. Keep only the active one resident so a long
@@ -39,15 +50,13 @@ const nextConfig: NextConfig = {
     // Avoid compiling every route into one large resident process. Routes are
     // compiled on first visit instead, keeping development memory bounded.
     preloadEntriesOnStart: false,
-    // Turbopack's native compiler runs alongside Node. Keep its target below
-    // the Node heap cap so a long dev session remains usable on typical PCs.
-    turbopackMemoryLimit: 768 * 1024 * 1024,
   },
   turbopack: {
     root: path.resolve(process.cwd()),
   },
   async redirects() {
     return [
+      { source: "/dashboard/activities/reviews", destination: "/dashboard/activities/team", permanent: false },
       { source: "/probation/cases/:id(\\d+)", destination: "/dashboard/probation/team?case=:id", permanent: false },
       { source: "/me/probation", destination: "/dashboard/me/probation", permanent: false },
     ];

@@ -1,4 +1,4 @@
-.surface:global(.fui-DialogSurface) {
+.surface:global(.fui-OverlayDrawer[data-app-drawer="true"]) {
   background: var(--card) !important;
 }
 

@@ -45,13 +45,12 @@ async function workspace(page: Page) {
 test("employee uploads a document with title, type, expiry and notes", async ({ page }) => {
   const posts = await workspace(page)
   await page.goto("/dashboard/me/profile", { waitUntil: "domcontentloaded" })
-  await expect(page.getByText("Loading your profile…")).toHaveCount(0, { timeout: 120000 })
-  await page.getByRole("tab", { name: "Records", exact: true }).click()
-  await page.getByRole("tablist", { name: "Personal profile sections" }).getByRole("tab", { name: /Documents/ }).click()
-  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.getByRole("tablist", { name: "Profile sections" })).toBeVisible({ timeout: 120000 })
+  await page.getByRole("tablist", { name: "Profile sections" }).getByRole("tab", { name: /Documents/ }).click()
+  await page.getByRole("button", { name: "Upload", exact: true }).click()
 
-  const dialog = page.getByRole("alertdialog")
-  await expect(dialog.getByRole("heading", { name: "Add Documents Record" })).toBeVisible()
+  const dialog = page.getByRole("dialog").last()
+  await expect(dialog.getByRole("heading", { name: "Upload document" })).toBeVisible()
   for (const label of ["Title", "Document type", "Expiry date (optional)", "Notes (optional)", "Attachment"])
     await expect(dialog.locator("label").filter({ hasText: label })).toBeVisible()
 
@@ -71,7 +70,7 @@ test("employee uploads a document with title, type, expiry and notes", async ({ 
     buffer: Buffer.from("%PDF-1.4\n%%EOF"),
   })
   await dialog.getByRole("button", { name: "Upload", exact: true }).click()
-  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
 
   await expect.poll(() => posts.length).toBe(1)
   expect(posts[0].body).toMatchObject({ title: "Passport copy", type: "id" })
@@ -84,13 +83,12 @@ test("employee uploads a document with title, type, expiry and notes", async ({ 
 test("employee contact form uses the HR-style dialog with a type select", async ({ page }) => {
   const posts = await workspace(page)
   await page.goto("/dashboard/me/profile", { waitUntil: "domcontentloaded" })
-  await expect(page.getByText("Loading your profile…")).toHaveCount(0, { timeout: 120000 })
+  await expect(page.getByRole("tablist", { name: "Profile sections" })).toBeVisible({ timeout: 120000 })
   await page.getByRole("tab", { name: "Personal", exact: true }).click()
-  await page.getByRole("tablist", { name: "Personal profile sections" }).getByRole("tab", { name: /Contacts/ }).click()
-  await page.getByRole("button", { name: "Add", exact: true }).first().click()
+  await page.getByRole("button", { name: "Add contact", exact: true }).click()
 
-  const dialog = page.getByRole("alertdialog")
-  await expect(dialog.getByRole("heading", { name: "Add Contact Record" })).toBeVisible()
+  const dialog = page.getByRole("dialog").last()
+  await expect(dialog.getByRole("heading", { name: "Add Contact" })).toBeVisible()
   await expect(dialog.getByRole("combobox", { name: "Contact type" })).toBeVisible()
   await dialog.getByRole("textbox", { name: "Email" }).fill("robin@example.com")
   await dialog.getByRole("button", { name: "Add", exact: true }).click()
@@ -116,7 +114,7 @@ test("Documents page upload uses the same HR-style form", async ({ page }) => {
   await page.goto("/dashboard/me/requests/documents", { waitUntil: "domcontentloaded" })
   await page.getByRole("button", { name: "Upload a file" }).first().click()
 
-  const dialog = page.getByRole("alertdialog")
+  const dialog = page.getByRole("dialog").last()
   await expect(dialog.getByRole("heading", { name: "Upload a document" })).toBeVisible()
   for (const label of ["Title", "Document type", "Expiry date (optional)", "Notes (optional)", "Attachment"])
     await expect(dialog.locator("label").filter({ hasText: label })).toBeVisible()

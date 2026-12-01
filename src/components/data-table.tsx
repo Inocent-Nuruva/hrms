@@ -13,10 +13,12 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
-  Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle, } from "@/components/animate-ui/components/base/dialog";
-import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger, } from "@/components/ui/drawer";
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+} from "@/components/dashboard/page-shell";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -1049,6 +1051,7 @@ export function DataTable({
     string[]
   >([]);
   const [createAccessOpen, setCreateAccessOpen] = React.useState(false);
+  const [createRecordOpen, setCreateRecordOpen] = React.useState(false);
   const [roleKeyTouched, setRoleKeyTouched] = React.useState(false);
   const [activeRoleSuggestion, setActiveRoleSuggestion] =
     React.useState<ResolvedRoleSuggestion | null>(null);
@@ -2547,51 +2550,75 @@ export function DataTable({
   };
 
   const isCreatingRole = activeResource === "roles";
+  const handlePeopleDialogOpenChange = (open: boolean) => {
+    setPeopleDialogOpen(open);
+    if (!open) {
+      setMemberToAdd("");
+      setAssignPickerQuery("");
+    }
+  };
+  const accessControlCreateButton =
+    canCreateResource && isAccessControlResource ? (
+      <Button
+        type="button"
+        size="sm"
+        onClick={() => {
+          setActiveRoleSuggestion(null);
+          setCreateAccessOpen(true);
+        }}
+      >
+        <PlusIcon data-icon="inline-start" />
+        {isCreatingRole ? "Create role" : "Create permission"}
+      </Button>
+    ) : null;
   const accessControlCreateDrawer =
     canCreateResource && isAccessControlResource ? (
-      <>
-        <button
-          type="button"
-          className="inline-flex h-8 items-center justify-center gap-1 rounded-md bg-primary px-2.5 text-xs font-semibold !text-white transition hover:brightness-95"
-          onClick={() => {
+      <AppDrawer
+        open={createAccessOpen}
+        onOpenChange={(open) => {
+          setCreateAccessOpen(open);
+          if (!open) {
+            setRoleForm(EMPTY_ENTITY_FORM);
+            setRolePermissionNames([]);
+            setRoleKeyTouched(false);
             setActiveRoleSuggestion(null);
-            setCreateAccessOpen(true);
-          }}
-        >
-          <PlusIcon className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
-            {isCreatingRole ? "Create role" : "Create permission"}
-          </span>
-        </button>
-        <Dialog
-          open={createAccessOpen}
-          onOpenChange={(open) => {
-            setCreateAccessOpen(open);
-            if (!open) {
-              setRoleForm(EMPTY_ENTITY_FORM);
-              setRolePermissionNames([]);
-              setRoleKeyTouched(false);
-              setActiveRoleSuggestion(null);
-            }
-          }}
-        >
-          <DialogPopup
-            from="right"
-            className="flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-          >
-            <DialogHeader className="shrink-0 space-y-1 border-b border-slate-200 px-4 py-3 pr-10 text-left dark:border-border">
-              <DialogTitle className="text-base">
-                {isCreatingRole ? "Create role" : "Create permission"}
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                {isCreatingRole
-                  ? activeRoleSuggestion
-                    ? `Started from ${activeRoleSuggestion.displayName}. Review the selected permissions, then create.`
-                    : "Give it a name, then pick what this role can do."
-                  : "Add a permission key and a short label."}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+          }
+        }}
+        size="md"
+        icon={isCreatingRole ? <ShieldCheckIcon /> : <KeyRoundIcon />}
+        title={isCreatingRole ? "Create role" : "Create permission"}
+        description={
+          isCreatingRole
+            ? activeRoleSuggestion
+              ? `Started from ${activeRoleSuggestion.displayName}. Review the selected permissions, then create.`
+              : "Give it a name, then pick what this role can do."
+            : "Add a permission key and a short label."
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading}
+              onClick={() => setCreateAccessOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={loading}
+              onClick={() => void handleCreate()}
+            >
+              {loading
+                ? "Creating…"
+                : isCreatingRole
+                  ? "Create role"
+                  : "Create permission"}
+            </Button>
+          </>
+        }
+      >
+            <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="create-role-display" className="text-xs">
@@ -2684,61 +2711,84 @@ export function DataTable({
                 </div>
               ) : null}
             </div>
-            <DialogFooter className="mt-0 shrink-0 flex-row justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-border">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={loading}
-                onClick={() => setCreateAccessOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={loading}
-                onClick={() => void handleCreate()}
-              >
-                {loading
-                  ? "Creating…"
-                  : isCreatingRole
-                    ? "Create role"
-                    : "Create permission"}
-              </Button>
-            </DialogFooter>
-          </DialogPopup>
-        </Dialog>
-      </>
+      </AppDrawer>
+    ) : null;
+
+  const resourceLabel = RESOURCE_LABELS[activeResource];
+  const resourceSingular = resourceLabel.slice(0, -1);
+  const PageIcon =
+    activeResource === "users"
+      ? UsersIcon
+      : activeResource === "permissions"
+        ? KeyRoundIcon
+        : ShieldCheckIcon;
+  const pageDescription =
+    activeResource === "users"
+      ? "Sign-in accounts, their roles and two-factor settings."
+      : activeResource === "roles"
+        ? "Roles group permissions; assign them to people."
+        : activeResource === "permissions"
+          ? "Permission keys and the people granted them directly."
+          : "Fill in the details and manage records.";
+  const pageStats = isAccessControlResource
+    ? [
+        {
+          label: resourceLabel,
+          value:
+            activeResource === "roles"
+              ? rows.length
+              : (catalogTotal ?? rows.length),
+        },
+      ]
+    : activeResource === "users"
+      ? [{ label: "Users", value: userCount }]
+      : [{ label: resourceLabel, value: rows.length }];
+  const createRecordButton =
+    !isAccessControlResource && canCreateResource ? (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setCreateRecordOpen(true)}
+      >
+        <PlusIcon data-icon="inline-start" />
+        <span>Create {resourceSingular.toLowerCase()}</span>
+      </Button>
     ) : null;
 
   return (
-    <div className="w-full flex-col justify-start gap-4">
-      <div className="flex flex-col gap-2 px-3 lg:px-4">
-        {!isAccessControlResource ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div />
-            {canCreateResource ? (
-              <Drawer>
-                <DrawerTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <PlusIcon data-icon="inline-start" />
-                    <span>
-                      Create{" "}
-                      {RESOURCE_LABELS[activeResource]
-                        .slice(0, -1)
-                        .toLowerCase()}
-                    </span>
-                  </Button>
-                </DrawerTrigger>
-                <DrawerContent>
-                  <DrawerHeader>
-                    <DrawerTitle>
-                      Create {RESOURCE_LABELS[activeResource].slice(0, -1)}
-                    </DrawerTitle>
-                    <DrawerDescription>
-                      Fill in the details and submit.
-                    </DrawerDescription>
-                  </DrawerHeader>
-                  <div className="grid gap-3 px-4 pb-2 md:grid-cols-2">
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title={resourceLabel}
+        description={pageDescription}
+        icon={PageIcon}
+        stats={pageStats}
+        actions={accessControlCreateButton ?? createRecordButton}
+      />
+      <PageShellBody flush>
+      <div className="flex flex-col">
+        {!isAccessControlResource && canCreateResource ? (
+              <AppDrawer
+                open={createRecordOpen}
+                onOpenChange={setCreateRecordOpen}
+                size="md"
+                icon={<PlusIcon />}
+                title={`Create ${resourceSingular}`}
+                description="Fill in the details and submit."
+                footer={
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => setCreateRecordOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button onClick={handleCreate} disabled={loading}>
+                      Create Record
+                    </Button>
+                  </>
+                }
+              >
+                  <div className="grid gap-3 md:grid-cols-2">
                     {activeResource === "users" ? (
                       <>
                         <div className="space-y-1">
@@ -2959,22 +3009,12 @@ export function DataTable({
                       </>
                     ) : null}
                   </div>
-                  <DrawerFooter>
-                    <Button onClick={handleCreate} disabled={loading}>
-                      Create Record
-                    </Button>
-                    <DrawerClose asChild>
-                      <Button variant="outline">Cancel</Button>
-                    </DrawerClose>
-                  </DrawerFooter>
-                </DrawerContent>
-              </Drawer>
-            ) : null}
-          </div>
+              </AppDrawer>
         ) : null}
 
         {!isAccessControlResource && activeResource === "users" ? (
-          <div className="rounded-lg border p-3">
+          <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
+          <div className="rounded-md border border-border bg-background p-3 shadow-sm">
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
               <div className="space-y-1">
                 <SearchToggleField
@@ -3061,26 +3101,28 @@ export function DataTable({
               </Button>
             </div>
           </div>
+          </div>
         ) : null}
       </div>
 
-      <div className="relative flex min-w-0 max-w-full flex-col gap-3 overflow-x-hidden overflow-y-auto px-0 sm:px-1 lg:px-2">
+      <div className="relative flex min-w-0 max-w-full flex-col gap-3 overflow-x-hidden overflow-y-auto">
         {isAccessControlResource ? (
-          <div className="space-y-2">
+          <div>
             {!token ? (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white/80 p-6 text-sm text-muted-foreground">
+              <div className="m-4 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground sm:m-6">
                 Sign in to load data.
               </div>
             ) : error ? (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+              <div className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700 sm:m-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
                 {error}
               </div>
             ) : (
-              <div className="space-y-3">
+              <div>
               {activeResource === "roles" &&
               canCreateResource &&
               dashboardActor.scope !== "platform" ? (
                 <RoleSuggestionStrip
+                  className="border-b border-border px-4 py-4 sm:px-6"
                   suggestions={roleSuggestions}
                   onUse={applyRoleSuggestion}
                 />
@@ -3121,57 +3163,50 @@ export function DataTable({
                 enableColumnVisibility
                 enableAnimations={false}
                 storageKey={`access-control-${activeResource}`}
+                toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+                frameClassName="rounded-none border-0 shadow-none"
                 toolbarStart={
-                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        Access Control
-                      </span>
-                      <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                        {RESOURCE_LABELS[activeResource]}
-                      </h2>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className="h-5 border-border bg-muted/40 px-1.5 text-[10px] text-muted-foreground"
-                    >
-                      {filteredAccessControlRows.length}
-                      {catalogTotal != null &&
-                      catalogTotal !== filteredAccessControlRows.length
-                        ? ` of ${catalogTotal}`
-                        : filteredAccessControlRows.length !== rows.length
-                          ? ` of ${rows.length}`
-                          : ""}
-                    </Badge>
-                  </div>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {filteredAccessControlRows.length}
+                    {catalogTotal != null &&
+                    catalogTotal !== filteredAccessControlRows.length
+                      ? ` of ${catalogTotal}`
+                      : filteredAccessControlRows.length !== rows.length
+                        ? ` of ${rows.length}`
+                        : ""}{" "}
+                    shown
+                  </span>
                 }
                 toolbarActions={
-                  <>
-                    <Input
-                      value={accessControlSearch}
-                      onChange={(event) =>
-                        setAccessControlSearch(event.target.value)
-                      }
-                      placeholder={
-                        activeResource === "permissions"
-                          ? "Search permissions…"
-                          : "Search roles…"
-                      }
-                      className="h-8 w-36 text-xs sm:w-52"
-                      autoComplete="off"
-                    />
-                    {accessControlCreateDrawer}
-                  </>
+                  <Input
+                    value={accessControlSearch}
+                    onChange={(event) =>
+                      setAccessControlSearch(event.target.value)
+                    }
+                    placeholder={
+                      activeResource === "permissions"
+                        ? "Search permissions…"
+                        : "Search roles…"
+                    }
+                    aria-label={
+                      activeResource === "permissions"
+                        ? "Search permissions"
+                        : "Search roles"
+                    }
+                    className="h-8 w-36 text-xs sm:w-52"
+                    autoComplete="off"
+                  />
                 }
               />
               </div>
             )}
+            {accessControlCreateDrawer}
           </div>
         ) : null}
 
         {!isAccessControlResource ? (
-          <>
-            <div className="rounded-lg border-0 bg-transparent shadow-none">
+          <div className="flex min-w-0 flex-col gap-3 px-4 pb-4 sm:px-6">
+            <div className="min-w-0 rounded-lg border-0 bg-transparent shadow-none">
               <Table>
                 <TableHeader
                   className="sticky top-0 z-10"
@@ -3487,22 +3522,33 @@ export function DataTable({
                 </div>
               </div>
             ) : null}
-          </>
+          </div>
         ) : null}
       </div>
+      </PageShellBody>
 
-      <Drawer
+      <AppDrawer
         open={Boolean(editingUser)}
         onOpenChange={(open) => !open && setEditingUser(null)}
+        size="md"
+        icon={<PencilIcon />}
+        title={`Edit ${editingUser?.label ?? "user"}`}
+        description="Update user details and assigned roles."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEditingUser(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveUserEdit}
+              disabled={loading || !editingUser}
+            >
+              Save Changes
+            </Button>
+          </>
+        }
       >
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>Edit {editingUser?.label ?? "user"}</DrawerTitle>
-            <DrawerDescription>
-              Update user details and assigned roles.
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="grid gap-3 px-4 pb-2 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label>First Name</Label>
               <Input
@@ -3609,35 +3655,33 @@ export function DataTable({
               </div>
             </div>
           </div>
-          <DrawerFooter>
-            <Button
-              onClick={handleSaveUserEdit}
-              disabled={loading || !editingUser}
-            >
-              Save Changes
-            </Button>
-            <DrawerClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DrawerClose>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+      </AppDrawer>
 
-      <Drawer
+      <AppDrawer
         open={Boolean(targetPasswordUser)}
         onOpenChange={(open) => !open && setTargetPasswordUser(null)}
+        size="sm"
+        icon={<KeyRoundIcon />}
+        title={`Reset Password for ${targetPasswordUser?.label ?? "user"}`}
+        description="Set a temporary password. This signs the user out everywhere and they must change it after their next login."
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setTargetPasswordUser(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSetPassword}
+              disabled={loading || !targetPasswordUser}
+            >
+              Reset Password
+            </Button>
+          </>
+        }
       >
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>
-              Reset Password for {targetPasswordUser?.label ?? "user"}
-            </DrawerTitle>
-            <DrawerDescription>
-              Set a temporary password. This signs the user out everywhere and
-              they must change it after their next login.
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="space-y-1 px-4 pb-2">
+          <div className="space-y-1">
             <Label htmlFor="admin-reset-password">Temporary Password</Label>
             <Input
               id="admin-reset-password"
@@ -3648,21 +3692,9 @@ export function DataTable({
               autoComplete="new-password"
             />
           </div>
-          <DrawerFooter>
-            <Button
-              onClick={handleSetPassword}
-              disabled={loading || !targetPasswordUser}
-            >
-              Reset Password
-            </Button>
-            <DrawerClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DrawerClose>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(twoFactorUser)}
         onOpenChange={(open) => {
           if (!open && !twoFactorBusy) {
@@ -3670,41 +3702,37 @@ export function DataTable({
             setTwoFactorReason("");
           }
         }}
-      >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {twoFactorUser?.mode === "disable"
-                ? "Disable 2FA"
-                : twoFactorUser?.mode === "force"
-                  ? "Require 2FA"
-                  : twoFactorUser?.mode === "unforce"
-                    ? "Make 2FA optional"
-                    : "Enable 2FA"}{" "}
-              for {twoFactorUser?.label ?? "user"}
-            </DialogTitle>
-            <DialogDescription>
-              {twoFactorUser?.mode === "disable"
-                ? "This disables two-factor authentication, revokes recovery data, and may invalidate active sessions."
-                : twoFactorUser?.mode === "force"
-                  ? "Two-factor becomes mandatory for this user. If they have not set it up yet, they are blocked until setup is complete."
-                  : twoFactorUser?.mode === "unforce"
-                    ? "Two-factor will no longer be mandatory. Existing 2FA setup is left unchanged."
-                    : "The user must complete 2FA setup during their next login. No secret is shown here."}
-            </DialogDescription>
-          </DialogHeader>
-          {twoFactorUser?.mode === "disable" ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="disable-2fa-reason">Reason (optional)</Label>
-              <Input
-                id="disable-2fa-reason"
-                value={twoFactorReason}
-                onChange={(event) => setTwoFactorReason(event.target.value)}
-                placeholder="e.g. User lost authenticator device"
-              />
-            </div>
-          ) : null}
-          <DialogFooter>
+        size="sm"
+        busy={twoFactorBusy}
+        icon={
+          twoFactorUser?.mode === "disable" ? (
+            <ShieldOffIcon />
+          ) : twoFactorUser?.mode === "force" ? (
+            <ShieldAlertIcon />
+          ) : (
+            <ShieldCheckIcon />
+          )
+        }
+        title={`${
+          twoFactorUser?.mode === "disable"
+            ? "Disable 2FA"
+            : twoFactorUser?.mode === "force"
+              ? "Require 2FA"
+              : twoFactorUser?.mode === "unforce"
+                ? "Make 2FA optional"
+                : "Enable 2FA"
+        } for ${twoFactorUser?.label ?? "user"}`}
+        description={
+          twoFactorUser?.mode === "disable"
+            ? "This disables two-factor authentication, revokes recovery data, and may invalidate active sessions."
+            : twoFactorUser?.mode === "force"
+              ? "Two-factor becomes mandatory for this user. If they have not set it up yet, they are blocked until setup is complete."
+              : twoFactorUser?.mode === "unforce"
+                ? "Two-factor will no longer be mandatory. Existing 2FA setup is left unchanged."
+                : "The user must complete 2FA setup during their next login. No secret is shown here."
+        }
+        footer={
+          <>
             <Button
               type="button"
               variant="outline"
@@ -3734,11 +3762,23 @@ export function DataTable({
                       ? "Make optional"
                       : "Enable 2FA"}
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+          {twoFactorUser?.mode === "disable" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="disable-2fa-reason">Reason (optional)</Label>
+              <Input
+                id="disable-2fa-reason"
+                value={twoFactorReason}
+                onChange={(event) => setTwoFactorReason(event.target.value)}
+                placeholder="e.g. User lost authenticator device"
+              />
+            </div>
+          ) : null}
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(avatarUser)}
         onOpenChange={(open) => {
           if (!open && !avatarBusy) {
@@ -3746,16 +3786,35 @@ export function DataTable({
             setSelectedAvatarId(null);
           }
         }}
+        size="md"
+        busy={avatarBusy}
+        icon={<ImageIcon />}
+        title="Assign avatar"
+        description={`Choose an active default avatar for ${avatarUser?.label ?? "this user"}.`}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={avatarBusy}
+              onClick={() => {
+                setAvatarUser(null);
+                setSelectedAvatarId(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={avatarBusy || selectedAvatarId == null || !avatarUser}
+              onClick={() => void handleAssignAvatar()}
+            >
+              {avatarBusy ? "Assigning…" : "Assign avatar"}
+            </Button>
+          </>
+        }
       >
-        <DialogPopup className="max-h-[min(90vh,36rem)] max-w-lg overflow-hidden p-0">
-          <DialogHeader className="mb-0 border-b border-border/70 px-5 pb-3 pt-5">
-            <DialogTitle>Assign avatar</DialogTitle>
-            <DialogDescription>
-              Choose an active default avatar for{" "}
-              {avatarUser?.label ?? "this user"}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[min(60vh,24rem)] overflow-y-auto px-5 py-4">
+          <div>
             {avatarsLoading ? (
               <SectionLoader label="Loading avatars…" />
             ) : defaultAvatars.length === 0 ? (
@@ -3806,30 +3865,9 @@ export function DataTable({
               </div>
             )}
           </div>
-          <DialogFooter className="mt-0 border-t border-border/70 px-5 py-3">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={avatarBusy}
-              onClick={() => {
-                setAvatarUser(null);
-                setSelectedAvatarId(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={avatarBusy || selectedAvatarId == null || !avatarUser}
-              onClick={() => void handleAssignAvatar()}
-            >
-              {avatarBusy ? "Assigning…" : "Assign avatar"}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(editingEntity)}
         onOpenChange={(open) => {
           if (!open) {
@@ -3840,24 +3878,78 @@ export function DataTable({
             setRolePermissionNamesFromApi(null);
           }
         }}
+        size="lg"
+        busy={membersBusy}
+        dirty={
+          canUpdateResource &&
+          !editingEntity?.systemRole &&
+          (isEditingEntityDirty ||
+            (canUsePermissionCatalog &&
+              editingEntity?.resource === "roles" &&
+              isRolePermissionsDirty))
+        }
+        icon={
+          editingEntity?.resource === "roles" ? (
+            <ShieldCheckIcon />
+          ) : (
+            <KeyRoundIcon />
+          )
+        }
+        title={editingEntity?.label ?? "Details"}
+        description={
+          editingEntity?.resource === "roles"
+            ? canUsePermissionCatalog
+              ? "Review role details, assigned people, and included permissions."
+              : "Review role details and assigned people."
+            : "Review this permission and manage direct user grants."
+        }
+        bodyClassName="!overflow-hidden !p-0 flex flex-col"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingEntity(null);
+                setInitialEditingEntityForm(EMPTY_ENTITY_FORM);
+                setEditingRolePermissionNames([]);
+                setInitialEditingRolePermissionNames([]);
+                setRolePermissionNamesFromApi(null);
+                setPermissionSaveProgress(null);
+              }}
+            >
+              Close
+            </Button>
+            {canUpdateResource && !editingEntity?.systemRole &&
+            roleSheetTab === "general" &&
+            isEditingEntityDirty ? (
+              <Button
+                type="button"
+                disabled={loading || membersBusy}
+                onClick={() => void handleSaveEntityEdit()}
+              >
+                Save changes
+              </Button>
+            ) : null}
+            {canUsePermissionCatalog &&
+            canUpdateResource && !editingEntity?.systemRole &&
+            roleSheetTab === "permissions" &&
+            editingEntity?.resource === "roles" &&
+            isRolePermissionsDirty ? (
+              <Button
+                type="button"
+                disabled={loading || membersBusy}
+                onClick={() => void handleSaveRolePermissions()}
+              >
+                {membersBusy && permissionSaveProgress
+                  ? `Saving ${permissionSaveProgress.done}/${permissionSaveProgress.total}…`
+                  : "Save permissions"}
+              </Button>
+            ) : null}
+          </>
+        }
       >
-        <DialogPopup
-          from="center"
-          className="flex h-[calc(100vh-1.25rem)] w-[calc(100%-1.25rem)] max-h-none max-w-none flex-col gap-0 overflow-hidden bg-background p-0 sm:h-[calc(100vh-1.75rem)] sm:w-[calc(100%-1.75rem)]"
-        >
-          <DialogHeader className="mb-0 shrink-0 space-y-2 border-b border-border/70 px-5 pb-0 pt-4 text-left sm:px-6">
-            <div className="pr-8">
-              <DialogTitle className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                {editingEntity?.label ?? "Details"}
-              </DialogTitle>
-              <DialogDescription className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
-                {editingEntity?.resource === "roles"
-                  ? canUsePermissionCatalog
-                    ? "Review role details, assigned people, and included permissions."
-                    : "Review role details and assigned people."
-                  : "Review this permission and manage direct user grants."}
-              </DialogDescription>
-            </div>
+          <div className="shrink-0 px-4 sm:px-6">
             <DetailTabs
               tabs={
                 editingEntity?.resource === "roles"
@@ -3876,14 +3968,14 @@ export function DataTable({
               value={roleSheetTab}
               onChange={setDetailSheetTab}
             />
-          </DialogHeader>
+          </div>
 
           <div
             className={cn(
               "flex min-h-0 flex-1 flex-col overflow-hidden",
               roleSheetTab === "permissions" && editingEntity?.resource === "roles"
                 ? "p-0"
-                : "px-5 py-3 sm:px-6 sm:py-4",
+                : "px-4 py-4 sm:px-6",
             )}
           >
             {roleSheetTab === "general" ? (
@@ -4164,50 +4256,7 @@ export function DataTable({
             ) : null}
           </div>
 
-          <DialogFooter className="mt-0 shrink-0 border-t border-border/70 px-6 py-3">
-            {canUpdateResource && !editingEntity?.systemRole &&
-            roleSheetTab === "general" &&
-            isEditingEntityDirty ? (
-              <Button
-                type="button"
-                disabled={loading || membersBusy}
-                onClick={() => void handleSaveEntityEdit()}
-              >
-                Save changes
-              </Button>
-            ) : null}
-            {canUsePermissionCatalog &&
-            canUpdateResource && !editingEntity?.systemRole &&
-            roleSheetTab === "permissions" &&
-            editingEntity?.resource === "roles" &&
-            isRolePermissionsDirty ? (
-              <Button
-                type="button"
-                disabled={loading || membersBusy}
-                onClick={() => void handleSaveRolePermissions()}
-              >
-                {membersBusy && permissionSaveProgress
-                  ? `Saving ${permissionSaveProgress.done}/${permissionSaveProgress.total}…`
-                  : "Save permissions"}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setEditingEntity(null);
-                setInitialEditingEntityForm(EMPTY_ENTITY_FORM);
-                setEditingRolePermissionNames([]);
-                setInitialEditingRolePermissionNames([]);
-                setRolePermissionNamesFromApi(null);
-                setPermissionSaveProgress(null);
-              }}
-            >
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(revokeConfirm)}
@@ -4255,30 +4304,54 @@ export function DataTable({
       </AlertDialog>
 
       {/* Add-person dialog only (assigned list stays on the Assigned tab) */}
-      <Dialog
+      <AppDrawer
         open={peopleDialogOpen && editingEntity?.resource === "roles"}
-        onOpenChange={(open) => {
-          setPeopleDialogOpen(open);
-          if (!open) {
-            setMemberToAdd("");
-            setAssignPickerQuery("");
-          }
-        }}
+        onOpenChange={handlePeopleDialogOpenChange}
+        size="sm"
+        busy={membersBusy}
+        icon={<UserPlusIcon />}
+        title="Add person"
+        description={
+          editingEntity?.label
+            ? `Search and assign someone to “${editingEntity.label}”.`
+            : "Search and assign someone to this role."
+        }
+        bodyClassName="flex flex-col"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handlePeopleDialogOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!memberToAdd || membersBusy || membersLoading}
+              onClick={() => void handleAssignMember()}
+            >
+              {membersBusy ? (
+                <>
+                  <FluentLoadingIndicator
+                    className="size-3.5 animate-spin"
+                    data-icon="inline-start"
+                  />
+                  Assigning…
+                </>
+              ) : (
+                <>
+                  <UserPlusIcon className="size-3.5" data-icon="inline-start" />
+                  Assign
+                </>
+              )}
+            </Button>
+          </>
+        }
       >
-        <DialogPopup
-          className="flex max-h-[min(90vh,32rem)] w-[min(96vw,28rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[28rem]"
-          from="center"
-        >
-          <DialogHeader className="shrink-0 space-y-1 border-b border-border/60 px-5 py-4 text-left">
-            <DialogTitle className="text-base">Add person</DialogTitle>
-            <DialogDescription className="text-xs">
-              {editingEntity?.label
-                ? `Search and assign someone to “${editingEntity.label}”.`
-                : "Search and assign someone to this role."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-5 py-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
             <Input
               value={assignPickerQuery}
               onChange={(event) => setAssignPickerQuery(event.target.value)}
@@ -4362,38 +4435,7 @@ export function DataTable({
             </div>
           </div>
 
-          <DialogFooter className="shrink-0 border-t border-border/60 px-5 py-3">
-            <DialogClose
-              render={
-                <Button type="button" variant="outline" size="sm">
-                  Cancel
-                </Button>
-              }
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={!memberToAdd || membersBusy || membersLoading}
-              onClick={() => void handleAssignMember()}
-            >
-              {membersBusy ? (
-                <>
-                  <FluentLoadingIndicator
-                    className="size-3.5 animate-spin"
-                    data-icon="inline-start"
-                  />
-                  Assigning…
-                </>
-              ) : (
-                <>
-                  <UserPlusIcon className="size-3.5" data-icon="inline-start" />
-                  Assign
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+      </AppDrawer>
+    </PageShell>
   );
 }

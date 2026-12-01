@@ -517,6 +517,11 @@ interface ResizableTableProps<T = Record<string, unknown>> {
    * ("Showing 1–25 of 132 people" with numbered pages). Used by attendance.
    */
   variant?: "default" | "card";
+  /**
+   * "cards" shows the row-card layout (normally phone-only) on every screen,
+   * in a responsive grid. Used by pages that offer a Card/List switch.
+   */
+  layout?: "auto" | "cards";
   /** Plural noun for the pager in the card variant, e.g. "people". */
   itemLabel?: string;
 }
@@ -617,11 +622,14 @@ export function ResizableTable<T = Record<string, unknown>>({
   itemLabel,
   sortIconOnly = false,
   sortContainer,
+  layout = "auto",
 }: ResizableTableProps<T> = {}) {
   const [internalSelectedIds, setInternalSelectedIds] = useState<string[]>([]);
   const selectedIds = controlledSelectedRowIds ?? internalSelectedIds;
   const [mounted, setMounted] = useState(false);
   const isMobileTable = useIsMobileTable();
+  const forceCards = layout === "cards";
+  const showCards = forceCards || isMobileTable;
   const [currentPage, setCurrentPage] = useState(1);
   const isServerPagination = typeof onPageChange === "function";
   const [sortField, setSortField] = useState<string | null>(null);
@@ -1683,8 +1691,8 @@ export function ResizableTable<T = Record<string, unknown>>({
         </div>
       ) : null}
 
-      {isMobileTable ? (
-        <ul aria-label={`${title} list`} className="flex flex-col gap-2">
+      {showCards ? (
+        <ul aria-label={`${title} list`} className={cn("flex flex-col gap-2", forceCards && "px-4 py-4 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-6 xl:grid-cols-3 2xl:grid-cols-4")}>
           {paginatedData.map((item, index) => {
             const rowId = getRowIdentifier(item, index);
             const isSelected = selectedIds.includes(rowId);
@@ -1739,7 +1747,7 @@ export function ResizableTable<T = Record<string, unknown>>({
             <li className="rounded-xl border border-border p-4 text-center text-sm text-muted-foreground">Loading…</li>
           ) : null}
           {!loading && paginatedData.length === 0 ? (
-            <li className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">No {title.toLowerCase()} records found.</li>
+            <li className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">{emptyContent ?? `No ${title.toLowerCase()} records found.`}</li>
           ) : null}
         </ul>
       ) : null}
@@ -1750,7 +1758,7 @@ export function ResizableTable<T = Record<string, unknown>>({
           modern && "rounded-xl",
           isCard && "rounded-xl bg-card shadow-none",
           frameClassName,
-          isMobileTable && "hidden",
+          showCards && "hidden",
         )}
       >
         {fluent ? (
@@ -2172,9 +2180,9 @@ export function ResizableTable<T = Record<string, unknown>>({
             </div>
           </div>
         )}
-        {isCard && !isMobileTable ? cardPager : null}
+        {isCard && !showCards ? cardPager : null}
       </div>
-      {isCard && isMobileTable ? cardPager : null}
+      {isCard && showCards ? cardPager : null}
 
       {!isCard && totalPages > 1 && (
         <div className="mt-1 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-1 text-xs">

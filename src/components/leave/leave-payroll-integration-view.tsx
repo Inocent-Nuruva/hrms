@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { RefreshCwIcon } from "lucide-react"
+import { BadgeCheckIcon, RefreshCwIcon } from "lucide-react"
+import { Money20Regular } from "@fluentui/react-icons"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,7 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Textarea } from "@/components/ui/textarea"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
@@ -113,8 +115,9 @@ export function LeavePayrollIntegrationView() {
   }
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6">
-      <PageHeader
+    <PageShell>
+      <PageShellHeader
+        icon={Money20Regular}
         title="Leave payroll integration"
         description="Encashments and public-holiday pay reach payroll as draft inputs. An encashment shows as paid only when the payroll run paying it is paid; payroll reversals show as reversed."
         actions={
@@ -129,7 +132,16 @@ export function LeavePayrollIntegrationView() {
             ) : null}
           </div>
         }
+        stats={
+          components.length
+            ? [
+                { label: "Components", value: components.length },
+                { label: "Ready", value: components.filter((component) => component.ready_for_handoff).length, tone: "success" },
+              ]
+            : undefined
+        }
       />
+      <PageShellBody className="space-y-6">
 
       <section className="grid gap-3 lg:grid-cols-2">
         {components.length === 0 ? (
@@ -172,11 +184,33 @@ export function LeavePayrollIntegrationView() {
         ))}
       </section>
 
+      <AppDrawer
+        open={form !== null}
+        onOpenChange={(open) => {
+          if (!open) setForm(null)
+        }}
+        busy={busy}
+        icon={<BadgeCheckIcon />}
+        title={form ? `Confirm ${form.component_code}` : "Confirm payroll treatment"}
+        description="Enter the treatment Finance has approved. This is recorded with your name and date."
+        footer={
+          form ? (
+            <>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setForm(null)}>Cancel</Button>
+              <Button
+                size="sm"
+                disabled={busy || !form.general_ledger_account_code.trim() || !form.liability_account_code.trim() || !form.expense_account_code.trim() || !form.notes.trim()}
+                onClick={() => void submit()}
+              >
+                Confirm
+              </Button>
+            </>
+          ) : null
+        }
+      >
       {form ? (
-        <section className="space-y-3 rounded-lg border-2 border-primary/40 p-4" aria-label="Confirm payroll treatment">
-          <h2 className="text-base font-semibold">Confirm {form.component_code}</h2>
-          <p className="text-xs text-muted-foreground">Enter the treatment Finance has approved. This is recorded with your name and date.</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="space-y-3" aria-label="Confirm payroll treatment">
+          <div className="grid gap-3 sm:grid-cols-2">
             {(
               [
                 ["general_ledger_account_code", "GL account"],
@@ -217,18 +251,10 @@ export function LeavePayrollIntegrationView() {
             <span className="font-medium">Approval notes</span>
             <Textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Who approved this treatment and on what basis" />
           </label>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={busy || !form.general_ledger_account_code.trim() || !form.liability_account_code.trim() || !form.expense_account_code.trim() || !form.notes.trim()}
-              onClick={() => void submit()}
-            >
-              Confirm
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setForm(null)}>Cancel</Button>
-          </div>
         </section>
       ) : null}
-    </div>
+      </AppDrawer>
+      </PageShellBody>
+    </PageShell>
   )
 }

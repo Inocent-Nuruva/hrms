@@ -81,7 +81,8 @@ function statusPillClass(status: string) {
   return "border-border bg-muted text-muted-foreground"
 }
 
-function Fact({
+/** One labelled fact in the header strip (icon, label, value, hint). */
+export function ProfileFact({
   icon,
   label,
   value,
@@ -94,7 +95,7 @@ function Fact({
 }) {
   return (
     <div className="flex min-w-0 items-start gap-2.5 px-4 py-3 sm:px-6">
-      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+      <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
         {icon}
       </span>
       <div className="min-w-0">
@@ -108,13 +109,39 @@ function Fact({
   )
 }
 
+/** The facts strip under a header: 1 / 2 / 4 columns by screen width. */
+export function ProfileFactRow({ children, columns = 4 }: { children: React.ReactNode; columns?: 2 | 3 | 4 }) {
+  return (
+    <dl
+      className={cn(
+        "grid grid-cols-1 divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-y-0",
+        columns === 4 ? "lg:grid-cols-4 lg:divide-x" : columns === 3 ? "lg:grid-cols-3 lg:divide-x" : "sm:divide-x",
+      )}
+    >
+      {children}
+    </dl>
+  )
+}
+
 export function EmployeeProfileHero({
   employee,
   searchSlot,
   onUpdateProfile,
   onUpdateStatus,
+  showNavigation = true,
+  photoOverride,
+  actions,
+  footer,
 }: {
   employee: AdminRecord
+  /** False on the self-service profile: no Back button or Employees breadcrumb. */
+  showNavigation?: boolean
+  /** Photo URL to show instead of the one on the record (e.g. the live self photo). */
+  photoOverride?: string | null
+  /** Extra header buttons, shown before Update status / Update profile. */
+  actions?: React.ReactNode
+  /** Content under the facts row (e.g. profile completeness). */
+  footer?: React.ReactNode
   searchSlot?: React.ReactNode
   /** Omitted when the viewer lacks employees:update; the button is hidden. */
   onUpdateProfile?: () => void
@@ -135,8 +162,9 @@ export function EmployeeProfileHero({
   const contact = getEmployeeDirectoryContactSummary(employee) ?? {}
   const email = typeof contact.email === "string" ? contact.email : null
   const phone = typeof contact.phone_number === "string" ? contact.phone_number : null
-  const photo = photoUrl(employee)
+  const photo = photoOverride || photoUrl(employee)
   const [photoFailed, setPhotoFailed] = React.useState(false)
+  React.useEffect(() => setPhotoFailed(false), [photo])
   const [copied, setCopied] = React.useState(false)
 
   const goBack = () => {
@@ -158,7 +186,7 @@ export function EmployeeProfileHero({
 
   return (
     <div className="border-b border-border">
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-[var(--hrms-control-radius)] border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur sm:px-6">
+      <div hidden={!showNavigation} className="sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-[var(--hrms-control-radius)] border-b border-border bg-card/95 px-4 py-2.5 backdrop-blur sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -240,8 +268,9 @@ export function EmployeeProfileHero({
             </div>
           </div>
         </div>
-        {onUpdateStatus || onUpdateProfile ? (
-          <div className="flex shrink-0 items-center gap-2">
+        {actions || onUpdateStatus || onUpdateProfile ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
             {onUpdateStatus ? (
               <FluentButton appearance="secondary" onClick={onUpdateStatus}>
                 Update status
@@ -256,22 +285,23 @@ export function EmployeeProfileHero({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-1 divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <Fact
+      <ProfileFactRow>
+        <ProfileFact
           icon={<CalendarLtr16Regular />}
           label="Hired"
           value={formatProfileDate(hireValue)}
           hint={tenureLabel(hireValue)}
         />
-        <Fact icon={<Briefcase16Regular />} label="Employment type" value={employmentType} hint={position !== "-" ? position : null} />
-        <Fact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
-        <Fact
+        <ProfileFact icon={<Briefcase16Regular />} label="Employment type" value={employmentType} hint={position !== "-" ? position : null} />
+        <ProfileFact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
+        <ProfileFact
           icon={<Person16Regular />}
           label="Reports to"
           value={manager && manager !== "-" ? manager : "Not set"}
           hint={`Updated ${formatDateTime(employee.updated_at ?? employee.updatedAt)}`}
         />
-      </dl>
+      </ProfileFactRow>
+      {footer}
     </div>
   )
 }

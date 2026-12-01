@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Switch } from "@/components/ui/switch"
 import { Pencil, Trash2 } from "lucide-react"
+import { Flowchart20Regular } from "@fluentui/react-icons"
 
 import { LeaveCatalogFrame } from "@/components/dashboard/leave-catalog-frame"
 import type { AdminRecord } from "@/lib/admin-api"
@@ -23,6 +24,8 @@ type LeaveWorkflowsCatalogProps = {
   onEdit: (row: AdminRecord) => void
   onDelete: (row: AdminRecord) => void
   onToggleStatus: (row: AdminRecord) => void
+  /** Further page sections shown below the list (inside the page card). */
+  after?: React.ReactNode
 }
 
 function readText(row: AdminRecord, keys: string[], fallback = "") {
@@ -66,6 +69,7 @@ export function LeaveWorkflowsCatalog({
   onEdit,
   onDelete,
   onToggleStatus,
+  after,
 }: LeaveWorkflowsCatalogProps) {
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("all")
@@ -97,8 +101,14 @@ export function LeaveWorkflowsCatalog({
 
   return (
     <LeaveCatalogFrame
+      icon={Flowchart20Regular}
       title="Leave workflows"
-      subtitle={`${rows.length} ${rows.length === 1 ? "workflow" : "workflows"}${rows.length ? ` · ${activeCount} active` : ""}`}
+      subtitle="Who approves leave, in which order, for each leave type."
+      stats={rows.length ? [
+        { label: "Workflows", value: rows.length },
+        { label: "Active", value: activeCount, tone: "success" },
+      ] : undefined}
+      after={after}
       search={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search workflows"
@@ -138,7 +148,7 @@ export function LeaveWorkflowsCatalog({
             <li key={readText(item.row, ["id", "workflow_id", "name"]) || item.name}>
               <div
                 className={cn(
-                  "flex items-center gap-3 px-3 py-3 hover:bg-muted/35 sm:px-4",
+                  "flex items-center gap-3 px-4 py-3 hover:bg-muted/35 sm:px-6",
                   item.isDraft && "bg-amber-50/70 dark:bg-amber-500/10",
                   !item.isDraft && inactive && "opacity-60",
                 )}

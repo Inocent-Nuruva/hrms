@@ -1,6 +1,6 @@
 "use client";
 
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import * as React from "react";
 import { ApiError } from "@/lib/request-json";
@@ -27,8 +27,6 @@ import {
 import { toast } from "@/components/ui/fluent-toast-store";
 import {
   Avatar,
-  Card as FluentCard,
-  Text as FluentText,
   Badge as FluentBadge,
   Button,
   Checkbox,
@@ -40,33 +38,33 @@ import {
   TagPickerInput,
   TagPickerList,
   TagPickerOption,
-  Tab,
-  TabList,
 } from "@fluentui/react-components";
 import {
   Add20Regular,
-  AppsList24Regular,
   ArrowLeft20Regular,
   ArrowClockwise20Regular,
   ArrowRight20Regular,
-  CheckmarkCircle20Regular,
+  Apps16Regular,
+  CheckmarkCircle16Regular,
+  DocumentBulletList16Regular,
+  DocumentBulletList20Regular,
   DocumentBulletList24Regular,
+  Person16Regular,
   Person20Regular,
   TextBold20Regular,
   TextBulletListLtr20Regular,
   TextItalic20Regular,
   TextNumberListLtr20Regular,
+  Wallet20Regular,
   Wallet24Regular,
 } from "@fluentui/react-icons";
 
 import {
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecord,
   asRecordArray,
   optionLabel,
-  pageBleedClass,
   prettify,
   primaryButtonClass,
   readNumber,
@@ -74,13 +72,7 @@ import {
   rowId,
   secondaryButtonClass,
 } from "@/components/dashboard/talent-visuals";
-import {
-  Dialog,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   acceptMyFinanceApplication,
   addMyFinanceApplicationGuarantor,
@@ -109,6 +101,11 @@ import { useLeaveIfForbidden } from "@/hooks/use-forbidden-route-guard";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
+
+// Read the clock outside components so event handlers stay pure in the React compiler's eyes.
+function currentTimeMs() {
+  return Date.now();
+}
 
 function readStoredToken() {
   return readStoredSessionTokens().accessToken.trim();
@@ -442,7 +439,6 @@ function FinanceEmptyState({ title, description, icon }: {
 
 export function FinanceSelfView() {
   const [financeTab, setFinanceTab] = React.useState("applications");
-  const financeTabsId = React.useId();
   const [sortContainer, setSortContainer] = React.useState<HTMLDivElement | null>(null);
   const leaveIfForbidden = useLeaveIfForbidden();
   const session = React.useSyncExternalStore(
@@ -792,7 +788,8 @@ export function FinanceSelfView() {
     session.credentialVersion,
   ]);
 
-  async function handleCreateApplication(startedAt: number) {
+  async function handleCreateApplication() {
+    const startedAt = currentTimeMs();
     if (createInFlight.current || !recoveryKey) return;
     const actor = getSessionSnapshot();
     const token = actor.tokens?.accessToken;
@@ -1326,117 +1323,32 @@ export function FinanceSelfView() {
   );
 
   return (
-    <section className="pb-8">
-      <TalentDoodleSprites />
-      <div className={pageBleedClass}>
-      <FluentCard
-        className={`relative overflow-hidden !rounded-none !border-x-0 !border-y !border-border !bg-card !p-0 shadow-sm`}
-      >
-        <SharedDashboardHeroBackground />
-        <header className="relative flex flex-wrap items-center justify-between gap-5 px-5 py-5 text-foreground sm:px-6">
-          <div className="flex min-w-0 items-center gap-4">
-            <Wallet24Regular className="size-9 shrink-0 text-muted-foreground" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Loans &amp; advances</h1>
-                <FluentBadge
-                  appearance="ghost"
-                  color="informative"
-                  className="!gap-2 !rounded-none !px-1 !font-medium !text-foreground"
-                  icon={<span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-current ring-[3px] ring-current/10" />}
-                >
-                  {applications.length ? `${applications.length} applications` : "Ready for your first application"}
-                </FluentBadge>
-              </div>
-              <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>Welcome back,</span>
-                <span className="relative isolate inline-block break-words pb-1 text-xl font-semibold tracking-tight text-foreground after:absolute after:inset-x-0 after:bottom-1 after:-z-10 after:h-2 after:-rotate-2 after:rounded-sm after:bg-primary/15 sm:text-2xl">
-                  {session.user?.fullName?.split(" ")[0] || "there"}
-                </span>
-              </p>
-            </div>
-          </div>
+    <>
+    <SelfServicePage
+      icon={Wallet20Regular}
+      title="My loans & advances"
+      description="Apply for staff loans and salary advances, answer guarantee requests and follow your loans."
+      badges={
+        <FluentBadge appearance="tint" color="informative">
+          {applications.length ? `${applications.length} applications` : "Ready for your first application"}
+        </FluentBadge>
+      }
+      actions={
+        <>
           <Button
-            appearance="subtle"
-            size="large"
-            className="!ml-auto !size-11 !min-w-11 !shrink-0 !text-foreground hover:!bg-primary/10 disabled:!opacity-50 [&_svg]:!size-6"
+            appearance="secondary"
             aria-label={mounted && loading ? "Refreshing loans and advances" : "Refresh loans and advances"}
             title="Refresh loans and advances"
             aria-busy={mounted && loading}
             icon={mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
             disabled={mounted ? loading || !session.tokens?.accessToken : undefined}
             onClick={() => void load()}
-          />
-        </header>
-      </FluentCard>
-
-      <div className="grid grid-cols-1 gap-0 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: "Applications", value: applications.length, detail: "Your finance requests", icon: DocumentBulletList24Regular, tone: "text-emerald-600 dark:text-emerald-400" },
-          { label: "Available products", value: products.length, detail: "Loans and advances to explore", icon: AppsList24Regular, tone: "text-sky-600 dark:text-sky-400" },
-          { label: "Open", value: applications.filter((row) => !["WITHDRAWN", "REJECTED", "CLOSED"].includes(readString(row, ["status"]).toUpperCase())).length, detail: "Applications being tracked", icon: CheckmarkCircle20Regular, tone: "text-amber-600 dark:text-amber-400" },
-          { label: "Guarantee requests", value: guarantorRequests.length, detail: "Requests from colleagues", icon: Wallet24Regular, tone: "text-rose-600 dark:text-rose-400" },
-        ].map((item) => (
-            <FluentCard key={item.label} className="relative isolate min-w-0 overflow-hidden !rounded-none !border-0 !border-b !border-r !border-border !gap-1 !px-5 !py-3 !shadow-none sm:!px-6">
-              <div aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden ${item.tone}`}>
-                <div className="absolute -right-12 -top-16 size-56 rounded-full border-[28px] border-current opacity-[0.06]" />
-                <div className="absolute right-6 top-8 size-28 rounded-full border border-current opacity-[0.12]" />
-                <div className="absolute -bottom-10 right-20 h-40 w-20 rotate-[25deg] bg-current opacity-[0.035]" />
-                <div className="absolute left-[55%] top-8 h-20 w-px rotate-[38deg] bg-current opacity-[0.12]" />
-                <div className="absolute left-[58%] top-10 size-1.5 rounded-full bg-current opacity-[0.15]" />
-                <div className="absolute left-[62%] top-16 size-1 rounded-full bg-current opacity-[0.12]" />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <FluentText size={200} weight="semibold" className="!text-muted-foreground">
-                  {item.label}
-                </FluentText>
-                <item.icon className={`size-5 ${item.tone}`} />
-              </div>
-              <FluentText size={500} weight="semibold" className="!my-0 !block !tracking-tight !text-foreground tabular-nums">
-                {item.value}
-              </FluentText>
-              <FluentText size={200} className="!mt-0 !block !text-muted-foreground">
-                {item.detail}
-              </FluentText>
-            </FluentCard>
-        ))}
-      </div>
-      </div>
-      {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </div>
-      ) : null}
-      <div className={`${pageBleedClass} flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border py-2 pr-4 sm:pr-5`}>
-        <div className="max-w-full overflow-x-auto">
-        <TabList
-          aria-label="Loans and advances sections"
-          selectedValue={financeTab}
-          onTabSelect={(_event, data) => setFinanceTab(String(data.value))}
-          className="min-w-max"
-        >
-          {[
-            { key: "applications", label: "My applications", count: applications.length, icon: <DocumentBulletList24Regular /> },
-            { key: "guarantees", label: "Guarantee requests", count: guarantorRequests.length, icon: <Person20Regular /> },
-            { key: "loans", label: "My loans", count: accounts.length, icon: <Wallet24Regular /> },
-          ].map((tab) => (
-            <Tab key={tab.key} value={tab.key} icon={tab.icon}
-              id={`${financeTabsId}-${tab.key}-tab`}
-              aria-controls={`${financeTabsId}-${tab.key}-panel`}>
-              <span className="flex items-center gap-2">
-                {tab.label}
-                {!loading ? <FluentBadge size="small" appearance="tint" color={financeTab === tab.key ? "brand" : "subtle"}>{tab.count}</FluentBadge> : null}
-              </span>
-            </Tab>
-          ))}
-        </TabList>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <div ref={setSortContainer} />
+          >
+            Refresh
+          </Button>
           <Button
             appearance="primary"
             icon={<Add20Regular />}
-            className="self-end sm:self-auto"
             onClick={() => {
               if (checkpointRef.current) {
                 setCreateOpen(true);
@@ -1452,15 +1364,40 @@ export function FinanceSelfView() {
           >
             {checkpoint ? "Resume application" : "New application"}
           </Button>
+        </>
+      }
+      facts={[
+        { icon: <DocumentBulletList16Regular />, label: "Applications", value: String(applications.length), hint: "Your finance requests" },
+        { icon: <Apps16Regular />, label: "Available products", value: String(products.length), hint: "Loans and advances to explore" },
+        {
+          icon: <CheckmarkCircle16Regular />,
+          label: "Open",
+          value: String(applications.filter((row) => !["WITHDRAWN", "REJECTED", "CLOSED"].includes(readString(row, ["status"]).toUpperCase())).length),
+          hint: "Applications being tracked",
+        },
+        { icon: <Person16Regular />, label: "Guarantee requests", value: String(guarantorRequests.length), hint: "Requests from colleagues" },
+      ]}
+      tabs={[
+        { id: "applications", label: "My applications", count: loading ? undefined : applications.length, icon: DocumentBulletList20Regular },
+        { id: "guarantees", label: "Guarantee requests", count: loading ? undefined : guarantorRequests.length, icon: Person20Regular },
+        { id: "loans", label: "My loans", count: loading ? undefined : accounts.length, icon: Wallet20Regular },
+      ]}
+      activeTab={financeTab}
+      onTabChange={setFinanceTab}
+      idPrefix="me-finance"
+    >
+      <div className="flex flex-col gap-4">
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
         </div>
+      ) : null}
+      <div className="flex justify-end empty:hidden">
+        <div ref={setSortContainer} />
       </div>
       <div
-        role="tabpanel"
-        id={`${financeTabsId}-applications-panel`}
-        aria-labelledby={`${financeTabsId}-applications-tab`}
         hidden={financeTab !== "applications"}
-        tabIndex={0}
-        className={`${pageBleedClass} overflow-hidden border-y border-border bg-background`}
+        className="overflow-hidden rounded-lg border border-border bg-background"
       >
         <FinanceSectionHeader
           title="My applications"
@@ -1489,12 +1426,8 @@ export function FinanceSelfView() {
         />
       </div>
       <div
-        role="tabpanel"
-        id={`${financeTabsId}-guarantees-panel`}
-        aria-labelledby={`${financeTabsId}-guarantees-tab`}
         hidden={financeTab !== "guarantees"}
-        tabIndex={0}
-        className={`${pageBleedClass} overflow-hidden border-y border-border bg-background`}
+        className="overflow-hidden rounded-lg border border-border bg-background"
       >
         <FinanceSectionHeader
           title="Guarantee requests"
@@ -1523,12 +1456,8 @@ export function FinanceSelfView() {
         />
       </div>
       <div
-        role="tabpanel"
-        id={`${financeTabsId}-loans-panel`}
-        aria-labelledby={`${financeTabsId}-loans-tab`}
         hidden={financeTab !== "loans"}
-        tabIndex={0}
-        className={`${pageBleedClass} overflow-hidden border-y border-border bg-background`}
+        className="overflow-hidden rounded-lg border border-border bg-background"
       >
         <FinanceSectionHeader
           title="My loans"
@@ -1652,15 +1581,38 @@ export function FinanceSelfView() {
           storageKey="me-finance-accounts"
         />
       </div>
+      </div>
+    </SelfServicePage>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(correctTarget)}
         onOpenChange={(open) => !open && setCorrectTarget(null)}
+        size="sm"
+        busy={busyId.startsWith("fix-")}
+        bodyClassName="space-y-3"
+        icon={<ArrowClockwise20Regular />}
+        title="Correct and resubmit"
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setCorrectTarget(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={busyId.startsWith("fix-")}
+              onClick={() => void submitCorrection()}
+            >
+              Resubmit
+            </button>
+          </>
+        }
       >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Correct and resubmit</DialogTitle>
-          </DialogHeader>
+          
           {readString(
             correctTarget,
             ["decisionComments", "decision_comments"],
@@ -1711,34 +1663,37 @@ export function FinanceSelfView() {
               />
             </label>
           </div>
-          <DialogFooter>
+      </AppDrawer>
+
+      <AppDrawer
+        open={Boolean(deferTarget)}
+        onOpenChange={(open) => !open && setDeferTarget(null)}
+        size="sm"
+        busy={busyId === "defer"}
+        bodyClassName="space-y-3"
+        icon={<Wallet20Regular />}
+        title="Ask to defer an instalment"
+        footer={
+          <>
             <button
               type="button"
               className={secondaryButtonClass}
-              onClick={() => setCorrectTarget(null)}
+              onClick={() => setDeferTarget(null)}
             >
               Cancel
             </button>
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={busyId.startsWith("fix-")}
-              onClick={() => void submitCorrection()}
+              disabled={deferReason.trim().length < 3 || busyId === "defer"}
+              onClick={() => void submitDeferment()}
             >
-              Resubmit
+              Send request
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(deferTarget)}
-        onOpenChange={(open) => !open && setDeferTarget(null)}
+          </>
+        }
       >
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Ask to defer an instalment</DialogTitle>
-          </DialogHeader>
+          
           <p className="text-sm text-muted-foreground">
             The instalment of{" "}
             {readString(
@@ -1761,38 +1716,63 @@ export function FinanceSelfView() {
               onChange={(event) => setDeferReason(event.target.value)}
             />
           </label>
-          <DialogFooter>
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => setDeferTarget(null)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={deferReason.trim().length < 3 || busyId === "defer"}
-              onClick={() => void submitDeferment()}
-            >
-              Send request
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={createOpen}
         onOpenChange={(open) => {
-          if (!saving) setCreateOpen(open);
+        if (!saving) setCreateOpen(open);
         }}
+        size="lg"
+        busy={saving}
+        icon={<Add20Regular />}
+        title={checkpoint ? "Resume application" : "New application"}
+        footer={
+          <>
+            <Button
+              appearance="secondary"
+              disabled={saving}
+              onClick={() => setCreateOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              appearance="subtle"
+              icon={<ArrowLeft20Regular />}
+              onClick={() => setWizardStep((step) => Math.max(0, step - 1))}
+              disabled={wizardStep === 0 || saving}
+            >
+              Back
+            </Button>
+            {wizardStep < wizardSteps.length - 1 ? (
+              <Button
+                appearance="primary"
+                iconPosition="after"
+                icon={<ArrowRight20Regular />}
+                onClick={() => moveToWizardStep(wizardStep + 1)}
+                disabled={saving || currentWizardStepBlocked}
+              >
+                Next
+              </Button>
+            ) : (
+              <Button
+                appearance="primary"
+                onClick={() => void handleCreateApplication()}
+                disabled={saving || !canCreate}
+              >
+                {saving ? (
+                  <FluentLoadingIndicator className="size-4 animate-spin" />
+                ) : checkpoint ? (
+                  "Continue draft"
+                ) : (
+                  "Create"
+                )}
+              </Button>
+            )}
+          </>
+        }
       >
-        <DialogPopup className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {checkpoint ? "Resume application" : "New application"}
-            </DialogTitle>
-          </DialogHeader>
+          
           <div className="space-y-5">
             {checkpoint ? (
               <p role="status" className="text-sm text-muted-foreground">
@@ -2319,50 +2299,7 @@ export function FinanceSelfView() {
               <p className="text-sm text-rose-600">{formError}</p>
             ) : null}
           </div>
-          <DialogFooter className="!flex-row !flex-wrap !justify-end">
-            <Button
-              appearance="secondary"
-              disabled={saving}
-              onClick={() => setCreateOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              appearance="subtle"
-              icon={<ArrowLeft20Regular />}
-              onClick={() => setWizardStep((step) => Math.max(0, step - 1))}
-              disabled={wizardStep === 0 || saving}
-            >
-              Back
-            </Button>
-            {wizardStep < wizardSteps.length - 1 ? (
-              <Button
-                appearance="primary"
-                iconPosition="after"
-                icon={<ArrowRight20Regular />}
-                onClick={() => moveToWizardStep(wizardStep + 1)}
-                disabled={saving || currentWizardStepBlocked}
-              >
-                Next
-              </Button>
-            ) : (
-              <Button
-                appearance="primary"
-                onClick={() => void handleCreateApplication(Date.now())}
-                disabled={saving || !canCreate}
-              >
-                {saving ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : checkpoint ? (
-                  "Continue draft"
-                ) : (
-                  "Create"
-                )}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </>
   );
 }

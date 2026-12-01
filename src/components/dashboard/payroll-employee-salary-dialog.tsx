@@ -7,23 +7,16 @@ import {
   Badge,
   Button,
   Card,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  DrawerBody,
-  DrawerHeader,
-  DrawerHeaderTitle,
   Field,
   Input,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
-  OverlayDrawer,
 } from "@fluentui/react-components";
 
 import { toast } from "@/components/ui/fluent-toast-store";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { Money20Regular } from "@fluentui/react-icons";
 
 import { formatAdminValue } from "@/components/dashboard/admin-view-shared";
 import { FluentSelect } from "@/components/ui/fluent-select";
@@ -366,6 +359,23 @@ export function PayrollEmployeeSalaryDialog({
       onOpenChange={(nextOpen) => void closeSalary(nextOpen)}
       drawer={drawer}
       employeeLabel={employeeLabel}
+      footer={
+        <>
+          <Button onClick={() => void closeSalary(false)}>Close</Button>
+          {salary && !compensation && canEdit ? (
+            <Button
+              appearance="primary"
+              disabled={saving}
+              onClick={() => void onAssign()}
+            >
+              {saving ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : null}
+              Assign salary
+            </Button>
+          ) : null}
+        </>
+      }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
         {error ? (
@@ -740,21 +750,6 @@ export function PayrollEmployeeSalaryDialog({
             </Card>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border pt-3">
-          <Button onClick={() => void closeSalary(false)}>Close</Button>
-          {salary && !compensation && canEdit ? (
-            <Button
-              appearance="primary"
-              disabled={saving}
-              onClick={() => void onAssign()}
-            >
-              {saving ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : null}
-              Assign salary
-            </Button>
-          ) : null}
-        </div>
       </div>
     </SalarySurface>
   );
@@ -765,53 +760,30 @@ function SalarySurface({
   onOpenChange,
   drawer,
   employeeLabel,
+  footer,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   drawer: boolean;
   employeeLabel: string;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  if (drawer)
-    return (
-      <OverlayDrawer
-        open={open}
-        onOpenChange={(_, data) => onOpenChange(data.open)}
-        position="end"
-        size="large"
-      >
-        <DrawerHeader>
-          <DrawerHeaderTitle
-            action={
-              <Button appearance="subtle" onClick={() => onOpenChange(false)}>
-                Close
-              </Button>
-            }
-          >
-            Joining salary & payroll
-          </DrawerHeaderTitle>
-          <p>{employeeLabel}</p>
-        </DrawerHeader>
-        <DrawerBody className="flex min-h-0 flex-col gap-4">
-          {children}
-        </DrawerBody>
-      </OverlayDrawer>
-    );
+  // Unsaved-change and in-flight guards live in the caller's onOpenChange.
   return (
-    <Dialog open={open} onOpenChange={(_, data) => onOpenChange(data.open)}>
-      <DialogSurface className="!w-[min(94vw,64rem)] !max-w-5xl">
-        <DialogBody className="!max-h-[90vh] !min-h-0">
-          <DialogTitle>Salary &amp; structure</DialogTitle>
-          <DialogContent className="!flex !min-h-0 !flex-col !overflow-hidden">
-            <p className="mb-4 text-sm text-muted-foreground">
-              {employeeLabel}
-            </p>
-            {children}
-          </DialogContent>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Money20Regular />}
+      title={drawer ? "Joining salary & payroll" : "Salary & structure"}
+      description={employeeLabel}
+      footer={footer}
+      bodyClassName="flex min-h-0 flex-col gap-4"
+    >
+      {children}
+    </AppDrawer>
   );
 }
 

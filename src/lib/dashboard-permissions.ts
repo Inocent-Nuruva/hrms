@@ -608,7 +608,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/probation/overview",
   "/dashboard/field/overview",
   "/dashboard/finance/overview",
-  "/dashboard/activities/overview",
+  "/dashboard/activities/team",
   "/dashboard/movements/overview",
   "/dashboard/sms/overview",
   "/dashboard/smtp",
@@ -786,6 +786,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/requests/resignation": null,
   "/dashboard/me/onboarding": null,
   "/dashboard/me/offboarding": null,
+  "/dashboard/me/location-privacy": null,
   "/dashboard/me/contracts": null,
   "/dashboard/me/leave": null,
   "/dashboard/me/leave/requests": null,
@@ -1505,7 +1506,7 @@ export function hasPermission(
   )
 }
 
-function resolveRequiredPermissions(url: string) {
+export function resolveRequiredPermissions(url: string) {
   const exactMatch = DASHBOARD_ROUTE_PERMISSIONS[url]
   if (exactMatch !== undefined) {
     return exactMatch
@@ -2019,7 +2020,11 @@ export function persistDashboardAccessToken(token: string) {
   }
 
   writeCookie(DASHBOARD_AUTH_COOKIE, "1")
-  writeCookie(DASHBOARD_TOKEN_COOKIE, token.trim())
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true") {
+    clearCookie(DASHBOARD_TOKEN_COOKIE)
+  } else {
+    writeCookie(DASHBOARD_TOKEN_COOKIE, token.trim())
+  }
 }
 
 export function publishDashboardActorSnapshotFromBrowserStorage(...sources: unknown[]) {

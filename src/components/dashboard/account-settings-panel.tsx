@@ -6,14 +6,11 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-  CheckCircle2, Copy, ImageIcon, InfoIcon, KeyRound, LogOut, MailCheck, RefreshCw, ShieldCheck, ShieldOff, Smartphone, Trash2 } from "lucide-react";
+  BellIcon, CheckCircle2, Copy, ImageIcon, InfoIcon, KeyRound, LogOut, MailCheck, RefreshCw, Settings2Icon, ShieldCheck, ShieldOff, Smartphone, Trash2, UserRoundIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
-import {
-  Switch,
-  Tab,
-  TabList,
-  type SelectTabData,
-} from "@fluentui/react-components"
+import { Switch } from "@fluentui/react-components"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
   extractDefaultAvatarImageUrl,
   extractBackupCodes,
@@ -56,14 +53,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
 import {
   Tooltip,
   TooltipContent,
@@ -296,16 +285,30 @@ function buildSettingsTabHref(pathname: string | null, searchParams: ReturnType<
   return query ? `${safePathname}?${query}` : safePathname
 }
 
+const SETTINGS_PAGE_TITLE = "Settings"
+const SETTINGS_PAGE_DESCRIPTION = "Your profile picture, sign-in security and notification preferences."
+
+const SETTINGS_SECTION_TABS: ReadonlyArray<PageShellTab<SettingsSection>> = [
+  { id: "profile", label: "Profile", icon: UserRoundIcon },
+  { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "notifications", label: "Notifications", icon: BellIcon },
+]
+
 function AccountSettingsPanelLoadingFallback() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Security & Authentication</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Loading security settings...
-      </CardContent>
-    </Card>
+    <PageShell>
+      <PageShellHeader title={SETTINGS_PAGE_TITLE} description={SETTINGS_PAGE_DESCRIPTION} icon={Settings2Icon} />
+      <PageShellBody>
+        <Card>
+          <CardHeader>
+            <CardTitle>Security & Authentication</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            Loading security settings...
+          </CardContent>
+        </Card>
+      </PageShellBody>
+    </PageShell>
   )
 }
 
@@ -498,15 +501,6 @@ function AccountSettingsPanelContent({
       router.replace(`${pathname ?? "/dashboard/settings"}?${params.toString()}`, { scroll: false })
     },
     [pathname, router, searchParams],
-  )
-  const handleSectionTabSelect = React.useCallback(
-    (_event: unknown, data: SelectTabData) => {
-      const section = String(data.value) as SettingsSection
-      if (section === "profile" || section === "security" || section === "notifications") {
-        handleSectionChange(section)
-      }
-    },
-    [handleSectionChange],
   )
 
   const refreshSecurityFlags = React.useCallback(async () => {
@@ -958,21 +952,16 @@ function AccountSettingsPanelContent({
   }
 
   return (
-    <div className="grid gap-4 px-4 lg:px-6">
-      <nav className="sticky top-0 z-20 -mx-4 min-w-0 border-b border-border/80 bg-card px-4 py-1 lg:-mx-6 lg:px-6" aria-label="Settings sections">
-        <div className="tab-rail-scroll min-w-0">
-          <TabList
-            aria-label="Settings pages"
-            size="small"
-            selectedValue={settingsSection}
-            onTabSelect={handleSectionTabSelect}
-          >
-            <Tab value="profile">Profile</Tab>
-            <Tab value="security">Security</Tab>
-            <Tab value="notifications">Notifications</Tab>
-          </TabList>
-        </div>
-      </nav>
+    <PageShell>
+      <PageShellHeader title={SETTINGS_PAGE_TITLE} description={SETTINGS_PAGE_DESCRIPTION} icon={Settings2Icon} withTabs />
+      <PageShellTabs
+        tabs={SETTINGS_SECTION_TABS}
+        active={settingsSection}
+        onChange={handleSectionChange}
+        ariaLabel="Settings pages"
+        idPrefix="settings"
+      />
+      <PageShellBody idPrefix="settings" tabId={settingsSection} className="grid gap-6">
       {settingsSection === "profile" ? (
         <>
       {profilePictureHref ? (
@@ -1005,110 +994,16 @@ function AccountSettingsPanelContent({
           </CardContent>
         </Card>
       ) : null}
-      <Dialog open={profilePictureOpen} onOpenChange={setProfilePictureOpen}>
-        <DialogPopup from="bottom" className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Edit Profile Picture</DialogTitle>
-            <DialogDescription>
-              Pick a default avatar or upload your own image. The saved picture updates across the dashboard and account menu.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-5">
-            <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/30 p-3">
-              <Avatar className="size-16 ring-2 ring-background shadow-sm" size="lg">
-                {profilePicturePreview ? (
-                  <AvatarImage src={profilePicturePreview} alt="Selected profile picture" />
-                ) : null}
-                <AvatarFallback className="text-lg font-semibold">{initials}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {profilePictureFileName || "Current profile picture"}
-                </p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  PNG, JPG, or WEBP up to 5 MB. Administrator uploads apply immediately.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <Label>Default avatars</Label>
-                {defaultAvatarsLoading ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <FluentLoadingIndicator className="size-3 animate-spin" /> Loading
-                  </span>
-                ) : null}
-              </div>
-              {!defaultAvatarsLoading && defaultAvatars.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
-                  No default avatars are available yet. You can upload your own image below.
-                </div>
-              ) : (
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                  {defaultAvatars.map((avatar) => {
-                    const id = readDefaultAvatarId(avatar)
-                    const imageUrl = extractDefaultAvatarImageUrl(avatar)
-                    if (id == null || !imageUrl) return null
-                    const selected = selectedDefaultAvatarId === Number(id)
-                    return (
-                      <button
-                        key={String(id)}
-                        type="button"
-                        className={`relative aspect-square overflow-hidden rounded-lg border-2 transition ${selected ? "border-primary ring-2 ring-primary/20" : "border-transparent hover:border-primary/30"}`}
-                        onClick={() => {
-                          setSelectedDefaultAvatarId(Number(id))
-                          setProfilePictureFile(null)
-                          setProfilePictureFileName(
-                            typeof avatar.avatar_name === "string" ? avatar.avatar_name : "Default avatar"
-                          )
-                          setProfilePicturePreview(imageUrl)
-                          setProfilePictureError(null)
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={imageUrl} alt="Default avatar" className="size-full object-cover" />
-                        {selected ? (
-                          <span className="absolute bottom-1 right-1 inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                            <CheckCircle2 className="size-3.5" />
-                          </span>
-                        ) : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="account-profile-picture">Upload your own image</Label>
-              <input
-                ref={profilePictureInputRef}
-                id="account-profile-picture"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sr-only"
-                onChange={(event) => handleProfilePictureFile(event.target.files?.[0] ?? null)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full justify-center"
-                onClick={() => profilePictureInputRef.current?.click()}
-              >
-                <ImageIcon className="size-4" /> Choose image
-              </Button>
-            </div>
-
-            {profilePictureError ? (
-              <div role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
-                {profilePictureError}
-              </div>
-            ) : null}
-          </div>
-
-          <DialogFooter>
+      <AppDrawer
+        open={profilePictureOpen}
+        onOpenChange={setProfilePictureOpen}
+        size="md"
+        busy={profilePictureSaving}
+        icon={<ImageIcon />}
+        title="Edit Profile Picture"
+        description="Pick a default avatar or upload your own image. The saved picture updates across the dashboard and account menu."
+        footer={
+          <>
             <Button type="button" variant="outline" onClick={() => setProfilePictureOpen(false)}>
               Cancel
             </Button>
@@ -1116,9 +1011,103 @@ function AccountSettingsPanelContent({
               {profilePictureSaving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null}
               Save picture
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/30 p-3">
+            <Avatar className="size-16 ring-2 ring-background shadow-sm" size="lg">
+              {profilePicturePreview ? (
+                <AvatarImage src={profilePicturePreview} alt="Selected profile picture" />
+              ) : null}
+              <AvatarFallback className="text-lg font-semibold">{initials}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-foreground">
+                {profilePictureFileName || "Current profile picture"}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                PNG, JPG, or WEBP up to 5 MB. Administrator uploads apply immediately.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <Label>Default avatars</Label>
+              {defaultAvatarsLoading ? (
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <FluentLoadingIndicator className="size-3 animate-spin" /> Loading
+                </span>
+              ) : null}
+            </div>
+            {!defaultAvatarsLoading && defaultAvatars.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
+                No default avatars are available yet. You can upload your own image below.
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {defaultAvatars.map((avatar) => {
+                  const id = readDefaultAvatarId(avatar)
+                  const imageUrl = extractDefaultAvatarImageUrl(avatar)
+                  if (id == null || !imageUrl) return null
+                  const selected = selectedDefaultAvatarId === Number(id)
+                  return (
+                    <button
+                      key={String(id)}
+                      type="button"
+                      className={`relative aspect-square overflow-hidden rounded-lg border-2 transition ${selected ? "border-primary ring-2 ring-primary/20" : "border-transparent hover:border-primary/30"}`}
+                      onClick={() => {
+                        setSelectedDefaultAvatarId(Number(id))
+                        setProfilePictureFile(null)
+                        setProfilePictureFileName(
+                          typeof avatar.avatar_name === "string" ? avatar.avatar_name : "Default avatar"
+                        )
+                        setProfilePicturePreview(imageUrl)
+                        setProfilePictureError(null)
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={imageUrl} alt="Default avatar" className="size-full object-cover" />
+                      {selected ? (
+                        <span className="absolute bottom-1 right-1 inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                          <CheckCircle2 className="size-3.5" />
+                        </span>
+                      ) : null}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="account-profile-picture">Upload your own image</Label>
+            <input
+              ref={profilePictureInputRef}
+              id="account-profile-picture"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(event) => handleProfilePictureFile(event.target.files?.[0] ?? null)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full justify-center"
+              onClick={() => profilePictureInputRef.current?.click()}
+            >
+              <ImageIcon className="size-4" /> Choose image
+            </Button>
+          </div>
+
+          {profilePictureError ? (
+            <div role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+              {profilePictureError}
+            </div>
+          ) : null}
+        </div>
+      </AppDrawer>
       {canManageDefaultAvatars ? (
         <Card>
           <CardHeader>
@@ -1831,7 +1820,8 @@ function AccountSettingsPanelContent({
         </CardContent>
       </Card>
       ) : null}
-    </div>
+      </PageShellBody>
+    </PageShell>
   )
 }
 

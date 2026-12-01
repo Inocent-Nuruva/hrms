@@ -6,13 +6,8 @@ import { LeaveSignaturesPanel } from "./leave-signatures-panel"
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
-import { CircleAlert, CircleCheck, Download, FileText, Paperclip, Stethoscope } from "lucide-react"
-import {
- Dialog,
- DialogDescription,
- DialogPopup,
- DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { CalendarDays, CircleAlert, CircleCheck, Download, FileText, Paperclip, Stethoscope } from "lucide-react"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Input } from "@/components/ui/input"
@@ -1343,23 +1338,29 @@ export function LeaveWorkflowDialog({
  )
 
  return (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-   <DialogPopup
-    from="bottom"
-    className="w-[calc(100%-1rem)] max-w-2xl !p-0 sm:max-w-3xl"
-    bodyClassName="!gap-0 !max-h-[94dvh] overscroll-contain"
-   >
-    {/* Header: same shape as the HR leave request preview */}
-    <header className="space-y-3 border-b border-border px-4 pb-3 pt-4 pr-12 text-left sm:px-6">
-     <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-       <DialogTitle className="text-lg leading-snug">{requestLabel}</DialogTitle>
-       <StatusPill tone={tone} label={formatStatusLabel(status)} />
-      </div>
-      <DialogDescription className="text-sm">
-       {[employeeName, leaveType].filter(Boolean).join(" · ")}
-      </DialogDescription>
-     </div>
+  <AppDrawer
+   open={open}
+   onOpenChange={onOpenChange}
+   size="lg"
+   icon={<CalendarDays />}
+   title={requestLabel}
+   description={[employeeName, leaveType].filter(Boolean).join(" · ")}
+   headerAside={<StatusPill tone={tone} label={formatStatusLabel(status)} />}
+   bodyClassName="!p-0"
+   footer={
+    <>
+     <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+      Close
+     </Button>
+     <Button type="button" disabled={busyAction !== null || loading} onClick={() => void handleDownloadPdf()}>
+      <Download className="size-4" />
+      {busyAction === "pdf" ? "Downloading…" : "Download PDF"}
+     </Button>
+    </>
+   }
+  >
+    {/* Summary + tabs: same shape as the HR leave request preview */}
+    <header className="sticky top-0 z-10 space-y-3 border-b border-border bg-background px-4 pb-3 pt-4 text-left sm:px-6">
      <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 px-3 py-2.5 sm:grid-cols-4">
       {fact("Period", startDate || endDate ? `${shortDate(startDate)} – ${shortDate(endDate)}` : "—")}
       {fact("Days", totalDays !== null ? `${totalDays} day${totalDays === 1 ? "" : "s"}` : "—")}
@@ -1650,17 +1651,7 @@ export function LeaveWorkflowDialog({
      ) : null}
     </div>
 
-    <footer className="sticky bottom-0 flex flex-col-reverse gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
-     <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-      Close
-     </Button>
-     <Button type="button" disabled={busyAction !== null || loading} onClick={() => void handleDownloadPdf()}>
-      <Download className="size-4" />
-      {busyAction === "pdf" ? "Downloading…" : "Download PDF"}
-     </Button>
-    </footer>
-   </DialogPopup>
-  </Dialog>
+  </AppDrawer>
  )
 }
 

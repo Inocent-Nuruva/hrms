@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { useAuth } from "@/hooks/useAuth"
 import { authService } from "@/services/authService"
 import { ROUTES } from "@/utils/constants"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 /**
  * Avoid SSR/client mismatch: router.query and localStorage-backed auth are not
@@ -113,9 +114,9 @@ export default function ChangePasswordPage() {
                   </div>
 
                   <div className="flex flex-1 flex-col items-center justify-center text-center">
-                    <div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
-                      <KeyRoundIcon className="size-6" />
-                    </div>
+                    <IconBadge size="lg" tone="none" className="mb-5 bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
+                      <KeyRoundIcon />
+                    </IconBadge>
                     <p className="max-w-[28ch] text-sm leading-relaxed text-white/75">
                       Strong passwords protect payroll, leave, and employee records across your
                       organization.
@@ -137,7 +138,7 @@ export default function ChangePasswordPage() {
                     <div className="mb-3 flex justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src="/assets/alliance-logo.png"
+                        src="/assets/alliance-logo-small.webp" width={96} height={86}
                         alt="Alliance Insurance"
                         className="h-7 w-auto dark:brightness-0 dark:invert"
                       />
@@ -145,9 +146,9 @@ export default function ChangePasswordPage() {
                   </div>
 
                   <div className="mb-5 space-y-1.5">
-                    <div className="mb-3 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary md:hidden">
-                      <KeyRoundIcon className="size-5" />
-                    </div>
+                    <IconBadge size="md" className="mb-3 md:hidden">
+                      <KeyRoundIcon />
+                    </IconBadge>
                     {/*
                       suppressHydrationWarning: query/user may resolve after mount;
                       we also gate requiresPasswordChange until clientReady.

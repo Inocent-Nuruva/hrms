@@ -14,7 +14,7 @@ import {
   submitLeaveRequest,
   submitMyResignation,
   syncHikvisionAttendanceByDate,
-  syncMyFieldWork,
+  syncMyFieldVisits,
   updateActivityCategory,
 } from "./admin-api"
 
@@ -72,7 +72,7 @@ describe("leftover documented API helpers", () => {
     await generateLeaveBalances("token", { force_recalculate: true })
     await carryForwardLeaveBalances("token", {})
     await submitLeaveRequest("token", 12)
-    await syncMyFieldWork("token", {
+    await syncMyFieldVisits("token", {
       sync_request_id: "11111111-1111-1111-1111-111111111111",
       device_identifier: "web",
       items: [],
@@ -91,7 +91,7 @@ describe("leftover documented API helpers", () => {
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       4,
-      "http://localhost:8888/api/me/field-sync",
+      "http://localhost:8888/api/me/field-visits/sync",
       expect.objectContaining({ method: "POST" }),
     )
     expect(fetchMock).toHaveBeenNthCalledWith(

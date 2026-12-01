@@ -1261,7 +1261,7 @@ export function renderEntryInput({
     )
   }
 
-  if (entry.key.endsWith("_date")) {
+  if (entry.key.endsWith("_date") || entry.key === "retention_until") {
     return (
       <DatePickerPresets value={value} onChange={onChange} />
     )

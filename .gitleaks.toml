@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Versioned forbidden-route browser storage names"
+condition = "AND"
+paths = ['''^src/lib/(dashboard-permissions|forbidden-routes)\.ts$''']
+regexes = ['''^hrms\.forbiddenRoutes\.v[23]$''']

@@ -15,6 +15,7 @@ describe("localSupportAnswer", () => {
     const result = localSupportAnswer("payroll", "", "admin")
     expect(result.links.some((link) => link.url.includes("/operations/payroll"))).toBe(true)
     expect(result.reply.toLowerCase()).toContain("payslip")
+    expect(result.reply).toContain("These are different pages")
   })
 
   it("sends employees to their own payroll when they say my payroll", () => {

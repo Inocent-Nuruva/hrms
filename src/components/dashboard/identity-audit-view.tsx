@@ -12,6 +12,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { HistoryIcon } from "lucide-react"
+
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { Button } from "@/components/ui/button"
 import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
@@ -165,18 +168,18 @@ export function IdentityAuditView() {
   const groups = groupByChangeSet(items)
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Identity change audit</h1>
-          <p className="text-muted-foreground text-sm">
-            Every change to names, email and phone, synced between user accounts and employee records.
-          </p>
-        </div>
-        <Button appearance="secondary" onClick={() => void exportCsv()}>
-          Export CSV
-        </Button>
-      </div>
+    <PageShell>
+      <PageShellHeader
+        icon={HistoryIcon}
+        title="Identity change audit"
+        description="Every change to names, email and phone, synced between user accounts and employee records."
+        actions={
+          <Button appearance="secondary" onClick={() => void exportCsv()}>
+            Export CSV
+          </Button>
+        }
+      />
+      <PageShellBody className="flex flex-col gap-4">
 
       <form
         className="flex flex-wrap items-end gap-2"
@@ -373,6 +376,7 @@ export function IdentityAuditView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+      </PageShellBody>
+    </PageShell>
   )
 }

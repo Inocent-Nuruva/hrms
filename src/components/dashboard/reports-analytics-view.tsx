@@ -28,6 +28,8 @@ import {
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Button } from "@/components/ui/button"
+import { IconBadge } from "@/components/ui/icon-badge"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -234,7 +236,7 @@ function Surface({
   className?: string
 }) {
   return (
-    <section className={cn("border-b border-border/70 px-4 py-5 sm:px-6", className)}>
+    <section className={cn("border-b border-border/70 px-4 py-5 last:border-b-0 sm:px-6", className)}>
       {children}
     </section>
   )
@@ -608,32 +610,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   const leave = asRecord(dashboard?.leave)
   const payroll = asRecord(dashboard?.payroll)
 
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      {!embedded && <Surface className="pt-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Reports & Analytics
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-              Operational reports from live HRMS data
-            </h1>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="p-0">
-              <Link className="inline-flex h-full items-center gap-2 px-3" href="/dashboard/operations/scheduled-reporting">
-                <FileSpreadsheetIcon data-icon="inline-start" />
-                Scheduled reports
-              </Link>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              Print
-            </Button>
-          </div>
-        </div>
-      </Surface>}
-
+  const content = (
+    <>
       {loadIssues.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:px-6" role="status">
           <div>
@@ -709,9 +687,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
         <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted">
-                <FileSpreadsheetIcon className="size-4" />
-              </span>
+              <IconBadge icon={FileSpreadsheetIcon} size="md" tone="success" />
               <div>
                 <h2 className="text-lg font-semibold">Operational report runner</h2>
                 <p className="text-sm text-muted-foreground">
@@ -849,9 +825,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
         <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <span className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-muted">
-                <BarChart3Icon className="size-4" />
-              </span>
+              <IconBadge icon={BarChart3Icon} size="md" tone="violet" />
               <div>
                 <h2 className="text-lg font-semibold">Custom report builder</h2>
                 <p className="text-sm text-muted-foreground">
@@ -1163,7 +1137,33 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
           </StandardTable>
         </div>
       </Surface>
-    </div>
+    </>
+  )
+
+  if (embedded) return <div className="min-w-0 text-foreground">{content}</div>
+
+  return (
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        icon={BarChart3Icon}
+        title="Operational reports from live HRMS data"
+        description="Reports & Analytics"
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="p-0">
+              <Link className="inline-flex h-full items-center gap-2 px-3" href="/dashboard/operations/scheduled-reporting">
+                <FileSpreadsheetIcon data-icon="inline-start" />
+                Scheduled reports
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => window.print()}>
+              Print
+            </Button>
+          </>
+        }
+      />
+      {content}
+    </PageShell>
   )
 }
 

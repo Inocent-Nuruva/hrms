@@ -1,10 +1,9 @@
 import { AttendanceSectionTabs } from "@/components/dashboard/attendance-section-tabs"
 
 /**
- * Attendance pages share one frame: sub-tabs flush under the top bar, then
- * the page with the same spacing on every device (design: 18px above the
- * content and 20px at the sides; 14px / 12px on phones). The dashboard shell
- * already pads 12px (phone) / 16px (tablet and up), so we add the difference.
+ * Attendance pages share the Employees frame: the module menu flush under the
+ * top bar, then each page in a full-width `PageShell` (which supplies the
+ * standard top and side spacing).
  */
 export default function AttendanceLayout({
   children,
@@ -12,9 +11,9 @@ export default function AttendanceLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className="flex min-w-0 max-w-full flex-col gap-0">
       <AttendanceSectionTabs />
-      <div className="min-w-0 pt-3.5 sm:px-1 sm:pt-[18px]">{children}</div>
+      <div className="min-w-0 max-w-full">{children}</div>
     </div>
   )
 }

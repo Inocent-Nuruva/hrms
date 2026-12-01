@@ -15,13 +15,7 @@ import {
   UsersRound,
 } from "lucide-react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
   WorkflowChoiceCard,
   WorkflowSectionHeading,
@@ -223,20 +217,35 @@ export function LeaveWorkflowStepDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup
-        className="flex max-h-[min(90dvh,calc(100vh-1.5rem))] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
-      >
-        <header className="shrink-0 border-b border-border px-5 py-4 pr-12 sm:px-6">
-          <DialogTitle className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
-            {mode === "create" ? "Add workflow step" : "Edit workflow step"}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-sm text-slate-500">
-            Place this step in the flow, choose the action, then pick who owns it.
-          </DialogDescription>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto">
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      busy={saving}
+      icon={<ListChecks />}
+      title={mode === "create" ? "Add workflow step" : "Edit workflow step"}
+      description="Place this step in the flow, choose the action, then pick who owns it."
+      bodyClassName="!p-0"
+      footer={
+        <>
+          <button
+            type="button"
+            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={saving || !canSubmit || !isReady}
+            onClick={() => void onSubmit()}
+          >
+            {saving ? "Saving…" : mode === "create" ? "Add step" : "Save changes"}
+          </button>
+        </>
+      }
+    >
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_280px]">
             <div className="divide-y divide-border">
               <section className="space-y-4 px-5 py-5 sm:px-6">
@@ -470,26 +479,6 @@ export function LeaveWorkflowStepDialog({
               </div>
             </aside>
           </div>
-        </div>
-
-        <DialogFooter className="mt-0 shrink-0 border-t border-border bg-white px-5 py-3 sm:justify-end sm:px-6 dark:bg-background">
-          <button
-            type="button"
-            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-border dark:bg-background dark:text-foreground"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={saving || !canSubmit || !isReady}
-            onClick={() => void onSubmit()}
-          >
-            {saving ? "Saving…" : mode === "create" ? "Add step" : "Save changes"}
-          </button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }

@@ -1,9 +1,8 @@
 "use client";
 
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
 import * as React from "react";
 import { Button, Card, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, TeachingPopover, TeachingPopoverTrigger, TeachingPopoverSurface, TeachingPopoverHeader, TeachingPopoverBody, TeachingPopoverTitle, TeachingPopoverFooter } from "@fluentui/react-components";
-import { Info20Regular, ArrowClockwise20Regular, ReceiptMoney24Regular } from "@fluentui/react-icons";
+import { Info20Regular, ArrowClockwise20Regular, Checkmark20Regular, Dismiss20Regular, Money20Regular, ReceiptMoney20Regular, Settings20Regular, Wrench20Regular } from "@fluentui/react-icons";
 
 function PayrollGuide({ title, children, inverse = false }: { title: string; children: React.ReactNode; inverse?: boolean }) {
   return (
@@ -31,10 +30,8 @@ import { Input } from "@/components/ui/input";
 import { FormField as Field } from "@/components/ui/form-field";
 import { toast } from "@/components/ui/fluent-toast-store";
 import {
-  pageBleedClass,
   MetricTile,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecord,
   prettify,
@@ -43,14 +40,8 @@ import {
   rowId,
   secondaryButtonClass,
 } from "@/components/dashboard/talent-visuals";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import {
@@ -411,81 +402,67 @@ export function FinanceServicingView({
   );
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      {activeTab === "payroll" ? (
-        <header className={`${pageBleedClass} relative overflow-hidden bg-card px-5 py-7 text-foreground sm:px-8 sm:py-8`}>
-          <SharedDashboardHeroBackground />
-          <div className="relative flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-5">
-              <ReceiptMoney24Regular aria-hidden="true" className="size-9 shrink-0 text-muted-foreground" />
-              <div aria-hidden="true" className="h-12 w-px bg-border" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">Finance workspace</p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Payroll deductions</h1>
-                  <PayrollGuide title="Payroll deductions">Check loan deductions before and after each payroll run, and decide how shortfalls are recovered.</PayrollGuide>
-                </div>
-              </div>
-            </div>
-            <Button appearance="subtle" size="large" className="!size-11 !min-w-11 !shrink-0 !text-foreground hover:!bg-primary/10 disabled:!opacity-50"
-              aria-label="Refresh payroll deductions" title="Refresh payroll deductions" disabled={loading}
-              icon={loading ? <FluentLoadingIndicator /> : <ArrowClockwise20Regular className="!size-6" />}
-              onClick={() => void loadShortfalls()} />
-          </div>
-        </header>
-      ) : (
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {activeTab === "servicing"
+    <>
+    <PageShell>
+      <PageShellHeader
+        icon={activeTab === "payroll" ? ReceiptMoney20Regular : activeTab === "servicing" ? Wrench20Regular : Settings20Regular}
+        title={
+          activeTab === "payroll"
+            ? "Payroll deductions"
+            : activeTab === "servicing"
               ? "Loan servicing"
-              : "Loan settings"}
-          </h1>
-          <div className="text-sm text-muted-foreground">
-            {activeTab === "servicing"
+              : "Loan settings"
+        }
+        description={
+          activeTab === "payroll"
+            ? "Check loan deductions before and after each payroll run, and decide how shortfalls are recovered."
+            : activeTab === "servicing"
               ? "Approve deferments, reschedules, penalties, waivers, write-offs, and exit recoveries. Requests need a second person to approve."
-              : "Sanction letter wording and approval delegation while approvers are away."}
-          </div>
-        </div>
-        <Button
-          type="button"
-          appearance="secondary"
-          disabled={loading}
-          onClick={() =>
-            activeTab === "servicing"
-              ? void loadServicing()
-              : void loadSettings()
-          }
-        >
-          {loading ? (
-            <FluentLoadingIndicator className="size-4 animate-spin" />
-          ) : (
-            <ArrowClockwise20Regular />
-          )}
-          Refresh
-        </Button>
-      </div>
-      )}
-
+              : "Sanction letter wording and approval delegation while approvers are away."
+        }
+        stats={
+          activeTab === "servicing"
+            ? [
+                { label: "Deferments waiting", value: deferments.length },
+                { label: "Reschedules waiting", value: reschedules.length },
+                { label: "Adjustments waiting", value: pendingAdjustments.length },
+                {
+                  label: "Open exit recoveries",
+                  value: recoveries.filter((row) =>
+                    ["OPEN", "PARTIALLY_RECOVERED"].includes(
+                      readString(row, ["status"]).toUpperCase(),
+                    ),
+                  ).length,
+                },
+              ]
+            : undefined
+        }
+        actions={
+          <Button
+            type="button"
+            appearance="secondary"
+            disabled={loading}
+            aria-label={activeTab === "payroll" ? "Refresh payroll deductions" : undefined}
+            onClick={() =>
+              activeTab === "payroll"
+                ? void loadShortfalls()
+                : activeTab === "servicing"
+                  ? void loadServicing()
+                  : void loadSettings()
+            }
+          >
+            {loading ? (
+              <FluentLoadingIndicator className="size-4 animate-spin" />
+            ) : (
+              <ArrowClockwise20Regular />
+            )}
+            Refresh
+          </Button>
+        }
+      />
+      <PageShellBody className="space-y-4">
       {activeTab === "servicing" ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricTile label="Deferments waiting" value={deferments.length} />
-            <MetricTile label="Reschedules waiting" value={reschedules.length} />
-            <MetricTile label="Adjustments waiting" value={pendingAdjustments.length} />
-            <MetricTile
-              label="Open exit recoveries"
-              value={
-                recoveries.filter((row) =>
-                  ["OPEN", "PARTIALLY_RECOVERED"].includes(
-                    readString(row, ["status"]).toUpperCase(),
-                  ),
-                ).length
-              }
-            />
-          </div>
-
           <Section
             title="Scheduled jobs"
             description="These run automatically every night (overdue) and every hour (approval reminders). Run them now if you need fresh figures."
@@ -1067,19 +1044,30 @@ export function FinanceServicingView({
           </Section>
         </>
       ) : null}
+      </PageShellBody>
+    </PageShell>
 
-      <Dialog open={Boolean(decision)} onOpenChange={(open) => !open && setDecision(null)}>
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {decision?.decision === "APPROVED" ? "Approve" : "Reject"} {decision ? prettify(decision.kind) : ""}
-            </DialogTitle>
-            <DialogDescription>
-              {decision?.decision === "APPROVED"
+      <AppDrawer
+        open={Boolean(decision)} onOpenChange={(open) => !open && setDecision(null)}
+        size="sm"
+        busy={Boolean(decision) && busy === `decision-${rowId(decision?.row)}`}
+        icon={decision?.decision === "APPROVED" ? <Checkmark20Regular /> : <Dismiss20Regular />}
+        title={<>{decision?.decision === "APPROVED" ? "Approve" : "Reject"} {decision ? prettify(decision.kind) : ""}</>}
+        description={decision?.decision === "APPROVED"
                 ? "Approving posts the change to the loan immediately."
                 : "Rejecting leaves the loan unchanged."}
-            </DialogDescription>
-          </DialogHeader>
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setDecision(null)}>
+              Cancel
+            </button>
+            <button type="button" className={primaryButtonClass} disabled={Boolean(busy)} onClick={() => void submitDecision()}>
+              Confirm
+            </button>
+          
+          </>
+        }
+      >
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Comments</span>
             <Textarea
@@ -1087,25 +1075,33 @@ export function FinanceServicingView({
               onChange={(event) => setDecisionComments(event.target.value)}
             />
           </label>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setDecision(null)}>
+          
+      </AppDrawer>
+
+      <AppDrawer
+        open={Boolean(recoveryTarget)} onOpenChange={(open) => !open && setRecoveryTarget(null)}
+        size="sm"
+        busy={busy === "recovery"}
+        icon={<Money20Regular />}
+        title="Record exit recovery"
+        description="Enter the amount actually deducted from the final settlement. Anything short stays open for direct collection or write-off."
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setRecoveryTarget(null)}>
               Cancel
             </button>
-            <button type="button" className={primaryButtonClass} disabled={Boolean(busy)} onClick={() => void submitDecision()}>
-              Confirm
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={!recoveryForm.amount || busy === "recovery"}
+              onClick={() => void submitRecovery()}
+            >
+              Post recovery
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog open={Boolean(recoveryTarget)} onOpenChange={(open) => !open && setRecoveryTarget(null)}>
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record exit recovery</DialogTitle>
-            <DialogDescription>
-              Enter the amount actually deducted from the final settlement. Anything short stays open for direct collection or write-off.
-            </DialogDescription>
-          </DialogHeader>
+          
+          </>
+        }
+      >
           <div className="grid gap-3">
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Amount recovered</span>
@@ -1129,30 +1125,28 @@ export function FinanceServicingView({
               />
             </label>
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setRecoveryTarget(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={!recoveryForm.amount || busy === "recovery"}
-              onClick={() => void submitRecovery()}
-            >
-              Post recovery
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          
+      </AppDrawer>
 
-      <Dialog open={Boolean(shortfallTarget)} onOpenChange={(open) => !open && setShortfallTarget(null)}>
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Resolve shortfall of {readString(shortfallTarget, ["shortfall_amount"])}</DialogTitle>
-            <DialogDescription>
-              Carry forward leaves it for the next payroll. Direct collection and rescheduling create requests that still need approval.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={Boolean(shortfallTarget)} onOpenChange={(open) => !open && setShortfallTarget(null)}
+        size="sm"
+        busy={busy === "shortfall"}
+        icon={<ReceiptMoney20Regular />}
+        title={<>Resolve shortfall of {readString(shortfallTarget, ["shortfall_amount"])}</>}
+        description="Carry forward leaves it for the next payroll. Direct collection and rescheduling create requests that still need approval."
+        footer={
+          <>
+            <Button type="button" appearance="secondary" onClick={() => setShortfallTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="button" appearance="primary" disabled={busy === "shortfall"} onClick={() => void submitShortfall()}>
+              Resolve
+            </Button>
+          
+          </>
+        }
+      >
           <div className="grid gap-3">
             <Field label="Resolution">
               <FluentSelect
@@ -1202,16 +1196,8 @@ export function FinanceServicingView({
               />
             </Field>
           </div>
-          <DialogFooter>
-            <Button type="button" appearance="secondary" onClick={() => setShortfallTarget(null)}>
-              Cancel
-            </Button>
-            <Button type="button" appearance="primary" disabled={busy === "shortfall"} onClick={() => void submitShortfall()}>
-              Resolve
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+          
+      </AppDrawer>
+    </>
   );
 }

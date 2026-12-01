@@ -1,0 +1,10 @@
+Terms of use for the HRMS — internal review draft
+
+Using the service
+The HRMS provides employment administration and employee self-service. Available features depend on the employer's configuration, account membership and assigned permissions. Some actions submit a request for review. A submission confirmation indicates that a request was received. Approvals and payments have separate workflow states.
+
+Accounts and records
+Use the sign-in method assigned to your account. Check the information and attachments before submitting a request. Use the applicable workflow to review its status or request a correction.
+
+Completion required before publication
+The service owner must identify the contracting parties and approve account responsibilities, acceptable-use rules, intellectual property, service limitations, suspension and termination procedures, applicable jurisdiction and an official contact channel. Determine whether any payment or refund terms apply to these users. Confirm the relationship with employer policies, the privacy notice and applicable law. Replace this review section with approved provisions and the effective date.

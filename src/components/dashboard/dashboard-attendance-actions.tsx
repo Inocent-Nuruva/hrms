@@ -10,14 +10,7 @@ import {
   Globe16Regular,
 } from "@fluentui/react-icons"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { useFluentToastResultState } from "@/components/ui/use-fluent-toast-state"
 import {
@@ -353,19 +346,26 @@ export function NetworkCheckButton({
         {iconOnly ? <span className="sr-only">Network check</span> : "Network check"}
       </Button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup from="center" className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Wifi className="size-5 text-primary" aria-hidden="true" />
-              Network and location check
-            </DialogTitle>
-            <DialogDescription>
-              See the connection details your browser can safely share.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={open} onOpenChange={setOpen}
+        size="sm"
+        icon={<Wifi aria-hidden="true" />}
+        title={"Network and location check"}
+        description={"See the connection details your browser can safely share."}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Close
+            </Button>
+            <Button type="button" onClick={() => void runCheck()} disabled={checking}>
+              {checking ? "Checking…" : "Check again"}
+            </Button>
+          
+          </>
+        }
+      >
 
-          <div className="space-y-3 px-5 pb-2 sm:px-6" aria-live="polite">
+          <div className="space-y-3" aria-live="polite">
             {checking ? (
               <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-center">
                 <FluentLoadingIndicator className="size-6 animate-spin text-primary" aria-hidden="true" />
@@ -447,16 +447,7 @@ export function NetworkCheckButton({
             ) : null}
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Close
-            </Button>
-            <Button type="button" onClick={() => void runCheck()} disabled={checking}>
-              {checking ? "Checking…" : "Check again"}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
     </>
   )
 }
@@ -595,20 +586,36 @@ export function AttendancePunchActions({
   return (
     <div className={cn("mt-2 flex flex-col gap-1.5", className)}>
       {webPunchesDisabled && <p role="status" className="text-sm text-muted-foreground">Web check-in and check-out are disabled by your attendance policy.</p>}
-      <Dialog open={pendingAction !== null} onOpenChange={(open) => {
-        if (!open && busyAction === null) {
-          requestIdRef.current = null
-          setPendingAction(null)
-          setSelfieFile(null)
-          setExceptionReason("")
+      <AppDrawer
+        open={pendingAction !== null}
+        onOpenChange={(open) => {
+          if (!open && busyAction === null) {
+            requestIdRef.current = null
+            setPendingAction(null)
+            setSelfieFile(null)
+            setExceptionReason("")
+          }
+        }}
+        size="sm"
+        busy={busyAction !== null}
+        icon={pendingAction === "out" ? <ArrowExit16Regular /> : <ArrowEnter16Regular />}
+        title={pendingAction === "out" ? "Check out" : "Check in"}
+        description="Confirm your attendance and attach a selfie if required by your attendance policy."
+        footer={
+          <>
+            <Button type="button" variant="outline" disabled={busyAction !== null} onClick={() => {
+              requestIdRef.current = null
+              setPendingAction(null)
+              setSelfieFile(null)
+              setExceptionReason("")
+            }}>Cancel</Button>
+            <Button type="button" disabled={webPunchesDisabled || busyAction !== null || (pendingAction === "in" ? !canCheckIn : !canCheckOut)} onClick={() => {
+              if (pendingAction) void submitPunch(pendingAction)
+            }}>{busyAction !== null ? "Submitting…" : pendingAction === "out" ? "Confirm check out" : "Confirm check in"}</Button>
+          </>
         }
-      }}>
-        <DialogPopup from="center" className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{pendingAction === "out" ? "Check out" : "Check in"}</DialogTitle>
-            <DialogDescription>Confirm your attendance and attach a selfie if required by your attendance policy.</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 px-5 pb-2 sm:px-6">
+      >
+          <div className="flex flex-col gap-3">
             <label className="grid gap-1 text-[11px] text-muted-foreground">
               {(pendingAction === "in" ? punchPolicy.require_selfie_for_check_in : punchPolicy.require_selfie_for_check_out) === true
                 ? "Attendance selfie (required by policy)"
@@ -630,19 +637,7 @@ export function AttendancePunchActions({
               </label>
             ) : null}
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={busyAction !== null} onClick={() => {
-              requestIdRef.current = null
-              setPendingAction(null)
-              setSelfieFile(null)
-              setExceptionReason("")
-            }}>Cancel</Button>
-            <Button type="button" disabled={webPunchesDisabled || busyAction !== null || (pendingAction === "in" ? !canCheckIn : !canCheckOut)} onClick={() => {
-              if (pendingAction) void submitPunch(pendingAction)
-            }}>{busyAction !== null ? "Submitting…" : pendingAction === "out" ? "Confirm check out" : "Confirm check in"}</Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
       <div className={cn(
         "flex flex-wrap",
         compact

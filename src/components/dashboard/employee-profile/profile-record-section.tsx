@@ -418,7 +418,7 @@ export function Section({
             return (
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <SectionGlyph title={title} className="size-5" />
                   </span>
                   <div className="min-w-0">
@@ -450,6 +450,7 @@ export function Section({
             setMutationError(null)
           }
         }}
+        busy={submitting}
         title={`Edit ${title} record`}
         description={`Update the selected ${title.toLowerCase()} information for this employee.`}
         footer={
@@ -687,6 +688,7 @@ export function Section({
             setMutationError(null)
           }
         }}
+        busy={submitting}
         title={`Add ${title} record`}
         description={`Fill in the details to create a new ${title.toLowerCase()} record.`}
         footer={

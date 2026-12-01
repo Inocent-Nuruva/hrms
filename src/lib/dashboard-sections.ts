@@ -51,28 +51,28 @@ export const employeeSelfSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My employee workspace",
     items: [
-      { title: "Profile", url: "/dashboard/me/profile" },
-      { title: "My insights", url: "/dashboard/me/insights" },
+      { title: "My Employee Profile", url: "/dashboard/me/profile" },
+      { title: "My Insights", url: "/dashboard/me/insights" },
       {
         title: "Location privacy notice",
         url: "/dashboard/me/location-privacy",
       },
-      { title: "Organization", url: "/dashboard/me/organization" },
-      { title: "History", url: "/dashboard/me/requests/timeline" },
-      { title: "Documents", url: "/dashboard/me/requests/documents" },
+      { title: "My Organization", url: "/dashboard/me/organization" },
+      { title: "My Request History", url: "/dashboard/me/requests/timeline" },
+      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
-        title: "Update details",
+        title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",
       },
-      { title: "Resignation", url: "/dashboard/me/requests/resignation" },
-      { title: "Onboarding", url: "/dashboard/me/onboarding" },
-      { title: "Offboarding", url: "/dashboard/me/offboarding" },
-      { title: "My contracts", url: "/dashboard/me/contracts" },
-      { title: "Team overview", url: "/dashboard/me/team/overview" },
-      { title: "Team members", url: "/dashboard/me/team/members" },
-      { title: "Team attendance", url: "/dashboard/me/team/attendance" },
-      { title: "Team actions", url: "/dashboard/me/team/actions" },
-      { title: "Team recommendations", url: "/dashboard/me/team/recommendations" },
+      { title: "My Resignation", url: "/dashboard/me/requests/resignation" },
+      { title: "My Onboarding", url: "/dashboard/me/onboarding" },
+      { title: "My Offboarding", url: "/dashboard/me/offboarding" },
+      { title: "My Contracts", url: "/dashboard/me/contracts" },
+      { title: "My Team Overview", url: "/dashboard/me/team/overview" },
+      { title: "My Team Members", url: "/dashboard/me/team/members" },
+      { title: "My Team Attendance", url: "/dashboard/me/team/attendance" },
+      { title: "My Team Actions", url: "/dashboard/me/team/actions" },
+      { title: "My Team Recommendations", url: "/dashboard/me/team/recommendations" },
     ],
   },
 ];
@@ -83,7 +83,7 @@ export const employeeSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 export const toDoQueues: DashboardSectionTab[] = [
-  { title: "Employee Requests", url: "/dashboard/me/requests/actions" },
+  { title: "Requests Awaiting My Action", url: "/dashboard/me/requests/actions" },
   { title: "Correction Requests", url: "/dashboard/attendance/correction-requests" },
   { title: "Profile Update Approvals", url: "/dashboard/employees/profile-update-approvals" },
   { title: "Review recommendations", url: "/dashboard/to-do/recommendations" },
@@ -181,8 +181,12 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/attendance/timetable-holiday-rules",
       },
       {
-        title: "Timetable Rotations and Rules",
+        title: "Timetable Rotations",
         url: "/dashboard/attendance/timetable-rotations",
+      },
+      {
+        title: "Timetable Rotation Rules",
+        url: "/dashboard/attendance/timetable-rotation-rules",
       },
       {
         title: "Employee Timetables",
@@ -197,16 +201,16 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
     title: "My attendance",
     items: [
       {
-        title: "Attendance History",
+        title: "My Attendance History",
         url: "/dashboard/attendance/attendance-history",
       },
       { title: "My Schedule", url: "/dashboard/attendance/schedule-preview" },
       {
-        title: "Correction Requests",
+        title: "My Attendance Correction Requests",
         url: "/dashboard/attendance/corrections",
       },
       {
-        title: "Work-from-home Requests",
+        title: "My Work-from-Home Requests",
         url: "/dashboard/attendance/work-from-home-requests",
       },
     ],
@@ -245,13 +249,13 @@ export const selfRequestSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My requests",
     items: [
-      { title: "History", url: "/dashboard/me/requests/timeline" },
-      { title: "Documents", url: "/dashboard/me/requests/documents" },
+      { title: "My Request History", url: "/dashboard/me/requests/timeline" },
+      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
-        title: "Update details",
+        title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",
       },
-      { title: "Resignation", url: "/dashboard/me/requests/resignation" },
+      { title: "My Resignation", url: "/dashboard/me/requests/resignation" },
     ],
   },
 ];
@@ -260,10 +264,10 @@ export const selfLeaveSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My leave",
     items: [
-      { title: "Requests", url: "/dashboard/me/leave/requests" },
-      { title: "Balances", url: "/dashboard/me/leave/balances" },
-      { title: "Holidays", url: "/dashboard/me/leave/holidays" },
-      { title: "Policies", url: "/dashboard/me/leave/policies" },
+      { title: "My Leave Requests", url: "/dashboard/me/leave/requests" },
+      { title: "My Leave Balance", url: "/dashboard/me/leave/balances" },
+      { title: "Holiday Calendar", url: "/dashboard/me/leave/holidays" },
+      { title: "Leave Policies", url: "/dashboard/me/leave/policies" },
     ],
   },
 ];
@@ -274,7 +278,7 @@ export const personalKpiSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "My KPIs", url: "/dashboard/me/kpi" },
       { title: "My Scorecards", url: "/dashboard/me/scorecards" },
-      { title: "My evaluations", url: "/dashboard/me/evaluations" },
+      { title: "My Evaluations", url: "/dashboard/me/evaluations" },
     ],
   },
 ];
@@ -342,7 +346,7 @@ const probationOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
 export const probationSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My probation",
-    items: [{ title: "Overview", url: "/dashboard/me/probation" }],
+    items: [{ title: "My Probation", url: "/dashboard/me/probation" }],
   },
   ...probationOperationsSectionTabGroups,
 ];
@@ -364,9 +368,9 @@ export const selfFieldSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My field work",
     items: [
-      { title: "My visits", url: "/dashboard/me/field/visits" },
-      { title: "Plans", url: "/dashboard/me/field/plans" },
-      { title: "Follow-ups", url: "/dashboard/me/field/follow-ups" },
+      { title: "My Field Visits", url: "/dashboard/me/field/visits" },
+      { title: "My Field Plans", url: "/dashboard/me/field/plans" },
+      { title: "My Field Follow-ups", url: "/dashboard/me/field/follow-ups" },
     ],
   },
 ];
@@ -399,9 +403,9 @@ export const selfFinanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My finance",
     items: [
-      { title: "Payroll", url: "/dashboard/me/finance/payroll" },
+      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
       {
-        title: "Loans & advances",
+        title: "My Loans & Advances",
         url: "/dashboard/me/finance/applications",
       },
     ],
@@ -425,9 +429,9 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My finance",
     items: [
-      { title: "Payroll", url: "/dashboard/me/finance/payroll" },
+      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
       {
-        title: "Loans & advances",
+        title: "My Loans & Advances",
         url: "/dashboard/me/finance/applications",
       },
     ],
@@ -437,20 +441,15 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
 
 export const selfActivitySectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    items: [{ title: "My activities", url: "/dashboard/me/activities/today" }],
+    items: [{ title: "My Activities", url: "/dashboard/me/activities/today" }],
   },
 ];
 
 export const activitySectionTabGroups: DashboardSectionTabGroup[] = [
   {
     items: [
-      { title: "My activities", url: "/dashboard/me/activities/today" },
+      { title: "My Activities", url: "/dashboard/me/activities/today" },
       { title: "Team work", url: "/dashboard/activities/team" },
-      { title: "Overview", url: "/dashboard/activities/overview" },
-      { title: "Reports", url: "/dashboard/activities/reports" },
-      { title: "Reviews", url: "/dashboard/activities/reviews" },
-      { title: "Exceptions", url: "/dashboard/activities/exceptions" },
-      { title: "Setup", url: "/dashboard/activities/setup" },
     ],
   },
 ];
@@ -471,7 +470,7 @@ const movementOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
 export const movementSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My movements",
-    items: [{ title: "Overview", url: "/dashboard/me/movements" }],
+    items: [{ title: "My Movements", url: "/dashboard/me/movements" }],
   },
   ...movementOperationsSectionTabGroups,
 ];
@@ -517,12 +516,12 @@ export const selfTeamSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My team",
     items: [
-      { title: "Overview", url: "/dashboard/me/team/overview" },
-      { title: "Members", url: "/dashboard/me/team/members" },
-      { title: "Attendance", url: "/dashboard/me/team/attendance" },
-      { title: "Activity summary", url: "/dashboard/me/team/activity-summary" },
-      { title: "Actions", url: "/dashboard/me/team/actions" },
-      { title: "Team recommendations", url: "/dashboard/me/team/recommendations" },
+      { title: "My Team Overview", url: "/dashboard/me/team/overview" },
+      { title: "My Team Members", url: "/dashboard/me/team/members" },
+      { title: "My Team Attendance", url: "/dashboard/me/team/attendance" },
+      { title: "My Team Activity Summary", url: "/dashboard/me/team/activity-summary" },
+      { title: "My Team Actions", url: "/dashboard/me/team/actions" },
+      { title: "My Team Recommendations", url: "/dashboard/me/team/recommendations" },
       { title: "Movements", url: "/dashboard/team/movements" },
     ],
   },

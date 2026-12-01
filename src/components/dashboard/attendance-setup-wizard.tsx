@@ -12,16 +12,7 @@ import {
 } from "@fluentui/react-icons"
 import { Button as FluentButton, Field } from "@fluentui/react-components"
 
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -151,31 +142,34 @@ export function AttendanceSetupWizard() {
           : "Start by creating the rule set HRMS will use to calculate attendance. This creates an active starter policy; you can review grace periods, late rules, geofences, and clock-in methods afterward."
 
   return (
-    <Dialog open={quickstartOpen} onOpenChange={setQuickstartOpen}>
+    <>
       <div className="flex sm:justify-end">
-        <DialogTrigger
-          render={
-            <FluentButton
-              type="button"
-              appearance="subtle"
-              size="small"
-              icon={<Sparkle20Regular />}
-              className="w-full sm:w-auto"
-            />
-          }
+        <FluentButton
+          type="button"
+          appearance="subtle"
+          size="small"
+          icon={<Sparkle20Regular />}
+          className="w-full sm:w-auto"
+          onClick={() => setQuickstartOpen(true)}
         >
           Policy creation quickstart
-        </DialogTrigger>
+        </FluentButton>
       </div>
 
-      <DialogPopup className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Policy creation quickstart</DialogTitle>
-          <DialogDescription>
-            Review what is ready, complete the next setup step, or create the
-            first attendance policy.
-          </DialogDescription>
-        </DialogHeader>
+      <AppDrawer
+        open={quickstartOpen}
+        onOpenChange={setQuickstartOpen}
+        size="md"
+        busy={busy}
+        icon={<Sparkle20Regular />}
+        title="Policy creation quickstart"
+        description="Review what is ready, complete the next setup step, or create the first attendance policy."
+        footer={
+          <FluentButton type="button" appearance="secondary" onClick={() => setQuickstartOpen(false)}>
+            Close
+          </FluentButton>
+        }
+      >
 
         <Alert>
           {isComplete ? <CheckmarkCircle20Regular /> : <Warning20Regular />}
@@ -273,11 +267,7 @@ export function AttendanceSetupWizard() {
             ) : null}
           </AlertDescription>
         </Alert>
-
-        <DialogFooter>
-          <DialogClose>Close</DialogClose>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+      </AppDrawer>
+    </>
   )
 }

@@ -257,7 +257,8 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     const note = page.getByLabel("Handoff note", { exact: true })
     await note.fill("Please review and sign the prepared contract.")
     await page.getByRole("button", { name: "Save handoff note", exact: true }).click()
-    await expect(page.getByText("Notes temporarily unavailable", { exact: true })).toBeVisible()
+    await expect(page.getByText("The service is temporarily unavailable. Please try again shortly.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Notes temporarily unavailable", { exact: true })).toHaveCount(0)
     await expect(note).toHaveValue("Please review and sign the prepared contract.")
     state.failNote = false
     await page.getByRole("button", { name: "Save handoff note", exact: true }).click()

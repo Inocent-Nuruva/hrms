@@ -2,14 +2,7 @@
 
 import * as React from "react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
   archiveEmployeeProfile,
   listAccessControlResources,
@@ -486,31 +479,92 @@ export function EmployeeAccessRemovalDialog({ open, target, onOpenChange, onComp
   if (!target) return null
 
   return (
-    <Dialog
+    <AppDrawer
       open={open}
       onOpenChange={(next) => {
         if (!next && step === "running") return
         onOpenChange(next)
       }}
+      size="sm"
+      busy={step === "running"}
+      title={
+        step === "confirm"
+          ? "Confirm removal"
+          : step === "done"
+            ? "Removal finished"
+            : step === "running"
+              ? "Removing…"
+              : "Remove access"
+      }
+      description={
+        <>
+          {target.employeeName}
+          {target.employeeNo ? ` · ${target.employeeNo}` : ""}
+        </>
+      }
+      footer={
+        step === "running" ? null : (
+          <>
+              {step === "choose" ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                    onClick={() => onOpenChange(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium !text-white disabled:opacity-50"
+                    disabled={loading || !hasAnyAction}
+                    onClick={() => {
+                      setError(null)
+                      if (!hasAnyAction) {
+                        setError("Select at least one place to remove or disable.")
+                        return
+                      }
+                      setStep("confirm")
+                    }}
+                  >
+                    Continue
+                  </button>
+                </>
+              ) : null}
+    
+              {step === "confirm" ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                    onClick={() => setStep("choose")}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md bg-rose-600 px-3 py-1.5 text-sm font-medium text-white"
+                    onClick={() => void runRemoval()}
+                  >
+                    Confirm & remove
+                  </button>
+                </>
+              ) : null}
+    
+              {step === "done" ? (
+                <button
+                  type="button"
+                  className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium !text-white"
+                  onClick={() => onOpenChange(false)}
+                >
+                  Done
+                </button>
+              ) : null}
+              </>
+        )
+      }
     >
-      <DialogPopup className="max-h-[90vh] w-[min(96vw,30rem)] overflow-y-auto sm:max-w-[30rem]">
-        <DialogHeader>
-          <DialogTitle>
-            {step === "confirm"
-              ? "Confirm removal"
-              : step === "done"
-                ? "Removal finished"
-                : step === "running"
-                  ? "Removing…"
-                  : "Remove access"}
-          </DialogTitle>
-          <DialogDescription>
-            {target.employeeName}
-            {target.employeeNo ? ` · ${target.employeeNo}` : ""}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-4 px-1 pb-1">
+        <div className="grid gap-4">
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
           {loading ? (
@@ -724,64 +778,6 @@ export function EmployeeAccessRemovalDialog({ open, target, onOpenChange, onComp
           ) : null}
         </div>
 
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          {step === "choose" ? (
-            <>
-              <button
-                type="button"
-                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
-                onClick={() => onOpenChange(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="w-full rounded-md bg-primary px-3 py-1.5 text-sm font-medium !text-white disabled:opacity-50 sm:w-auto"
-                disabled={loading || !hasAnyAction}
-                onClick={() => {
-                  setError(null)
-                  if (!hasAnyAction) {
-                    setError("Select at least one place to remove or disable.")
-                    return
-                  }
-                  setStep("confirm")
-                }}
-              >
-                Continue
-              </button>
-            </>
-          ) : null}
-
-          {step === "confirm" ? (
-            <>
-              <button
-                type="button"
-                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
-                onClick={() => setStep("choose")}
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                className="w-full rounded-md bg-rose-600 px-3 py-1.5 text-sm font-medium text-white sm:w-auto"
-                onClick={() => void runRemoval()}
-              >
-                Confirm & remove
-              </button>
-            </>
-          ) : null}
-
-          {step === "done" ? (
-            <button
-              type="button"
-              className="w-full rounded-md bg-primary px-3 py-1.5 text-sm font-medium !text-white sm:w-auto"
-              onClick={() => onOpenChange(false)}
-            >
-              Done
-            </button>
-          ) : null}
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }

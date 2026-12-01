@@ -4,11 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Dropdown, Option, Spinner, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from "@fluentui/react-components";
+import { Add20Regular, Target20Regular } from "@fluentui/react-icons";
+import { EmployeeKpiProposalDialog } from "./employee-kpi-proposal-dialog";
+import primaryButtonStyles from "./kpi-primary-button.module.css";
 import { FluentSearchBox } from "@/components/common/fluent-search-box";
 import { achievementApi, type Achievement } from "@/lib/achievement-api";
 import { kpiApi, type KpiAssignment } from "@/lib/kpi-api";
 import { readKpiToken } from "@/lib/kpi-session";
-import { KpiFeedback, KpiPageHeader, KpiStatusBadge } from "./kpi-page-elements";
+import { KpiFeedback, KpiPage, KpiStatusBadge } from "./kpi-page-elements";
 
 type PersonalData = { assignments: KpiAssignment[]; achievements: Achievement[] };
 
@@ -49,6 +52,7 @@ function AssignmentList({ title, rows, achievements, empty, showHeading = true }
 }
 
 export function PersonalPerformanceDashboard() {
+  const [proposalOpen, setProposalOpen] = React.useState(false);
   const [data, setData] = React.useState<PersonalData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
@@ -77,9 +81,10 @@ export function PersonalPerformanceDashboard() {
   const date = new Date();
   const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const allAssignments = data?.assignments ?? [];
+  const proposals = allAssignments.filter((row) => row.status === "pending_approval" || row.status === "rejected");
   const current = allAssignments.filter((row) => row.status === "active" && (!row.period?.startDate || row.period.startDate <= today) && (!row.period?.endDate || row.period.endDate >= today));
   const upcoming = allAssignments.filter((row) => row.status === "active" && !!row.period?.startDate && row.period.startDate > today);
-  const previous = allAssignments.filter((row) => row.status !== "active" || (!!row.period?.endDate && row.period.endDate < today)).sort((a, b) => (b.period?.endDate ?? "").localeCompare(a.period?.endDate ?? ""));
+  const previous = allAssignments.filter((row) => !["pending_approval", "rejected"].includes(row.status) && (row.status !== "active" || (!!row.period?.endDate && row.period.endDate < today))).sort((a, b) => (b.period?.endDate ?? "").localeCompare(a.period?.endDate ?? ""));
   const achievements = new Map<number, Achievement>(data?.achievements.map((item) => [item.assignmentId, item]) ?? []);
   const periodOptions = [...new Map(allAssignments.filter((row) => row.period).map((row) => [row.period.id, row.period])).values()];
   const searchTerm = kpiSearch.trim().toLocaleLowerCase();
@@ -94,9 +99,15 @@ export function PersonalPerformanceDashboard() {
   const filteredPrevious = previous.filter(matchesKpiFilters);
   const hasKpiFilters = !!searchTerm || statusFilter !== "all" || periodFilter !== "all";
 
-  return <main className="min-w-0" aria-label="My Performance">
-    <KpiPageHeader title="My KPIs" section="My Performance" flushBelow />
-    <div className="space-y-8 py-6">
+  return <KpiPage
+    personal
+    icon={Target20Regular}
+    title="My KPIs"
+    description="Your assigned KPIs, results and proposals for each reporting period."
+    actions={<Button appearance="primary" className={primaryButtonStyles.button} icon={<Add20Regular />} onClick={() => setProposalOpen(true)}>Propose a KPI</Button>}
+  >
+    <div className="flex min-w-0 flex-col gap-8" aria-label="My Performance">
+      <EmployeeKpiProposalDialog open={proposalOpen} onClose={() => setProposalOpen(false)} onCreated={() => void load()} />
       {loading && <div className="py-8"><Spinner label="Loading your performance" size="medium" /></div>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {!loading && !error && data && <>
@@ -108,9 +119,10 @@ export function PersonalPerformanceDashboard() {
           <span className="ml-auto text-sm text-muted-foreground">Showing {filteredCurrent.length + filteredUpcoming.length + filteredPrevious.length} of {allAssignments.length}</span>
         </div>
         <AssignmentList title="Current KPIs" showHeading={false} rows={filteredCurrent} achievements={achievements} empty={hasKpiFilters ? "No current KPIs match your filters." : allAssignments.length ? "No KPIs are due in the current reporting period." : "Your manager has not assigned a KPI yet. New assignments will appear here."} />
+        {proposals.length > 0 && <section className="space-y-2"><h2 className="text-lg font-semibold">Your KPI proposals</h2><div className="overflow-x-auto border border-border"><Table aria-label="Your KPI proposals" size="small" className="min-w-[38rem] w-full"><TableHeader><TableRow><TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Reporting period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell></TableRow></TableHeader><TableBody>{proposals.map((proposal) => <TableRow key={proposal.id}><TableCell>{proposal.definitionVersion?.name ?? "—"}</TableCell><TableCell>{proposal.period?.label ?? "—"}</TableCell><TableCell>{displayValue(proposal.currentTarget?.target, proposal.definitionVersion?.measurementUnit)}</TableCell><TableCell><KpiStatusBadge status={proposal.status === "pending_approval" ? "Awaiting manager approval" : "Not approved"} /></TableCell></TableRow>)}</TableBody></Table></div></section>}
         {(upcoming.length > 0 || filteredUpcoming.length > 0) && <AssignmentList title="Upcoming KPIs" rows={filteredUpcoming} achievements={achievements} />}
         {(previous.length > 0 || filteredPrevious.length > 0) && <AssignmentList title="Previous KPIs" rows={filteredPrevious} achievements={achievements} />}
       </>}
     </div>
-  </main>;
+  </KpiPage>;
 }

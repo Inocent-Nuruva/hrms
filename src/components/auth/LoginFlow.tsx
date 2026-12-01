@@ -503,7 +503,7 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
           {isLoading ? "Signing in..." : "Sign in"}
         </Button>
       </form>
-      {ssoOpen ? <form className="mt-3 space-y-2" onSubmit={async event=>{
+      {ssoOpen ? <form className="mt-6 space-y-2" onSubmit={async event=>{
         event.preventDefault();setSsoBusy(true);setSsoError("");
         try {await startBrowserSso("login",{company:company.trim()});}
         catch(error){setSsoError(readableAuthError(error,"Could not start company sign-in."));setSsoBusy(false);}
@@ -513,7 +513,7 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
         </Field>
         {ssoError && <p role="alert" className="text-sm text-destructive">{ssoError}</p>}
         <Button type="submit" className="w-full" disabled={!company.trim()||ssoBusy}>Continue to identity provider</Button>
-      </form> : <Button type="button" className="mt-3 w-full" onClick={()=>setSsoOpen(true)}>Sign in with SSO</Button>}
+      </form> : <div className="mt-6"><Button type="button" className="w-full" onClick={()=>setSsoOpen(true)}>Sign in with SSO</Button></div>}
 
     </div>
   );

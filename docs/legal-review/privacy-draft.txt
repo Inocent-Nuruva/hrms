@@ -1,0 +1,12 @@
+Privacy notice for the HRMS — internal review draft
+
+The HRMS processes information used to administer employment, including account and contact details, employment records, attendance, leave, payroll, performance records and documents. Depending on the employer's configuration, attendance and field-work features can also process location information. The information requested depends on the workflow and the person's role.
+
+Access and use
+The application uses sign-in, role permissions and company membership to control access. People with different roles can see different records. The service uses browser storage for sign-in state, interface preferences and application functions. Mobile and offline features may store information on the device. The HRMS can send notifications through configured delivery services.
+
+Recipients and integrations
+Configured features may involve identity, communication, support-chat, mapping or device services. The operator must identify the recipients actually enabled for each deployment, the data they receive and any applicable transfers. Operational workforce reporting uses information in the HRMS.
+
+Completion required before publication
+The responsible organization must supply its registered identity, privacy contact, purposes and lawful grounds for each data category, recipients, international transfers, retention and deletion schedules, and the process for access, correction, objection and complaints. Confirm practices for health, location and other sensitive data, backups, exports and offline devices. Verify statements against deployed settings and obtain legal approval. Replace this review section with the approved instructions for users.

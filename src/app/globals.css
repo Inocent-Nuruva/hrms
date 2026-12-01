@@ -111,6 +111,23 @@ input.password-reveal-managed::-ms-clear,
     0 0 0 1px var(--ds-gray-alpha-600), 0 0 0 4px rgba(0, 0, 0, 0.16);
 }
 
+/* Decorative icon wrappers share the same unboxed treatment outside navigation. */
+:where([data-icon-unboxed]) {
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:where([data-icon-unboxed]) > svg {
+  flex-shrink: 0;
+}
+
 *,
 *::before,
 *::after {

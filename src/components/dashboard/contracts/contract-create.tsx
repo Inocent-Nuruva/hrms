@@ -221,7 +221,7 @@ export function ContractCreate({
   return (
     <form
       onSubmit={create}
-      className="grid max-w-2xl gap-4 rounded-lg border border-border bg-background p-4"
+      className="grid max-w-3xl gap-4"
     >
       <h1 className="text-xl font-semibold">{m.newContract}</h1>
       <label className="grid gap-1">

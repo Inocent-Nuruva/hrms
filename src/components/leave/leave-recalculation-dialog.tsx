@@ -9,14 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import {
@@ -270,15 +263,22 @@ function LeaveRecalculationDialog({
   const pastCutoff = run ? run.as_of_date !== today() : false
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogPopup from="bottom" className="w-[calc(100%-1rem)] max-w-4xl" bodyClassName="!max-h-[92dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Recalculate leave balance</DialogTitle>
-          <DialogDescription>
-            A preview recalculates balances from hire date, probation, policy and leave taken without changing anything.
-            Corrections are posted only after you apply them with a reason{canBulk ? "; bulk corrections also need an independent approver" : ""}.
-          </DialogDescription>
-        </DialogHeader>
+    <AppDrawer
+      open onOpenChange={(o) => !o && !busy && onClose()}
+      size="lg"
+      busy={busy}
+      bodyClassName="space-y-4"
+      title="Recalculate leave balance"
+      icon={<RefreshCcw />}
+      description={<>A preview recalculates balances from hire date, probation, policy and leave taken without changing anything.
+            Corrections are posted only after you apply them with a reason{canBulk ? "; bulk corrections also need an independent approver" : ""}.</>}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Close</Button>
+        </>
+      }
+    >
+        
 
         <div className="flex gap-1 border-b border-border" role="tablist">
           {(
@@ -534,12 +534,7 @@ function LeaveRecalculationDialog({
             </StandardTable>
           </div>
         ) : null}
-
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Close</Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }
 

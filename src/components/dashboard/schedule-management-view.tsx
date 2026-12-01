@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation"
 import { Clock3Icon } from "lucide-react"
 import {
   Add16Regular,
+  Add20Regular,
   ArrowSync20Regular,
+  CalendarClock20Regular,
   Delete16Regular,
   Edit16Regular,
+  Edit20Regular,
 } from "@fluentui/react-icons"
 import {
   Avatar,
@@ -43,14 +46,8 @@ import {
   RecordDetailList,
   RecordDetailsDialog,
 } from "@/components/dashboard/admin-view-shared"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -2893,22 +2890,21 @@ export function ScheduleManagementView({ section }: { section: string }) {
       : column,
   )
   const pageHead = (
-    <div className="space-y-3">
-      <AttendancePageHead
-        section={config.moduleTitle}
-        title={activeEnhancedListMeta?.title ?? config.title}
-        description={config.description}
-        actions={activeEnhancedListMeta ? <ScheduleSectionGuide section={activeSection} /> : undefined}
-      />
-      {activeSection !== "shift-schedules" && scheduleCounters.length > 1 ? (
-        <AttendanceStatusCounters
-          items={scheduleCounters}
-          value={scheduleStatusFilter}
-          onChange={setScheduleStatusFilter}
-        />
-      ) : null}
-    </div>
+    <AttendancePageHead
+      title={activeEnhancedListMeta?.title ?? config.title}
+      description={config.description}
+      icon={CalendarClock20Regular}
+      actions={activeEnhancedListMeta ? <ScheduleSectionGuide section={activeSection} /> : undefined}
+    />
   )
+  const statusCounters =
+    activeSection !== "shift-schedules" && scheduleCounters.length > 1 ? (
+      <AttendanceStatusCounters
+        items={scheduleCounters}
+        value={scheduleStatusFilter}
+        onChange={setScheduleStatusFilter}
+      />
+    ) : null
 
   const enhancedListSummary = enhancedShiftList ? (
     <>
@@ -2931,8 +2927,10 @@ export function ScheduleManagementView({ section }: { section: string }) {
   ) : null
 
   return (
-    <div className={ATTENDANCE_PAGE_STACK}>
+    <PageShell>
       {pageHead}
+      <PageShellBody flush={activeSection === "shift-schedules"} className={ATTENDANCE_PAGE_STACK}>
+      {statusCounters}
       {activeSection === "shift-schedules" ? (
         <ShiftWeeklyScheduler
           rows={rows}
@@ -3103,6 +3101,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
         }}
       />
       )}
+      </PageShellBody>
 
       <RecordDetailsDialog
         open={detailsOpen}
@@ -3143,81 +3142,55 @@ export function ScheduleManagementView({ section }: { section: string }) {
         ) : null}
       />
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup
-          className={cn(
-            "flex w-full flex-col overflow-hidden",
-            SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm:max-w-lg" : "sm:max-w-2xl",
-          )}
-          bodyClassName="!h-full !max-h-none !overflow-hidden"
-        >
-          <DialogHeader>
-            <DialogTitle>Create {config.title.toLowerCase()}</DialogTitle>
-            {activeSection === "shift-schedules" ? (
-              <DialogDescription>
-                Choose single or bulk assignment, then set the shift and schedule date.
-              </DialogDescription>
-            ) : null}
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            {renderForm(createValues, setCreateValues, "create")}
-          </div>
-          <DialogFooter className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-border bg-background py-3">
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              onClick={() => setCreateOpen(false)}
-            >
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size={SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm" : "md"}
+        icon={<Add20Regular />}
+        title={`Create ${config.title.toLowerCase()}`}
+        description={
+          activeSection === "shift-schedules"
+            ? "Choose single or bulk assignment, then set the shift and schedule date."
+            : undefined
+        }
+        footer={
+          <>
+            <Button type="button" appearance="secondary" onClick={() => setCreateOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold !text-white transition hover:brightness-95"
-              onClick={() => void onCreate()}
-            >
+            </Button>
+            <Button type="button" appearance="primary" onClick={() => void onCreate()}>
               Create
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+            </Button>
+          </>
+        }
+      >
+        {renderForm(createValues, setCreateValues, "create")}
+      </AppDrawer>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogPopup
-          className={cn(
-            "flex w-full flex-col overflow-hidden",
-            SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm:max-w-lg" : "sm:max-w-2xl",
-          )}
-          bodyClassName="!h-full !max-h-none !overflow-hidden"
-        >
-          <DialogHeader>
-            <DialogTitle>Edit {config.title.toLowerCase()}</DialogTitle>
-            {activeSection === "shift-schedules" ? (
-              <DialogDescription>
-                Update the selected employee schedule details here. Bulk Employees is only available when creating new schedules.
-              </DialogDescription>
-            ) : null}
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            {renderForm(editValues, setEditValues, "edit")}
-          </div>
-          <DialogFooter className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-border bg-background py-3">
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              onClick={() => setEditOpen(false)}
-            >
+      <AppDrawer
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        size={SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm" : "md"}
+        icon={<Edit20Regular />}
+        title={`Edit ${config.title.toLowerCase()}`}
+        description={
+          activeSection === "shift-schedules"
+            ? "Update the selected employee schedule details here. Bulk Employees is only available when creating new schedules."
+            : undefined
+        }
+        footer={
+          <>
+            <Button type="button" appearance="secondary" onClick={() => setEditOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold !text-white transition hover:brightness-95"
-              onClick={() => void onEdit()}
-            >
+            </Button>
+            <Button type="button" appearance="primary" onClick={() => void onEdit()}>
               Save
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+            </Button>
+          </>
+        }
+      >
+        {renderForm(editValues, setEditValues, "edit")}
+      </AppDrawer>
 
       <AlertDialog
         open={deleteOpen}
@@ -3250,6 +3223,6 @@ export function ScheduleManagementView({ section }: { section: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   )
 }

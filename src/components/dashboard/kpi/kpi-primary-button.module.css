@@ -1,0 +1,19 @@
+.button:not(:disabled) {
+  background-color: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+.button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--primary) 88%, var(--foreground)) !important;
+  border-color: color-mix(in srgb, var(--primary) 88%, var(--foreground)) !important;
+}
+
+.button:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--primary) 78%, var(--foreground)) !important;
+  border-color: color-mix(in srgb, var(--primary) 78%, var(--foreground)) !important;
+}
+
+.button :global(svg) {
+  color: inherit;
+}

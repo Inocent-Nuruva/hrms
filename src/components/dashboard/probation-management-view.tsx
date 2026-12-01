@@ -14,19 +14,15 @@ import {
   Option,
   Card as FluentCard,
   ProgressBar as FluentProgressBar,
-  Dialog as FluentDialog,
-  DialogActions as FluentDialogActions,
-  DialogBody as FluentDialogBody,
-  DialogContent as FluentDialogContent,
-  DialogSurface as FluentDialogSurface,
-  DialogTitle as FluentDialogTitle,
-  Text as FluentText,
 } from "@fluentui/react-components";
 import {
   Add20Regular,
   ArrowClockwise20Regular,
+  ClipboardTaskListLtr20Regular,
+  DocumentBulletList20Regular,
+  PeopleTeam20Regular,
+  PersonClock20Regular,
   Delete20Regular,
-  Dismiss20Regular,
   Edit20Regular,
 } from "@fluentui/react-icons";
 import { useRouter } from "next/navigation";
@@ -36,7 +32,6 @@ import { SearchToggleField } from "@/components/common/search-toggle-field";
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared";
 import {
   DetailField,
-  HeroBand,
   StatusChip,
   TalentDoodleSprites,
   TimelineRail,
@@ -87,14 +82,12 @@ import {
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+} from "@/components/dashboard/page-shell";
 
 export type ProbationHrTab = "overview" | "policies" | "cases" | "team";
 
@@ -928,33 +921,102 @@ export function ProbationManagementView({
 
   if (!canAccess) return null;
 
+  const refreshButton = (
+    <FluentButton
+      appearance="secondary"
+      icon={
+        loading ? (
+          <FluentLoadingIndicator className="size-4 animate-spin" />
+        ) : (
+          <ArrowClockwise20Regular />
+        )
+      }
+      onClick={() => void load()}
+      disabled={loading}
+    >
+      Refresh
+    </FluentButton>
+  );
+  const pageMeta =
+    activeTab === "overview"
+      ? {
+          icon: PersonClock20Regular,
+          title: "Probation overview",
+          description:
+            "Track active cases, upcoming deadlines, policies, and your team’s cases.",
+        }
+      : activeTab === "policies"
+        ? {
+            icon: DocumentBulletList20Regular,
+            title: "Probation policies",
+            description:
+              "Duration, confirmation score, and review rules for each employment type.",
+          }
+        : activeTab === "team"
+          ? {
+              icon: PeopleTeam20Regular,
+              title: "My team’s probation cases",
+              description:
+                "Cases for employees in your team. Open a case to review its progress and submit your recommendation.",
+            }
+          : {
+              icon: ClipboardTaskListLtr20Regular,
+              title: "Probation cases",
+              description:
+                "Open a case to review evidence, submit a manager recommendation, or record the HR decision.",
+            };
+  const pageStats =
+    activeTab === "overview"
+      ? undefined
+      : activeTab === "policies"
+        ? [{ label: "Policies", value: policies.length }]
+        : activeTab === "team"
+          ? [{ label: "Cases", value: teamCases.length }]
+          : [
+              { label: "Cases", value: cases.length },
+              { label: "Open", value: openCount, tone: "info" as const },
+            ];
+
   return (
-    <section className="space-y-4">
+    <PageShell>
       <TalentDoodleSprites />
+      <PageShellHeader
+        icon={pageMeta.icon}
+        title={pageMeta.title}
+        description={pageMeta.description}
+        stats={pageStats}
+        actions={
+          <>
+            {refreshButton}
+            {activeTab === "policies" && canCreatePolicy ? (
+              <FluentButton
+                appearance="primary"
+                icon={<Add20Regular />}
+                disabled={!policyOptions}
+                onClick={() => openForm("policy")}
+              >
+                New policy
+              </FluentButton>
+            ) : null}
+            {activeTab === "cases" && canCreateCase ? (
+              <FluentButton
+                appearance="primary"
+                icon={<Add20Regular />}
+                onClick={() =>
+                  openForm("case", {
+                    start_date: new Date().toISOString().slice(0, 10),
+                  })
+                }
+              >
+                New case
+              </FluentButton>
+            ) : null}
+          </>
+        }
+      />
+      <PageShellBody className="space-y-4">
       {activeTab === "overview" ? (
         <>
-          <HeroBand
-            variant="dashboard"
-            eyebrow="Probation"
-            title="Probation overview"
-            description="Track active cases, upcoming deadlines, policies, and your team’s cases."
-            actions={
-              <FluentButton
-                appearance="secondary"
-                icon={
-                  loading ? (
-                    <FluentLoadingIndicator className="size-4 animate-spin" />
-                  ) : (
-                    <ArrowClockwise20Regular />
-                  )
-                }
-                onClick={() => void load()}
-                disabled={loading}
-              >
-                Refresh
-              </FluentButton>
-            }
-          />
           {error ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
               {error}
@@ -1079,66 +1141,6 @@ export function ProbationManagementView({
           </FluentCard>
         </>
       ) : (
-        <div className="grid min-w-0 gap-3 border-b border-border/60 pb-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "policies"
-                ? "Probation policies"
-                : activeTab === "team"
-                  ? "My team’s probation cases"
-                  : "Probation cases"}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              {activeTab === "policies"
-                ? "Duration, confirmation score, and review rules for each employment type."
-                : activeTab === "team"
-                  ? "Cases for employees in your team. Open a case to review its progress and submit your recommendation."
-                  : "Open a case to review evidence, submit a manager recommendation, or record the HR decision."}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 sm:justify-end">
-            <FluentButton
-              appearance="secondary"
-              icon={
-                loading ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  <ArrowClockwise20Regular />
-                )
-              }
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              Refresh
-            </FluentButton>
-            {activeTab === "policies" && canCreatePolicy ? (
-              <FluentButton
-                appearance="primary"
-                icon={<Add20Regular />}
-                disabled={!policyOptions}
-                onClick={() => openForm("policy")}
-              >
-                New policy
-              </FluentButton>
-            ) : null}
-            {activeTab === "cases" && canCreateCase ? (
-              <FluentButton
-                appearance="primary"
-                icon={<Add20Regular />}
-                onClick={() =>
-                  openForm("case", {
-                    start_date: new Date().toISOString().slice(0, 10),
-                  })
-                }
-              >
-                New case
-              </FluentButton>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {activeTab !== "overview" ? (
         <div className="space-y-3">
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <SearchToggleField
@@ -1187,7 +1189,8 @@ export function ProbationManagementView({
             }}
           />
         </div>
-      ) : null}
+      )}
+      </PageShellBody>
 
       <RecordDetailsDialog
         open={detailOpen}
@@ -1196,133 +1199,16 @@ export function ProbationManagementView({
         row={detailRecord}
       />
 
-      <Sheet open={caseOpen} onOpenChange={setCaseOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{caseNo(caseDetail)}</SheetTitle>
-            <SheetDescription>{employeeLabel(caseDetail)}</SheetDescription>
-          </SheetHeader>
-          {caseLoading ? (
-            <div className="flex items-center gap-2 px-1 py-6 text-sm text-muted-foreground">
-              <FluentLoadingIndicator className="size-4 animate-spin" />
-              Loading case...
-            </div>
-          ) : caseDetail ? (
-            <div className="space-y-4 px-1 pb-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusChip
-                  value={readString(caseDetail, ["status"], "OPEN")}
-                />
-                <StatusChip
-                  value={readString(
-                    caseDetail,
-                    ["finalDecision", "final_decision"],
-                    "Pending",
-                  )}
-                />
-              </div>
-              <TimelineRail
-                items={[
-                  {
-                    label: "Started",
-                    value: formatDate(
-                      caseDetail.currentStartDate ??
-                        caseDetail.current_start_date ??
-                        caseDetail.originalStartDate,
-                    ),
-                  },
-                  {
-                    label: "Due",
-                    value: formatDate(
-                      caseDetail.currentDueDate ?? caseDetail.current_due_date,
-                    ),
-                    hint: `Cycle ${readString(caseDetail, ["currentCycleNumber", "current_cycle_number"], "1")}`,
-                  },
-                  {
-                    label: "Decision",
-                    value: prettify(
-                      readString(
-                        caseDetail,
-                        ["finalDecision", "final_decision"],
-                        "Pending",
-                      ),
-                    ),
-                    hint: formatDate(
-                      caseDetail.confirmationDate ??
-                        caseDetail.confirmation_date,
-                    ),
-                  },
-                ]}
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <DetailField
-                  label="Policy"
-                  value={optionLabel(asRecord(caseDetail.policy))}
-                />
-                <DetailField
-                  label="Extensions"
-                  value={readString(
-                    caseDetail,
-                    ["extensionCount", "extension_count"],
-                    "0",
-                  )}
-                />
-              </div>
-              {asRecordArray(caseDetail.reviewCycles ?? caseDetail.review_cycles)
-                .filter(cycle => cycle.managerRecommendation ?? cycle.manager_recommendation)
-                .sort((a, b) => Number(b.cycleNumber ?? b.cycle_number) - Number(a.cycleNumber ?? a.cycle_number))
-                .map(cycle => {
-                  const number = readString(cycle, ["cycleNumber", "cycle_number"]);
-                  const current = number === readString(caseDetail, ["currentCycleNumber", "current_cycle_number"]);
-                  return <section key={number} className="grid gap-2 rounded-xl border border-border bg-card p-3">
-                    <h3 className="text-sm font-semibold">Manager review · Cycle {number}</h3>
-                    <DetailField label="Recommendation" value={prettify(readString(cycle, ["managerRecommendation", "manager_recommendation"]))} />
-                    {cycle.recommendedExtensionDays != null && <DetailField label="Suggested extension days" value={String(cycle.recommendedExtensionDays)} />}
-                    <DetailField label="Weighted score" value={readString(cycle, ["managerScore", "manager_score"])} />
-                    <p className="whitespace-pre-wrap text-sm">{readString(cycle, ["managerComments", "manager_comments"])}</p>
-                    {current && asRecordArray(caseDetail.managerReviewCriteria)
-                      .filter(item => item.managerRating != null)
-                      .map(item => <div key={String(item.criterionCode)} className="text-sm">
-                        <strong>{String(item.criterionName)}</strong> {String(item.managerRating)} / {String(item.maximumRating)}
-                        {item.managerComment ? <p className="whitespace-pre-wrap">{String(item.managerComment)}</p> : null}
-                      </div>)}
-                  </section>;
-                })}
-              {asRecordArray(caseDetail.objectives).length > 0 ? (
-                <div className="rounded-xl border border-border bg-card p-3">
-                  <h3 className="text-sm font-semibold">Objectives</h3>
-                  <div className="mt-2 space-y-2">
-                    {asRecordArray(caseDetail.objectives).map((objective) => (
-                      <div
-                        key={rowId(objective)}
-                        className="rounded-lg bg-muted/40 px-3 py-2"
-                      >
-                        <p className="text-sm font-medium">
-                          {readString(objective, ["title", "name"])}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {prettify(
-                            readString(objective, ["status"], "NOT_STARTED"),
-                          )}{" "}
-                          ·{" "}
-                          {readString(
-                            objective,
-                            [
-                              "employeeCompletionPercent",
-                              "employee_completion_percent",
-                            ],
-                            "0",
-                          )}
-                          %
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          <SheetFooter className="gap-2">
+      <AppDrawer
+        open={caseOpen}
+        onOpenChange={setCaseOpen}
+        size="md"
+        icon={<PersonClock20Regular />}
+        title={caseNo(caseDetail)}
+        description={employeeLabel(caseDetail)}
+        busy={Boolean(busyId)}
+        footer={
+          <>
             {canUpdateCase &&
             caseDetail &&
             CASE_EDITABLE_STATUSES.includes(
@@ -1460,27 +1346,136 @@ export function ProbationManagementView({
                 )}
               </button>
             ) : null}
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-
-      <FluentDialog
-        open={formOpen}
-        onOpenChange={(_event, data) => setFormOpen(data.open)}
+          </>
+        }
       >
-        <FluentDialogSurface className="w-[min(640px,96vw)]">
-          <FluentDialogBody className="min-h-0">
-            <FluentDialogTitle
-              action={
-                <FluentButton
-                  appearance="subtle"
-                  icon={<Dismiss20Regular />}
-                  aria-label="Close probation form"
-                  onClick={() => setFormOpen(false)}
+          {caseLoading ? (
+            <div className="flex items-center gap-2 px-1 py-6 text-sm text-muted-foreground">
+              <FluentLoadingIndicator className="size-4 animate-spin" />
+              Loading case...
+            </div>
+          ) : caseDetail ? (
+            <div className="space-y-4 px-1 pb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusChip
+                  value={readString(caseDetail, ["status"], "OPEN")}
                 />
-              }
-            >
-              {formMode === "policy"
+                <StatusChip
+                  value={readString(
+                    caseDetail,
+                    ["finalDecision", "final_decision"],
+                    "Pending",
+                  )}
+                />
+              </div>
+              <TimelineRail
+                items={[
+                  {
+                    label: "Started",
+                    value: formatDate(
+                      caseDetail.currentStartDate ??
+                        caseDetail.current_start_date ??
+                        caseDetail.originalStartDate,
+                    ),
+                  },
+                  {
+                    label: "Due",
+                    value: formatDate(
+                      caseDetail.currentDueDate ?? caseDetail.current_due_date,
+                    ),
+                    hint: `Cycle ${readString(caseDetail, ["currentCycleNumber", "current_cycle_number"], "1")}`,
+                  },
+                  {
+                    label: "Decision",
+                    value: prettify(
+                      readString(
+                        caseDetail,
+                        ["finalDecision", "final_decision"],
+                        "Pending",
+                      ),
+                    ),
+                    hint: formatDate(
+                      caseDetail.confirmationDate ??
+                        caseDetail.confirmation_date,
+                    ),
+                  },
+                ]}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailField
+                  label="Policy"
+                  value={optionLabel(asRecord(caseDetail.policy))}
+                />
+                <DetailField
+                  label="Extensions"
+                  value={readString(
+                    caseDetail,
+                    ["extensionCount", "extension_count"],
+                    "0",
+                  )}
+                />
+              </div>
+              {asRecordArray(caseDetail.reviewCycles ?? caseDetail.review_cycles)
+                .filter(cycle => cycle.managerRecommendation ?? cycle.manager_recommendation)
+                .sort((a, b) => Number(b.cycleNumber ?? b.cycle_number) - Number(a.cycleNumber ?? a.cycle_number))
+                .map(cycle => {
+                  const number = readString(cycle, ["cycleNumber", "cycle_number"]);
+                  const current = number === readString(caseDetail, ["currentCycleNumber", "current_cycle_number"]);
+                  return <section key={number} className="grid gap-2 rounded-xl border border-border bg-card p-3">
+                    <h3 className="text-sm font-semibold">Manager review · Cycle {number}</h3>
+                    <DetailField label="Recommendation" value={prettify(readString(cycle, ["managerRecommendation", "manager_recommendation"]))} />
+                    {cycle.recommendedExtensionDays != null && <DetailField label="Suggested extension days" value={String(cycle.recommendedExtensionDays)} />}
+                    <DetailField label="Weighted score" value={readString(cycle, ["managerScore", "manager_score"])} />
+                    <p className="whitespace-pre-wrap text-sm">{readString(cycle, ["managerComments", "manager_comments"])}</p>
+                    {current && asRecordArray(caseDetail.managerReviewCriteria)
+                      .filter(item => item.managerRating != null)
+                      .map(item => <div key={String(item.criterionCode)} className="text-sm">
+                        <strong>{String(item.criterionName)}</strong> {String(item.managerRating)} / {String(item.maximumRating)}
+                        {item.managerComment ? <p className="whitespace-pre-wrap">{String(item.managerComment)}</p> : null}
+                      </div>)}
+                  </section>;
+                })}
+              {asRecordArray(caseDetail.objectives).length > 0 ? (
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <h3 className="text-sm font-semibold">Objectives</h3>
+                  <div className="mt-2 space-y-2">
+                    {asRecordArray(caseDetail.objectives).map((objective) => (
+                      <div
+                        key={rowId(objective)}
+                        className="rounded-lg bg-muted/40 px-3 py-2"
+                      >
+                        <p className="text-sm font-medium">
+                          {readString(objective, ["title", "name"])}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {prettify(
+                            readString(objective, ["status"], "NOT_STARTED"),
+                          )}{" "}
+                          ·{" "}
+                          {readString(
+                            objective,
+                            [
+                              "employeeCompletionPercent",
+                              "employee_completion_percent",
+                            ],
+                            "0",
+                          )}
+                          %
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+      </AppDrawer>
+
+      <AppDrawer
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        size="md"
+        title={formMode === "policy"
                 ? form.id
                   ? "Update policy"
                   : "New policy"
@@ -1493,11 +1488,33 @@ export function ProbationManagementView({
                       : formMode === "case"
                         ? "New probation case"
                         : "Edit probation case"}
-            </FluentDialogTitle>
-            <FluentText as="p" size={300} className="text-muted-foreground">
-              Save the details for this probation record.
-            </FluentText>
-            <FluentDialogContent className="grid max-h-[65vh] min-h-0 gap-3 overflow-y-auto pr-1">
+        icon={formMode === "policy" ? <DocumentBulletList20Regular /> : formMode === "case" || formMode === "case-edit" ? <ClipboardTaskListLtr20Regular /> : <Edit20Regular />}
+        description="Save the details for this probation record."
+        busy={saving}
+        bodyClassName="grid content-start gap-3"
+        footer={
+          <>
+            <FluentButton
+              appearance="secondary"
+              onClick={() => setFormOpen(false)}
+              disabled={saving}
+            >
+              Cancel
+            </FluentButton>
+            <FluentButton
+              appearance="primary"
+              onClick={() => void onSave()}
+              disabled={saving}
+            >
+              {saving ? (
+                <FluentLoadingIndicator className="size-4 animate-spin" />
+              ) : (
+                "Save"
+              )}
+            </FluentButton>
+          </>
+        }
+      >
               {formMode === "policy" ? (
                 <>
                   <FormField label="Code" required>
@@ -2044,52 +2061,33 @@ export function ProbationManagementView({
               {formError ? (
                 <p className="text-sm text-rose-600">{formError}</p>
               ) : null}
-            </FluentDialogContent>
-            <FluentDialogActions position="end">
-              <FluentButton
-                appearance="secondary"
-                onClick={() => setFormOpen(false)}
-                disabled={saving}
-              >
-                Cancel
-              </FluentButton>
-              <FluentButton
-                appearance="primary"
-                onClick={() => void onSave()}
-                disabled={saving}
-              >
-                {saving ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : (
-                  "Save"
-                )}
-              </FluentButton>
-            </FluentDialogActions>
-          </FluentDialogBody>
-        </FluentDialogSurface>
-      </FluentDialog>
-      <FluentDialog
+      </AppDrawer>
+      <AppDrawer
         open={criterionDialogOpen}
-        onOpenChange={(_event, data) => setCriterionDialogOpen(data.open)}
-      >
-        <FluentDialogSurface className="w-[min(480px,96vw)]">
-          <FluentDialogBody>
-            <FluentDialogTitle
-              action={
-                <FluentButton
-                  appearance="subtle"
-                  icon={<Dismiss20Regular />}
-                  aria-label="Close add criterion dialog"
-                  onClick={() => setCriterionDialogOpen(false)}
-                />
-              }
+        onOpenChange={setCriterionDialogOpen}
+        size="sm"
+        icon={<Add20Regular />}
+        title="Add criterion"
+        description="Add a weighted measure to this probation policy."
+        bodyClassName="grid content-start gap-3"
+        footer={
+          <>
+            <FluentButton
+              appearance="secondary"
+              onClick={() => setCriterionDialogOpen(false)}
+            >
+              Cancel
+            </FluentButton>
+            <FluentButton
+              appearance="primary"
+              icon={<Add20Regular />}
+              onClick={addCriterion}
             >
               Add criterion
-            </FluentDialogTitle>
-            <FluentText as="p" size={300} className="text-muted-foreground">
-              Add a weighted measure to this probation policy.
-            </FluentText>
-            <FluentDialogContent className="grid gap-3">
+            </FluentButton>
+          </>
+        }
+      >
               <FormField label="Code" required>
                 <Input
                   autoFocus
@@ -2144,26 +2142,8 @@ export function ProbationManagementView({
                   {criterionError}
                 </p>
               ) : null}
-            </FluentDialogContent>
-            <FluentDialogActions position="end">
-              <FluentButton
-                appearance="secondary"
-                onClick={() => setCriterionDialogOpen(false)}
-              >
-                Cancel
-              </FluentButton>
-              <FluentButton
-                appearance="primary"
-                icon={<Add20Regular />}
-                onClick={addCriterion}
-              >
-                Add criterion
-              </FluentButton>
-            </FluentDialogActions>
-          </FluentDialogBody>
-        </FluentDialogSurface>
-      </FluentDialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   );
 }
 

@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Badge as FluentBadge, Button as FluentButton, CounterBadge, DrawerBody, DrawerFooter, DrawerHeader, DrawerHeaderTitle, OverlayDrawer, ProgressBar, Spinner, Tooltip } from "@fluentui/react-components"
+import { Badge as FluentBadge, Button as FluentButton, CounterBadge, ProgressBar, Spinner, Tooltip } from "@fluentui/react-components"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { ArrowClockwise20Regular, ArrowLeft20Regular, ArrowRight20Regular, Dismiss20Regular, DismissCircle20Regular, DocumentArrowDown20Regular, Filter20Regular, Info20Regular, Person20Regular, Scan20Regular, Wrench20Regular } from "@fluentui/react-icons"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -249,17 +250,13 @@ export function OnboardingHrOverview({ token, detailsOpen, onOpen }: {
           })}
           <FluentButton appearance="subtle" size="small" aria-label="Clear filters" onClick={() => setFilters(emptyOnboardingOverviewFilters)}>Clear</FluentButton>
         </div> : null}
-        <OverlayDrawer open={filtersOpen} onOpenChange={(_, data) => setFiltersOpen(data.open)} position="end" size="medium" style={{ width: "min(560px, 100vw)" }}>
-          <DrawerHeader><DrawerHeaderTitle action={<FluentButton appearance="subtle" icon={<Dismiss20Regular />} aria-label="Close filters" onClick={() => setFiltersOpen(false)} />}>Filter onboarding</DrawerHeaderTitle></DrawerHeader>
-          <DrawerBody className="flex flex-col gap-4">
+        <AppDrawer open={filtersOpen} onOpenChange={setFiltersOpen} size="sm" title="Filter onboarding" bodyClassName="flex flex-col gap-4" footer={<>{hasFilters ? <FluentButton onClick={() => setFilters(emptyOnboardingOverviewFilters)}>Clear filters</FluentButton> : null}<FluentButton appearance="primary" onClick={() => setFiltersOpen(false)}>Show results</FluentButton></>}>
             <p className="text-sm text-muted-foreground">Filters apply immediately. Close this panel to review matching employees.</p>
             <div className="grid gap-4 min-[480px]:grid-cols-2">
               {filterFields.map((field) => <FluentSelect key={field.key} label={field.label} value={filters[field.key] ?? ""} options={field.options} onChange={(value) => setFilters((current) => ({ ...current, [field.key]: value }))} />)}
             </div>
             {!loading && !error ? <p role="status" className="text-sm">{visible.length} of {rows.length} requests match</p> : null}
-          </DrawerBody>
-          <DrawerFooter><FluentButton appearance="primary" onClick={() => setFiltersOpen(false)}>Show results</FluentButton>{hasFilters ? <FluentButton onClick={() => setFilters(emptyOnboardingOverviewFilters)}>Clear filters</FluentButton> : null}</DrawerFooter>
-        </OverlayDrawer>
+        </AppDrawer>
         {loading ? <p role="status">Checking all open requests…</p> : error ? (
           <Alert variant="destructive"><AlertTitle>Overview unavailable</AlertTitle><AlertDescription>{error} No readiness counts are shown until the complete overview loads. Refresh to retry.</AlertDescription></Alert>
         ) : (
@@ -322,13 +319,14 @@ export function OnboardingHrOverview({ token, detailsOpen, onOpen }: {
                 <FluentButton size="small" disabled={page === pageCount} onClick={() => setPagination({ filterKey, page: page + 1 })}>Next page</FluentButton>
               </div>
             </nav> : null}
-            <OverlayDrawer open={Boolean(scanRow)} onOpenChange={(_, data) => { if (!data.open) { setScanRow(null); setSelectedScanIssue(null); setScanning(false) } }} position="end" size="medium" style={{ width: "min(620px, 100vw)" }}>
-              <DrawerHeader>
-                <DrawerHeaderTitle action={<FluentButton appearance="subtle" icon={<Dismiss20Regular />} aria-label="Close readiness scan" onClick={() => { setScanRow(null); setScanning(false) }} />}>
-                  {selectedScanIssue ? "Complete onboarding step" : "Onboarding readiness scan"}
-                </DrawerHeaderTitle>
-              </DrawerHeader>
-              <DrawerBody className="flex flex-col gap-5">
+            <AppDrawer
+              open={Boolean(scanRow)}
+              onOpenChange={(open) => { if (!open) { setScanRow(null); setSelectedScanIssue(null); setScanning(false) } }}
+              size="md"
+              title={selectedScanIssue ? "Complete onboarding step" : "Onboarding readiness scan"}
+              bodyClassName="flex flex-col gap-5"
+              footer={!selectedScanIssue ? <FluentButton icon={<DocumentArrowDown20Regular />} disabled={scanning || !scanRow} onClick={exportScan}>Export results</FluentButton> : undefined}
+            >
                 {selectedScanIssue ? <>
                   <FluentButton className="self-start" appearance="subtle" icon={<ArrowLeft20Regular />} disabled={refreshingScan} onClick={() => void returnToScanIssues()}>{refreshingScan ? "Refreshing…" : "Back to remaining issues"}</FluentButton>
                   <div className="rounded-xl border border-border p-5">
@@ -361,11 +359,7 @@ export function OnboardingHrOverview({ token, detailsOpen, onOpen }: {
                   </div>
                 ) : null}
                 </>}
-              </DrawerBody>
-              <DrawerFooter>
-                {!selectedScanIssue ? <FluentButton icon={<DocumentArrowDown20Regular />} disabled={scanning || !scanRow} onClick={exportScan}>Export results</FluentButton> : null}
-              </DrawerFooter>
-            </OverlayDrawer>
+            </AppDrawer>
           </>
         )}
       </CardContent>

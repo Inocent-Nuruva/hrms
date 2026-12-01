@@ -67,6 +67,7 @@ for (const [size, width, height] of [
     await page.setViewportSize({ width, height })
     const writes = await workspace(page, "company", ["employees:update"])
     await page.goto("/dashboard/settings/banks")
+    await page.getByRole("button", { name: "New bank", exact: true }).click()
     await page.getByRole("textbox", { name: /Bank name/ }).fill("Example Bank")
     await page.getByRole("button", { name: "Add bank", exact: true }).click()
     await page.getByRole("button", { name: "Edit Example Bank" }).click()

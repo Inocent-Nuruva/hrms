@@ -1,16 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { Pencil, Power } from "lucide-react"
+import { Pencil, Power, ShieldCheck } from "lucide-react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { LeaveCatalogFrame } from "@/components/dashboard/leave-catalog-frame"
 import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
@@ -262,6 +255,7 @@ export function LeaveManagementRulesPanel({
   return (
     <>
       <LeaveCatalogFrame
+        variant="section"
         title="Management approval rules"
         subtitle="Manager → HR → Management. Requests matching an active rule need management approval after HR."
         search=""
@@ -307,16 +301,27 @@ export function LeaveManagementRulesPanel({
         </ul>
       </LeaveCatalogFrame>
 
-      <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
-        <DialogPopup className="sm:max-w-2xl" bodyClassName="!h-full !max-h-none">
-          <DialogHeader>
-            <DialogTitle>{form?.id ? "Edit management approval rule" : "New management approval rule"}</DialogTitle>
-            <DialogDescription>
-              Every condition you set must match. Leave a condition empty to ignore it.
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={form !== null}
+        onOpenChange={(open) => !open && setForm(null)}
+        size="md"
+        busy={saving}
+        icon={<ShieldCheck />}
+        title={form?.id ? "Edit management approval rule" : "New management approval rule"}
+        description="Every condition you set must match. Leave a condition empty to ignore it."
+        footer={
+          <>
+            <Button appearance="secondary" onClick={() => setForm(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button appearance="primary" onClick={() => void save()} disabled={saving}>
+              {saving ? "Saving…" : "Save rule"}
+            </Button>
+          </>
+        }
+      >
           {form ? (
-            <div className="grid max-h-[60vh] gap-3 overflow-y-auto sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="Rule name" htmlFor="leave-rule-name" className="sm:col-span-2">
                 <Input
                   id="leave-rule-name"
@@ -387,16 +392,7 @@ export function LeaveManagementRulesPanel({
               />
             </div>
           ) : null}
-          <DialogFooter>
-            <Button appearance="secondary" onClick={() => setForm(null)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button appearance="primary" onClick={() => void save()} disabled={saving}>
-              {saving ? "Saving…" : "Save rule"}
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
     </>
   )
 }

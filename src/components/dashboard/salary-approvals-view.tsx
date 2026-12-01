@@ -1,18 +1,12 @@
 "use client"
 
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import * as React from "react"
 import {
   Avatar,
   Badge,
   Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  DialogTrigger,
   Tag,
   TagPicker,
   TagPickerControl,
@@ -297,13 +291,21 @@ export function SalaryApprovalsView() {
         />
       ) : null}
 
-      <Dialog open={assignmentOpen} onOpenChange={(_event, data) => setAssignmentOpen(data.open)}>
-        <DialogSurface className="max-w-2xl">
-          <DialogBody>
-            <DialogTitle
-              action={<DialogTrigger disableButtonEnhancement><Button appearance="subtle" aria-label="Close salary approver assignment">Close</Button></DialogTrigger>}
-            >Assign salary approvers</DialogTitle>
-            <DialogContent className="space-y-5">
+      <AppDrawer
+        open={assignmentOpen}
+        onOpenChange={setAssignmentOpen}
+        size="md"
+        title="Assign salary approvers"
+        busy={assignmentSaving}
+        dirty={selectedApproverUserIds.length > 0}
+        footer={<>
+          <Button appearance="secondary" onClick={() => setAssignmentOpen(false)}>Cancel</Button>
+          <Button appearance="primary" disabled={assignmentLoading || assignmentSaving || !selectedApproverUserIds.length} onClick={() => void assignApprovers()}>
+            {assignmentSaving ? "Assigning…" : `Assign ${selectedApproverUserIds.length || ""} approver${selectedApproverUserIds.length === 1 ? "" : "s"}`}
+          </Button>
+        </>}
+      >
+            <div className="space-y-5">
               <p className="text-sm text-muted-foreground">
                 Select one or more people. They will be able to receive and approve starting-salary requests.
               </p>
@@ -364,16 +366,8 @@ export function SalaryApprovalsView() {
                   </div>
                 </div>
               </>}
-            </DialogContent>
-            <DialogActions>
-              <DialogTrigger disableButtonEnhancement><Button appearance="secondary">Cancel</Button></DialogTrigger>
-              <Button appearance="primary" disabled={assignmentLoading || assignmentSaving || !selectedApproverUserIds.length} onClick={() => void assignApprovers()}>
-                {assignmentSaving ? "Assigning…" : `Assign ${selectedApproverUserIds.length || ""} approver${selectedApproverUserIds.length === 1 ? "" : "s"}`}
-              </Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+            </div>
+      </AppDrawer>
     </PageShell>
   )
 }

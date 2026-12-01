@@ -6,7 +6,7 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
-  ArrowUpRightIcon, CheckIcon, RefreshCwIcon, RotateCcwIcon, ToggleLeftIcon } from "lucide-react";
+  ArrowUpRightIcon, BellIcon, CheckIcon, RefreshCwIcon, RotateCcwIcon, ToggleLeftIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 
@@ -63,13 +63,8 @@ import { Badge } from "@/components/ui/badge"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 import { cn } from "@/lib/utils"
 
 type NotificationsTab =
@@ -2127,51 +2122,43 @@ export function NotificationsView() {
                   : "Platform Mail Logs"
 
   return (
-    <div className="w-full space-y-3">
-      {(tab === "mail-logs" || tab === "platform-mail-logs" || tab === "settings") && <MailRoutingNotice key={tab} platform={tab === "platform-mail-logs"} />}
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            {isPlatformAdmin ? "Platform" : "Operations"}
-          </p>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {isPlatformAdmin ? "Platform Notifications" : "Notifications"}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {isPlatformAdmin
-              ? "Configure platform channel registry, delivery settings, and outbound mail logs."
-              : "Review inbox events, delivery outcomes, company channel switches, and outbound mail activity."}
-          </p>
-        </div>
-      </div>
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        withTabs
+        icon={BellIcon}
+        title={isPlatformAdmin ? "Platform Notifications" : "Notifications"}
+        description={
+          isPlatformAdmin
+            ? "Configure platform channel registry, delivery settings, and outbound mail logs."
+            : "Review inbox events, delivery outcomes, company channel switches, and outbound mail activity."
+        }
+      />
+      <PageShellTabs
+        tabs={availableTabs}
+        active={tab}
+        onChange={(next) =>
+          React.startTransition(() => {
+            setTab(next)
+          })
+        }
+        ariaLabel="Notification sections"
+        idPrefix="operations-notifications"
+      />
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-border/80">
-        {availableTabs.map((entry) => {
-          const isActive = tab === entry.id
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() =>
-                React.startTransition(() => {
-                  setTab(entry.id)
-                })
-              }
-              className={cn(
-                "border-b-2 px-2.5 py-1.5 text-xs font-medium transition-colors",
-                isActive
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {entry.label}
-            </button>
-          )
-        })}
-      </div>
+      <div
+        role="tabpanel"
+        id="operations-notifications-panel"
+        aria-labelledby={`operations-notifications-tab-${tab}`}
+        className="min-w-0"
+      >
+      {(tab === "mail-logs" || tab === "platform-mail-logs" || tab === "settings") && (
+        <div className="px-4 pt-4 sm:px-6">
+          <MailRoutingNotice key={tab} platform={tab === "platform-mail-logs"} />
+        </div>
+      )}
 
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -2184,12 +2171,11 @@ export function NotificationsView() {
         itemsPerPage={20}
         showExport={false}
         storageKey={`operations-notifications-${tab}`}
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
         toolbarStart={
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              Notifications
-            </span>
-            <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+            <h2 className="truncate text-sm font-semibold tracking-tight text-foreground">
               {sectionTitle}
             </h2>
             {activeFilterCount > 0 ? (
@@ -2430,7 +2416,7 @@ export function NotificationsView() {
         }}
       />
 
-      <Sheet
+      <AppDrawer
         open={detailOpen}
         onOpenChange={(open) => {
           setDetailOpen(open)
@@ -2439,11 +2425,10 @@ export function NotificationsView() {
             setDetailLoading(false)
           }
         }}
-      >
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-2xl">
-          <SheetHeader className="border-b border-border bg-muted/20 px-4 py-3 pr-12">
-            <SheetDescription className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {tab === "inbox"
+        size="md"
+        icon={<BellIcon />}
+        description={
+          tab === "inbox"
                 ? "Notification detail"
                 : tab === "deliveries"
                   ? "Delivery detail"
@@ -2455,10 +2440,10 @@ export function NotificationsView() {
                     ? "Channel setting detail"
                     : tab === "platform-settings"
                       ? "Platform setting detail"
-                      : "Mail log detail"}
-            </SheetDescription>
-            <SheetTitle className="text-base font-semibold">
-              {tab === "inbox"
+                      : "Mail log detail"
+        }
+        title={
+          tab === "inbox"
                 ? selectedRow
                   ? readString(selectedRow, ["title"]) || notificationTypeLabel(selectedRow)
                   : "Notification"
@@ -2484,10 +2469,10 @@ export function NotificationsView() {
                         : "Platform setting"
                     : selectedRow
                       ? mailLogSubject(selectedRow)
-                      : "Mail log"}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="space-y-4 overflow-y-auto p-4">
+                      : "Mail log"
+        }
+      >
+          <div className="space-y-4">
             {detailLoading ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <FluentLoadingIndicator className="size-4 animate-spin text-primary" />
@@ -2896,9 +2881,9 @@ export function NotificationsView() {
               </p>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
-    </div>
+      </AppDrawer>
+      </div>
+    </PageShell>
   )
 }
 

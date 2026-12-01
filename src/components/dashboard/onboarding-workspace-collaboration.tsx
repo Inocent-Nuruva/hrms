@@ -12,12 +12,9 @@ import {
   Select,
   Text,
   Textarea,
-  OverlayDrawer,
-  DrawerHeader,
-  DrawerHeaderTitle,
-  DrawerBody,
   Spinner,
 } from "@fluentui/react-components";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   addOnboardingWorkspaceNote,
   getOnboardingWorkspaceNotes,
@@ -247,29 +244,33 @@ export function OnboardingHandoffDrawer({
     }
   };
   return (
-    <OverlayDrawer
+    <AppDrawer
       open
-      position="end"
-      size="medium"
-      onOpenChange={(_, data) => {
-        if (!data.open) void close();
+      size="md"
+      title="Notes & handoff"
+      description={`${employeeName} · ${requirement.label}`}
+      busy={saving}
+      onOpenChange={(next) => {
+        if (!next) void close();
       }}
-    >
-      <DrawerHeader>
-        <DrawerHeaderTitle
-          action={
-            <Button appearance="subtle" onClick={() => void close()}>
-              Close
+      bodyClassName="flex flex-col gap-4"
+      footer={
+        <>
+          <Button disabled={saving} onClick={() => void close()}>
+            Close
+          </Button>
+          {canWrite ? (
+            <Button
+              appearance="primary"
+              disabled={saving || !body.trim()}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save handoff note"}
             </Button>
-          }
-        >
-          Notes & handoff
-        </DrawerHeaderTitle>
-        <p className="text-sm">
-          {employeeName} · {requirement.label}
-        </p>
-      </DrawerHeader>
-      <DrawerBody className="flex flex-col gap-4">
+          ) : null}
+        </>
+      }
+    >
         {error ? (
           <MessageBar intent="error">
             <MessageBarBody>
@@ -335,13 +336,6 @@ export function OnboardingHandoffDrawer({
                 }}
               />
             </Field>
-            <Button
-              appearance="primary"
-              disabled={saving || !body.trim()}
-              onClick={() => void save()}
-            >
-              {saving ? "Saving…" : "Save handoff note"}
-            </Button>
             <p className="text-xs text-muted-foreground">
               Drafts stay in this open drawer only. Failed saves retain your
               text. Existing scheduled reminders remain subject to their
@@ -351,7 +345,6 @@ export function OnboardingHandoffDrawer({
         ) : (
           <p>This request is read-only for you.</p>
         )}
-      </DrawerBody>
-    </OverlayDrawer>
+    </AppDrawer>
   );
 }

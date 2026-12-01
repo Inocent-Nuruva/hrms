@@ -10,7 +10,7 @@ import {
 import { CheckmarkCircle24Filled, Info20Regular } from "@fluentui/react-icons"
 import { kpiApi, type KpiDefinition, type KpiDefinitionForm, type KpiPeriod } from "@/lib/kpi-api"
 import { validateKpiDefinition, validateKpiDefinitionStep } from "./kpi-definition-validation"
-import { kpiIdentifierFromName } from "./kpi-identifier"
+import { kpiNumericCodeFromName } from "./kpi-identifier"
 
 const initial: KpiDefinitionForm = {
   code: "", name: "", description: "", category: "", strategicObjective: "",
@@ -101,8 +101,8 @@ export function KpiCreationWizard({ token, periods, onCancel, onCreated }: {
 
     {step === 1 && <div className="grid gap-4 md:grid-cols-2">
       <div className="md:col-span-2"><h3 className="font-semibold">Describe what will be measured</h3><p className="text-sm text-muted-foreground">Choose a clear result you can measure, such as tasks completed, customer ratings, time to resolve a request, or orders delivered on time.</p></div>
-      <Field label="KPI name" required className="content-start"><Input value={form.name} maxLength={160} onChange={(_, data) => setForm((current) => ({ ...current, name: data.value, code: !current.code || current.code === kpiIdentifierFromName(current.name) ? kpiIdentifierFromName(data.value) : current.code }))} placeholder="e.g. Monthly Policy Renewal Rate" /></Field>
-      <Field label="KPI code" required hint="2–80 letters, digits, underscores or hyphens; start with a letter." className="content-start"><Input value={form.code} maxLength={80} onChange={(_, data) => change("code", data.value.toUpperCase())} placeholder="e.g. RENEWAL_RATE" /></Field>
+      <Field label="KPI name" required className="content-start"><Input value={form.name} maxLength={160} onChange={(_, data) => setForm((current) => ({ ...current, name: data.value, code: !current.code || current.code === kpiNumericCodeFromName(current.name) ? kpiNumericCodeFromName(data.value) : current.code }))} placeholder="e.g. Monthly Policy Renewal Rate" /></Field>
+      <Field label="KPI code" required hint="Five digits are generated from the name. You can edit them if this code is already in use." className="content-start"><Input value={form.code} maxLength={5} inputMode="numeric" onChange={(_, data) => change("code", data.value.replace(/\D/g, "").slice(0, 5))} placeholder="12345" /></Field>
       <Field label="Category" required className="content-start"><Input value={form.category} maxLength={100} onChange={(_, data) => change("category", data.value)} placeholder="e.g. Sales" /></Field>
       <Field label="Strategic objective or purpose" className="content-start"><Input value={form.strategicObjective ?? ""} onChange={(_, data) => change("strategicObjective", data.value)} /></Field>
       <Field label="Description" className="content-start md:col-span-2"><Textarea value={form.description ?? ""} onChange={(_, data) => change("description", data.value)} rows={3} placeholder="What does this KPI measure, and why?" /></Field>

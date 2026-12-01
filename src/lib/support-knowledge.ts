@@ -7,20 +7,20 @@ export type SupportPage = {
 }
 
 export const SUPPORT_PAGES: SupportPage[] = [
-  { title: "My profile", url: "/dashboard/me/profile", hint: "Name, photo, and contact details", keywords: ["profile", "photo", "name", "contact", "me"], audience: "self" },
-  { title: "My attendance", url: "/dashboard/attendance/attendance-history", hint: "Today’s punches and timesheet", keywords: ["attendance", "punch", "clock", "clock-in", "timesheet", "today"], audience: "self" },
-  { title: "My leave", url: "/dashboard/me/leave/requests", hint: "Request leave and see balances", keywords: ["leave", "holiday", "vacation", "balance", "time off", "off"], audience: "self" },
-  { title: "My payroll", url: "/dashboard/me/finance/payroll", hint: "Your own payslips and salary details", keywords: ["payslip", "payslips", "salary", "wage", "my payroll"], audience: "self" },
-  { title: "My probation", url: "/dashboard/me/probation", hint: "Your confirmation case", keywords: ["probation", "confirmation"], audience: "self" },
-  { title: "My field", url: "/dashboard/me/field/visits", hint: "Visits, plans, and follow-ups", keywords: ["field", "visit", "customer"], audience: "self" },
-  { title: "My finance", url: "/dashboard/me/finance/payroll", hint: "Your loans, advances, and payslips", keywords: ["advance", "loan", "finance"], audience: "self" },
-  { title: "My activities", url: "/dashboard/me/activities/today", hint: "Daily activity reports", keywords: ["activity", "daily report"], audience: "self" },
-  { title: "My movements", url: "/dashboard/me/movements", hint: "Transfers and role changes", keywords: ["movement", "transfer"], audience: "self" },
-  { title: "My team", url: "/dashboard/me/team/overview", hint: "People who report to you", keywords: ["team", "direct reports"], audience: "self" },
-  { title: "My requests", url: "/dashboard/me/requests/actions", hint: "Approvals waiting on you", keywords: ["request", "approval", "pending"], audience: "self" },
-  { title: "Onboarding", url: "/dashboard/me/onboarding", hint: "Your joining checklist", keywords: ["onboarding", "joining", "new hire"], audience: "self" },
-  { title: "My contracts", url: "/dashboard/me/contracts", hint: "View and sign your employment contracts", keywords: ["contract", "sign", "employment"], audience: "self" },
-  { title: "Offboarding", url: "/dashboard/me/offboarding", hint: "Your exit checklist", keywords: ["offboarding", "exit", "resign"], audience: "self" },
+  { title: "My Employee Profile", url: "/dashboard/me/profile", hint: "Name, photo, and contact details", keywords: ["profile", "photo", "name", "contact", "me"], audience: "self" },
+  { title: "My Attendance History", url: "/dashboard/attendance/attendance-history", hint: "Today’s punches and timesheet", keywords: ["attendance", "punch", "clock", "clock-in", "timesheet", "today"], audience: "self" },
+  { title: "My Leave Requests", url: "/dashboard/me/leave/requests", hint: "Request leave and see balances", keywords: ["leave", "holiday", "vacation", "balance", "time off", "off"], audience: "self" },
+  { title: "My Payroll", url: "/dashboard/me/finance/payroll", hint: "Your own payslips and salary details", keywords: ["payslip", "payslips", "salary", "wage", "my payroll"], audience: "self" },
+  { title: "My Probation", url: "/dashboard/me/probation", hint: "Your confirmation case", keywords: ["probation", "confirmation"], audience: "self" },
+  { title: "My Field Visits", url: "/dashboard/me/field/visits", hint: "Visits, plans, and follow-ups", keywords: ["field", "visit", "customer"], audience: "self" },
+  { title: "My Finance", url: "/dashboard/me/finance/payroll", hint: "Your loans, advances, and payslips", keywords: ["advance", "loan", "finance"], audience: "self" },
+  { title: "My Activities", url: "/dashboard/me/activities/today", hint: "Daily activity reports", keywords: ["activity", "daily report"], audience: "self" },
+  { title: "My Movements", url: "/dashboard/me/movements", hint: "Transfers and role changes", keywords: ["movement", "transfer"], audience: "self" },
+  { title: "My Team Overview", url: "/dashboard/me/team/overview", hint: "People who report to you", keywords: ["team", "direct reports"], audience: "self" },
+  { title: "Requests Awaiting My Action", url: "/dashboard/me/requests/actions", hint: "Approvals waiting on you", keywords: ["request", "approval", "pending"], audience: "self" },
+  { title: "My Onboarding", url: "/dashboard/me/onboarding", hint: "Your joining checklist", keywords: ["onboarding", "joining", "new hire"], audience: "self" },
+  { title: "My Contracts", url: "/dashboard/me/contracts", hint: "View and sign your employment contracts", keywords: ["contract", "sign", "employment"], audience: "self" },
+  { title: "My Offboarding", url: "/dashboard/me/offboarding", hint: "Your exit checklist", keywords: ["offboarding", "exit", "resign"], audience: "self" },
   { title: "Settings", url: "/dashboard/settings", hint: "Password, two-factor, devices, and notification preferences", keywords: ["settings", "password", "2fa", "two-factor", "mfa", "device", "notification", "alert"] },
   { title: "Help", url: "/dashboard/help", hint: "Shortcuts and pages you can open", keywords: ["help", "shortcut"] },
   { title: "Branches", url: "/dashboard/branches", hint: "Company branch locations", keywords: ["branch", "branches", "location", "office"] },
@@ -34,7 +34,7 @@ export const SUPPORT_PAGES: SupportPage[] = [
   { title: "Probation", url: "/dashboard/probation/overview", hint: "Confirmation cases and policies", keywords: ["probation", "confirmation"] },
   { title: "Field", url: "/dashboard/field/overview", hint: "Visits, map, and parties", keywords: ["field", "visit", "map"] },
   { title: "Finance", url: "/dashboard/finance/overview", hint: "Products, applications, and accounts", keywords: ["finance", "loan", "advance"] },
-  { title: "Activities", url: "/dashboard/activities/overview", hint: "Team reports and reviews", keywords: ["activity", "report"] },
+  { title: "Team activities", url: "/dashboard/activities/team", hint: "Review team daily activity reports", keywords: ["activity", "report"] },
   { title: "Movements", url: "/dashboard/movements/overview", hint: "Transfers and promotions", keywords: ["movement", "transfer", "promotion"] },
   { title: "Cost centers", url: "/dashboard/structure/cost-centers", hint: "Where spend is assigned", keywords: ["cost", "center", "structure"] },
   { title: "Grades", url: "/dashboard/structure/grades", hint: "Pay grades and ranks", keywords: ["grade", "structure"] },
@@ -188,7 +188,7 @@ export function localSupportAnswer(
     if (pages.length === 1) {
       return formatSupportMatch(pages)
     }
-    const payrollMix = pages.some((page) => page.title === "Payroll") && pages.some((page) => page.title === "My payroll")
+    const payrollMix = pages.some((page) => page.url === "/dashboard/operations/payroll") && pages.some((page) => page.url === "/dashboard/me/finance/payroll")
     return formatSupportMatch(
       pages,
       payrollMix

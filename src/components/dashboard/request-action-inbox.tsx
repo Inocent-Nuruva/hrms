@@ -373,7 +373,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
             {selected ? <StatusChip value={displayStatus} /> : null}
           </header>
           {selected ? <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4"><div className="flex flex-col gap-4">
-              <section className="overflow-hidden rounded-xl border border-primary/20 bg-card">
+              <section className="overflow-hidden rounded-lg border border-primary/20 bg-card">
                 <div className="flex flex-col gap-4 bg-primary/5 p-5 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex min-w-0 gap-3">
                     <Avatar name={subject?.name} image={subject?.photoUrl ? { src: subject.photoUrl } : undefined} color="brand" size={48} />
@@ -398,14 +398,14 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
                   </div>
                 </dl>
               </section>
-              {!isOpenAction(selected) ? <div className={cn("flex items-start gap-3 rounded-xl border p-4", selectedStatus.toUpperCase() === "CANCELLED" ? "border-slate-200 bg-slate-50" : "border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10")}>
+              {!isOpenAction(selected) ? <div className={cn("flex items-start gap-3 rounded-lg border p-4", selectedStatus.toUpperCase() === "CANCELLED" ? "border-slate-200 bg-slate-50" : "border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10")}>
                 {selectedStatus.toUpperCase() === "CANCELLED" ? <DismissCircle20Regular aria-hidden className="mt-0.5 shrink-0 text-slate-500" /> : <CheckmarkCircle20Regular aria-hidden className="mt-0.5 shrink-0 text-emerald-600" />}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{selectedStatus.toUpperCase() === "CANCELLED" ? "Closed" : "Completed"}{formatDate(selected.completedAt ?? selected.completed_at) !== "—" ? ` on ${formatDate(selected.completedAt ?? selected.completed_at)}` : ""}</p>
                   <p className="mt-0.5 text-sm text-muted-foreground">No further action is needed. The details below are kept for reference.</p>
                 </div>
               </div> : null}
-              {!requiresDetailedReview ? <section className="rounded-xl border bg-muted/20 p-4">
+              {!requiresDetailedReview ? <section className="rounded-lg border bg-muted/20 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <h4 className="text-xs font-semibold text-primary">{isOpenAction(selected) ? "Required action" : "Completed / closed action"}</h4>
@@ -420,7 +420,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
                 </dl> : null}
               </section> : null}
               {reference?.type === "LEAVE_REQUEST" && reference.requestId ? <LeaveReviewContext token={readStoredSessionTokens().accessToken ?? null} leaveRequestId={reference.requestId} /> : null}
-              {requiresDetailedReview ? <section className="overflow-hidden rounded-xl border bg-card">
+              {requiresDetailedReview ? <section className="overflow-hidden rounded-lg border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
                   <div>
                     <h4 className="font-semibold">Submitted onboarding sections</h4>

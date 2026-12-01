@@ -2,14 +2,7 @@
 
 import * as React from "react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { FluentSelect, type FluentSelectOption } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
@@ -77,14 +70,25 @@ export function OnboardingTaskReassignDialog({
   const hasChanges = Object.keys(payload).length > 0
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogPopup from="bottom" className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Reassign task</DialogTitle>
-          <DialogDescription>
-            {target?.title ? `“${target.title}” — ` : ""}change who owns this task or when it is due. The new owner is notified.
-          </DialogDescription>
-        </DialogHeader>
+    <AppDrawer
+      open={target !== null}
+      onOpenChange={(open) => (!open ? onClose() : undefined)}
+      size="sm"
+      title="Reassign task"
+      description={`${target?.title ? `“${target.title}” — ` : ""}change who owns this task or when it is due. The new owner is notified.`}
+      busy={saving}
+      dirty={hasChanges}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={saving || !hasChanges} onClick={() => onSubmit(payload)}>
+            {saving ? "Saving…" : "Reassign"}
+          </Button>
+        </>
+      }
+    >
         <div className="grid gap-4">
           <FluentSelect
             label="Department"
@@ -105,15 +109,6 @@ export function OnboardingTaskReassignDialog({
             <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
           </label>
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={saving || !hasChanges} onClick={() => onSubmit(payload)}>
-            {saving ? "Saving…" : "Reassign"}
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }

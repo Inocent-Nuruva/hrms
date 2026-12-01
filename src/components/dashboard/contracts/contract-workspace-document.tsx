@@ -586,7 +586,7 @@ export function ContractWorkspaceDocument({
       )}
       {contract.status === "PENDING_VERIFICATION" && contract.canManage ? (
         contract.can_view_document ? (
-          <section className="grid gap-4 rounded-xl border border-sky-200 bg-sky-50/40 p-4 shadow-xs">
+          <section className="grid gap-4 rounded-lg border border-sky-200 bg-sky-50/40 p-4">
             <div className="flex items-start gap-3">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
                 <ShieldCheck className="size-5" aria-hidden />

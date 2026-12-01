@@ -2,7 +2,8 @@
 
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import * as React from "react"
-import { PlusIcon, RefreshCwIcon, TrashIcon } from "lucide-react"
+import { PlusIcon, RefreshCwIcon, ScaleIcon, TrashIcon } from "lucide-react"
+import { Gavel20Regular } from "@fluentui/react-icons"
 
 import { fluentForm } from "@/components/ui/fluent-dialog-service"
 import { Button } from "@/components/ui/button"
@@ -10,7 +11,8 @@ import { Input } from "@/components/ui/input"
 import { DateInput } from "@/components/ui/date-input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FluentSelect } from "@/components/ui/fluent-select"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Textarea } from "@/components/ui/textarea"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { listLeaveTypes, type AdminRecord } from "@/lib/admin-api"
@@ -226,8 +228,9 @@ export function LeaveStatutoryView() {
   )
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6">
-      <PageHeader
+    <PageShell>
+      <PageShellHeader
+        icon={Gavel20Regular}
         title="Statutory leave rules"
         description="Jurisdiction rules (e.g. Tanzania Mainland, Zanzibar) that company policies may add to but never go below. A rule set applies only after HR/legal record the legal sources they verified and activate it."
         actions={
@@ -242,7 +245,9 @@ export function LeaveStatutoryView() {
             ) : null}
           </div>
         }
+        stats={loaded ? [{ label: "Rule sets", value: sets.length }] : undefined}
       />
+      <PageShellBody className="space-y-6">
 
       {settings ? (
         <section className="space-y-3 rounded-lg border border-border p-4">
@@ -351,10 +356,10 @@ export function LeaveStatutoryView() {
                     size="sm"
                     disabled={busy || (!set.is_test_configuration && set.verification_status !== "verified")}
                     title={!set.is_test_configuration && set.verification_status !== "verified" ? "Record a legal verification first" : undefined}
-                    onClick={() => {
-                      const from = window.prompt("Effective from (YYYY-MM-DD)", new Date().toISOString().slice(0, 10))
-                      if (!from) return
-                      void run("Rule set activated", () => activateStatutoryRuleSet(token(), set.id, { effective_from: from }))
+                    onClick={async () => {
+                      const result = await fluentForm([{ name: "effective_from", label: "Effective from", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) }], { title: "Activate rule set", confirmLabel: "Activate" })
+                      if (!result) return
+                      void run("Rule set activated", () => activateStatutoryRuleSet(token(), set.id, { effective_from: result.effective_from }))
                     }}
                   >
                     Activate
@@ -372,9 +377,27 @@ export function LeaveStatutoryView() {
         </div>
       </section>
 
+      <AppDrawer
+        open={draft !== null}
+        onOpenChange={(open) => {
+          if (!open) setDraft(null)
+        }}
+        size="lg"
+        busy={busy}
+        icon={<ScaleIcon />}
+        title={draft?.id ? "Edit draft rule set" : "New statutory rule set"}
+        description="Jurisdiction, legal references and the statutory minimums this rule set enforces."
+        footer={
+          draft ? (
+            <>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
+              <Button size="sm" disabled={busy || !draft.name.trim()} onClick={() => void saveDraft()}>Save draft</Button>
+            </>
+          ) : null
+        }
+      >
       {draft ? (
-        <section className="space-y-4 rounded-lg border-2 border-primary/40 p-4" aria-label="Statutory rule set editor">
-          <h2 className="text-base font-semibold">{draft.id ? "Edit draft rule set" : "New statutory rule set"}</h2>
+        <section className="space-y-4" aria-label="Statutory rule set editor">
           <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             Enter only values confirmed against the current legislation, and cite the source. Saving resets any earlier verification.
           </p>
@@ -546,12 +569,9 @@ export function LeaveStatutoryView() {
             <span className="font-medium">Change reason</span>
             <Textarea value={draft.change_reason} onChange={(event) => setDraft({ ...draft, change_reason: event.target.value })} />
           </label>
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy || !draft.name.trim()} onClick={() => void saveDraft()}>Save draft</Button>
-            <Button size="sm" variant="outline" onClick={() => setDraft(null)}>Close</Button>
-          </div>
         </section>
       ) : null}
+      </AppDrawer>
 
       {canManage ? (
         <section className="space-y-3 rounded-lg border border-border p-4">
@@ -614,6 +634,7 @@ export function LeaveStatutoryView() {
           ) : null}
         </section>
       ) : null}
-    </div>
+      </PageShellBody>
+    </PageShell>
   )
 }

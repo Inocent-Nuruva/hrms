@@ -36,6 +36,7 @@ export function ForgotPasswordForm({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (loading) return
     setFieldError(null)
     const normalized = email.trim().toLowerCase()
     if (!normalized || !isValidEmail(normalized)) {
@@ -47,7 +48,7 @@ export function ForgotPasswordForm({
 
   if (success) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4" role="status">
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-3 text-[12px] leading-relaxed text-emerald-900 dark:text-emerald-100">
           {success}
         </div>
@@ -69,12 +70,14 @@ export function ForgotPasswordForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="forgot-email" className="text-xs font-medium">
-          Email
+          Work email (required)
         </Label>
         <div className="relative">
           <MailIcon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="forgot-email"
+            aria-invalid={Boolean(fieldError)}
+            aria-describedby={fieldError ? "forgot-email-error" : undefined}
             type="email"
             autoComplete="email"
             value={email}
@@ -91,6 +94,7 @@ export function ForgotPasswordForm({
 
       {fieldError ? (
         <p
+          id="forgot-email-error"
           className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-700 dark:text-rose-300"
           role="alert"
         >

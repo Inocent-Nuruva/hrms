@@ -2,22 +2,29 @@
 import { onboardingActionMessage } from "@/lib/onboarding-action-feedback"
 import { OnboardingEmployeeMessages } from "./onboarding-workspace-collaboration"
 import { Card, CardHeader, Text, Button as FluentButton } from "@fluentui/react-components"
-import { DocumentPdf20Regular, Signature20Regular } from "@fluentui/react-icons"
+import {
+  ArrowClockwise20Regular,
+  CheckmarkCircle16Regular,
+  ClipboardTaskList16Regular,
+  DataTrending16Regular,
+  DocumentPdf20Regular,
+  Flag16Regular,
+  PersonAvailable20Regular,
+  Signature20Regular,
+} from "@fluentui/react-icons"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import { Textarea } from "@/components/ui/textarea"
 import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { CheckIcon, PaperclipIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon, PaperclipIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
-  CompactStatStrip,
   CycleRail,
-  HeroBand,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   asRecord,
   asRecordArray,
@@ -324,52 +331,59 @@ export function OnboardingSelfView() {
   )
 
   return (
-    <section className="w-full min-w-0 space-y-4">
-      <TalentDoodleSprites />
-      <HeroBand
-        variant="dashboard"
-        eyebrow="My onboarding"
-        title={
-          selected
-            ? readString(selected, ["title", "workflow_name", "workflowName"], "Your joining checklist")
-            : "Nothing to complete"
-        }
-        description={
-          selected
-            ? "Acknowledge your offer, finish the tasks assigned to you, and attach anything HR still needs."
-            : "When HR starts your onboarding, the checklist and documents will show up here."
-        }
-        actions={
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/30 bg-white/10 px-3 text-sm font-medium text-white transition hover:bg-white/20 hover:text-white disabled:opacity-60"
-            onClick={() => void load()}
-            disabled={mounted ? loading : undefined}
-          >
-            {mounted && loading ? (
-              <FluentLoadingIndicator className="size-4 animate-spin" />
-            ) : (
-              <RefreshCwIcon className="size-4" />
-            )}
-            Refresh
-          </button>
-        }
-      />
-
+    <SelfServicePage
+      icon={PersonAvailable20Regular}
+      title="My onboarding"
+      description={
+        selected
+          ? "Acknowledge your offer, finish the tasks assigned to you, and attach anything HR still needs."
+          : "When HR starts your onboarding, the checklist and documents will show up here."
+      }
+      badges={selected ? <StatusChip value={statusOf(selected)} /> : null}
+      actions={
+        <FluentButton
+          appearance="secondary"
+          icon={mounted && loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
+          onClick={() => void load()}
+          disabled={mounted ? loading : undefined}
+        >
+          Refresh
+        </FluentButton>
+      }
+      facts={
+        selected
+          ? [
+              {
+                icon: <ClipboardTaskList16Regular />,
+                label: "Checklist",
+                value: readString(selected, ["title", "workflow_name", "workflowName"], "Your joining checklist"),
+              },
+              { icon: <Flag16Regular />, label: "Status", value: loading ? "…" : prettify(statusOf(selected)) },
+              { icon: <CheckmarkCircle16Regular />, label: "Tasks done", value: loading ? "…" : `${doneCount}/${tasks.length}` },
+              {
+                icon: <DataTrending16Regular />,
+                label: "Progress",
+                value: loading ? "…" : percent !== null ? `${Math.round(percent)}%` : "—",
+              },
+            ]
+          : undefined
+      }
+    >
+    <div className="flex w-full min-w-0 flex-col gap-6">
       {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
       {selected && Number(rowId(selected)) > 0 ? <OnboardingEmployeeMessages key={rowId(selected)} token={token()} requestId={Number(rowId(selected))} /> : null}
-      {selected ? <div className="grid gap-3 md:grid-cols-3">
+      {selected ? <div className="grid gap-4 md:grid-cols-3">
         <Card><CardHeader header={<Text weight="semibold">Your actions</Text>} description={`${actionableTasks.length} tasks ready for you`} /><p className="text-sm">{needsAck(selected) ? "Acknowledge your onboarding request. " : ""}{contracts.some((contract) => readString(contract, ["status"]) === "PENDING_EMPLOYEE_SIGNATURE") ? "A contract is awaiting your signature. " : ""}{returnedDetailSections.length ? `${returnedDetailSections.length} sections need correction.` : "Approved sections do not need to be reviewed again."}</p><FluentButton onClick={() => setTaskFilter("actions")}>Show my actionable tasks</FluentButton></Card>
         <Card><CardHeader header={<Text weight="semibold">Waiting on your company or workflow</Text>} description={`${waitingTasks.length} tasks not yet actionable for you`} /><p className="text-sm">Some work belongs to another team or waits for an earlier step. HR manages activation after all mandatory checks pass.</p><FluentButton onClick={() => setTaskFilter("waiting")}>Show waiting tasks</FluentButton></Card>
         <Card><CardHeader header={<Text weight="semibold">Completed</Text>} description={`${doneCount} checklist tasks completed`} /><p className="text-sm">{statusOf(selected) === "COMPLETED" ? "Your onboarding has been finalized. Any optional work remains separate." : "Completed tasks stay here for reference."}</p><FluentButton onClick={() => setTaskFilter("completed")}>Show completed tasks</FluentButton></Card>
       </div> : null}
       {returnedDetailSections.length > 0 ? (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
           <p className="text-sm font-semibold">HR returned some details for correction</p>
           <p className="mt-1 text-xs opacity-80">
             Update the sections below, then submit the registration form again for review.
@@ -401,11 +415,11 @@ export function OnboardingSelfView() {
           </button>
         </div>
       ) : employeeDetailsReview.status === "submitted" || employeeDetailsReview.status === "in_review" ? (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
           Your employee details are with HR for review. Other work follows the configured workflow.
         </div>
       ) : employeeDetailsReview.status === "approved" ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
           HR verified your employee details. You do not need to resubmit approved sections.
         </div>
       ) : null}
@@ -437,32 +451,15 @@ export function OnboardingSelfView() {
       <AnimatePresence mode="wait">
         <motion.div
           key={rowId(selected) || "empty"}
-          className="w-full min-w-0 space-y-4"
+          className="flex w-full min-w-0 flex-col gap-6"
           {...motionProps}
           transition={{ duration: 0.22 }}
         >
           {selected ? (
             <>
-              <CompactStatStrip
-                items={[
-                  {
-                    label: "Status",
-                    value: loading ? "…" : prettify(statusOf(selected)),
-                  },
-                  {
-                    label: "Tasks done",
-                    value: loading ? "…" : `${doneCount}/${tasks.length}`,
-                  },
-                  {
-                    label: "Progress",
-                    value: loading ? "…" : percent !== null ? `${Math.round(percent)}%` : "—",
-                  },
-                ]}
-              />
-
               <CycleRail steps={STEPS} current={statusOf(selected)} />
 
-              {contracts.length ? <section className="w-full border-y border-border py-4">
+              {contracts.length ? <section className="w-full rounded-lg border border-border bg-card p-4">
                 <h2 className="text-sm font-semibold">Employment contract</h2>
                 {contracts.map((contract) => <div key={rowId(contract)} className="mt-3 border-t pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -477,10 +474,10 @@ export function OnboardingSelfView() {
                 </div>)}
               </section> : null}
 
-              <div className="w-full overflow-hidden rounded-xl border border-border bg-card">
+              <div className="w-full overflow-hidden rounded-lg border border-border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">Your tasks</p>
+                    <h2 className="text-sm font-semibold text-foreground">Your tasks</h2>
                     <p className="text-xs text-muted-foreground">
                       Started{" "}
                       {formatDate(
@@ -548,9 +545,9 @@ export function OnboardingSelfView() {
                 )}
               </div>
 
-              <div className="w-full overflow-hidden rounded-xl border border-border bg-card">
+              <div className="w-full overflow-hidden rounded-lg border border-border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
-                  <p className="text-sm font-semibold text-foreground">Documents</p>
+                  <h2 className="text-sm font-semibold text-foreground">Documents</h2>
                   <div className="flex items-center gap-2">
                   <FluentSelect
                     ariaLabel="Document type"
@@ -616,7 +613,7 @@ export function OnboardingSelfView() {
               </div>
 
               {needsAck(selected) ? (
-                <div className="w-full space-y-3 overflow-hidden rounded-xl border border-border bg-card px-4 py-4">
+                <div className="w-full space-y-3 overflow-hidden rounded-lg border border-border bg-card px-4 py-4">
                   <h2 className="text-sm font-semibold">Acknowledge</h2>
                   {readString(selected, ["acknowledgement_required_version"]).trim() ? (
                     <p className="text-xs text-muted-foreground">You are acknowledging version {readString(selected, ["acknowledgement_required_version"])}</p>
@@ -659,17 +656,18 @@ export function OnboardingSelfView() {
               ) : null}
             </>
           ) : loading ? (
-            <div className="flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-border bg-card px-4 py-10 text-sm text-muted-foreground">
+            <div className="flex w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-border bg-card px-4 py-10 text-sm text-muted-foreground">
               <FluentLoadingIndicator className="size-4 animate-spin" />
               Loading your onboarding...
             </div>
           ) : (
-            <div className="w-full overflow-hidden rounded-xl border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+            <div className="w-full overflow-hidden rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
               No onboarding request is assigned to you yet. If you just joined, give HR a moment — or refresh.
             </div>
           )}
         </motion.div>
       </AnimatePresence>
-    </section>
+    </div>
+    </SelfServicePage>
   )
 }

@@ -13,18 +13,20 @@ import * as React from "react"
 import Link from "next/link"
 import {
   Button as FluentButton,
-  Card as FluentCard,
-  Text as FluentText,
 } from "@fluentui/react-components"
 import {
   Add20Regular,
+  AlertUrgent16Regular,
   ArrowClockwise20Regular,
+  CalendarToday16Regular,
+  Location20Regular,
+  LocationArrow16Regular,
+  VehicleCar20Regular,
 } from "@fluentui/react-icons"
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   formatDate,
   inputClass,
@@ -36,14 +38,8 @@ import {
   secondaryButtonClass,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 import {
   uploadMyFieldAttachment,
   downloadFieldAttachment,
@@ -613,97 +609,83 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
   }
 
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      <header className="flex min-w-0 flex-col gap-3 border-b border-border/60 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">My field work</p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">
-            {activeTab === "visits" ? "Visits" : activeTab === "plans" ? "Visit plans" : "Follow-ups"}
-          </h1>
-          {activeTab !== "visits" ? (
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              {activeTab === "plans"
-                ? "Plan upcoming site visits and submit your plan for review."
-                : "Keep track of actions due after your visits and record them as complete."}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {activeTab === "visits" ? (
-            <FluentButton
-              appearance="primary"
-              icon={<Add20Regular />}
-              onClick={() => {
-                setCreateMode("unplanned")
-                setForm({ visit_type: "CUSTOMER_VISIT", visit_date: localDate() })
-                setCreateOpen(true)
-              }}
-            >
-              Unplanned visit
-            </FluentButton>
-          ) : activeTab === "plans" ? (
-            <FluentButton
-              appearance="primary"
-              icon={<Add20Regular />}
-              onClick={() => {
-                setCreateMode("plan")
-                setAdditionalVisits([])
-                setForm({ visit_type: "CUSTOMER_VISIT", visit_date: localDate() })
-                setCreateOpen(true)
-              }}
-            >
-              New plan
-            </FluentButton>
-          ) : (
-            <FluentButton
-              appearance="primary"
-              icon={<Add20Regular />}
-              onClick={() => {
-                setCreateMode("follow-up")
-                setForm({
-                  due_date: localDate(),
-                  field_visit_id: visits[0] ? rowId(visits[0]) : "",
-                  action: "",
-                })
-                setFormError(null)
-                setCreateOpen(true)
-              }}
-            >
-              New follow-up
-            </FluentButton>
-          )}
+    <SelfServicePage
+      icon={Location20Regular}
+      idPrefix="me-field"
+      title={activeTab === "visits" ? "My Field Visits" : activeTab === "plans" ? "My Field Plans" : "My Field Follow-ups"}
+      description={
+        activeTab === "visits"
+          ? "Your scheduled and unplanned field visits."
+          : activeTab === "plans"
+            ? "Plan upcoming site visits and submit your plan for review."
+            : "Keep track of actions due after your visits and record them as complete."
+      }
+      facts={
+        activeTab === "visits"
+          ? [
+              { icon: <CalendarToday16Regular />, label: "Today", value: String(visits.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === today).length), hint: "Scheduled field visits" },
+              { icon: <LocationArrow16Regular />, label: "In progress", value: String(visits.filter((visit) => readString(visit, ["status"], "") === "CHECKED_IN").length), hint: "Visits checked in" },
+              { icon: <AlertUrgent16Regular />, label: "Due or overdue", value: String(followUps.filter((item) => readString(item, ["status"], "") === "OPEN" && String(item.dueDate ?? item.due_date ?? "").slice(0, 10) <= today).length), hint: "Follow-ups requiring attention" },
+            ]
+          : undefined
+      }
+      actions={
+        <>
+        {activeTab === "visits" ? (
           <FluentButton
-            appearance="subtle"
-            icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
-            onClick={() => void load()}
-            disabled={loading}
+            appearance="primary"
+            icon={<Add20Regular />}
+            onClick={() => {
+              setCreateMode("unplanned")
+              setForm({ visit_type: "CUSTOMER_VISIT", visit_date: localDate() })
+              setCreateOpen(true)
+            }}
           >
-            Refresh
+            Unplanned visit
           </FluentButton>
-        </div>
-      </header>
-
-      {activeTab === "visits" ? (
-        <div className="grid gap-2 sm:grid-cols-3">
-          {[
-            { label: "Today", value: visits.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === today).length, hint: "Scheduled field visits" },
-            { label: "In progress", value: visits.filter((visit) => readString(visit, ["status"], "") === "CHECKED_IN").length, hint: "Visits checked in" },
-            { label: "Due or overdue", value: followUps.filter((item) => readString(item, ["status"], "") === "OPEN" && String(item.dueDate ?? item.due_date ?? "").slice(0, 10) <= today).length, hint: "Follow-ups requiring attention" },
-          ].map((metric) => (
-            <FluentCard key={metric.label} appearance="outline" className="flex min-w-0 items-center justify-between gap-3 !rounded-lg !px-3 !py-2.5">
-              <div className="min-w-0">
-                <FluentText size={200} weight="semibold" className="block uppercase tracking-wide text-muted-foreground">
-                  {metric.label}
-                </FluentText>
-                <p className="mt-0.5 text-xs text-muted-foreground">{metric.hint}</p>
-              </div>
-              <span className="text-2xl font-semibold tabular-nums text-foreground">{metric.value}</span>
-            </FluentCard>
-          ))}
-        </div>
-      ) : null}
-
+        ) : activeTab === "plans" ? (
+          <FluentButton
+            appearance="primary"
+            icon={<Add20Regular />}
+            onClick={() => {
+              setCreateMode("plan")
+              setAdditionalVisits([])
+              setForm({ visit_type: "CUSTOMER_VISIT", visit_date: localDate() })
+              setCreateOpen(true)
+            }}
+          >
+            New plan
+          </FluentButton>
+        ) : (
+          <FluentButton
+            appearance="primary"
+            icon={<Add20Regular />}
+            onClick={() => {
+              setCreateMode("follow-up")
+              setForm({
+                due_date: localDate(),
+                field_visit_id: visits[0] ? rowId(visits[0]) : "",
+                action: "",
+              })
+              setFormError(null)
+              setCreateOpen(true)
+            }}
+          >
+            New follow-up
+          </FluentButton>
+        )}
+        <FluentButton
+          appearance="subtle"
+          icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwise20Regular />}
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          Refresh
+        </FluentButton>
+        </>
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-4">
       {notice ? <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800 dark:bg-amber-950/20">{notice}</div> : null}
       {activeTab === "visits" && attendanceToday ? <div className="rounded-lg border bg-card px-3 py-2 text-sm"><strong>Attendance today:</strong> {(() => { const flags = (attendanceToday.action_flags ?? attendanceToday.actionFlags) as AdminRecord | undefined; if (flags?.can_check_out === true || flags?.canCheckOut === true) return "A check-in is recorded or awaiting review."; if (flags?.can_check_in === true || flags?.canCheckIn === true) return "No attendance check-in recorded yet."; return readString(attendanceToday, ["attendance_status", "attendanceStatus", "status"], "See attendance for details.") })()} <Link className="text-primary underline" href="/dashboard/attendance/attendance-history">Open attendance</Link></div> : null}
       {activeTab === "visits" ? <div className="flex flex-wrap gap-2" aria-label="Visit date range">{(["today", "week", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setRange(item)} className={range === item ? primaryButtonClass : secondaryButtonClass}>{item === "week" ? "Next 7 days" : prettify(item)}</button>)}</div> : null}
@@ -734,10 +716,9 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
           frameClassName="!border-0 !bg-transparent !shadow-none"
           storageKey={`me-field-${activeTab}`}
         />
+      </div>
 
-      <Dialog open={Boolean(detail)} onOpenChange={(open) => { if (!open) setDetail(null) }}>
-        <DialogPopup className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader><DialogTitle>{detail ? readString(detail, ["visitName", "visit_name", "purpose"], "Field visit") : "Field visit"}</DialogTitle><DialogDescription>Visit schedule, outcome and attendance events.</DialogDescription></DialogHeader>
+      <AppDrawer open={Boolean(detail)} onOpenChange={(open) => { if (!open) setDetail(null) }} size="md" icon={<Location20Regular />} title={detail ? readString(detail, ["visitName", "visit_name", "purpose"], "Field visit") : "Field visit"} description="Visit schedule, outcome and attendance events.">
           {detail ? <div className="space-y-3 text-sm">
             <p><strong>Status:</strong> {prettify(readString(detail, ["status"], ""))} &nbsp; <strong>Date:</strong> {formatDate(detail.visitDate ?? detail.visit_date)}</p>
             <p><strong>Purpose:</strong> {readString(detail, ["purpose"], "-")}</p>
@@ -756,19 +737,27 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
               {readString(event, ["attendanceSyncStatus", "attendance_sync_status"], "") === "FAILED" ? <button type="button" className={actionButtonClass} onClick={() => { const token = readStoredToken(); const type = readString(event, ["eventType", "event_type"], "") as "CHECK_IN" | "CHECK_OUT"; if (!token || !rowId(detail)) return; void retryMyFieldAttendance(token, rowId(detail), type).then(async (result) => { const value = result as AdminRecord; setNotice(String(value.message ?? "Attendance retry completed.")); setDetail(await getMyFieldVisit(token, rowId(detail))); await load() }).catch((err) => toast.error(err instanceof Error ? err.message : "Attendance retry failed.")) }}>Retry attendance</button> : null}
             </div>)}
           </div> : null}
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog open={Boolean(route)} onOpenChange={(open) => { if (!open) setRoute(null) }}><DialogPopup className="max-w-xl"><DialogHeader><DialogTitle>Suggested visit order</DialogTitle><DialogDescription>{route ? readString(route, ["method"], "") : ""}</DialogDescription></DialogHeader><div className="space-y-2 text-sm">{(Array.isArray(route?.stops) ? route.stops as AdminRecord[] : []).map((stop, index) => <p key={rowId(stop)}>{index + 1}. {readString(stop, ["name"], "Visit")} {stop.distance_from_previous_km != null ? `- ${stop.distance_from_previous_km} km from previous stop` : "- starting stop"}</p>)}{(Array.isArray(route?.missing_locations) ? route.missing_locations as AdminRecord[] : []).map((stop) => <p key={rowId(stop)}>No coordinates: {readString(stop, ["name"], "Visit")}</p>)}</div></DialogPopup></Dialog>
+      <AppDrawer open={Boolean(route)} onOpenChange={(open) => { if (!open) setRoute(null) }} size="md" icon={<VehicleCar20Regular />} title="Suggested visit order" description={route ? readString(route, ["method"], "") : ""}><div className="space-y-2 text-sm">{(Array.isArray(route?.stops) ? route.stops as AdminRecord[] : []).map((stop, index) => <p key={rowId(stop)}>{index + 1}. {readString(stop, ["name"], "Visit")} {stop.distance_from_previous_km != null ? `- ${stop.distance_from_previous_km} km from previous stop` : "- starting stop"}</p>)}{(Array.isArray(route?.missing_locations) ? route.missing_locations as AdminRecord[] : []).map((stop) => <p key={rowId(stop)}>No coordinates: {readString(stop, ["name"], "Visit")}</p>)}</div></AppDrawer>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-h-[90vh] max-w-xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {createMode === "plan" ? (form.plan_id ? "Edit visit plan" : "New visit plan") : createMode === "repeat-plan" ? "Repeat weekly" : createMode === "unplanned" ? "Unplanned visit" : createMode === "disposition" ? "Update visit status" : createMode === "checkout-correction" ? "Request checkout correction" : createMode === "revise-outcome" ? "Revise returned visit" : createMode === "checkin-exception" ? "Check in with GPS exception" : createMode === "expense" ? "Visit expense" : createMode === "opportunity" ? "Record opportunity" : createMode === "evidence" ? "Visit evidence" : createMode === "follow-up" ? (form.id ? "Edit follow-up" : "New follow-up") : createMode === "complete-follow-up" ? "Complete follow-up" : "Check out"}
-            </DialogTitle>
-            <DialogDescription>Add or update this field visit.</DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={<Location20Regular />}
+        description="Add or update this field visit."
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
+            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
+          </>
+        }
+        title={
+              createMode === "plan" ? (form.plan_id ? "Edit visit plan" : "New visit plan") : createMode === "repeat-plan" ? "Repeat weekly" : createMode === "unplanned" ? "Unplanned visit" : createMode === "disposition" ? "Update visit status" : createMode === "checkout-correction" ? "Request checkout correction" : createMode === "revise-outcome" ? "Revise returned visit" : createMode === "checkin-exception" ? "Check in with GPS exception" : createMode === "expense" ? "Visit expense" : createMode === "opportunity" ? "Record opportunity" : createMode === "evidence" ? "Visit evidence" : createMode === "follow-up" ? (form.id ? "Edit follow-up" : "New follow-up") : createMode === "complete-follow-up" ? "Complete follow-up" : "Check out"
+        }
+      >
           <div className="grid gap-3">
             {createMode === "repeat-plan" ? <><FormField label="Number of future weeks"><Input type="number" min="1" max="12" value={form.weeks ?? "4"} onChange={(event) => setForm((current) => ({ ...current, weeks: event.target.value }))} /></FormField><p className="text-xs text-muted-foreground">Creates separate draft plans on the same weekday. Existing plans are skipped and reported. Times are copied as elapsed weekly intervals.</p></> : null}
             {createMode === "checkin-exception" ? <><FormField label="Why is location accuracy poor?"><Textarea className={textareaClass} value={form.gps_reason ?? ""} onChange={(event) => setForm((current) => ({ ...current, gps_reason: event.target.value }))} /></FormField><p className="text-xs text-muted-foreground">The device still captures location. If the accuracy is outside the policy limit, the visit and any attendance punch require review.</p></> : null}
@@ -917,12 +906,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
             ) : null}
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </SelfServicePage>
   )
 }

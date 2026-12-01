@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,6 +27,34 @@ import { FormField } from "@/components/ui/form-field"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Textarea } from "@/components/ui/textarea"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
+import {
+  Add20Regular,
+  ArrowClockwise20Regular,
+  ArrowUndo16Regular,
+  CheckmarkCircle16Regular,
+  DismissCircle16Regular,
+  Ribbon20Regular,
+  Send16Regular,
+} from "@fluentui/react-icons"
+import { Button as FluentButton } from "@fluentui/react-components"
+import { EyeIcon, PencilIcon } from "lucide-react"
+import { SelfServicePage, SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
+import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
+import {
+  RecordActionButton,
+  RecordBadges,
+  RecordFieldGrid,
+  RecordTag,
+  type ProfileRecordDisplay,
+} from "@/components/dashboard/employee-profile/profile-record-views"
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  ProfileNotice,
+  ProfileReadOnlyCollection,
+  RecordFilterChips,
+  RecordStatusTag,
+} from "@/components/dashboard/employee-profile/profile-kit"
 
 const kinds: Record<RecommendationKind, string> = {
   PROMOTION: "Promotion",
@@ -121,13 +148,15 @@ function SubmissionForm({
     (d) => !branch || d.branch_id == null || String(d.branch_id) === branch
   )
   return (
-    <form onSubmit={send} className="space-y-4 rounded-lg border p-4">
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">
+    <form onSubmit={send} className="space-y-4">
+      <h2 ref={heading} tabIndex={-1} className="sr-only">
         {previous
           ? `Revise recommendation #${previous.id}`
           : "New recommendation"}
       </h2>
-      {previous?.feedback && <p>HR feedback · {previous.feedback}</p>}
+      {previous?.feedback && (
+        <ProfileNotice tone="warning">HR feedback · {previous.feedback}</ProfileNotice>
+      )}
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <FormField label="Team member" required>
           <FluentSelect
@@ -223,8 +252,8 @@ function SubmissionForm({
           />
         </FormField>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-2">
+      {error && <ProfileNotice tone="danger">{error}</ProfileNotice>}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
         <Button type="submit" disabled={busy}>
           {previous ? "Submit revision" : "Submit recommendation"}
         </Button>
@@ -277,7 +306,7 @@ function ReviewForm({
     }
   }
   return (
-    <div className="mt-3 space-y-2">
+    <div className="space-y-3 border-t border-border pt-4">
       <FormField
         label="Feedback to the manager"
         htmlFor={`manager-feedback-${row.id}`}
@@ -313,53 +342,37 @@ function ReviewForm({
           Reject
         </Button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && <ProfileNotice tone="danger">{error}</ProfileNotice>}
     </div>
   )
 }
 
-function RecommendationCard({
-  row,
-  children,
-}: {
-  row: Recommendation
-  children: ReactNode
-}) {
-  const target = [
-    row.proposal.proposed_position_title,
-    row.proposal.proposed_department_name,
-    row.proposal.proposed_branch_name,
-  ]
+function destinationOf(row: Recommendation) {
+  return [row.proposal.proposed_position_title, row.proposal.proposed_department_name, row.proposal.proposed_branch_name]
     .filter(Boolean)
     .join(" · ")
-  return (
-    <article className="min-w-0 space-y-2 rounded-lg border p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">
-          {kinds[row.recommendation_type]} · {row.employee ?? "Employee"} · #
-          {row.id}
-        </h3>
-        <span>{states[row.status]}</span>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Submitted {row.submitted_at.slice(0, 10)}
-        {row.submitted_by && ` by ${row.submitted_by}`}
-        {row.revises_id && ` · Revision of #${row.revises_id}`}
-      </p>
-      {target && <p>Proposed destination · {target}</p>}
-      {row.proposed_effective_date && (
-        <p>Proposed effective date · {row.proposed_effective_date}</p>
-      )}
-      <p className="whitespace-pre-wrap break-words">{row.rationale}</p>
-      {row.feedback && (
-        <p className="whitespace-pre-wrap break-words">
-          HR feedback · {row.feedback}
-        </p>
-      )}
-      {children}
-    </article>
-  )
 }
+
+function recommendationFields(row: Recommendation) {
+  return [
+    { label: "Type", value: kinds[row.recommendation_type] },
+    { label: "Submitted", value: `${row.submitted_at.slice(0, 10)}${row.submitted_by ? ` by ${row.submitted_by}` : ""}` },
+    ...(destinationOf(row) ? [{ label: "Proposed destination", value: destinationOf(row) }] : []),
+    ...(row.proposed_effective_date ? [{ label: "Proposed effective date", value: row.proposed_effective_date }] : []),
+    ...(row.revises_id ? [{ label: "Revision of", value: `#${row.revises_id}` }] : []),
+    { label: "Rationale", value: row.rationale },
+    ...(row.feedback ? [{ label: "HR feedback", value: row.feedback }] : []),
+  ]
+}
+
+type StatusFilter = "" | Recommendation["status"]
+
+type PanelState =
+  | { mode: "new" }
+  | { mode: "revise"; row: Recommendation }
+  | { mode: "view"; row: Recommendation }
+  | { mode: "review"; row: Recommendation }
+  | null
 
 export function TeamRecommendationsView({
   review = false,
@@ -377,10 +390,11 @@ export function TeamRecommendationsView({
   useForbiddenRouteGuard(allowed)
   const [rows, setRows] = useState<Recommendation[] | null>(null)
   const [choices, setChoices] = useState<Choices | null>(null)
-  const [previous, setPrevious] = useState<Recommendation | null>(null)
+  const [panel, setPanel] = useState<PanelState>(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
+  const [status, setStatus] = useState<StatusFilter>("")
   useEffect(() => {
     if (!allowed) return
     let active = true
@@ -407,74 +421,162 @@ export function TeamRecommendationsView({
     setRows(null)
     setChoices(null)
     setNotice(message)
-    setPrevious(null)
+    setPanel(null)
     setRevision((n) => n + 1)
   }
   if (!allowed) return null
   const revised = new Set(rows?.map((row) => row.revises_id))
+  const list = rows ?? []
+  const count = (value: Recommendation["status"]) => list.filter((row) => row.status === value).length
+  const visible = status ? list.filter((row) => row.status === status) : list
+  const canSubmit = Boolean(choices?.employees.length)
+  const canRevise = (row: Recommendation) =>
+    !review && row.status === "RETURNED" && !revised.has(row.id) && Boolean(choices?.employees.some((e) => e.id === row.employee_id))
+
+  const records: ProfileRecordDisplay[] = visible.map((row) => ({
+    key: `recommendation-${row.id}`,
+    heading: `${row.employee ?? "Employee"} · ${kinds[row.recommendation_type]}`,
+    searchText: [row.employee, kinds[row.recommendation_type], row.rationale, destinationOf(row)].join(" "),
+    badges: (
+      <RecordBadges inline>
+        <RecordStatusTag status={row.status} label={states[row.status]} />
+        <RecordTag>#{row.id}</RecordTag>
+        {revised.has(row.id) ? <RecordTag>Revised</RecordTag> : null}
+      </RecordBadges>
+    ),
+    fields: recommendationFields(row).filter((entry) => entry.label !== "Rationale" && entry.label !== "HR feedback"),
+    extra: row.feedback ? <p className="mt-1 line-clamp-2 text-xs text-amber-700 dark:text-amber-300">HR feedback · {row.feedback}</p> : null,
+    actions: (
+      <span className="inline-flex flex-wrap items-center gap-0.5">
+        <RecordActionButton label="View" icon={<EyeIcon className="size-3.5" />} onClick={() => setPanel({ mode: "view", row })} iconOnly />
+        {review ? (
+          <RecordActionButton label="Review" icon={<CheckmarkCircle16Regular />} onClick={() => setPanel({ mode: "review", row })} />
+        ) : canRevise(row) ? (
+          <RecordActionButton label="Revise" icon={<PencilIcon className="size-3.5" />} onClick={() => setPanel({ mode: "revise", row })} />
+        ) : null}
+      </span>
+    ),
+  }))
+
+  const panelRow = panel && panel.mode !== "new" ? panel.row : null
+  const panelTitle =
+    panel?.mode === "new"
+      ? "New recommendation"
+      : panel?.mode === "revise"
+        ? `Revise recommendation #${panel.row.id}`
+        : panel?.mode === "review"
+          ? `Review recommendation #${panel.row.id}`
+          : panelRow
+            ? `Recommendation #${panelRow.id}`
+            : ""
+
   return (
-    <main className="min-w-0 space-y-5 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">
-          {review ? "Review recommendations" : "Team recommendations"}
-        </h1>
-        <Button variant="outline" onClick={() => refresh()}>
-          Refresh
-        </Button>
-      </header>
-      <p className="text-sm text-muted-foreground">
-        HR records a decision here. Changes to employment records go through the
-        relevant HR workflow.
-      </p>
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-      {!error && !rows && <p role="status">Loading recommendations…</p>}
-      {choices &&
-        (choices.employees.length ? (
+    <SelfServicePage
+      icon={Ribbon20Regular}
+      title={review ? "Review recommendations" : "My team recommendations"}
+      description="Recommend team members for promotion, transfer or disciplinary action. HR records a decision here; changes to employment records go through the relevant HR workflow."
+      actions={
+        <>
+          <FluentButton appearance="secondary" icon={<ArrowClockwise20Regular />} onClick={() => refresh()}>
+            Refresh
+          </FluentButton>
+          {!review && canSubmit ? (
+            <FluentButton appearance="primary" icon={<Add20Regular />} onClick={() => setPanel({ mode: "new" })}>
+              New recommendation
+            </FluentButton>
+          ) : null}
+        </>
+      }
+      facts={
+        rows
+          ? [
+              { icon: <Send16Regular />, label: review ? "Awaiting review" : "Awaiting HR", value: String(count("SUBMITTED")), hint: `${list.length} in total` },
+              { icon: <ArrowUndo16Regular />, label: "Returned", value: String(count("RETURNED")), hint: review ? "Sent back to managers" : "Revise and resubmit" },
+              { icon: <CheckmarkCircle16Regular />, label: "Approved", value: String(count("APPROVED")), hint: null },
+              { icon: <DismissCircle16Regular />, label: "Rejected", value: String(count("REJECTED")), hint: null },
+            ]
+          : undefined
+      }
+    >
+      <SelfServiceStack>
+        {notice ? <ProfileNotice tone="info">{notice}</ProfileNotice> : null}
+        {error ? <ProfileErrorState message={error} onRetry={() => refresh()} /> : null}
+        {!review && choices && !choices.employees.length ? (
+          <ProfileNotice tone="warning">No active reporting employees are available for a recommendation.</ProfileNotice>
+        ) : null}
+        {!error && !rows ? <ProfileLoadingState label="Loading recommendations…" /> : null}
+        {rows ? (
+          <ProfileReadOnlyCollection
+            title={review ? "Awaiting HR review" : "My submissions"}
+            description={`${list.length} recommendation${list.length === 1 ? "" : "s"}`}
+            emptyMessage={
+              list.length
+                ? "No recommendations match this filter."
+                : review
+                  ? "No recommendations await your review."
+                  : "You have no recommendations for your current team."
+            }
+            records={records}
+            toolbar={
+              list.length ? (
+                <RecordFilterChips<StatusFilter>
+                  ariaLabel="Filter by status"
+                  value={status}
+                  onChange={setStatus}
+                  options={[
+                    { value: "", label: "All", count: list.length },
+                    ...(Object.keys(states) as Array<Recommendation["status"]>).map((value) => ({
+                      value,
+                      label: states[value],
+                      count: count(value),
+                    })),
+                  ]}
+                />
+              ) : null
+            }
+          />
+        ) : null}
+      </SelfServiceStack>
+
+      <ProfileSidePanel
+        open={panel !== null}
+        onOpenChange={(open) => (!open ? setPanel(null) : undefined)}
+        title={panelTitle}
+        description={
+          panel?.mode === "new" || panel?.mode === "revise"
+            ? "HR reviews every recommendation before anything changes."
+            : panelRow
+              ? `${panelRow.employee ?? "Employee"} · ${states[panelRow.status]}`
+              : undefined
+        }
+      >
+        {panel && (panel.mode === "new" || panel.mode === "revise") && choices ? (
           <SubmissionForm
-            key={previous?.id ?? "new"}
+            key={panel.mode === "revise" ? panel.row.id : "new"}
             choices={choices}
-            previous={previous}
-            onCancel={() => setPrevious(null)}
+            previous={panel.mode === "revise" ? panel.row : null}
+            onCancel={() => setPanel(null)}
             onSaved={() => refresh("Recommendation submitted to HR.")}
           />
-        ) : (
-          <p>
-            No active reporting employees are available for a recommendation.
-          </p>
-        ))}
-      {rows && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">
-            {review ? "Awaiting HR review" : "My submissions"}
-          </h2>
-          {!rows.length && (
-            <p>
-              {review
-                ? "No recommendations await your review."
-                : "You have no recommendations for your current team."}
-            </p>
-          )}
-          {rows.map((row) => (
-            <RecommendationCard key={row.id} row={row}>
-              {review ? (
-                <ReviewForm
-                  row={row}
-                  onSaved={() => refresh("Decision recorded.")}
-                />
-              ) : (
-                row.status === "RETURNED" &&
-                !revised.has(row.id) &&
-                choices?.employees.some((e) => e.id === row.employee_id) && (
-                  <Button variant="outline" onClick={() => setPrevious(row)}>
-                    Revise recommendation
-                  </Button>
-                )
-              )}
-            </RecommendationCard>
-          ))}
-        </section>
-      )}
-    </main>
+        ) : null}
+        {panelRow && (panel?.mode === "view" || panel?.mode === "review") ? (
+          <div className="flex flex-col gap-4">
+            <RecordBadges inline>
+              <RecordStatusTag status={panelRow.status} label={states[panelRow.status]} />
+            </RecordBadges>
+            <RecordFieldGrid fields={recommendationFields(panelRow)} columns={1} />
+            {panel?.mode === "review" ? (
+              <ReviewForm row={panelRow} onSaved={() => refresh("Decision recorded.")} />
+            ) : canRevise(panelRow) ? (
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button variant="outline" onClick={() => setPanel({ mode: "revise", row: panelRow })}>
+                  Revise recommendation
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ProfileSidePanel>
+    </SelfServicePage>
   )
 }

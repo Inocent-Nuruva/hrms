@@ -12,6 +12,7 @@ import {
 import {
   clearStoredSession,
   persistSessionTokens,
+  readJwtExpiry,
   readStoredSessionTokens,
 } from "@/lib/session-client";
 import {
@@ -240,20 +241,24 @@ export function useAuth() {
     return nextTokens;
   };
 
-  const logout = async () => {
+  const logout = async () => withAuthSessionLock(async () => {
     try {
-      const session = readStoredSessionTokens();
+      let session = readStoredSessionTokens();
+      if (session.accessToken.startsWith("web.") && session.refreshToken &&
+          (readJwtExpiry(session.accessToken) ?? 0) <= Date.now() + 5_000) {
+        // Renew only to authorize server-side revocation. If renewal fails,
+        // logout still asks the API to expire the bound browser cookies.
+        const renewed = await authService.refresh(session.refreshToken).catch(() => null);
+        if (renewed) session = renewed.tokens;
+      }
       await import("@/lib/browser-push")
-        .then(({ disableBrowserPush }) => disableBrowserPush(storedTokens?.accessToken || session.accessToken))
+        .then(({ disableBrowserPush }) => disableBrowserPush(session.accessToken))
         .catch(() => {});
-      await authService.logout({
-        accessToken: storedTokens?.accessToken || session.accessToken,
-        refreshToken: storedTokens?.refreshToken || session.refreshToken,
-      });
+      await authService.logout(session);
     } finally {
       clearSession();
     }
-  };
+  });
 
   const logoutAll = async () => {
     if (!accessToken) {

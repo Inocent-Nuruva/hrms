@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { Dialog as FluentDialog, DialogSurface, DialogTitle } from "@fluentui/react-components"
-import { Download, Loader2, PenLine, Upload, X } from "lucide-react"
+import { Download, Loader2, PenLine, Upload } from "lucide-react"
 
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/fluent-toast-store"
@@ -164,23 +164,25 @@ function DigitalSignDialog({
   }
 
   return (
-    <FluentDialog open={open} onOpenChange={(_event, data) => !busy && onOpenChange(data.open)}>
-      <DialogSurface className="!w-[min(560px,calc(100vw-2rem))] !max-w-[560px] !p-0 max-sm:!m-0 max-sm:!h-dvh max-sm:!w-screen max-sm:!max-w-none max-sm:!rounded-none">
-        <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
-          <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-            <div>
-              <DialogTitle as="h2" className="!text-lg !font-semibold">
-                Sign digitally
-              </DialogTitle>
-              <p className="text-sm text-muted-foreground">
-                {contract.referenceNo} · version {contract.version}
-              </p>
-            </div>
-            <button type="button" aria-label="Close" className="rounded-md p-1 hover:bg-muted" onClick={() => onOpenChange(false)}>
-              <X className="size-5" />
-            </button>
-          </div>
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-5 py-4">
+    <AppDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={Boolean(busy)}
+      size="md"
+      title="Sign digitally"
+      description={`${contract.referenceNo} · version ${contract.version}`}
+      footer={
+        <>
+          <button type="button" className={cn(button, "border border-border")} onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
+            Cancel
+          </button>
+          <button type="button" className={cn(button, "bg-primary text-primary-foreground")} disabled={!canSign} onClick={() => void sign()}>
+            {busy === "sign" ? <Loader2 className="size-4 animate-spin" /> : <PenLine className="size-4" />} Sign
+          </button>
+        </>
+      }
+    >
+          <div className="grid gap-4">
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={consent} onCheckedChange={(value) => setConsent(value === true)} aria-label="I agree" />
               <span>
@@ -253,17 +255,7 @@ function DigitalSignDialog({
             </div>
             {error ? <p className="rounded-md border border-destructive bg-background px-3 py-2 text-sm text-destructive">{error}</p> : null}
           </div>
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-            <button type="button" className={cn(button, "border border-border")} onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
-              Cancel
-            </button>
-            <button type="button" className={cn(button, "bg-primary text-primary-foreground")} disabled={!canSign} onClick={() => void sign()}>
-              {busy === "sign" ? <Loader2 className="size-4 animate-spin" /> : <PenLine className="size-4" />} Sign
-            </button>
-          </div>
-        </div>
-      </DialogSurface>
-    </FluentDialog>
+    </AppDrawer>
   )
 }
 

@@ -5,17 +5,12 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle2, Filter, RefreshCw, Undo2, XCircle } from "lucide-react";
-import { CheckmarkCircle20Filled, MailInboxRegular } from "@fluentui/react-icons"
+import { CheckmarkCircle20Filled, DocumentEdit20Regular, MailInboxRegular } from "@fluentui/react-icons"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Textarea } from "@/components/ui/textarea"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
@@ -1107,22 +1102,6 @@ export function HrAttendanceCorrectionApprovalsView() {
     setFeedback(null)
   }, [])
 
-  const sectionTitleBlock = (
-    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
-      <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-[22px]">
-        Correction Requests
-      </h1>
-      <div className="flex flex-wrap items-center gap-x-2 text-[11px]">
-        <span className="text-sky-700 dark:text-sky-300">
-          <span className="font-semibold tabular-nums">{requests.length}</span> total
-        </span>
-        <span className="text-border">·</span>
-        <span className="text-amber-700 dark:text-amber-300">
-          <span className="font-semibold tabular-nums">{pendingCount}</span> pending
-        </span>
-      </div>
-    </div>
-  )
 
   const selectedDetailTitle = activeRequest
     ? requestEmployeeLabel(activeRequest)
@@ -1140,13 +1119,23 @@ export function HrAttendanceCorrectionApprovalsView() {
   }, [])
 
   return (
-    <div className="w-full space-y-2">
+    <PageShell>
+      <PageShellHeader
+        title="Correction Requests"
+        description="Review attendance corrections submitted by employees and approve, return or reject them."
+        icon={DocumentEdit20Regular}
+        stats={[
+          { label: "Total", value: requests.length, tone: "info" },
+          { label: "Pending", value: pendingCount, tone: "warning" },
+        ]}
+      />
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
+      <PageShellBody>
       <ResizableTable
         title="Correction Requests"
         data={requests}
@@ -1155,7 +1144,6 @@ export function HrAttendanceCorrectionApprovalsView() {
         loading={loading}
         showExport={false}
         storageKey="hr-attendance-correction-approval-requests-v3"
-        toolbarStart={sectionTitleBlock}
         toolbarActions={
           <>
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -1295,7 +1283,7 @@ export function HrAttendanceCorrectionApprovalsView() {
         emptyContent={
           <div className="flex flex-col items-center gap-1.5 py-5">
             <div
-              className="relative grid size-11 place-items-center rounded-xl bg-sky-50 text-primary dark:bg-sky-950/40"
+              className="relative grid size-11 place-items-center rounded-full bg-sky-50 text-primary dark:bg-sky-950/40"
               aria-hidden
             >
               <MailInboxRegular className="size-6" />
@@ -1322,40 +1310,77 @@ export function HrAttendanceCorrectionApprovalsView() {
           </div>
         }
       />
+      </PageShellBody>
 
-      <Sheet
+      <AppDrawer
         open={detailSheetOpen}
         onOpenChange={(open) => {
           if (!open) {
             closeDetailSheet()
           }
         }}
+        size="md"
+        icon={<DocumentEdit20Regular />}
+        busy={actionLoading !== null}
+        title={<span title={selectedDetailTitle}>{selectedDetailTitle}</span>}
+        description="Selected request"
+        headerAside={
+          activeRequest || detailLoading ? (
+            <Badge
+              variant="outline"
+              className={cn("shrink-0 px-1.5 py-0 text-[10px] capitalize", statusMeta.className)}
+            >
+              {detailLoading && !activeRequest ? "Loading" : statusMeta.label}
+            </Badge>
+          ) : null
+        }
+        footer={
+          activeRequest ? (
+            <>
+            <button
+              type="button"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold !text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void handleDecision("approve")}
+              disabled={!canDecide || actionLoading !== null}
+            >
+              {actionLoading === "approve" ? (
+                <FluentLoadingIndicator className="size-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="size-3.5" />
+              )}
+              {finalApproval ? "Final approve" : "Approve"}
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-background px-3 text-xs font-semibold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-orange-900/50 dark:text-orange-300 dark:hover:bg-orange-950/40"
+              onClick={() => void handleDecision("return")}
+              disabled={!canDecide || actionLoading !== null}
+            >
+              {actionLoading === "return" ? (
+                <FluentLoadingIndicator className="size-3.5 animate-spin" />
+              ) : (
+                <Undo2 className="size-3.5" />
+              )}
+              Return
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-background px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+              onClick={() => void handleDecision("reject")}
+              disabled={!canDecide || actionLoading !== null}
+            >
+              {actionLoading === "reject" ? (
+                <FluentLoadingIndicator className="size-3.5 animate-spin" />
+              ) : (
+                <XCircle className="size-3.5" />
+              )}
+              Reject
+            </button>
+            </>
+          ) : undefined
+        }
       >
-        <SheetContent
-          side="right"
-          className="w-full gap-0 p-0 sm:max-w-md"
-          showCloseButton
-        >
-          <SheetHeader className="border-b border-border bg-muted/20 px-4 py-3 pr-12">
-            <SheetDescription className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Selected request
-            </SheetDescription>
-            <div className="flex items-start justify-between gap-2">
-              <SheetTitle className="truncate text-base font-semibold" title={selectedDetailTitle}>
-                {selectedDetailTitle}
-              </SheetTitle>
-              {activeRequest || detailLoading ? (
-                <Badge
-                  variant="outline"
-                  className={cn("shrink-0 px-1.5 py-0 text-[10px] capitalize", statusMeta.className)}
-                >
-                  {detailLoading && !activeRequest ? "Loading" : statusMeta.label}
-                </Badge>
-              ) : null}
-            </div>
-          </SheetHeader>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
             {detailLoading && !activeRequest ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
                 <FluentLoadingIndicator className="size-5 animate-spin text-primary" />
@@ -1532,52 +1557,7 @@ export function HrAttendanceCorrectionApprovalsView() {
               </>
             ) : null}
           </div>
-
-          {activeRequest ? (
-            <div className="mt-auto flex flex-wrap gap-1.5 border-t border-border bg-background p-4">
-              <button
-                type="button"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold !text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-                onClick={() => void handleDecision("approve")}
-                disabled={!canDecide || actionLoading !== null}
-              >
-                {actionLoading === "approve" ? (
-                  <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="size-3.5" />
-                )}
-                {finalApproval ? "Final approve" : "Approve"}
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-background px-3 text-xs font-semibold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-orange-900/50 dark:text-orange-300 dark:hover:bg-orange-950/40"
-                onClick={() => void handleDecision("return")}
-                disabled={!canDecide || actionLoading !== null}
-              >
-                {actionLoading === "return" ? (
-                  <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                ) : (
-                  <Undo2 className="size-3.5" />
-                )}
-                Return
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-background px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/50 dark:text-rose-300 dark:hover:bg-rose-950/40"
-                onClick={() => void handleDecision("reject")}
-                disabled={!canDecide || actionLoading !== null}
-              >
-                {actionLoading === "reject" ? (
-                  <FluentLoadingIndicator className="size-3.5 animate-spin" />
-                ) : (
-                  <XCircle className="size-3.5" />
-                )}
-                Reject
-              </button>
-            </div>
-          ) : null}
-        </SheetContent>
-      </Sheet>
-    </div>
+      </AppDrawer>
+    </PageShell>
   )
 }

@@ -2,15 +2,10 @@
 
 import * as React from "react"
 
+import { PenLineIcon } from "lucide-react"
+
 import { SignaturePad } from "@/components/dashboard/contracts/contract-signing-panel"
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -91,15 +86,38 @@ function LeaveDecisionSignDialog({
   const ready = signatureReady && commentReady && agreed
 
   return (
-    <AlertDialog open onOpenChange={(open) => (!open ? onDone(null) : null)}>
-      <AlertDialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{request.title}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {request.description ??
-              "Your remarks and signature are recorded with this decision and printed on the leave application form."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+    <AppDrawer
+      open
+      onOpenChange={(open) => (!open ? onDone(null) : null)}
+      size="md"
+      dirty={Boolean(comments.trim() || drawn)}
+      icon={<PenLineIcon />}
+      title={request.title}
+      description={
+        request.description ??
+        "Your remarks and signature are recorded with this decision and printed on the leave application form."
+      }
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onDone(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant={request.destructive ? "destructive" : "default"}
+            disabled={!ready}
+            onClick={() =>
+              onDone({
+                signature: kind === "TYPED" ? { kind, text: typed.trim() } : { kind, png_base64: drawn ?? "" },
+                comments: comments.trim(),
+              })
+            }
+          >
+            Sign and {request.confirmLabel.toLowerCase()}
+          </Button>
+        </>
+      }
+      bodyClassName="space-y-4"
+    >
 
         <label className="grid gap-1 text-sm">
           <span className="font-medium">
@@ -159,24 +177,6 @@ function LeaveDecisionSignDialog({
           <span>I confirm this decision and sign it electronically.</span>
         </label>
 
-        <AlertDialogFooter>
-          <Button variant="outline" onClick={() => onDone(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant={request.destructive ? "destructive" : "default"}
-            disabled={!ready}
-            onClick={() =>
-              onDone({
-                signature: kind === "TYPED" ? { kind, text: typed.trim() } : { kind, png_base64: drawn ?? "" },
-                comments: comments.trim(),
-              })
-            }
-          >
-            Sign and {request.confirmLabel.toLowerCase()}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    </AppDrawer>
   )
 }

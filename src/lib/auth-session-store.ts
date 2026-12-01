@@ -48,6 +48,34 @@ const EMPTY: SessionSnapshot = Object.freeze({
   subject: null,
   companyId: null,
 });
+function isBrowserReference(tokens: z.output<typeof AuthTokensSchema> | null) {
+  return !!tokens && /^web\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(tokens.accessToken)
+    && /^web-refresh\.[A-Za-z0-9_-]{43}$/.test(tokens.refreshToken);
+}
+
+// An upgraded browser must sign in once. Never migrate a legacy bearer into
+// the new credential store or leave a readable mirror on disk.
+function clearLegacyCredentials() {
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION !== "true" || typeof window === "undefined") return;
+  const raw = readStorage(SESSION_STORAGE_KEY);
+  const canonical = StoredSession.safeParse(json(raw));
+  const mirror = readStorage(AUTH_STORAGE_KEYS.tokens);
+  const direct = readStorage(ACCESS_TOKEN_STORAGE_KEY);
+  const tokens = canonical.success ? canonical.data.tokens : null;
+  const valid = isBrowserReference(tokens);
+  if ((raw !== null && (!canonical.success || (tokens !== null && !valid)))
+      || (mirror && (!valid || mirror !== JSON.stringify(tokens)))
+      || (direct && (!valid || direct !== tokens?.accessToken))) {
+    for (const key of [SESSION_STORAGE_KEY, AUTH_STORAGE_KEYS.tokens, ACCESS_TOKEN_STORAGE_KEY, AUTH_STORAGE_KEYS.user]) {
+      window.localStorage.removeItem(key);
+    }
+    document.cookie = "hrms_dashboard_auth=; Path=/; Max-Age=0; SameSite=Lax";
+  }
+  window.localStorage.removeItem("ess_auth_token");
+  window.sessionStorage.removeItem("ess_auth_token");
+  document.cookie = "hrms_dashboard_token=; Path=/; Max-Age=0; SameSite=Lax";
+}
+clearLegacyCredentials();
 const listeners = new Set<() => void>();
 let cached = EMPTY;
 let cachedKey: string | undefined;
@@ -126,6 +154,10 @@ export function getSessionSnapshot(): SessionSnapshot {
     if (!record.tokens)
       record = { tokens: null, user: null, credentialVersion: "" };
   }
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" && record.tokens && !isBrowserReference(record.tokens)) {
+    cached = EMPTY;
+    return cached;
+  }
   if (record.tokens) Object.freeze(record.tokens);
   if (record.user) {
     if (record.user.permissions) Object.freeze(record.user.permissions);
@@ -159,6 +191,9 @@ export function persistAuthSession(
   const previous = getSessionSnapshot();
   const verifiedTokens =
     tokens === null ? null : AuthTokensSchema.parse(tokens);
+  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" && verifiedTokens && !isBrowserReference(verifiedTokens)) {
+    throw new Error("The service did not establish a secure browser session. Sign in again.");
+  }
   const verifiedUser =
     user === null || user === undefined ? null : AuthUserSchema.parse(user);
   const changed =

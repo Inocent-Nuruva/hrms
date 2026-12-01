@@ -5,7 +5,10 @@ import { Button, Spinner, Tab, TabList } from "@fluentui/react-components";
 import { readKpiToken } from "@/lib/kpi-session";
 import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
 import { selectVisiblePersonalScorecards } from "@/lib/personal-performance";
-import { KpiFeedback, KpiPageHeader } from "@/components/dashboard/kpi/kpi-page-elements";
+import { CalendarLtr20Regular, ClipboardTask20Regular, History20Regular } from "@fluentui/react-icons";
+import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page";
+import { IconBadge } from "@/components/ui/icon-badge";
+import { KpiFeedback } from "@/components/dashboard/kpi/kpi-page-elements";
 import { ScorecardCollection } from "@/components/dashboard/kpi/scorecard-collection";
 import type { ScorecardCollectionView } from "@/components/dashboard/kpi/scorecard-collection-model";
 import styles from "@/components/dashboard/kpi/scorecard-collection.module.css";
@@ -46,11 +49,16 @@ export default function MyScorecardsPage() {
     grouped.set(key, [...(grouped.get(key) ?? []), row]);
   });
 
-  return <main className={`min-w-0 space-y-6 pt-3 ${styles.page}`}>
-    <KpiPageHeader title="My Scorecards" section="My Performance" />
-    {loading && <div className="py-4"><Spinner size="small" label="Loading your scorecards" /></div>}
+  const stats = loading || error ? undefined : [
+    { icon: <ClipboardTask20Regular />, label: "Scorecards", value: String(rows.length) },
+    { icon: <CalendarLtr20Regular />, label: hasActivePeriod ? "Current period" : "Latest", value: String(currentScorecards.length) },
+    { icon: <History20Regular />, label: "History", value: String(history.length) },
+  ];
+
+  return <SelfServicePage icon={ClipboardTask20Regular} title="My Scorecards" description="Your published KPI scorecards, current and past." facts={rows.length ? stats : undefined}><div className={`flex min-w-0 flex-col gap-6 ${styles.page}`}>
+    {loading && <Spinner size="small" label="Loading your scorecards" />}
     {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
-    {!loading && !error && rows.length === 0 && <div className="space-y-3 py-8"><h2 className="text-lg font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button as="a" href="/dashboard/me/kpi" appearance="secondary">View My KPIs</Button></div>}
+    {!loading && !error && rows.length === 0 && <div className="flex flex-col items-start gap-3 py-8"><IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" /><h2 className="text-lg font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button as="a" href="/dashboard/me/kpi" appearance="secondary">View My KPIs</Button></div>}
     {!loading && !error && rows.length > 0 && <>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <h2 className={`font-semibold ${styles.sectionHeading}`}>{currentScorecards.length > 0 ? (hasActivePeriod ? "Current scorecards" : "Latest scorecards") : "My scorecards"} <span className="font-normal text-muted-foreground">({currentScorecards.length || rows.length})</span></h2>
@@ -59,5 +67,5 @@ export default function MyScorecardsPage() {
       {currentScorecards.length > 0 && <ScorecardCollection scorecards={currentScorecards} view={view} label={hasActivePeriod ? "Current scorecards" : "Latest scorecards"} />}
       {history.length > 0 && <div className="space-y-5 pt-2"><h3 className={`border-b border-border pb-3 font-semibold ${styles.groupHeading}`}>History ({history.length})</h3>{[...grouped].map(([key, periodRows]) => <div key={key} className="space-y-3"><h4 className="break-words text-sm font-medium text-muted-foreground [overflow-wrap:anywhere]">{periodRows[0].period?.label ?? "Period unavailable"}</h4><ScorecardCollection scorecards={periodRows} view={view} label={`${periodRows[0].period?.label ?? "Period"} scorecards`} /></div>)}</div>}
     </>}
-  </main>;
+  </div></SelfServicePage>;
 }

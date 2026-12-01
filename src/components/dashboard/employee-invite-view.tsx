@@ -1050,7 +1050,7 @@ export function EmployeeInviteView() {
       ) : null}
 
       {error ? (
-        <div role="alert" className="mx-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:mx-6">
+        <div role="alert" className="mx-4 mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300 sm:mx-6">
           {error}
         </div>
       ) : null}
@@ -1466,7 +1466,7 @@ function InviteSection({
   return (
     <section aria-labelledby={`invite-section-${step}`} className="px-4 py-5 sm:px-6 sm:py-6">
       <header className="mb-5 flex items-start gap-3">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" aria-hidden="true">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
           {icon}
         </span>
         <div className="min-w-0">

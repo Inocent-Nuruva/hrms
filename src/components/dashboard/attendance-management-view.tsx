@@ -29,6 +29,14 @@ import {
   DismissCircle16Regular,
   Edit16Regular,
   Edit20Color,
+  Edit20Regular,
+  Add20Regular,
+  Location20Regular,
+  LocationRipple20Regular,
+  Wifi120Regular,
+  QrCode20Regular,
+  Phone20Regular,
+  CalendarLtr20Regular,
   Filter16Regular,
   Info20Regular,
   LocationRipple24Color,
@@ -53,14 +61,8 @@ import {
   TeachingPopoverTitle,
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -756,8 +758,8 @@ const SECTION_FIELDS: Record<AttendanceSectionKey, FieldConfig[]> = {
       type: "select",
       options: ["APPROVED", "REJECTED", "PENDING_OVERRIDE", "OVERRIDE_APPROVED", "OVERRIDE_REJECTED"],
     },
-    { key: "dateFrom", label: "Date From", type: "text", placeholder: "YYYY-MM-DD" },
-    { key: "dateTo", label: "Date To", type: "text", placeholder: "YYYY-MM-DD" },
+    { key: "dateFrom", label: "Date From", type: "date", placeholder: "YYYY-MM-DD" },
+    { key: "dateTo", label: "Date To", type: "date", placeholder: "YYYY-MM-DD" },
   ],
   "holiday-groups": [
     { key: "name", label: "Name", type: "text", required: true },
@@ -1717,7 +1719,7 @@ function AttendanceDetailsContent({
     <div className={section === "holidays" ? "space-y-3 pr-1" : "space-y-5 pr-1"}>
       <div className={section === "holidays" ? "flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-3" : "flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4"}>
         <div className="flex min-w-0 items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted/50 ring-1 ring-border/60">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-muted/50 ring-1 ring-border/60">
             {heroIcon}
           </span>
           <div className="min-w-0">
@@ -3224,36 +3226,32 @@ export function AttendanceManagementView({ section }: { section: string }) {
     openDetailsDialog(row)
   }
 
-  const renderSectionDialogHeader = (mode: "Create" | "Edit") => {
+  const sectionDialogHeader = (mode: "Create" | "Edit") => {
     const description = getSectionFormDescription(activeSection)
     const useInfoTooltip = activeSection === "geofences"
 
-    return (
-      <DialogHeader>
-        <div className="flex items-center gap-2">
-          <DialogTitle className="text-slate-900 dark:text-slate-100">{mode} {activeSection.replaceAll("-", " ")}</DialogTitle>
-          {useInfoTooltip ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-100"
-                    aria-label={`About ${activeSection.replaceAll("-", " ")}`}
-                  />
-                }
-              >
-                <InfoIcon className="h-3.5 w-3.5" />
-              </TooltipTrigger>
-              <TooltipContent side="top" align="start" className="max-w-80 text-left leading-relaxed">
-                {description}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-        </div>
-        {!useInfoTooltip ? <DialogDescription className="text-slate-600 dark:text-slate-300">{description}</DialogDescription> : null}
-      </DialogHeader>
-    )
+    return {
+      title: `${mode} ${activeSection.replaceAll("-", " ")}`,
+      description: useInfoTooltip ? undefined : description,
+      headerAside: useInfoTooltip ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border text-muted-foreground transition hover:text-foreground"
+                aria-label={`About ${activeSection.replaceAll("-", " ")}`}
+              />
+            }
+          >
+            <InfoIcon className="h-3.5 w-3.5" />
+          </TooltipTrigger>
+          <TooltipContent side="top" align="start" className="max-w-80 text-left leading-relaxed">
+            {description}
+          </TooltipContent>
+        </Tooltip>
+      ) : undefined,
+    }
   }
 
   const ATTENDANCE_SETUP_SECTIONS = new Set([
@@ -3267,11 +3265,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const sectionDisplayTitle = activeSection
     .replaceAll("-", " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  const sectionGroupTitle = ATTENDANCE_SETUP_SECTIONS.has(activeSection)
-    ? "Attendance Setup"
-    : activeSection === "mobile-punches" || activeSection === "device-sync-logs"
-      ? "Attendance Operations"
-      : "Attendance"
 
   const isOpsSection = true
   const readOpsStatus = (row: AdminRecord) =>
@@ -3291,14 +3284,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
       ? filteredRows.filter((row) => normalizeStatusKey(readOpsStatus(row)) === opsStatusFilter)
       : filteredRows
 
+  const sectionIcon =
+    activeSection === "policies"
+      ? Settings20Regular
+      : activeSection === "holiday-groups" || activeSection === "holidays"
+        ? CalendarLtr20Regular
+        : activeSection === "geofences"
+          ? LocationRipple20Regular
+          : activeSection === "wifi-networks"
+            ? Wifi120Regular
+            : activeSection === "checkpoints"
+              ? QrCode20Regular
+              : activeSection === "mobile-punches"
+                ? Phone20Regular
+                : activeSection === "devices"
+                  ? Desktop20Regular
+                  : activeSection === "device-sync-logs"
+                    ? ArrowSync20Regular
+                    : Location20Regular
   const sectionTitleBlock = (
-    <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        {sectionGroupTitle}
-      </span>
-      <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-        {sectionDisplayTitle}
-      </h1>
+    <div className="inline-flex items-center">
       {activeSection === "devices" ? (
         <Tooltip>
           <TooltipTrigger
@@ -3573,27 +3578,66 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   return (
-    <div className={ATTENDANCE_PAGE_STACK}>
-      {activeSection === "policies" ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          {setupGuidanceControl}
-          <AttendanceSetupWizard />
-        </div>
-      ) : null}
+    <PageShell>
+      <AttendancePageHead
+        title={sectionDisplayTitle}
+        icon={sectionIcon}
+        actions={
+          <>
+            {activeSection === "devices" ? sectionTitleBlock : null}
+            {setupGuidanceControl}
+            {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
+            <AttendanceExportButton
+              count={tableRows.length}
+              disabled={loading}
+              onExport={() =>
+                downloadAttendanceCsv(
+                  `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+                  columns.map((column: string) => ({
+                    label: column.replaceAll("_", " "),
+                    value: (row: AdminRecord) =>
+                      column === "branch_id"
+                        ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
+                        : formatAdminValue(row[column]),
+                  })),
+                  tableRows,
+                )
+              }
+            />
+          </>
+        }
+      />
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
       {supportsCreate ? (
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogPopup
-                  className={usesCompactSingleColumnForm
-                    ? "flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-lg"
-                    : "flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-2xl"}
-                >
-                  {renderSectionDialogHeader("Create")}
-                  {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+        <AppDrawer
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          size={usesCompactSingleColumnForm ? "sm" : "md"}
+          icon={<Add20Regular />}
+          {...sectionDialogHeader("Create")}
+          footer={
+            <>
+              <Button
+                type="button"
+                appearance="secondary"
+                onClick={() => {
+                  setCreateOpen(false)
+                  setFormError(null)
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="button" appearance="primary" onClick={() => void onCreate()}>
+                Create
+              </Button>
+            </>
+          }
+        >
+                  {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
                   <div
                     className={usesCompactSingleColumnForm
-                      ? "grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto pr-1 pb-2"
-                      : "grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto pr-1 pb-2 sm:grid-cols-2"}
+                      ? "grid grid-cols-1 content-start items-start gap-3"
+                      : "grid grid-cols-1 content-start items-start gap-3 sm:grid-cols-2"}
                   >
                     {renderMissingPrerequisites(createValues, () => setCreateOpen(false))}
                     {wifiDetailsHelperControl}
@@ -3636,39 +3680,45 @@ export function AttendanceManagementView({ section }: { section: string }) {
                       </Field>
                     ))}
                   </div>
-                  <DialogFooter className="mt-0 border-t border-slate-200 pt-3 dark:border-slate-800">
-                    <Button
-                      type="button"
-                      appearance="secondary"
-                      onClick={() => {
-                        setCreateOpen(false)
-                        setFormError(null)
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="button" appearance="primary" onClick={() => void onCreate()}>
-                      Create
-                    </Button>
-                  </DialogFooter>
-                </DialogPopup>
-              </Dialog>
+        </AppDrawer>
           ) : null}
-          <Dialog open={editOpen} onOpenChange={setEditOpen}>
-            <DialogPopup
-              className={usesCompactSingleColumnForm
-                ? "flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-lg"
-                : "flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-2xl"}
-            >
-              {renderSectionDialogHeader("Edit")}
-              {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+          <AppDrawer
+            open={editOpen}
+            onOpenChange={setEditOpen}
+            size={usesCompactSingleColumnForm ? "sm" : "md"}
+            icon={<Edit20Regular />}
+            {...sectionDialogHeader("Edit")}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  appearance="secondary"
+                  onClick={() => {
+                    setEditOpen(false)
+                    setFormError(null)
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  appearance="primary"
+                  onClick={() => void onEdit()}
+                  disabled={!supportsEditDelete}
+                >
+                  Update
+                </Button>
+              </>
+            }
+          >
+              {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
               {editingLoading ? (
-                <p className="text-sm text-slate-500">Loading latest record details...</p>
+                <p className="mb-3 text-sm text-muted-foreground">Loading latest record details...</p>
               ) : null}
               <div
                 className={usesCompactSingleColumnForm
-                  ? "grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto pr-1 pb-2"
-                  : "grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-3 overflow-y-auto pr-1 pb-2 sm:grid-cols-2"}
+                  ? "grid grid-cols-1 content-start items-start gap-3"
+                  : "grid grid-cols-1 content-start items-start gap-3 sm:grid-cols-2"}
               >
                 {renderMissingPrerequisites(editValues, () => setEditOpen(false))}
                 {activeSection === "geofences" ? (
@@ -3710,28 +3760,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   </Field>
                 ))}
               </div>
-              <DialogFooter className="mt-0 border-t border-slate-200 pt-3 dark:border-slate-800">
-                <Button
-                  type="button"
-                  appearance="secondary"
-                  onClick={() => {
-                    setEditOpen(false)
-                    setFormError(null)
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  appearance="primary"
-                  onClick={() => void onEdit()}
-                  disabled={!supportsEditDelete}
-                >
-                  Update
-                </Button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
           <AlertDialog open={deleteOpen} onOpenChange={(open) => {
             setDeleteOpen(open)
             if (!open) {
@@ -3771,7 +3800,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Dialog
+          <AppDrawer
             open={validateOpen}
             onOpenChange={(open) => {
               setValidateOpen(open)
@@ -3781,19 +3810,32 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 setValidateBusy(false)
               }
             }}
+            size="sm"
+            busy={validateBusy}
+            icon={activeSection === "wifi-networks" ? <Wifi120Regular /> : <LocationRipple20Regular />}
+            title={activeSection === "wifi-networks" ? "Validate Wi-Fi network" : "Validate geofence location"}
+            description={
+              activeSection === "wifi-networks"
+                ? "Check whether this SSID, BSSID, or IP would be accepted for attendance."
+                : "Check whether a point falls inside this geofence."
+            }
+            footer={
+              <>
+                <Button type="button" appearance="secondary" onClick={() => setValidateOpen(false)}>
+                  Close
+                </Button>
+                <Button
+                  type="button"
+                  appearance="primary"
+                  disabled={validateBusy}
+                  onClick={() => void onValidateLocation()}
+                >
+                  {validateBusy ? "Checking…" : "Validate"}
+                </Button>
+              </>
+            }
           >
-            <DialogPopup className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>
-                  {activeSection === "wifi-networks" ? "Validate Wi-Fi network" : "Validate geofence location"}
-                </DialogTitle>
-                <DialogDescription>
-                  {activeSection === "wifi-networks"
-                    ? "Check whether this SSID, BSSID, or IP would be accepted for attendance."
-                    : "Check whether a point falls inside this geofence."}
-                </DialogDescription>
-              </DialogHeader>
-              {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+              {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
               <div className="grid gap-2">
                 {activeSection === "wifi-networks" ? (
                   <>
@@ -3885,25 +3927,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   </pre>
                 ) : null}
               </div>
-              <DialogFooter>
-                <button
-                  type="button"
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  onClick={() => setValidateOpen(false)}
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm !text-white disabled:opacity-50"
-                  disabled={validateBusy}
-                  onClick={() => void onValidateLocation()}
-                >
-                  {validateBusy ? "Checking…" : "Validate"}
-                </button>
-              </DialogFooter>
-            </DialogPopup>
-          </Dialog>
+          </AppDrawer>
           <RecordDetailsDialog
             open={detailsOpen}
             onOpenChange={(open) => {
@@ -4075,11 +4099,10 @@ export function AttendanceManagementView({ section }: { section: string }) {
             }
           />
 
-      {activeSection !== "policies" ? setupGuidanceControl : null}
-
+      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {isDeviceSyncLogsSection ? (
-        <div className="mb-4">
+        <div>
           <TeachingPopover appearance="brand" positioning="below-start">
             <TeachingPopoverTrigger>
               <Button appearance="subtle" icon={<Info20Regular />}>
@@ -4130,7 +4153,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         })
         if (!locationMarkers.length) return null
         return (
-          <details className="mb-4 rounded-xl border border-border bg-card p-4">
+          <details className="rounded-xl border border-border bg-card p-4">
             <summary className="cursor-pointer text-sm font-semibold">Map punch locations ({locationMarkers.length})</summary>
             <div className="mt-3">
               <AttendanceLocationMap center={locationMarkers[0]} markers={locationMarkers} height={380} />
@@ -4155,38 +4178,8 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {isOpsSection ? (
-        <div className="space-y-3">
-          <AttendancePageHead
-            section={sectionGroupTitle}
-            title={sectionDisplayTitle}
-            actions={
-              <>
-                {activeSection === "devices" ? sectionTitleBlock : null}
-                <AttendanceExportButton
-                  count={tableRows.length}
-                  disabled={loading}
-                  onExport={() =>
-                    downloadAttendanceCsv(
-                      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-                      columns.map((column: string) => ({
-                        label: column.replaceAll("_", " "),
-                        value: (row: AdminRecord) =>
-                          column === "branch_id"
-                            ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
-                            : formatAdminValue(row[column]),
-                      })),
-                      tableRows,
-                    )
-                  }
-                />
-              </>
-            }
-          />
-          {opsCounters.length > 1 ? (
-            <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
-          ) : null}
-        </div>
+      {isOpsSection && opsCounters.length > 1 ? (
+        <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
       ) : null}
 
       <ResizableTable
@@ -4325,7 +4318,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
         emptyContent={isDeviceSyncLogsSection ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 whitespace-normal px-6 py-8 text-center">
-            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <span className="inline-flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
               <ArrowSync20Regular />
             </span>
             <p className="text-sm font-semibold text-foreground">No sync activity yet</p>
@@ -4335,7 +4328,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
           </div>
         ) : ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 whitespace-normal px-6 py-8 text-center">
-            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <span className="inline-flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Settings20Regular />
             </span>
             <p className="text-sm font-semibold text-foreground">No {sectionDisplayTitle.toLowerCase()} configured</p>
@@ -4380,7 +4373,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         hiddenColumnKeys={activeSection === "devices" ? ["device_code"] : []}
         storageKey={`attendance-${activeSection}`}
       />
-
-    </div>
+      </PageShellBody>
+    </PageShell>
   )
 }

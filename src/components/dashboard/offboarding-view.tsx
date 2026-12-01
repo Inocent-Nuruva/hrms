@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell";
 import { ResizableTable } from "@/components/ui/resizable-table";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, RefreshCw } from "lucide-react";
@@ -85,28 +85,12 @@ import {
 } from "@/utils/token-utils";
 import { showErrorAlert } from "@/lib/error-alert";
 import { showSuccessAlert } from "@/lib/success-alert";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { DatePickerPresets } from "@/components/ui/date-picker-presets";
 import { DateTimeInput } from "@/components/ui/date-time-input";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications";
-import { pageBleedClass } from "@/components/dashboard/talent-visuals";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -228,7 +212,7 @@ function EmptyState({
   description: string;
 }) {
   return (
-    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-border px-6 py-10 text-center">
+    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 px-6 py-10 text-center">
       <p className="text-sm font-medium text-foreground">{title}</p>
       <p className="mt-1 max-w-md text-xs text-muted-foreground">
         {description}
@@ -2378,14 +2362,8 @@ export function OffboardingView() {
           ]) === selfEmployeeId)));
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "flex min-w-0 flex-col overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title={isEmployeeMode ? "My Offboarding" : "Offboarding"}
         description={
           canManage
@@ -2393,81 +2371,31 @@ export function OffboardingView() {
             : "Submit and track your exit request, plus any tasks or clearances assigned to you."
         }
         stats={[{ label: requests.length === 1 ? "Request" : "Requests", value: requests.length }]}
+        withTabs
       />
 
-      <div className="inline-flex w-full flex-wrap items-center gap-1 border-b border-border bg-muted/[0.12] px-3">
-        <button
-          type="button"
-          onClick={() => setTab("requests")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "requests"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {isEmployeeMode ? "My requests" : "Requests"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-approvals")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-approvals"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My approvals
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-tasks")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-tasks"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My tasks
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("my-clearances")}
-          className={cn(
-            "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-            tab === "my-clearances"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          My clearances
-        </button>
-        {canViewWorkflows ? (
-          <button
-            type="button"
-            onClick={() => setTab("workflows")}
-            className={cn(
-              "border-b-2 px-1.5 py-1.5 text-xs font-medium transition-colors",
-              tab === "workflows"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            Workflows
-          </button>
-        ) : null}
-      </div>
+      <PageShellTabs
+        ariaLabel="Offboarding sections"
+        idPrefix="offboarding"
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "requests" as Tab, label: isEmployeeMode ? "My requests" : "Requests" },
+          { id: "my-approvals" as Tab, label: "My approvals" },
+          { id: "my-tasks" as Tab, label: "My tasks" },
+          { id: "my-clearances" as Tab, label: "My clearances" },
+          ...(canViewWorkflows ? [{ id: "workflows" as Tab, label: "Workflows" }] : []),
+        ]}
+      />
 
       {error ? (
-        <div className="border-b border-destructive/20 bg-destructive/[0.06] px-3 py-2 text-xs text-destructive">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300 sm:px-6">
           {error}
         </div>
       ) : null}
 
       {tab === "requests" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               {isEmployeeMode
@@ -2600,24 +2528,48 @@ export function OffboardingView() {
       ) : null}
 
       {canCreateRequest ? (
-        <Sheet open={requestSheetOpen} onOpenChange={setRequestSheetOpen}>
-          <SheetContent
-            side="right"
-            className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:w-full sm:data-[side=right]:w-[22rem] data-[side=right]:sm:max-w-none"
-          >
-            <SheetHeader className="space-y-1 border-b border-border/60 px-4 py-3 text-left">
-              <SheetTitle className="text-base">
-                {isEmployeeMode
+        <AppDrawer
+          open={requestSheetOpen}
+          onOpenChange={setRequestSheetOpen}
+          size="sm"
+          title={isEmployeeMode
                   ? "Start your exit request"
                   : "Create offboarding request"}
-              </SheetTitle>
-              <SheetDescription className="text-xs">
-                {isEmployeeMode
+          description={isEmployeeMode
                   ? "Tell HR you are leaving. Save a draft or submit for approval."
                   : "Capture exit details and optionally attach a workflow."}
-              </SheetDescription>
-            </SheetHeader>
-            <div className="grid gap-2 px-4 py-3">
+          busy={saving}
+          footer={
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8"
+                onClick={() => setRequestSheetOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8"
+                disabled={saving}
+                onClick={async () => {
+                  const created = await submitRequestForm();
+                  if (created) setRequestSheetOpen(false);
+                }}
+              >
+                {saving
+                  ? "Saving…"
+                  : requestForm.submit === "true"
+                    ? "Submit request"
+                    : "Save draft"}
+              </Button>
+            </>
+          }
+        >
+            <div className="grid gap-2">
               {canManage && !isEmployeeMode ? (
                 <FormField label="Employee">
                   <FluentSelect
@@ -2847,39 +2799,11 @@ export function OffboardingView() {
                 />
               </FormField>
             </div>
-            <SheetFooter className="border-t border-border/60 px-4 py-2.5 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-8"
-                onClick={() => setRequestSheetOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8"
-                disabled={saving}
-                onClick={async () => {
-                  const created = await submitRequestForm();
-                  if (created) setRequestSheetOpen(false);
-                }}
-              >
-                {saving
-                  ? "Saving…"
-                  : requestForm.submit === "true"
-                    ? "Submit request"
-                    : "Save draft"}
-              </Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
+        </AppDrawer>
       ) : null}
 
       {tab === "my-approvals" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Approvals waiting on you
@@ -2999,7 +2923,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "my-tasks" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Tasks assigned to you
@@ -3092,7 +3016,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "my-clearances" ? (
-        <div className="flex flex-col gap-3 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">
               Clearances assigned to you
@@ -3166,7 +3090,7 @@ export function OffboardingView() {
       ) : null}
 
       {tab === "workflows" && canViewWorkflows ? (
-        <div className="flex flex-col gap-4 p-3">
+        <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground">
@@ -3265,7 +3189,7 @@ export function OffboardingView() {
               </div>
 
               {/* Selected workflow detail */}
-              <div className="min-w-0 rounded-xl border border-border/70 bg-background">
+              <div className="min-w-0 rounded-lg border border-border bg-background">
                 {selectedWorkflow ? (
                   <div className="flex flex-col gap-4 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3">
@@ -3461,19 +3385,33 @@ export function OffboardingView() {
       ) : null}
 
       {canManage ? (
-        <Sheet open={workflowSheetOpen} onOpenChange={setWorkflowSheetOpen}>
-          <SheetContent
-            side="right"
-            className="w-full overflow-y-auto data-[side=right]:w-full sm:data-[side=right]:w-[26rem] data-[side=right]:sm:max-w-none"
-          >
-            <SheetHeader>
-              <SheetTitle>New exit workflow</SheetTitle>
-              <SheetDescription>
-                Create the workflow shell first, then add ordered clearance
-                steps.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="mt-4 grid gap-3 px-4 pb-4">
+        <AppDrawer
+          open={workflowSheetOpen}
+          onOpenChange={setWorkflowSheetOpen}
+          size="sm"
+          title="New exit workflow"
+          description="Create the workflow shell first, then add ordered clearance steps."
+          busy={saving}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setWorkflowSheetOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => void submitWorkflowForm()}
+              >
+                {saving ? "Saving…" : "Create workflow"}
+              </Button>
+            </>
+          }
+        >
+            <div className="grid gap-3">
               <FormField label="Name">
                 <Input
                   placeholder="e.g. Standard employee exit"
@@ -3531,36 +3469,37 @@ export function OffboardingView() {
                 </FormField>
               </div>
             </div>
-            <SheetFooter>
+        </AppDrawer>
+      ) : null}
+
+      {canManage ? (
+        <AppDrawer
+          open={stepDialogOpen}
+          onOpenChange={setStepDialogOpen}
+          size="sm"
+          title="Add workflow step"
+          description="Steps run in order by level (1, then 2, then 3…)."
+          busy={saving}
+          footer={
+            <>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setWorkflowSheetOpen(false)}
+                onClick={() => setStepDialogOpen(false)}
               >
                 Cancel
               </Button>
               <Button
                 type="button"
                 disabled={saving}
-                onClick={() => void submitWorkflowForm()}
+                onClick={() => void submitWorkflowStepForm()}
               >
-                {saving ? "Saving…" : "Create workflow"}
+                {saving ? "Saving…" : "Add step"}
               </Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
-      ) : null}
-
-      {canManage ? (
-        <Dialog open={stepDialogOpen} onOpenChange={setStepDialogOpen}>
-          <DialogPopup from="bottom" className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Add workflow step</DialogTitle>
-              <DialogDescription>
-                Steps run in order by level (1, then 2, then 3…).
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-3 py-2">
+            </>
+          }
+        >
+            <div className="grid gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <FormField label="Level">
                   <Input
@@ -3721,40 +3660,125 @@ export function OffboardingView() {
                 />
               </FormField>
             </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStepDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={saving}
-                onClick={() => void submitWorkflowStepForm()}
-              >
-                {saving ? "Saving…" : "Add step"}
-              </Button>
-            </DialogFooter>
-          </DialogPopup>
-        </Dialog>
+        </AppDrawer>
       ) : null}
 
-      <Dialog open={requestDetailsOpen} onOpenChange={setRequestDetailsOpen}>
-        <DialogPopup from="bottom" className="sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>
-              {selectedRequest
+      <AppDrawer
+        open={requestDetailsOpen}
+        onOpenChange={setRequestDetailsOpen}
+        size="lg"
+        title={selectedRequest
                 ? requestLabel(selectedRequest)
                 : "Request details"}
-            </DialogTitle>
-            <DialogDescription>
-              Summary of this offboarding request.
-            </DialogDescription>
-          </DialogHeader>
+        description="Summary of this offboarding request."
+        busy={saving}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRequestDetailsOpen(false)}
+            >
+              Close
+            </Button>
+            {selectedRequest ? (
+              <>
+                {(canManage || canActOnSelected) &&
+                statusIsDraft(readString(selectedRequest, ["status"])) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() =>
+                      void runRequestAction(selectedRequest, "submit")
+                    }
+                  >
+                    Submit
+                  </Button>
+                ) : null}
+                {canManage &&
+                [
+                  "submitted",
+                  "pending",
+                  "pending_approval",
+                  "in_review",
+                ].includes(
+                  readString(selectedRequest, ["status"]).toLowerCase(),
+                ) ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() =>
+                        void runRequestAction(selectedRequest, "approve")
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() =>
+                        void runRequestAction(selectedRequest, "reject")
+                      }
+                    >
+                      Reject
+                    </Button>
+                  </>
+                ) : null}
+                {canManage &&
+                ["approved", "in_progress"].includes(
+                  readString(selectedRequest, ["status"]).toLowerCase(),
+                ) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() =>
+                      void runRequestAction(selectedRequest, "complete")
+                    }
+                  >
+                    Complete
+                  </Button>
+                ) : null}
+                {canManage &&
+                !isRequestFinalized(selectedRequest) &&
+                ["completed"].includes(
+                  readString(selectedRequest, ["status"]).toLowerCase(),
+                ) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() =>
+                      void runRequestAction(selectedRequest, "finalize")
+                    }
+                  >
+                    Finalize
+                  </Button>
+                ) : null}
+                {(canManage || canActOnSelected) &&
+                statusIsCancellable(readString(selectedRequest, ["status"])) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() =>
+                      void runRequestAction(selectedRequest, "cancel")
+                    }
+                  >
+                    Cancel request
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+          </>
+        }
+      >
           {selectedRequest ? (
-            <div className="max-h-[72vh] space-y-4 overflow-y-auto py-2 pr-1">
+            <div className="space-y-4">
               <div className="grid gap-2 text-xs md:grid-cols-4">
                 <div className="rounded-md border border-border/70 px-3 py-2">
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -3815,7 +3839,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-3">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4029,7 +4053,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4332,7 +4356,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4617,7 +4641,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Approvals
@@ -4734,7 +4758,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Audit log
@@ -4809,7 +4833,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -4960,7 +4984,7 @@ export function OffboardingView() {
                   </div>
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5182,7 +5206,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5411,7 +5435,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5683,7 +5707,7 @@ export function OffboardingView() {
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       Generated letters
@@ -5754,7 +5778,7 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border p-4">
+                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-foreground">
@@ -5922,110 +5946,7 @@ export function OffboardingView() {
               </div>
             </div>
           ) : null}
-          <DialogFooter>
-            {selectedRequest ? (
-              <>
-                {(canManage || canActOnSelected) &&
-                statusIsDraft(readString(selectedRequest, ["status"])) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() =>
-                      void runRequestAction(selectedRequest, "submit")
-                    }
-                  >
-                    Submit
-                  </Button>
-                ) : null}
-                {canManage &&
-                [
-                  "submitted",
-                  "pending",
-                  "pending_approval",
-                  "in_review",
-                ].includes(
-                  readString(selectedRequest, ["status"]).toLowerCase(),
-                ) ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() =>
-                        void runRequestAction(selectedRequest, "approve")
-                      }
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() =>
-                        void runRequestAction(selectedRequest, "reject")
-                      }
-                    >
-                      Reject
-                    </Button>
-                  </>
-                ) : null}
-                {canManage &&
-                ["approved", "in_progress"].includes(
-                  readString(selectedRequest, ["status"]).toLowerCase(),
-                ) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() =>
-                      void runRequestAction(selectedRequest, "complete")
-                    }
-                  >
-                    Complete
-                  </Button>
-                ) : null}
-                {canManage &&
-                !isRequestFinalized(selectedRequest) &&
-                ["completed"].includes(
-                  readString(selectedRequest, ["status"]).toLowerCase(),
-                ) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() =>
-                      void runRequestAction(selectedRequest, "finalize")
-                    }
-                  >
-                    Finalize
-                  </Button>
-                ) : null}
-                {(canManage || canActOnSelected) &&
-                statusIsCancellable(readString(selectedRequest, ["status"])) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() =>
-                      void runRequestAction(selectedRequest, "cancel")
-                    }
-                  >
-                    Cancel request
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRequestDetailsOpen(false)}
-            >
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   );
 }

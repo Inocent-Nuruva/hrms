@@ -23,9 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Dropdown, Option } from "@/components/ui/dropdown"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
-import {
-  Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { FormField } from "@/components/ui/form-field"
 import { PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { PhoneInput } from "@/components/ui/phone-input"
@@ -272,7 +270,7 @@ export function RecruitmentPipelineView() {
           </Button>
 
           <section className="rounded-lg border border-border bg-background">
-            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-semibold text-foreground">{value(request, "jobTitle")}</h3>
@@ -286,13 +284,13 @@ export function RecruitmentPipelineView() {
                 {requestStatus === "POSTED" ? <Button className="h-9" variant="outline" onClick={() => void command(`requests/${requestId}/close`)} disabled={busy}>Close vacancy</Button> : null}
               </div>
             </div>
-            <dl className="grid grid-cols-2 gap-4 border-b border-border p-4 sm:grid-cols-3 sm:p-5">
+            <dl className="grid grid-cols-2 gap-4 border-b border-border p-4 sm:grid-cols-3">
               <Fact label="Vacancies" value={value(request, "vacancies") || "1"} />
               <Fact label="Monthly budget" value={`TZS ${Number(request.budgetAmount ?? 0).toLocaleString()}`} />
               <Fact label="Posting closes" value={request.closesOn ? String(request.closesOn).slice(0, 10) : "Not set"} />
             </dl>
             {value(request, "jobDescription") ? (
-              <div className="p-4 sm:p-5">
+              <div className="p-4">
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">Job description</p>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{value(request, "jobDescription")}</p>
               </div>
@@ -333,7 +331,7 @@ export function RecruitmentPipelineView() {
 
           {candidate ? (
             <section aria-label="Candidate" className="rounded-lg border border-border bg-background">
-              <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
                   <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials(`${value(candidate, "firstName")} ${value(candidate, "lastName")}`)}</span>
                   <div className="min-w-0">
@@ -344,11 +342,11 @@ export function RecruitmentPipelineView() {
                 <StatusTag value={candidateStatus} />
               </div>
 
-              <div className="border-b border-border p-4 sm:p-5">
+              <div className="border-b border-border p-4">
                 <CandidateProgress status={candidateStatus} />
               </div>
 
-              <div className="flex flex-col gap-4 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 p-4">
                 {candidate.interview || candidate.checks || candidate.invitationId ? (
                   <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {candidate.interview ? <Fact label="Interview" value={[String((candidate.interview as AdminRecord).scheduled_at ?? "").replace("T", " ").slice(0, 16), String((candidate.interview as AdminRecord).location ?? "")].filter(Boolean).join(" · ")} /> : null}
@@ -405,7 +403,7 @@ export function RecruitmentPipelineView() {
               </div>
             </section>
           ) : candidates.length ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Select a candidate to see their progress and next steps.</p>
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">Select a candidate to see their progress and next steps.</p>
           ) : null}
         </> : (
           <EmptyState icon={<BriefcaseBusiness className="size-5" />} title="Select a hiring request" text="Its details, candidates and next steps appear here." />
@@ -413,10 +411,16 @@ export function RecruitmentPipelineView() {
       </div>
     </div>
 
-    <Dialog open={mode !== null} onOpenChange={(open) => { if (!open) setMode(null) }}>
-      <DialogPopup className="sm:max-w-[640px]">
-        <DialogHeader><DialogTitle>{mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}</DialogTitle></DialogHeader>
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
+    <AppDrawer
+      open={mode !== null}
+      onOpenChange={(open) => { if (!open) setMode(null) }}
+      size="md"
+      busy={busy}
+      icon={mode === "request" ? <BriefcaseBusiness /> : mode === "candidate" ? <UserPlus /> : mode === "interview" ? <CalendarClock /> : mode === "score" ? <CheckCircle2 /> : mode === "check" ? <ShieldCheck /> : mode === "offer" ? <FileText /> : <MailPlus />}
+      title={mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}
+      footer={<><Button type="button" variant="outline" onClick={() => setMode(null)} disabled={busy}>Cancel</Button><Button type="submit" form="recruitment-pipeline-form" disabled={busy}>{busy ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null} Save</Button></>}
+    >
+        <form id="recruitment-pipeline-form" onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
           <div className="grid grid-cols-1 gap-x-5 gap-y-5 py-1 sm:grid-cols-2">
             {mode === "request" ? <>
               <Field title="Position"><FluentSelect ariaLabel="Position" className="w-full" value={form.position_id ?? ""} placeholder="Select" onChange={(next) => { const selected = positions.find((row) => idOf(row) === Number(next)); setForm((current) => ({ ...current, position_id: next, job_title: String(selected?.name ?? current.job_title ?? "") })) }} options={[{ value: "", label: "Select" }, ...positions.map((row) => ({ value: String(idOf(row)), label: value(row, "name") }))]} /></Field>
@@ -441,10 +445,8 @@ export function RecruitmentPipelineView() {
             {mode === "offer" ? <><Field title="Monthly salary (TZS)"><Input required min="1" type="number" value={form.salary ?? ""} onChange={(event) => set("salary", event.target.value)} /></Field><Field title="Start date"><DateInput required value={form.start_date ?? ""} onChange={(event) => set("start_date", event.target.value)} /></Field></> : null}
             {mode === "convert" ? <div className="sm:col-span-2"><Field title="Onboarding workflow"><FluentSelect ariaLabel="Onboarding workflow" className="w-full" value={form.onboarding_workflow_id ?? ""} placeholder="Select" onChange={(next) => set("onboarding_workflow_id", next)} options={[{ value: "", label: "Select" }, ...workflows.map((row) => ({ value: String(idOf(row)), label: value(row, "name") }))]} /></Field></div> : null}
           </div>
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setMode(null)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null} Save</Button></DialogFooter>
         </form>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
     </div>
     </PageShellBody>
   </>

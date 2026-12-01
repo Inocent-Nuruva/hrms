@@ -5,6 +5,24 @@ import { downloadLeavePdfWithFallback } from "@/lib/leave-pdf-download"
 import { ActingEmployeePanel, type ActingDraft } from "@/components/leave/acting-employee-panel"
 
 import { Button } from "@/components/ui/button";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
+import type { PageStat } from "@/components/ui/page-header";
+import {
+  ArrowDownload20Regular,
+  ArrowSync20Regular,
+  ArrowUpload20Regular,
+  CalendarAdd20Regular,
+  CalendarCancel20Regular,
+  CalendarCheckmark20Regular,
+  CalendarEdit20Regular,
+  CalendarLtr20Regular,
+  CalendarStar20Regular,
+  DocumentTable20Regular,
+  History20Regular,
+  PersonSwap20Regular,
+  TagMultiple20Regular,
+} from "@fluentui/react-icons";
 import { fluentConfirm, fluentForm } from "@/components/ui/fluent-dialog-service";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/ui/date-input";
@@ -189,14 +207,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
 import {
   WorkflowChoiceCard,
   WorkflowSelect,
@@ -1275,6 +1285,57 @@ function ApprovalChain({
         })}
       </ol>
     </div>
+  );
+}
+
+/** Tabs whose page frame (LeaveTabPage) shows the load error inside the card. */
+const LEAVE_FRAMED_TABS = new Set<string>([
+  "requests",
+  "reports",
+  "balances",
+  "transactions",
+  "holidays",
+]);
+
+/** Standard page frame (PageShell) for the leave tabs that are not catalogs. */
+function LeaveTabPage({
+  icon,
+  title,
+  description,
+  stats,
+  actions,
+  error,
+  children,
+}: {
+  icon: React.ComponentProps<typeof PageShellHeader>["icon"];
+  title: string;
+  description: string;
+  stats?: PageStat[];
+  actions?: React.ReactNode;
+  error?: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <PageShell>
+      <PageShellHeader
+        icon={icon}
+        title={title}
+        description={description}
+        stats={stats}
+        actions={actions}
+      />
+      <PageShellBody className="flex flex-col gap-4">
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300"
+          >
+            {error}
+          </p>
+        ) : null}
+        {children}
+      </PageShellBody>
+    </PageShell>
   );
 }
 
@@ -5848,7 +5909,11 @@ export function LeaveManagementView({
         </div>
       ) : null}
 
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+      {error && !LEAVE_FRAMED_TABS.has(tab) ? (
+        <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </p>
+      ) : null}
 
       {tab === "types" ? (
         <LeaveTypesCatalog
@@ -5865,6 +5930,18 @@ export function LeaveManagementView({
       ) : null}
 
       {tab === "requests" ? (
+        <LeaveTabPage
+          icon={CalendarCheckmark20Regular}
+          title="Leave requests"
+          description="Review, approve and track leave requests across the company."
+          error={error}
+          stats={[
+            { label: "Requests", value: requests.length },
+            ...(pendingMyApprovalCount !== null
+              ? [{ label: "Awaiting me", value: pendingMyApprovalCount, tone: "warning" as const }]
+              : []),
+          ]}
+        >
         <div className="space-y-2">
           <div
             role="tablist"
@@ -6555,7 +6632,7 @@ export function LeaveManagementView({
             />
           </div>
 
-          <Dialog
+          <AppDrawer
             open={leaveRequestDetailsOpen}
             onOpenChange={(open) => {
               setLeaveRequestDetailsOpen(open);
@@ -6566,12 +6643,184 @@ export function LeaveManagementView({
                 setLeaveMedicalForm(createEmptyLeaveMedicalForm());
               }
             }}
+            size="lg"
+            icon={<FileText />}
+            title={
+              selectedLeaveRequestRow
+                ? leaveRequestLabel(selectedLeaveRequestRow)
+                : "Leave request"
+            }
+            headerAside={
+              selectedLeaveRequestRow ? (
+                <StatusIndicator
+                  status={readString(selectedLeaveRequestRow, ["status"])}
+                />
+              ) : null
+            }
+            description={
+              selectedLeaveRequestRow ? (
+                <>
+                  {employeeLabelFromRow(selectedLeaveRequestRow)} ·{" "}
+                  {leaveTypeLabelFromRequest(selectedLeaveRequestRow)}
+                </>
+              ) : (
+                "Approval details"
+              )
+            }
+            bodyClassName="!p-0"
+            footer={
+              selectedLeaveRequestRow
+                ? (() => {
+                    const row = selectedLeaveRequestRow;
+                    return (() => {
+                        const permissions = getLeaveRequestPermissions(
+                          row,
+                          currentActor,
+                        );
+                        return (
+                          <div className="flex w-full flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                              disabled={saving}
+                              onClick={() =>
+                                void downloadRequestPdf(row)
+                              }
+                            >
+                              <Download className="size-3.5" />
+                              PDF
+                            </button>
+                            {canOverrideManager ? (
+                              <button
+                                type="button"
+                                className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-rose-300 px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                                disabled={saving}
+                                title="Withdraw the QR verification code printed on this request's PDFs"
+                                onClick={() =>
+                                  void revokeRequestVerificationCode(
+                                    row,
+                                  )
+                                }
+                              >
+                                <ShieldOff className="size-3.5" />
+                                Revoke QR
+                              </button>
+                            ) : null}
+                            {permissions.canApproveOrReject ? (
+                              <div className="ml-auto flex w-full gap-1.5 sm:w-auto">
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                                  disabled={saving}
+                                  title={permissions.reasonApprove}
+                                  onClick={() =>
+                                    void approveRequest(
+                                      row,
+                                      "approve",
+                                    )
+                                  }
+                                >
+                                  <Check className="size-3.5" />
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-rose-300 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-300 dark:hover:bg-rose-950/30 sm:flex-none"
+                                  disabled={saving}
+                                  title={permissions.reasonApprove}
+                                  onClick={() =>
+                                    void approveRequest(
+                                      row,
+                                      "reject",
+                                    )
+                                  }
+                                >
+                                  <X className="size-3.5" />
+                                  Reject
+                                </button>
+                              </div>
+                            ) : null}
+                            {permissions.canOverride ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300 dark:hover:bg-amber-950/30 sm:flex-none"
+                                  disabled={saving}
+                                  title="Approve at the manager stage in place of an unavailable manager (reason required, audited)."
+                                  onClick={() =>
+                                    void overrideRequest(
+                                      row,
+                                      "approve",
+                                    )
+                                  }
+                                >
+                                  <Check className="size-3.5" />
+                                  Approve for manager
+                                </button>
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300 dark:hover:bg-amber-950/30 sm:flex-none"
+                                  disabled={saving}
+                                  title="Reject at the manager stage in place of an unavailable manager (reason required, audited)."
+                                  onClick={() =>
+                                    void overrideRequest(
+                                      row,
+                                      "reject",
+                                    )
+                                  }
+                                >
+                                  <X className="size-3.5" />
+                                  Reject for manager
+                                </button>
+                              </>
+                            ) : null}
+                            {permissions.canCancel ? (
+                              <button
+                                type="button"
+                                className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900 sm:flex-none"
+                                disabled={saving}
+                                title={permissions.reasonCancel}
+                                onClick={() => {
+                                  setPendingRequestCancel(row);
+                                  setCancelReason("Cancelled by admin");
+                                }}
+                              >
+                                Cancel request
+                              </button>
+                            ) : null}
+                            {(() => {
+                              
+                              const today = new Date().toISOString().slice(0, 10);
+                              const end = String(row.end_date ?? "").slice(0, 10);
+                              const start = String(row.start_date ?? "").slice(0, 10);
+                              const fullDay =
+                                String(row.duration_type ?? "FULL_DAY").toUpperCase() ===
+                                "FULL_DAY";
+                              const canEndEarly =
+                                String(row.status ?? "").toLowerCase() === "approved" &&
+                                fullDay &&
+                                end > start &&
+                                end > today;
+                              if (!canEndEarly) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900 sm:flex-none"
+                                  disabled={saving}
+                                  title="Shorten this leave; unused days return to the balance"
+                                  onClick={() => void endRequestEarly(row)}
+                                >
+                                  End early
+                                </button>
+                              );
+                            })()}
+                          </div>
+                        );
+                      })();
+                  })()
+                : null
+            }
           >
-            <DialogPopup
-              from="bottom"
-              className="w-[calc(100%-1rem)] max-w-2xl !p-0 sm:max-w-3xl"
-              bodyClassName="!gap-0 !max-h-[94dvh] overscroll-contain"
-            >
               {selectedLeaveRequestRow ? (
                 (() => {
                   const row = selectedLeaveRequestRow;
@@ -6598,18 +6847,7 @@ export function LeaveManagementView({
                   );
                   return (
                     <>
-                      <DialogHeader className="!mb-0 space-y-3 border-b border-border !px-4 pb-3 !pt-4 pr-12 text-left sm:!px-6">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <DialogTitle className="text-lg leading-snug">
-                              {leaveRequestLabel(row)}
-                            </DialogTitle>
-                            <StatusIndicator status={readString(row, ["status"])} />
-                          </div>
-                          <DialogDescription className="text-sm">
-                            {employeeLabelFromRow(row)} · {leaveTypeLabelFromRequest(row)}
-                          </DialogDescription>
-                        </div>
+                      <div className="space-y-3 border-b border-border px-4 pb-3 pt-4 sm:px-6">
                         <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 px-3 py-2.5 sm:grid-cols-4">
                           {fact(
                             "Period",
@@ -6648,7 +6886,7 @@ export function LeaveManagementView({
                             </button>
                           ))}
                         </div>
-                      </DialogHeader>
+                      </div>
 
                       <div className="flex-1 space-y-4 px-4 py-4 sm:px-6">
                         {activeTab === "overview" ? (
@@ -6988,205 +7226,38 @@ export function LeaveManagementView({
                         ) : null}
                       </div>
 
-                      <div className="sticky bottom-0 z-10 border-t border-border bg-background px-4 py-3 sm:px-6">
-                      {(() => {
-                        const permissions = getLeaveRequestPermissions(
-                          row,
-                          currentActor,
-                        );
-                        return (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
-                              disabled={saving}
-                              onClick={() =>
-                                void downloadRequestPdf(row)
-                              }
-                            >
-                              <Download className="size-3.5" />
-                              PDF
-                            </button>
-                            {canOverrideManager ? (
-                              <button
-                                type="button"
-                                className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-rose-300 px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
-                                disabled={saving}
-                                title="Withdraw the QR verification code printed on this request's PDFs"
-                                onClick={() =>
-                                  void revokeRequestVerificationCode(
-                                    row,
-                                  )
-                                }
-                              >
-                                <ShieldOff className="size-3.5" />
-                                Revoke QR
-                              </button>
-                            ) : null}
-                            {permissions.canApproveOrReject ? (
-                              <div className="ml-auto flex w-full gap-1.5 sm:w-auto">
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
-                                  disabled={saving}
-                                  title={permissions.reasonApprove}
-                                  onClick={() =>
-                                    void approveRequest(
-                                      row,
-                                      "approve",
-                                    )
-                                  }
-                                >
-                                  <Check className="size-3.5" />
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-rose-300 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-300 dark:hover:bg-rose-950/30 sm:flex-none"
-                                  disabled={saving}
-                                  title={permissions.reasonApprove}
-                                  onClick={() =>
-                                    void approveRequest(
-                                      row,
-                                      "reject",
-                                    )
-                                  }
-                                >
-                                  <X className="size-3.5" />
-                                  Reject
-                                </button>
-                              </div>
-                            ) : null}
-                            {permissions.canOverride ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300 dark:hover:bg-amber-950/30 sm:flex-none"
-                                  disabled={saving}
-                                  title="Approve at the manager stage in place of an unavailable manager (reason required, audited)."
-                                  onClick={() =>
-                                    void overrideRequest(
-                                      row,
-                                      "approve",
-                                    )
-                                  }
-                                >
-                                  <Check className="size-3.5" />
-                                  Approve for manager
-                                </button>
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 px-3 text-xs font-semibold text-amber-800 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300 dark:hover:bg-amber-950/30 sm:flex-none"
-                                  disabled={saving}
-                                  title="Reject at the manager stage in place of an unavailable manager (reason required, audited)."
-                                  onClick={() =>
-                                    void overrideRequest(
-                                      row,
-                                      "reject",
-                                    )
-                                  }
-                                >
-                                  <X className="size-3.5" />
-                                  Reject for manager
-                                </button>
-                              </>
-                            ) : null}
-                            {permissions.canCancel ? (
-                              <button
-                                type="button"
-                                className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900 sm:flex-none"
-                                disabled={saving}
-                                title={permissions.reasonCancel}
-                                onClick={() => {
-                                  setPendingRequestCancel(row);
-                                  setCancelReason("Cancelled by admin");
-                                }}
-                              >
-                                Cancel request
-                              </button>
-                            ) : null}
-                            {(() => {
-                              
-                              const today = new Date().toISOString().slice(0, 10);
-                              const end = String(row.end_date ?? "").slice(0, 10);
-                              const start = String(row.start_date ?? "").slice(0, 10);
-                              const fullDay =
-                                String(row.duration_type ?? "FULL_DAY").toUpperCase() ===
-                                "FULL_DAY";
-                              const canEndEarly =
-                                String(row.status ?? "").toLowerCase() === "approved" &&
-                                fullDay &&
-                                end > start &&
-                                end > today;
-                              if (!canEndEarly) return null;
-                              return (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900 sm:flex-none"
-                                  disabled={saving}
-                                  title="Shorten this leave; unused days return to the balance"
-                                  onClick={() => void endRequestEarly(row)}
-                                >
-                                  End early
-                                </button>
-                              );
-                            })()}
-                          </div>
-                        );
-                      })()}
-                      </div>
                     </>
                   );
                 })()
-              ) : (
-                <DialogHeader className="px-4 pt-4">
-                  <DialogTitle>Leave request</DialogTitle>
-                  <DialogDescription>Approval details</DialogDescription>
-                </DialogHeader>
-              )}
-            </DialogPopup>
-          </Dialog>
+              ) : null}
+          </AppDrawer>
         </div>
+        </LeaveTabPage>
       ) : null}
 
       {tab === "team-calendar" ? <LeaveTeamCalendar /> : null}
       {signDialog}
 
-      <Dialog
+      <AppDrawer
         open={overrideDialog !== null}
         onOpenChange={(open) => {
-          if (!open && !saving) {
-            setOverrideDialog(null);
-            setOverrideReason("");
-          }
-        }}
-      >
-        <DialogPopup from="bottom" className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {overrideDialog?.action === "approve"
+            if (!open && !saving) {
+              setOverrideDialog(null);
+              setOverrideReason("");
+            }
+          }}
+        size="sm"
+        bodyClassName="space-y-4"
+        icon={<PersonSwap20Regular />}
+        busy={saving}
+        title={overrideDialog?.action === "approve"
                 ? "Approve in place of manager"
                 : overrideDialog?.action === "reject"
                   ? "Reject in place of manager"
                   : "Return for correction in place of manager"}
-            </DialogTitle>
-            <DialogDescription>
-              The reason is recorded on the request and in the audit log.
-            </DialogDescription>
-          </DialogHeader>
-          <FormField label="Reason" htmlFor="leave-override-reason" required hint="At least 5 characters.">
-            <Textarea
-              id="leave-override-reason"
-              autoFocus
-              rows={3}
-              formatting={false}
-              placeholder="e.g. Manager on leave until next week"
-              value={overrideReason}
-              disabled={saving}
-              onChange={(event) => setOverrideReason(event.target.value)}
-            />
-          </FormField>
-          <DialogFooter>
+        description="The reason is recorded on the request and in the audit log."
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-border px-4 py-2 text-sm"
@@ -7208,26 +7279,68 @@ export function LeaveManagementView({
             >
               {saving ? "Saving…" : "Confirm"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+          <FormField label="Reason" htmlFor="leave-override-reason" required hint="At least 5 characters.">
+            <Textarea
+              id="leave-override-reason"
+              autoFocus
+              rows={3}
+              formatting={false}
+              placeholder="e.g. Manager on leave until next week"
+              value={overrideReason}
+              disabled={saving}
+              onChange={(event) => setOverrideReason(event.target.value)}
+            />
+          </FormField>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={requestImportOpen}
         onOpenChange={(open) => {
-          if (!requestImportBusy) setRequestImportOpen(open);
-        }}
-      >
-        <DialogPopup from="bottom" className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Import Leave Requests</DialogTitle>
-            <DialogDescription>
-              Download the company template, fill one leave request per row,
+            if (!requestImportBusy) setRequestImportOpen(open);
+          }}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<ArrowUpload20Regular />}
+        busy={requestImportBusy}
+        title="Import Leave Requests"
+        description={<>Download the company template, fill one leave request per row,
               then validate the workbook. Preview makes no changes; confirmation
               creates requests and rechecks current leave rules, balances,
-              overlaps, and approvals.
-            </DialogDescription>
-          </DialogHeader>
+              overlaps, and approvals.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-border px-4 py-2 text-sm"
+              disabled={requestImportBusy}
+              onClick={() => setRequestImportOpen(false)}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:opacity-60"
+              disabled={
+                !requestImportFile ||
+                requestImportBusy ||
+                Boolean(requestImportResult && !requestImportResult.preview)
+              }
+              onClick={() => void uploadRequestImport()}
+            >
+              {requestImportBusy
+                ? "Processing…"
+                : requestImportResult
+                  ? requestImportResult.preview
+                    ? "Confirm and import"
+                    : "Import complete"
+                  : "Validate file"}
+            </button>
+          </>
+        }
+      >
           <div className="space-y-4">
             <button
               type="button"
@@ -7279,61 +7392,84 @@ export function LeaveManagementView({
               </div>
             ) : null}
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-border px-4 py-2 text-sm"
-              disabled={requestImportBusy}
-              onClick={() => setRequestImportOpen(false)}
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:opacity-60"
-              disabled={
-                !requestImportFile ||
-                requestImportBusy ||
-                Boolean(requestImportResult && !requestImportResult.preview)
-              }
-              onClick={() => void uploadRequestImport()}
-            >
-              {requestImportBusy
-                ? "Processing…"
-                : requestImportResult
-                  ? requestImportResult.preview
-                    ? "Confirm and import"
-                    : "Import complete"
-                  : "Validate file"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={requestDialogOpen}
         onOpenChange={(open) => {
-          setRequestDialogOpen(open);
-          if (!open) {
-            setRequestForm(emptyLeaveRequestForm());
-            setRequestDialogStep("who");
-          }
-        }}
-      >
-        <DialogPopup
-          from="bottom"
-          className="grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
-        >
-          <DialogHeader>
-            <DialogTitle>Create leave request</DialogTitle>
-            <DialogDescription>
-              {requestDialogStep === "who"
+            setRequestDialogOpen(open);
+            if (!open) {
+              setRequestForm(emptyLeaveRequestForm());
+              setRequestDialogStep("who");
+            }
+          }}
+        size="lg"
+        bodyClassName="space-y-4"
+        icon={<CalendarAdd20Regular />}
+        busy={saving}
+        title="Create leave request"
+        description={requestDialogStep === "who"
                 ? "Choose the employee and the leave type they are taking."
                 : requestDialogStep === "when"
                   ? "Set the start and end dates for this leave."
                   : "Add a reason, then submit now or save a draft."}
-            </DialogDescription>
-          </DialogHeader>
+        footer={
+          <>
+            {requestDialogStep !== "who" ? (
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+                onClick={() =>
+                  setRequestDialogStep(
+                    requestDialogStep === "review" ? "when" : "who",
+                  )
+                }
+              >
+                Back
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+              onClick={() => setRequestDialogOpen(false)}
+            >
+              Cancel
+            </button>
+            {requestDialogStep === "who" ? (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canContinueRequestWho}
+                onClick={() => setRequestDialogStep("when")}
+              >
+                Next: Dates
+              </button>
+            ) : requestDialogStep === "when" ? (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canContinueRequestWhen}
+                onClick={() => setRequestDialogStep("review")}
+              >
+                Next: Review
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={saving || !requestForm.reason.trim()}
+                onClick={() => void submitRequestForm()}
+              >
+                {saving
+                  ? "Saving..."
+                  : requestForm.submit === "true"
+                    ? "Submit request"
+                    : "Save draft"}
+              </button>
+            )}
+          </>
+        }
+      >
           <nav
             className="grid grid-cols-3 gap-2"
             aria-label="Leave request steps"
@@ -7628,14 +7764,35 @@ export function LeaveManagementView({
               </section>
             ) : null}
           </div>
-          <DialogFooter className="border-t border-slate-200 pt-3 dark:border-border">
-            {requestDialogStep !== "who" ? (
+      </AppDrawer>
+
+      <AppDrawer
+        open={typeDialogOpen}
+        onOpenChange={(open) => {
+            setTypeDialogOpen(open);
+            if (!open) {
+              resetTypeForm();
+            }
+          }}
+        size="lg"
+        bodyClassName="space-y-4"
+        icon={<TagMultiple20Regular />}
+        busy={saving}
+        title={editingLeaveTypeRow ? "Edit Leave Type" : "Create Leave Type"}
+        description={typeDialogStep === "details"
+                ? "Start with the name employees will see."
+                : typeDialogStep === "rules"
+                  ? "Choose the simple rules for using this leave."
+                  : "Check the details before saving."}
+        footer={
+          <>
+            {typeDialogStep !== "details" ? (
               <button
                 type="button"
                 className="rounded-md border border-slate-300 px-4 py-2 text-sm"
                 onClick={() =>
-                  setRequestDialogStep(
-                    requestDialogStep === "review" ? "when" : "who",
+                  setTypeDialogStep(
+                    typeDialogStep === "review" ? "rules" : "details",
                   )
                 }
               >
@@ -7645,25 +7802,24 @@ export function LeaveManagementView({
             <button
               type="button"
               className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setRequestDialogOpen(false)}
+              onClick={() => setTypeDialogOpen(false)}
             >
               Cancel
             </button>
-            {requestDialogStep === "who" ? (
+            {typeDialogStep === "details" ? (
               <button
                 type="button"
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canContinueRequestWho}
-                onClick={() => setRequestDialogStep("when")}
+                disabled={!canContinueLeaveTypeWizard}
+                onClick={() => setTypeDialogStep("rules")}
               >
-                Next: Dates
+                Next: Usage rules
               </button>
-            ) : requestDialogStep === "when" ? (
+            ) : typeDialogStep === "rules" ? (
               <button
                 type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canContinueRequestWhen}
-                onClick={() => setRequestDialogStep("review")}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
+                onClick={() => setTypeDialogStep("review")}
               >
                 Next: Review
               </button>
@@ -7671,45 +7827,19 @@ export function LeaveManagementView({
               <button
                 type="button"
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={saving || !requestForm.reason.trim()}
-                onClick={() => void submitRequestForm()}
+                disabled={saving || !canContinueLeaveTypeWizard}
+                onClick={() => void submitTypeForm()}
               >
                 {saving
                   ? "Saving..."
-                  : requestForm.submit === "true"
-                    ? "Submit request"
-                    : "Save draft"}
+                  : editingLeaveTypeRow
+                    ? "Save Leave Type"
+                    : "Add Leave Type"}
               </button>
             )}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={typeDialogOpen}
-        onOpenChange={(open) => {
-          setTypeDialogOpen(open);
-          if (!open) {
-            resetTypeForm();
-          }
-        }}
+          </>
+        }
       >
-        <DialogPopup
-          from="bottom"
-          className="grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-3xl"
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {editingLeaveTypeRow ? "Edit Leave Type" : "Create Leave Type"}
-            </DialogTitle>
-            <DialogDescription>
-              {typeDialogStep === "details"
-                ? "Start with the name employees will see."
-                : typeDialogStep === "rules"
-                  ? "Choose the simple rules for using this leave."
-                  : "Check the details before saving."}
-            </DialogDescription>
-          </DialogHeader>
           <nav className="grid grid-cols-3 gap-2" aria-label="Leave type steps">
             {LEAVE_TYPE_WIZARD_STEPS.map((item, index) => {
               const active = item.key === typeDialogStep;
@@ -8065,87 +8195,49 @@ export function LeaveManagementView({
               </div>
             ) : null}
           </div>
-          <DialogFooter className="border-t border-slate-200 pt-3 dark:border-border">
-            {typeDialogStep !== "details" ? (
-              <button
-                type="button"
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-                onClick={() =>
-                  setTypeDialogStep(
-                    typeDialogStep === "review" ? "rules" : "details",
-                  )
-                }
-              >
-                Back
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setTypeDialogOpen(false)}
-            >
-              Cancel
-            </button>
-            {typeDialogStep === "details" ? (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canContinueLeaveTypeWizard}
-                onClick={() => setTypeDialogStep("rules")}
-              >
-                Next: Usage rules
-              </button>
-            ) : typeDialogStep === "rules" ? (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
-                onClick={() => setTypeDialogStep("review")}
-              >
-                Next: Review
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={saving || !canContinueLeaveTypeWizard}
-                onClick={() => void submitTypeForm()}
-              >
-                {saving
-                  ? "Saving..."
-                  : editingLeaveTypeRow
-                    ? "Save Leave Type"
-                    : "Add Leave Type"}
-              </button>
-            )}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={balanceDialogOpen}
         onOpenChange={(open) => {
-          if (!open) {
-            finishBalanceEditor();
-            return;
-          }
-          setBalanceDialogOpen(true);
-        }}
-      >
-        <DialogPopup from="bottom" className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {selectedBalanceRow || returnToEmployeeBalances
+            if (!open) {
+              finishBalanceEditor();
+              return;
+            }
+            setBalanceDialogOpen(true);
+          }}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<CalendarEdit20Regular />}
+        busy={saving}
+        title={selectedBalanceRow || returnToEmployeeBalances
                 ? "Edit leave balance"
                 : "Adjust leave balance"}
-            </DialogTitle>
-            <DialogDescription>
-              {returnToEmployeeBalances && selectedBalanceGroup
+        description={returnToEmployeeBalances && selectedBalanceGroup
                 ? `${selectedBalanceGroup.employeeName}${balanceForm.fiscal_year ? ` · FY ${balanceForm.fiscal_year}` : ""}`
                 : selectedBalanceRow
                   ? `${employeeLabelFromRow(selectedBalanceRow)}${balanceForm.fiscal_year ? ` · FY ${balanceForm.fiscal_year}` : ""}`
                   : "Choose an employee and leave type, then set the days."}
-            </DialogDescription>
-          </DialogHeader>
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+              onClick={() => finishBalanceEditor()}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
+              disabled={saving}
+              onClick={() => void submitBalanceAdjustment()}
+            >
+              {saving ? "Saving..." : selectedBalanceRow ? "Save" : "Adjust"}
+            </button>
+          </>
+        }
+      >
           <div className="grid gap-3">
             {returnToEmployeeBalances ? null : (
               <label className="space-y-1">
@@ -8303,54 +8395,39 @@ export function LeaveManagementView({
               </label>
             ) : null}
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => finishBalanceEditor()}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
-              disabled={saving}
-              onClick={() => void submitBalanceAdjustment()}
-            >
-              {saving ? "Saving..." : selectedBalanceRow ? "Save" : "Adjust"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={employeeBalanceDetailsOpen}
         onOpenChange={(open) => {
-          setEmployeeBalanceDetailsOpen(open);
-          if (!open && !returnToEmployeeBalancesRef.current) {
-            setSelectedBalanceGroup(null);
-          }
-        }}
-      >
-        <DialogPopup
-          from="bottom"
-          className="flex max-h-[min(92dvh,40rem)] w-[calc(100%-1rem)] max-w-lg flex-col gap-0 overflow-hidden p-3 sm:max-w-xl sm:p-4"
-          bodyClassName="!max-h-[min(92dvh,40rem)] overscroll-contain"
-        >
-          <DialogHeader className="shrink-0 space-y-1 pr-8 text-left">
-            <DialogTitle className="text-base leading-snug sm:text-lg">
-              {selectedBalanceGroup?.employeeName ?? "Leave balances"}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {selectedBalanceGroup
+            setEmployeeBalanceDetailsOpen(open);
+            if (!open && !returnToEmployeeBalancesRef.current) {
+              setSelectedBalanceGroup(null);
+            }
+          }}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<CalendarLtr20Regular />}
+        title={selectedBalanceGroup?.employeeName ?? "Leave balances"}
+        description={selectedBalanceGroup
                 ? `${selectedBalanceGroup.typeCount} leave type${selectedBalanceGroup.typeCount === 1 ? "" : "s"}${
                     selectedBalanceGroup.fiscalYears.length > 0
                       ? ` · FY ${selectedBalanceGroup.fiscalYears.join(", ")}`
                       : ""
                   }`
                 : "All leave balances for this employee."}
-            </DialogDescription>
-          </DialogHeader>
+        footer={
+          <>
+            <button
+              type="button"
+              className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700"
+              onClick={() => setEmployeeBalanceDetailsOpen(false)}
+            >
+              Close
+            </button>
+          </>
+        }
+      >
 
           {selectedBalanceGroup ? (
             <div className="shrink-0 space-y-3 py-2">
@@ -8530,26 +8607,36 @@ export function LeaveManagementView({
               </div>
             </section>
           ) : null}
-          <DialogFooter className="mt-2 shrink-0 border-t border-slate-100 pt-2 sm:justify-end">
+      </AppDrawer>
+
+      <AppDrawer
+        open={holidayDialogOpen} onOpenChange={setHolidayDialogOpen}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<CalendarStar20Regular />}
+        busy={saving}
+        title={holidayBeingEdited ? "Edit Holiday" : "Add Holiday"}
+        description={holidayBeingEdited?.branch_id != null ? "Applies to " + (holidayBeingEdited.branch_name || "branch #" + String(holidayBeingEdited.branch_id)) : "Company-wide holidays apply to all branches."}
+        footer={
+          <>
             <button
               type="button"
-              className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700"
-              onClick={() => setEmployeeBalanceDetailsOpen(false)}
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
+              onClick={() => setHolidayDialogOpen(false)}
             >
-              Close
+              Cancel
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog open={holidayDialogOpen} onOpenChange={setHolidayDialogOpen}>
-        <DialogPopup from="bottom" className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{holidayBeingEdited ? "Edit Holiday" : "Add Holiday"}</DialogTitle>
-            <DialogDescription>
-              {holidayBeingEdited?.branch_id != null ? "Applies to " + (holidayBeingEdited.branch_name || "branch #" + String(holidayBeingEdited.branch_id)) : "Company-wide holidays apply to all branches."}
-            </DialogDescription>
-          </DialogHeader>
+            <button
+              type="button"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
+              disabled={saving || !holidayForm.name.trim() || !holidayForm.holiday_date}
+              onClick={() => void submitHolidayForm()}
+            >
+              {saving ? "Saving..." : holidayBeingEdited ? "Save changes" : "Add Holiday"}
+            </button>
+          </>
+        }
+      >
           <div className="grid gap-3 md:grid-cols-3">
             <Input
               aria-label="Holiday name"
@@ -8597,38 +8684,51 @@ export function LeaveManagementView({
               ]}
             />
           </div>
-          <DialogFooter>
+      </AppDrawer>
+
+      <AppDrawer
+        open={holidayImportDialogOpen}
+        onOpenChange={setHolidayImportDialogOpen}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<ArrowDownload20Regular />}
+        busy={holidayImportBusy}
+        title="Import Country Holidays"
+        description={<>Select a country and year, review what is missing, then import
+              those holidays.</>}
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setHolidayDialogOpen(false)}
+              onClick={() => setHolidayImportDialogOpen(false)}
+              disabled={holidayImportBusy}
             >
               Cancel
             </button>
             <button
               type="button"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white"
-              disabled={saving || !holidayForm.name.trim() || !holidayForm.holiday_date}
-              onClick={() => void submitHolidayForm()}
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+              onClick={() => void loadHolidayImportCatalog()}
+              disabled={holidayImportLoading || holidayImportBusy}
             >
-              {saving ? "Saving..." : holidayBeingEdited ? "Save changes" : "Add Holiday"}
+              {holidayImportLoading ? "Refreshing..." : "Refresh List"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={holidayImportDialogOpen}
-        onOpenChange={setHolidayImportDialogOpen}
+            <button
+              type="button"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void importCountryHolidays()}
+              disabled={
+                holidayImportLoading ||
+                holidayImportBusy ||
+                selectedHolidayMissing.length === 0
+              }
+            >
+              {holidayImportBusy ? "Importing..." : "Import Holidays"}
+            </button>
+          </>
+        }
       >
-        <DialogPopup from="bottom" className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Import Country Holidays</DialogTitle>
-            <DialogDescription>
-              Select a country and year, review what is missing, then import
-              those holidays.
-            </DialogDescription>
-          </DialogHeader>
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1">
@@ -8694,50 +8794,50 @@ export function LeaveManagementView({
               </div>
             ) : null}
           </div>
-          <DialogFooter>
+      </AppDrawer>
+
+      <AppDrawer
+        open={holidayRemoveDialogOpen}
+        onOpenChange={setHolidayRemoveDialogOpen}
+        size="md"
+        bodyClassName="space-y-4"
+        icon={<CalendarCancel20Regular />}
+        busy={holidayRemoveBusy}
+        title="Remove Country Holidays"
+        description="Remove company holidays recorded by an import for the selected country and year. Older entries with no import record can be removed individually."
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setHolidayImportDialogOpen(false)}
-              disabled={holidayImportBusy}
+              onClick={() => setHolidayRemoveDialogOpen(false)}
+              disabled={holidayRemoveBusy}
             >
               Cancel
             </button>
             <button
               type="button"
               className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
-              onClick={() => void loadHolidayImportCatalog()}
-              disabled={holidayImportLoading || holidayImportBusy}
+              onClick={() => void loadHolidayRemoveCatalog()}
+              disabled={holidayRemoveLoading || holidayRemoveBusy}
             >
-              {holidayImportLoading ? "Refreshing..." : "Refresh List"}
+              {holidayRemoveLoading ? "Refreshing..." : "Refresh List"}
             </button>
             <button
               type="button"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => void importCountryHolidays()}
+              className="rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void removeCountryHolidays()}
               disabled={
-                holidayImportLoading ||
-                holidayImportBusy ||
-                selectedHolidayMissing.length === 0
+                holidayRemoveLoading ||
+                holidayRemoveBusy ||
+                removableCountryHolidays.length === 0
               }
             >
-              {holidayImportBusy ? "Importing..." : "Import Holidays"}
+              {holidayRemoveBusy ? "Removing..." : "Remove Country Holidays"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog
-        open={holidayRemoveDialogOpen}
-        onOpenChange={setHolidayRemoveDialogOpen}
+          </>
+        }
       >
-        <DialogPopup from="bottom" className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Remove Country Holidays</DialogTitle>
-            <DialogDescription>
-              Remove company holidays recorded by an import for the selected country and year. Older entries with no import record can be removed individually.
-            </DialogDescription>
-          </DialogHeader>
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
               <label className="space-y-1">
@@ -8801,47 +8901,20 @@ export function LeaveManagementView({
               </div>
             ) : null}
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setHolidayRemoveDialogOpen(false)}
-              disabled={holidayRemoveBusy}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
-              onClick={() => void loadHolidayRemoveCatalog()}
-              disabled={holidayRemoveLoading || holidayRemoveBusy}
-            >
-              {holidayRemoveLoading ? "Refreshing..." : "Refresh List"}
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => void removeCountryHolidays()}
-              disabled={
-                holidayRemoveLoading ||
-                holidayRemoveBusy ||
-                removableCountryHolidays.length === 0
-              }
-            >
-              {holidayRemoveBusy ? "Removing..." : "Remove Country Holidays"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       {tab === "reports" ? (
+        <LeaveTabPage
+          icon={DocumentTable20Regular}
+          title="Leave reports"
+          description="Download leave registers and filtered leave data for review and spreadsheet analysis."
+          error={error}
+        >
+        <div className="flex flex-col gap-6">
         <LeaveReportDownloads token={readStoredToken()} />
-      ) : null}
-
-      {tab === "reports" ? (
         <section className="space-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm md:p-6">
           <div>
-            <h2 className="text-lg font-semibold">Leave reports</h2>
+            <h2 className="text-lg font-semibold">CSV exports</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Download filtered leave data as CSV for review and spreadsheet
               analysis.
@@ -9093,9 +9166,17 @@ export function LeaveManagementView({
             </div>
           ) : null}
         </section>
+        </div>
+        </LeaveTabPage>
       ) : null}
 
       {tab === "balances" ? (
+        <LeaveTabPage
+          icon={CalendarLtr20Regular}
+          title="Leave balances"
+          description="Entitlements, usage and available days for every employee and leave type."
+          error={error}
+        >
         <div className="space-y-2">
           <ResizableTable
             title="Leave Balances"
@@ -9244,9 +9325,17 @@ export function LeaveManagementView({
             />
           ) : null}
         </div>
+        </LeaveTabPage>
       ) : null}
 
       {tab === "transactions" ? (
+        <LeaveTabPage
+          icon={History20Regular}
+          title="Balance transactions"
+          description="Every change to a leave balance: accruals, usage, adjustments, carry-forward and encashment."
+          error={error}
+          stats={[{ label: "Transactions", value: balanceTransactions.length }]}
+        >
         <ResizableTable
           title="Balance transactions"
           toolbarStart={
@@ -9343,11 +9432,18 @@ export function LeaveManagementView({
           showExport={false}
           storageKey="leave-balance-transactions"
         />
+        </LeaveTabPage>
       ) : null}
 
       {tab === "holidays" ? (
+        <LeaveTabPage
+          icon={CalendarStar20Regular}
+          title="Holidays"
+          description="Attendance and Leave share this calendar. The Applies to column shows which branches observe each holiday."
+          error={error}
+          stats={[{ label: "Holidays", value: holidays.length }]}
+        >
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">Attendance and Leave share this calendar. The Applies to column shows which branches observe each holiday.</p>
           <ResizableTable
             title="Holidays"
             toolbarActions={
@@ -9459,6 +9555,7 @@ export function LeaveManagementView({
             storageKey="leave-holidays"
           />
         </div>
+        </LeaveTabPage>
       ) : null}
 
       {tab === "policies" ? (
@@ -9476,11 +9573,12 @@ export function LeaveManagementView({
             onEdit={(row) => void loadPolicyIntoForm(row)}
             onDelete={(row) => setPendingPolicyDelete(row)}
             onToggleStatus={(row) => void togglePolicyStatus(row)}
-          />
-
-          <LeavePolicyVersionsPanel
-            policies={policies}
-            onChanged={() => void reloadAll(tab, true)}
+            after={
+              <LeavePolicyVersionsPanel
+                policies={policies}
+                onChanged={() => void reloadAll(tab, true)}
+              />
+            }
           />
 
           <LeavePolicyEditorSheet
@@ -9567,7 +9665,7 @@ export function LeaveManagementView({
             onToggleStatus={(row) => void toggleWorkflowStatus(row)}
             draftBanner={
               workflowDraft ? (
-                <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-amber-950">
                       Draft:{" "}
@@ -9607,21 +9705,24 @@ export function LeaveManagementView({
                 </div>
               ) : null
             }
-          />
+            after={
+              <>
+                <LeaveManagementRulesPanel
+                  token={readStoredToken()}
+                  canEdit={canUpdateWorkflows}
+                />
 
-          <LeaveManagementRulesPanel
-            token={readStoredToken()}
-            canEdit={canUpdateWorkflows}
-          />
+                {canUpdateWorkflows ? (
+                  <LeaveDelegationsPanel token={readStoredToken()} mode="hr" />
+                ) : null}
 
-          {canUpdateWorkflows ? (
-            <LeaveDelegationsPanel token={readStoredToken()} mode="hr" />
-          ) : null}
-
-          <LeaveCompOffPanel
-            token={readStoredToken()}
-            mode="hr"
-            canManagePolicy={canUpdateWorkflows}
+                <LeaveCompOffPanel
+                  token={readStoredToken()}
+                  mode="hr"
+                  canManagePolicy={canUpdateWorkflows}
+                />
+              </>
+            }
           />
 
           <LeaveWorkflowEditorSheet
@@ -9710,43 +9811,36 @@ export function LeaveManagementView({
         </div>
       ) : null}
 
-      <AlertDialog
+      <AppDrawer
         open={Boolean(balanceBulkDialog)}
         onOpenChange={(open) => {
           if (!open && !saving) {
             setBalanceBulkDialog(null);
           }
         }}
-      >
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {balanceBulkDialog === "carry-forward"
-                ? "Carry forward leave balances"
-                : "Generate leave balances"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {balanceBulkDialog === "carry-forward"
-                ? "Move unused days from the previous year into this fiscal year for leave types that allow carry forward."
-                : "Create or recalculate allocated balances for every employee in this fiscal year."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-1">
-            <p className="text-xs text-slate-500">Fiscal year</p>
-            <Input className="w-full"
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="2026"
-              value={balanceBulkYear}
-              onChange={(event) =>
-                setBalanceBulkYear(
-                  event.target.value.replace(/[^\d]/g, "").slice(0, 4),
-                )
-              }
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+        size="sm"
+        busy={saving}
+        icon={<CalendarLtr20Regular />}
+        title={
+          balanceBulkDialog === "carry-forward"
+            ? "Carry forward leave balances"
+            : "Generate leave balances"
+        }
+        description={
+          balanceBulkDialog === "carry-forward"
+            ? "Move unused days from the previous year into this fiscal year for leave types that allow carry forward."
+            : "Create or recalculate allocated balances for every employee in this fiscal year."
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={saving}
+              className="rounded-md border border-border px-3 py-2 text-sm disabled:opacity-60"
+              onClick={() => setBalanceBulkDialog(null)}
+            >
+              Cancel
+            </button>
             <button
               type="button"
               disabled={saving}
@@ -9761,22 +9855,46 @@ export function LeaveManagementView({
                   ? "Carry forward"
                   : "Generate"}
             </button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          </>
+        }
+      >
+        <div className="space-y-1">
+          <p className="text-xs text-slate-500">Fiscal year</p>
+          <Input className="w-full"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder="2026"
+            value={balanceBulkYear}
+            onChange={(event) =>
+              setBalanceBulkYear(
+                event.target.value.replace(/[^\d]/g, "").slice(0, 4),
+              )
+            }
+          />
+        </div>
+      </AppDrawer>
 
-      <Dialog open={reconciliationOpen} onOpenChange={setReconciliationOpen}>
-        <DialogPopup from="bottom" className="sm:max-w-6xl">
-          <DialogHeader>
-            <DialogTitle>
-              Leave balance reconciliation · FY {reconciliationYear}
-            </DialogTitle>
-            <DialogDescription>
-              Compares stored used, pending, and adjustment totals with
+      <AppDrawer
+        open={reconciliationOpen} onOpenChange={setReconciliationOpen}
+        size="lg"
+        bodyClassName="space-y-4"
+        icon={<ArrowSync20Regular />}
+        title={<>Leave balance reconciliation · FY {reconciliationYear}</>}
+        description={<>Compares stored used, pending, and adjustment totals with
               immutable ledger transactions. Legacy balances without ledger
-              history are identified separately.
-            </DialogDescription>
-          </DialogHeader>
+              history are identified separately.</>}
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-border px-3 py-2 text-sm"
+              onClick={() => setReconciliationOpen(false)}
+            >
+              Close
+            </button>
+          </>
+        }
+      >
           <div className="max-h-[65vh] overflow-auto rounded-md border border-border">
             <StandardTable className="w-full min-w-[850px] text-left text-xs">
               <StandardTableHeader className="sticky top-0 bg-muted text-muted-foreground">
@@ -9864,17 +9982,7 @@ export function LeaveManagementView({
               </StandardTableBody>
             </StandardTable>
           </div>
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-border px-3 py-2 text-sm"
-              onClick={() => setReconciliationOpen(false)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(pendingTypeDelete)}
@@ -10024,7 +10132,7 @@ export function LeaveManagementView({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
+      <AppDrawer
         open={Boolean(pendingRequestCancel)}
         onOpenChange={(open) => {
           if (!open) {
@@ -10032,28 +10140,22 @@ export function LeaveManagementView({
             setCancelReason("Cancelled by admin");
           }
         }}
-      >
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel Leave Request</AlertDialogTitle>
-            <AlertDialogDescription>
-              Enter a reason for cancellation. This will be recorded against the
-              request.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="mt-2">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Reason
-            </label>
-            <Textarea
-              className="min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-              placeholder="Enter cancellation reason"
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep Request</AlertDialogCancel>
+        size="sm"
+        icon={<CalendarCancel20Regular />}
+        title="Cancel Leave Request"
+        description="Enter a reason for cancellation. This will be recorded against the request."
+        footer={
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-border px-3 py-2 text-sm"
+              onClick={() => {
+                setPendingRequestCancel(null);
+                setCancelReason("Cancelled by admin");
+              }}
+            >
+              Keep Request
+            </button>
             <button
               type="button"
               disabled={saving || !pendingRequestCancel || !cancelReason.trim()}
@@ -10071,9 +10173,21 @@ export function LeaveManagementView({
             >
               {saving ? "Cancelling..." : "Cancel Request"}
             </button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          </>
+        }
+      >
+        <div>
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Reason
+          </label>
+          <Textarea
+            className="min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            value={cancelReason}
+            onChange={(event) => setCancelReason(event.target.value)}
+            placeholder="Enter cancellation reason"
+          />
+        </div>
+      </AppDrawer>
     </div>
   );
 }

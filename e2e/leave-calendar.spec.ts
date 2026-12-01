@@ -89,7 +89,7 @@ test("cancelling statutory verification preserves the decision and rejection req
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
   expect(decisions).toEqual([])
   await card.getByRole("button", { name: "Record rejection" }).click()
-  const dialog = page.getByRole("alertdialog")
+  const dialog = page.getByRole("dialog").last()
   await dialog.getByRole("textbox", { name: "Verification notes" }).fill("Fixture review requires a new source.")
   await dialog.getByRole("button", { name: "Record rejection" }).click()
   await expect(card.getByText("Verification rejected")).toBeVisible()

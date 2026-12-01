@@ -13,6 +13,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
+import { Location20Regular } from "@fluentui/react-icons";
+import {
+  SelfServicePage,
+  SelfServiceStack,
+} from "@/components/dashboard/self-service/self-service-page";
 
 type Notice = {
   id: number;
@@ -164,19 +169,12 @@ export default function LocationPrivacyPage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-          Privacy and attendance
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold">Location privacy notice</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Location is captured only for attendance and field visit events.
-          Acknowledgement confirms receipt and review; it is not legal consent
-          or policy approval.
-        </p>
-      </header>
-
+    <SelfServicePage
+      icon={Location20Regular}
+      title="Location privacy notice"
+      description="Location is captured only for attendance and field visit events. Acknowledgement confirms receipt and review; it is not legal consent or policy approval."
+    >
+      <SelfServiceStack>
       {error ? (
         <p
           role="alert"
@@ -194,13 +192,13 @@ export default function LocationPrivacyPage() {
         </p>
       ) : null}
 
-      <section className="rounded-xl border bg-white p-5 shadow-sm">
+      <section className="rounded-lg border border-border bg-card p-5">
         {!current ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Loading the current company notice…
           </p>
         ) : !current.notice ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             There is no active company location notice.
           </p>
         ) : (
@@ -211,11 +209,11 @@ export default function LocationPrivacyPage() {
               </p>
             ) : null}
             <h2 className="text-lg font-semibold">{current.notice.title}</h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted-foreground">
               Version {current.notice.version} ·{" "}
               {current.notice.approval_status}
             </p>
-            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-foreground">
               {current.notice.body}
             </p>
             {current.acknowledged ? (
@@ -227,7 +225,7 @@ export default function LocationPrivacyPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void acknowledge()}
-                className="mt-5 rounded-md border px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+                className="mt-5 rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-50"
               >
                 Acknowledge (optional)
               </button>
@@ -236,7 +234,7 @@ export default function LocationPrivacyPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void acknowledge()}
-                className="mt-5 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                className="mt-5 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
               >
                 {busy ? "Saving…" : "Acknowledge notice"}
               </button>
@@ -246,10 +244,10 @@ export default function LocationPrivacyPage() {
       </section>
 
       {canManage ? (
-        <section className="space-y-4 rounded-xl border bg-white p-5 shadow-sm">
+        <section className="space-y-4 rounded-lg border border-border bg-card p-5">
           <div>
             <h2 className="text-lg font-semibold">HR notice management</h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Demo approval is restricted to UAT. Production notices require a
               company approval reference.
             </p>
@@ -307,7 +305,7 @@ export default function LocationPrivacyPage() {
                 !approvalReference.trim())
             }
             onClick={() => void publish()}
-            className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
             {busy ? "Publishing…" : "Publish new version"}
           </button>
@@ -327,14 +325,14 @@ export default function LocationPrivacyPage() {
                 <button
                   type="button"
                   onClick={() => void viewAcknowledgements(notice.id)}
-                  className="text-blue-700 underline"
+                  className="text-primary underline"
                 >
                   View acknowledgements
                 </button>
               </div>
             ))}
             {selectedNotice ? (
-              <div className="mt-3 rounded-md bg-slate-50 p-3">
+              <div className="mt-3 rounded-md bg-muted/50 p-3">
                 <p className="font-medium">
                   Acknowledgement records for v{selectedNotice.version}
                 </p>
@@ -346,6 +344,7 @@ export default function LocationPrivacyPage() {
           </div>
         </section>
       ) : null}
-    </main>
+      </SelfServiceStack>
+    </SelfServicePage>
   );
 }

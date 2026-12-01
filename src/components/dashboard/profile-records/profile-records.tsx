@@ -225,6 +225,109 @@ async function askReason(type: ProfileRecordType, action: string) {
   return reason === null ? null : reason
 }
 
+export type MyProfileRecordEditor = {
+  /** Render once; hosts the add/edit form. */
+  dialog: React.ReactNode
+  busy: boolean
+  add: (type: ProfileRecordType, defaults?: Record<string, string>) => Promise<void>
+  edit: (type: ProfileRecordType, record: AdminRecord) => Promise<void>
+  remove: (type: ProfileRecordType, record: AdminRecord) => Promise<void>
+}
+
+/**
+ * Add / edit / delete for the signed-in employee's own profile records.
+ * Sensitive types (next of kin, IDs, bank accounts) go to HR for approval;
+ * the server enforces that and the ownership check either way.
+ */
+export function useMyProfileRecordEditor({
+  token,
+  onChanged,
+  notify = defaultNotify,
+}: {
+  token: string
+  onChanged: () => void | Promise<void>
+  notify?: Notify
+}): MyProfileRecordEditor {
+  const [busy, setBusy] = React.useState(false)
+  const form = useRecordForm()
+
+  const run = async (work: () => Promise<ChangeResult | null>, verb: string) => {
+    setBusy(true)
+    try {
+      const result = await work()
+      notify(resultMessage(result, verb), "success")
+      await onChanged()
+    } catch (error) {
+      notify(errorText(error), "error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const add = async (type: ProfileRecordType, defaults: Record<string, string> = {}) => {
+    const sensitive = SENSITIVE_RECORD_TYPES.includes(type)
+    const fields = RECORD_FIELDS[type].map((field) => ({ ...field, defaultValue: defaults[field.name] ?? field.defaultValue }))
+    const result = await form.open(fields, {
+      title: `Add ${RECORD_LABELS[type]}`,
+      description: sensitive
+        ? "Fill in the details. HR will review this before it appears on your profile."
+        : `Fill in the details to add a new ${RECORD_LABELS[type].toLowerCase()} record.`,
+      confirmLabel: sensitive ? "Send to HR" : "Add",
+      reasonLabel: sensitive ? "Reason for HR" : undefined,
+    })
+    if (!result) return
+    const { values, reason } = result
+    await run(() => createMyRecord(token, type, cleanForm(values, false), reason || undefined), "addition")
+  }
+
+  const edit = async (type: ProfileRecordType, record: AdminRecord) => {
+    const id = recordIdOf(record)
+    if (!id) return
+    const sensitive = SENSITIVE_RECORD_TYPES.includes(type)
+    const fields = RECORD_FIELDS[type].map((field) => ({
+      ...field,
+      defaultValue: toInputValue(record[field.name]) || field.defaultValue,
+    }))
+    const result = await form.open(fields, {
+      title: `Edit ${RECORD_LABELS[type]}`,
+      description: sensitive
+        ? "Update the details. HR will review this change before it is applied."
+        : `Update your ${RECORD_LABELS[type].toLowerCase()} information.`,
+      confirmLabel: sensitive ? "Send to HR" : "Save",
+      reasonLabel: sensitive ? "Reason for HR" : undefined,
+    })
+    if (!result) return
+    const { values, reason } = result
+    const changed: AdminRecord = {}
+    for (const [key, value] of Object.entries(cleanForm(values, true))) {
+      if (toInputValue(record[key]) !== toInputValue(value)) changed[key] = value
+    }
+    if (!Object.keys(changed).length) {
+      notify("Nothing changed.", "success")
+      return
+    }
+    await run(() => updateMyRecord(token, type, id, changed, reason || undefined), "change")
+  }
+
+  const remove = async (type: ProfileRecordType, record: AdminRecord) => {
+    const id = recordIdOf(record)
+    if (!id) return
+    const sensitive = SENSITIVE_RECORD_TYPES.includes(type)
+    const ok = await fluentConfirm(
+      sensitive
+        ? "HR must approve this deletion. A copy is kept in your change history so it can be restored."
+        : "A copy is kept in your change history so you can ask HR to restore it later.",
+      { title: `Delete ${RECORD_LABELS[type].toLowerCase()}?`, confirmLabel: sensitive ? "Request deletion" : "Delete" },
+    )
+    if (!ok) return
+    const reason = await askReason(type, "deletion")
+    if (reason === null) return
+    await run(() => deleteMyRecord(token, type, id, reason || undefined), "deletion")
+  }
+
+  return { dialog: form.dialog, busy, add, edit, remove }
+}
+
 /** "Add" button for a section. */
 export function AddProfileRecordButton({
   type,
@@ -239,49 +342,32 @@ export function AddProfileRecordButton({
   notify?: Notify
   className?: string
 }) {
-  const [busy, setBusy] = React.useState(false)
-  const sensitive = SENSITIVE_RECORD_TYPES.includes(type)
-  const form = useRecordForm()
-
-  const handleAdd = async () => {
-    const result = await form.open(RECORD_FIELDS[type], {
-      title: `Add ${RECORD_LABELS[type]} Record`,
-      description: sensitive
-        ? "Fill in the details. HR will review this before it appears on your profile."
-        : `Fill in the details to add a new ${RECORD_LABELS[type].toLowerCase()} record.`,
-      confirmLabel: sensitive ? "Send to HR" : "Add",
-      reasonLabel: sensitive ? "Reason for HR" : undefined,
-    })
-    if (!result) return
-    const { values, reason } = result
-    setBusy(true)
-    try {
-      const result = await createMyRecord(token, type, cleanForm(values, false), reason || undefined)
-      notify(resultMessage(result, "addition"), "success")
-      await onChanged()
-    } catch (error) {
-      notify(errorText(error), "error")
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  const editor = useMyProfileRecordEditor({ token, onChanged, notify })
   return (
     <>
-    {form.dialog}
-    <button
-      type="button"
-      onClick={() => void handleAdd()}
-      disabled={busy || !token}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50",
-        className,
-      )}
-    >
-      <PlusIcon className="size-3.5" aria-hidden="true" />
-      Add
-    </button>
+      {editor.dialog}
+      <button
+        type="button"
+        onClick={() => void editor.add(type)}
+        disabled={editor.busy || !token}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50",
+          className,
+        )}
+      >
+        <PlusIcon className="size-3.5" aria-hidden="true" />
+        Add
+      </button>
     </>
+  )
+}
+
+/** Small "Awaiting HR" tag shown instead of actions while a request is pending. */
+export function AwaitingHrTag() {
+  return (
+    <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+      Awaiting HR
+    </span>
   )
 }
 
@@ -302,80 +388,18 @@ export function ProfileRecordActions({
   /** True when a request on this record is already waiting for HR. */
   pending?: boolean
 }) {
-  const [busy, setBusy] = React.useState(false)
-  const form = useRecordForm()
-  const id = recordIdOf(record)
-  const sensitive = SENSITIVE_RECORD_TYPES.includes(type)
-  if (!id) return null
-  if (pending) {
-    return (
-      <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-        Awaiting HR
-      </span>
-    )
-  }
-
-  const run = async (work: () => Promise<ChangeResult | null>, verb: string) => {
-    setBusy(true)
-    try {
-      const result = await work()
-      notify(resultMessage(result, verb), "success")
-      await onChanged()
-    } catch (error) {
-      notify(errorText(error), "error")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleEdit = async () => {
-    const fields = RECORD_FIELDS[type].map((field) => ({
-      ...field,
-      defaultValue: toInputValue(record[field.name]) || field.defaultValue,
-    }))
-    const result = await form.open(fields, {
-      title: `Edit ${RECORD_LABELS[type]} Record`,
-      description: sensitive
-        ? "Update the details. HR will review this change before it is applied."
-        : `Update your ${RECORD_LABELS[type].toLowerCase()} information.`,
-      confirmLabel: sensitive ? "Send to HR" : "Save",
-      reasonLabel: sensitive ? "Reason for HR" : undefined,
-    })
-    if (!result) return
-    const { values, reason } = result
-    const changed: AdminRecord = {}
-    for (const [key, value] of Object.entries(cleanForm(values, true))) {
-      if (toInputValue(record[key]) !== toInputValue(value)) changed[key] = value
-    }
-    if (!Object.keys(changed).length) {
-      notify("Nothing changed.", "success")
-      return
-    }
-    await run(() => updateMyRecord(token, type, id, changed, reason || undefined), "change")
-  }
-
-  const handleDelete = async () => {
-    const ok = await fluentConfirm(
-      sensitive
-        ? "HR must approve this deletion. A copy is kept in your change history so it can be restored."
-        : "A copy is kept in your change history so you can ask HR to restore it later.",
-      { title: `Delete ${RECORD_LABELS[type].toLowerCase()}?`, confirmLabel: sensitive ? "Request deletion" : "Delete" },
-    )
-    if (!ok) return
-    const reason = await askReason(type, "deletion")
-    if (reason === null) return
-    await run(() => deleteMyRecord(token, type, id, reason || undefined), "deletion")
-  }
-
+  const editor = useMyProfileRecordEditor({ token, onChanged, notify })
+  if (!recordIdOf(record)) return null
+  if (pending) return <AwaitingHrTag />
   return (
     <span className="inline-flex items-center gap-1">
-      {form.dialog}
+      {editor.dialog}
       <button
         type="button"
         aria-label={`Edit ${RECORD_LABELS[type]}`}
         title="Edit"
-        disabled={busy}
-        onClick={() => void handleEdit()}
+        disabled={editor.busy}
+        onClick={() => void editor.edit(type, record)}
         className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
       >
         <PencilIcon className="size-3.5" />
@@ -384,8 +408,8 @@ export function ProfileRecordActions({
         type="button"
         aria-label={`Delete ${RECORD_LABELS[type]}`}
         title="Delete"
-        disabled={busy}
-        onClick={() => void handleDelete()}
+        disabled={editor.busy}
+        onClick={() => void editor.remove(type, record)}
         className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50"
       >
         <Trash2Icon className="size-3.5" />

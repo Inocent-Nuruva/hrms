@@ -27,6 +27,7 @@ export default function RecruitmentOfferPage() {
   }, [router.isReady, token]);
 
   async function accept() {
+    if (submitting || accepted || !offer || !token) return;
     setSubmitting(true);
     setError('');
     try {
@@ -55,7 +56,7 @@ export default function RecruitmentOfferPage() {
       {offer.has_letter ? <a className="inline-flex items-center gap-2 text-sm font-medium text-primary underline" href={`${API_BASE_URL}/api/recruitment/offers/letter?token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer"><FileText className="size-4" /> Review offer letter</a> : null}
       <div className="border-t pt-5"><Button onClick={accept} disabled={submitting}>{submitting ? 'Accepting...' : 'Accept offer'}</Button></div>
     </div> : null}
-    {accepted ? <p className="py-6 text-sm text-muted-foreground">HR will send your registration invitation next.</p> : null}
+    {accepted ? <p role="status" className="py-6 text-sm text-muted-foreground">HR will send your registration invitation next.</p> : null}
     {error ? <p role="alert" className="py-5 text-sm text-destructive">{error}</p> : null}
   </main>;
 }

@@ -2,9 +2,11 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle } from "@fluentui/react-components"
-import { Archive16Regular as Archive, ArrowLeft16Regular as ArrowLeft, ArrowRight16Regular as ArrowRight, ArrowTrending20Regular as TrendingUp, Calendar16Regular as CalendarDays, CheckmarkCircle20Regular as CheckCircle2, Clock20Regular as Clock3, Dismiss16Regular as X, DocumentAdd16Regular as FilePlus2, Edit16Regular as Pencil, Eye16Regular as Eye, History20Regular as FileClock, Layer20Regular as Layers3, Send16Regular as Send, Target20Regular as Target } from "@fluentui/react-icons"
+import { Button } from "@fluentui/react-components"
+import { Archive16Regular as Archive, ArrowLeft16Regular as ArrowLeft, ArrowRight16Regular as ArrowRight, ArrowTrending20Regular as TrendingUp, Calendar16Regular as CalendarDays, CheckmarkCircle20Regular as CheckCircle2, Clock20Regular as Clock3, Dismiss16Regular as X, DocumentAdd16Regular as FilePlus2, Edit16Regular as Pencil, Eye16Regular as Eye, History20Regular as FileClock, Layer20Regular as Layers3, PersonAdd20Regular as PersonAdd, Send16Regular as Send, Target20Regular as Target } from "@fluentui/react-icons"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { kpiApi, type KpiDefinition, type KpiPeriod, type KpiVersion } from "@/lib/kpi-api"
 import { kpiEnabled, readKpiToken } from "@/lib/kpi-session"
@@ -98,22 +100,7 @@ export function KpiDefinitionDetail({ id, embedded = false, onTitleChange, onAss
     { label: "Versions", value: String(versions.length), icon: Layers3 },
   ]
 
-  return <div className="mx-auto min-w-0 max-w-6xl space-y-8 pb-10 pt-4">
-    <header className="space-y-5 border-b border-border pb-6">
-      {!embedded && <Link href="/dashboard/kpi" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"><ArrowLeft aria-hidden="true" /> KPI Library</Link>}
-      <div className="flex flex-wrap items-start justify-between gap-5">
-        <div className="min-w-0 max-w-3xl">
-          {!embedded && <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">KPI definition {record?.code && !sameText(record.code, currentVersion?.name) && `· ${record.code}`}</p>}
-          <div className={`${embedded ? "" : "mt-2"} flex flex-wrap items-center gap-3`}>{!embedded && <h1 className="break-words font-semibold tracking-tight" style={{ fontFamily: "var(--font-fredoka), sans-serif", fontSize: "clamp(28px, 3vw, 38px)", lineHeight: 1.15 }}>{currentVersion?.name ?? "KPI definition"}</h1>}{record && <KpiStatusBadge status={record.status === "published" && hasDraft ? "draft_revision" : record.status} />}</div>
-          {currentVersion?.category && !sameText(currentVersion.category, currentVersion.name) && <p className="mt-2 break-words text-xs text-muted-foreground">Category: <span className="font-medium text-primary">{currentVersion.category}</span></p>}
-          {currentVersion?.description && !sameText(currentVersion.description, currentVersion.name) && !sameText(currentVersion.description, currentVersion.category) && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{currentVersion.description}</p>}
-        </div>
-        {record && <div className="flex flex-wrap items-center gap-2">
-          {canEdit && !archived && (hasDraft ? <><Button type="button" appearance="secondary" icon={<Pencil aria-hidden="true" />} onClick={() => setEditOpen(true)}>Edit draft</Button>{record?.versions?.find((version) => !version.publishedAt)?.preferredPeriodId && <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.publishDefinition(token, id))}><Send aria-hidden="true" />Publish draft</KpiFluentButton>}</> : <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.reviseDefinition(token, id))}><FilePlus2 aria-hidden="true" />Create draft revision</KpiFluentButton>)}
-          {canArchive && !archived && <KpiFluentButton type="button" disabled={busy} className="text-red-700" onClick={() => { void fluentConfirm("Archive this KPI definition? Existing assignments will remain.").then((confirmed) => { if (confirmed) void action(() => kpiApi.archiveDefinition(token, id)) }) }}><Archive aria-hidden="true" />Archive</KpiFluentButton>}
-        </div>}
-      </div>
-    </header>
+  const definitionContent = <>
 
     {loading && <p className="text-sm text-muted-foreground" role="status">Loading KPI definition…</p>}
     {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
@@ -133,8 +120,45 @@ export function KpiDefinitionDetail({ id, embedded = false, onTitleChange, onAss
         {versions.length ? <ul className="divide-y divide-border border-y border-border">{versions.map((version) => <li key={version.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">v{version.version}</span><div className="min-w-0 flex-1 basis-40"><p className="break-words text-sm font-semibold">{version.name}</p><p className="mt-1 break-words text-xs text-muted-foreground">{!sameText(version.category, version.name) && <>Category: <span className="font-medium text-primary">{version.category}</span> · </>}{formatLabel(version.measurementType)}{version.measurementUnit ? ` · ${version.measurementUnit}` : ""}</p></div><div className="flex flex-wrap items-center gap-3"><KpiStatusBadge status={version.publishedAt ? "published" : "draft"} /><span className="text-xs text-muted-foreground">{formatDate(version.publishedAt)}</span><Button appearance="subtle" size="small" aria-label={`View details for version ${version.version}`} onClick={() => setSelectedVersion(version)} icon={<Eye aria-hidden="true" />}>View details</Button></div></li>)}</ul> : <p className="border-t border-border py-5 text-sm text-muted-foreground">No versions are available yet.</p>}
       </section>
     </>}
-    <Dialog open={!!selectedVersion} onOpenChange={(_, data) => { if (!data.open) setSelectedVersion(null) }}><DialogSurface className="max-h-[90vh] overflow-y-auto"><DialogBody><DialogTitle>{selectedVersion ? `Version ${selectedVersion.version}: ${selectedVersion.name}` : "Version details"}</DialogTitle><DialogContent>{selectedVersion && <><div className="flex flex-wrap items-center gap-2"><KpiStatusBadge status={selectedVersion.publishedAt ? "published" : "draft"} /><span className="text-sm text-muted-foreground">{formatDate(selectedVersion.publishedAt)}</span></div><VersionDetails version={selectedVersion} /></>}</DialogContent><div className="flex justify-end pt-3"><Button appearance="secondary" onClick={() => setSelectedVersion(null)} icon={<X aria-hidden="true" />}>Close</Button></div></DialogBody></DialogSurface></Dialog>
-    {!onAssign && <Dialog open={assignOpen} onOpenChange={(_, data) => { if (!data.open) setAssignOpen(false) }}><DialogSurface style={{ width: "min(64rem, calc(100vw - 2rem))", maxWidth: "calc(100vw - 2rem)" }} className="max-h-[90vh] overflow-y-auto"><DialogBody><DialogTitle>Assign {currentVersion?.name ?? "KPI"}</DialogTitle><DialogContent className="max-h-[calc(90vh-8rem)] overflow-y-auto">{assignLoading ? <p role="status">Loading reporting periods…</p> : assignError ? <KpiFeedback intent="error">{assignError}</KpiFeedback> : record && <KpiAssignmentWizard token={token} definitions={[record]} periods={periods} initialDefinitionId={String(id)} onCancel={() => setAssignOpen(false)} onDone={() => { setAssignOpen(false); window.dispatchEvent(new Event("hrms:refresh-page-data")) }} />}</DialogContent></DialogBody></DialogSurface></Dialog>}
+  </>
+  const definitionOverlays = <>
+    <AppDrawer open={!!selectedVersion} onOpenChange={(open) => { if (!open) setSelectedVersion(null) }} icon={<FileClock />} title={selectedVersion ? `Version ${selectedVersion.version}: ${selectedVersion.name}` : "Version details"} footer={<Button appearance="secondary" onClick={() => setSelectedVersion(null)} icon={<X aria-hidden="true" />}>Close</Button>}>{selectedVersion && <><div className="flex flex-wrap items-center gap-2"><KpiStatusBadge status={selectedVersion.publishedAt ? "published" : "draft"} /><span className="text-sm text-muted-foreground">{formatDate(selectedVersion.publishedAt)}</span></div><VersionDetails version={selectedVersion} /></>}</AppDrawer>
+    {!onAssign && <AppDrawer open={assignOpen} onOpenChange={(open) => { if (!open) setAssignOpen(false) }} size="lg" icon={<PersonAdd />} title={`Assign ${currentVersion?.name ?? "KPI"}`}>{assignLoading ? <p role="status">Loading reporting periods…</p> : assignError ? <KpiFeedback intent="error">{assignError}</KpiFeedback> : record && <KpiAssignmentWizard token={token} definitions={[record]} periods={periods} initialDefinitionId={String(id)} onCancel={() => setAssignOpen(false)} onDone={() => { setAssignOpen(false); window.dispatchEvent(new Event("hrms:refresh-page-data")) }} />}</AppDrawer>}
     <KpiDefinitionEditDialog definitionId={editOpen ? id : null} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); void reload() }} />
+  </>
+  if (embedded) return <div className="min-w-0 space-y-8 pb-6">
+    <header className="space-y-5 border-b border-border pb-6">
+      <div className="flex flex-wrap items-start justify-between gap-5">
+        <div className="min-w-0 max-w-3xl">
+          <div className="flex flex-wrap items-center gap-3">{record && <KpiStatusBadge status={record.status === "published" && hasDraft ? "draft_revision" : record.status} />}</div>
+          {currentVersion?.category && !sameText(currentVersion.category, currentVersion.name) && <p className="mt-2 break-words text-xs text-muted-foreground">Category: <span className="font-medium text-primary">{currentVersion.category}</span></p>}
+          {currentVersion?.description && !sameText(currentVersion.description, currentVersion.name) && !sameText(currentVersion.description, currentVersion.category) && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{currentVersion.description}</p>}
+        </div>
+        {record && <div className="flex flex-wrap items-center gap-2">
+          {canEdit && !archived && (hasDraft ? <><Button type="button" appearance="secondary" icon={<Pencil aria-hidden="true" />} onClick={() => setEditOpen(true)}>Edit draft</Button>{record?.versions?.find((version) => !version.publishedAt)?.preferredPeriodId && <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.publishDefinition(token, id))}><Send aria-hidden="true" />Publish draft</KpiFluentButton>}</> : <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.reviseDefinition(token, id))}><FilePlus2 aria-hidden="true" />Create draft revision</KpiFluentButton>)}
+          {canArchive && !archived && <KpiFluentButton type="button" disabled={busy} className="text-red-700" onClick={() => { void fluentConfirm("Archive this KPI definition? Existing assignments will remain.").then((confirmed) => { if (confirmed) void action(() => kpiApi.archiveDefinition(token, id)) }) }}><Archive aria-hidden="true" />Archive</KpiFluentButton>}
+        </div>}
+      </div>
+    </header>
+    {definitionContent}
+    {definitionOverlays}
   </div>
+  return <PageShell>
+    <PageShellHeader icon={Target} title={currentVersion?.name ?? "KPI definition"} description={`KPI definition${record?.code && !sameText(record.code, currentVersion?.name) ? ` · ${record.code}` : ""}`} actions={<>
+      <Link href="/dashboard/kpi" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"><ArrowLeft aria-hidden="true" /> KPI Library</Link>
+      {record && <>
+          {canEdit && !archived && (hasDraft ? <><Button type="button" appearance="secondary" icon={<Pencil aria-hidden="true" />} onClick={() => setEditOpen(true)}>Edit draft</Button>{record?.versions?.find((version) => !version.publishedAt)?.preferredPeriodId && <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.publishDefinition(token, id))}><Send aria-hidden="true" />Publish draft</KpiFluentButton>}</> : <KpiFluentButton type="button" disabled={busy} className="bg-[var(--primary)]" onClick={() => void action(() => kpiApi.reviseDefinition(token, id))}><FilePlus2 aria-hidden="true" />Create draft revision</KpiFluentButton>)}
+          {canArchive && !archived && <KpiFluentButton type="button" disabled={busy} className="text-red-700" onClick={() => { void fluentConfirm("Archive this KPI definition? Existing assignments will remain.").then((confirmed) => { if (confirmed) void action(() => kpiApi.archiveDefinition(token, id)) }) }}><Archive aria-hidden="true" />Archive</KpiFluentButton>}
+      </>}
+    </>} />
+    <PageShellBody><div className="flex min-w-0 flex-col gap-8">
+      {(record || currentVersion?.category || currentVersion?.description) && <div className="min-w-0 max-w-3xl border-b border-border pb-6">
+          <div className="flex flex-wrap items-center gap-3">{record && <KpiStatusBadge status={record.status === "published" && hasDraft ? "draft_revision" : record.status} />}</div>
+          {currentVersion?.category && !sameText(currentVersion.category, currentVersion.name) && <p className="mt-2 break-words text-xs text-muted-foreground">Category: <span className="font-medium text-primary">{currentVersion.category}</span></p>}
+          {currentVersion?.description && !sameText(currentVersion.description, currentVersion.name) && !sameText(currentVersion.description, currentVersion.category) && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{currentVersion.description}</p>}
+      </div>}
+      {definitionContent}
+    </div></PageShellBody>
+    {definitionOverlays}
+  </PageShell>
 }

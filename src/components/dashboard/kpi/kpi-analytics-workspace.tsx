@@ -2,11 +2,11 @@
 
 import { KpiFluentSelect } from "./kpi-fluent-fields";
 import * as React from "react";
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input } from "@fluentui/react-components";
+import { Button, Input } from "@fluentui/react-components";
 import { KpiFluentButton } from "./kpi-fluent-button";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChartMultiple24Regular, ClipboardTaskListLtr24Regular, Dismiss24Regular, Filter24Regular, PeopleTeam24Regular, Search20Regular } from "@fluentui/react-icons";
+import { ChartMultiple24Regular, ClipboardTaskListLtr24Regular, Filter24Regular, PeopleTeam24Regular, Search20Regular } from "@fluentui/react-icons";
 import {
   Bar,
   BarChart,
@@ -48,7 +48,8 @@ import {
   type AnalyticsSubjects,
 } from "@/lib/kpi-analytics-api";
 import { analyticsEnabled, readKpiToken } from "@/lib/kpi-session";
-import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
+import { AppDrawer } from "@/components/ui/app-drawer";
 
 const statusColors: Record<string, string> = {
   approved: "#16a34a",
@@ -1345,15 +1346,17 @@ export function KpiAnalyticsWorkspace({
   const renderDetails = (content: React.ReactNode) => {
     if (personal || isExecutive) return content;
     return (
-      <Dialog open={Boolean(employeeId)} onOpenChange={(_, data) => { if (!data.open) closeEmployee(); }}>
-        <DialogSurface style={{ width: "min(1080px, calc(100vw - 24px))", maxWidth: "calc(100vw - 24px)" }} className="max-h-[calc(100dvh-24px)] overflow-y-auto">
-          <DialogBody>
-            <DialogTitle action={<Button appearance="subtle" icon={<Dismiss24Regular />} aria-label="Close employee analytics" onClick={closeEmployee} />}><span className="text-3xl font-bold" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>{selectedEmployeeName}</span></DialogTitle>
-            <DialogContent className="min-w-0 space-y-6 pt-4">{content}</DialogContent>
-            <DialogActions><Button appearance="secondary" onClick={closeEmployee}>Close</Button></DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+      <AppDrawer
+        open={Boolean(employeeId)}
+        onOpenChange={(open) => { if (!open) closeEmployee(); }}
+        size="lg"
+        icon={<ChartMultiple24Regular />}
+        title={selectedEmployeeName}
+        description="Approved KPI results, scorecards and evaluations"
+        footer={<Button appearance="secondary" onClick={closeEmployee}>Close</Button>}
+      >
+        <div className="flex min-w-0 flex-col gap-6">{content}</div>
+      </AppDrawer>
     );
   };
   if (!analyticsEnabled)
@@ -1365,35 +1368,40 @@ export function KpiAnalyticsWorkspace({
       <p className="p-6">You do not have access to management analytics.</p>
     );
   return (
-    <main className={`flex flex-col ${isManager && !personal ? "gap-0" : "gap-8"}`}>
-      <header className="relative isolate -mx-3 overflow-hidden border-y border-border bg-card px-5 py-6 shadow-sm sm:-mx-4 sm:px-7 sm:py-8">
-        <SharedDashboardHeroBackground />
-        <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            <ChartMultiple24Regular className="size-10 shrink-0 text-primary sm:size-12" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">KPI management</p>
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>
-                {personal ? "My performance overview" : "KPI performance analytics"}
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground sm:text-base">Approved results, scorecard completeness, and evaluation progress</p>
-            </div>
-          </div>
-          {!personal && <Button appearance="secondary" className="self-start sm:self-auto" icon={<Filter24Regular />} onClick={() => setFiltersOpen(true)}>
-            Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
-          </Button>}
-        </div>
-      </header>
+    <PageShell>
+      <PageShellHeader
+        icon={ChartMultiple24Regular}
+        title={personal ? "My performance overview" : "KPI performance analytics"}
+        description="Approved results, scorecard completeness, and evaluation progress"
+        actions={!personal ? <Button appearance="secondary" icon={<Filter24Regular />} onClick={() => setFiltersOpen(true)}>
+          Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}
+        </Button> : undefined}
+      />
       {!personal && (
-        <Dialog open={filtersOpen} onOpenChange={(_, data) => setFiltersOpen(data.open)}>
-          <DialogSurface style={{ width: "min(900px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)" }} className="max-h-[calc(100dvh-32px)] overflow-y-auto">
-            <DialogBody>
-              <DialogTitle><span className="text-2xl font-bold">Filter KPI analytics</span></DialogTitle>
-              <DialogContent className="space-y-6 pt-2">
-                <p className="text-sm text-muted-foreground">Choose a scope or KPI to narrow these results. Changes appear as you select them.</p>
+        <AppDrawer
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          size="md"
+          icon={<Filter24Regular />}
+          title="Filter KPI analytics"
+          description="Choose a scope or KPI to narrow these results. Changes appear as you select them."
+          footer={<>
+            {activeFilterCount > 0 && (
+              <Button appearance="subtle" onClick={() => {
+                setPeriodId(""); setDepartmentId(""); setBranchId(""); setCycleId("");
+                setCategory(""); setDefinitionId(""); setApprovalStatus("");
+                setScorecardType(""); setEvaluationStatus(""); setManagerId("");
+                closeEmployee(); setDepartmentSearch(""); setBranchSearch(""); setSubjectSearch("");
+                setPage(1);
+              }}>Clear all</Button>
+            )}
+            <Button appearance="primary" onClick={() => setFiltersOpen(false)}>Done</Button>
+          </>}
+        >
+          <div className="flex min-w-0 flex-col gap-6">
           <section className="space-y-3 border-b border-border pb-5" aria-label="Reporting scope">
-          <h2 className="mb-3 flex items-center gap-2 text-xl font-bold"><Filter24Regular className="text-primary" /> Scope and period</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="mb-3 text-base font-semibold">Scope and period</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex min-w-0 flex-col gap-1 text-sm">
               Reporting period
               <KpiFluentSelect
@@ -1505,10 +1513,10 @@ export function KpiAnalyticsWorkspace({
           </div>
           </section>
           <section
-          className="grid gap-4 border-b border-border pb-5 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-4 border-b border-border pb-5 sm:grid-cols-2"
           aria-label="People and scorecard filters"
         >
-          <h2 className="col-span-full text-xl font-bold">People and evaluation</h2>
+          <h2 className="col-span-full text-base font-semibold">People and evaluation</h2>
           {(isAdmin || isManager) && (
             <>
               <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -1626,10 +1634,10 @@ export function KpiAnalyticsWorkspace({
           </label>
           </section>
           <section
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-4 sm:grid-cols-2"
           aria-label="KPI assignment filters"
         >
-          <h2 className="col-span-full text-xl font-bold">KPI filters</h2>
+          <h2 className="col-span-full text-base font-semibold">KPI filters</h2>
           {definitions.length > 0 && (
             <>
               <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -1709,23 +1717,11 @@ export function KpiAnalyticsWorkspace({
             </KpiFluentSelect>
           </label>
           </section>
-              </DialogContent>
-              <DialogActions>
-                {activeFilterCount > 0 && (
-                  <Button appearance="subtle" onClick={() => {
-                    setPeriodId(""); setDepartmentId(""); setBranchId(""); setCycleId("");
-                    setCategory(""); setDefinitionId(""); setApprovalStatus("");
-                    setScorecardType(""); setEvaluationStatus(""); setManagerId("");
-                    closeEmployee(); setDepartmentSearch(""); setBranchSearch(""); setSubjectSearch("");
-                    setPage(1);
-                  }}>Clear all</Button>
-                )}
-                <Button appearance="primary" onClick={() => setFiltersOpen(false)}>Done</Button>
-              </DialogActions>
-            </DialogBody>
-          </DialogSurface>
-        </Dialog>
+          </div>
+        </AppDrawer>
       )}
+      <PageShellBody>
+      <div className={`flex min-w-0 flex-col ${isManager && !personal ? "gap-0" : "gap-6"}`}>
       {isAdmin && !personal && (
         <section className="max-w-xl space-y-3" aria-label="Select employee">
           <h2 className="text-2xl font-bold">Employee performance</h2>
@@ -2038,6 +2034,8 @@ export function KpiAnalyticsWorkspace({
         </>
       )}
       </>)}
-    </main>
+      </div>
+      </PageShellBody>
+    </PageShell>
   );
 }

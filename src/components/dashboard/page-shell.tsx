@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils"
  * The layout standard for HR workspace pages (invite, registration,
  * onboarding, contracts, letters, salary approvals, recruitment and the
  * employee profile). One width, one spacing scale, so every page lines up:
- * - card: max 80rem wide, centred, 2px-radius bordered card
+ * - card: 100% of the content width on every device, bordered card
  * - space below the section menu: 16px (phone) / 24px (tablet and up)
  * - space below the card: 24px (phone/tablet) / 40px (desktop)
  * - horizontal content padding: 16px (phone) / 24px (tablet and up)
  * Each page has exactly one home; pages are linked, never embedded in another.
  */
-export const PAGE_SHELL_WIDTH = "max-w-7xl"
+export const PAGE_SHELL_WIDTH = "max-w-full"
 
 export function PageShell({
   children,
@@ -37,6 +37,8 @@ export function PageShell({
 export function PageShellHeader({
   title,
   description,
+  titleAddon,
+  icon,
   stats,
   actions,
   hidden,
@@ -45,6 +47,9 @@ export function PageShellHeader({
 }: {
   title: React.ReactNode
   description?: React.ReactNode
+  /** Small element after the title (status badge, help tooltip). */
+  titleAddon?: React.ReactNode
+  icon?: React.ComponentProps<typeof PageHeader>["icon"]
   stats?: React.ComponentProps<typeof PageHeader>["stats"]
   actions?: React.ReactNode
   hidden?: boolean
@@ -54,7 +59,7 @@ export function PageShellHeader({
 }) {
   return (
     <div hidden={hidden} className={cn("px-4 pt-4 sm:px-6", withTabs ? "pb-0" : "border-b border-border pb-4")}>
-      <PageHeader className="min-w-0" title={title} description={description} stats={stats} actions={actions} as={as} />
+      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} as={as} />
     </div>
   )
 }

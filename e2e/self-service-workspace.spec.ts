@@ -129,7 +129,7 @@ for (const [device, width, height] of [
       await expect(
         page.getByRole("heading", { name: "My insights", exact: true })
       ).toBeVisible()
-      await expect(page.getByText("Recorded days").locator("..")).toContainText(
+      await expect(page.getByText("Recorded days", { exact: true }).locator("..")).toContainText(
         "15"
       )
       await expect(
@@ -155,7 +155,7 @@ for (const [device, width, height] of [
       await expect(page).toHaveURL(/\/dashboard\/to-do$/)
       const queues = page.getByRole("navigation", { name: "To do queues" })
       await expect(
-        queues.getByRole("link", { name: "Employee Requests" })
+        queues.getByRole("link", { name: "Requests Awaiting My Action" })
       ).toBeVisible()
       await expect(
         queues.getByRole("link", { name: "Review recommendations" })
@@ -184,8 +184,11 @@ for (const [device, width, height] of [
         waitUntil: "domcontentloaded",
       })
       await expect(
-        page.getByRole("heading", { name: "Team recommendations", exact: true })
+        page.getByRole("heading", { name: "My team recommendations", exact: true })
       ).toBeVisible()
+      await page.getByRole("button", { name: "New recommendation", exact: true }).click()
+      const panel = page.getByRole("dialog")
+      await expect(panel.getByText("New recommendation", { exact: true }).first()).toBeVisible()
       await page.getByRole("combobox", { name: "Team member" }).click()
       await page.getByRole("option", { name: "Robin Vale (E014)", exact: true }).click()
       await page.getByRole("combobox", { name: "Recommendation type" }).click()
@@ -198,10 +201,7 @@ for (const [device, width, height] of [
         .getByRole("textbox", { name: /^Rationale/ })
         .fill("Matching this assignment to the Operations vacancy.")
       if (device === "desktop")
-        await page
-          .getByRole("heading", { name: "New recommendation" })
-          .locator("..")
-          .screenshot({ path: info.outputPath("team-recommendation.png") })
+        await panel.screenshot({ path: info.outputPath("team-recommendation.png") })
       await page
         .getByRole("button", { name: "Submit recommendation", exact: true })
         .click()
@@ -213,18 +213,16 @@ for (const [device, width, height] of [
         recommendation_type: "TRANSFER",
         proposal: { proposed_department_id: 2, proposed_branch_id: 4 },
       })
-      await page
-        .getByRole("button", { name: "Revise recommendation", exact: true })
-        .click()
+      await page.getByRole("button", { name: "Revise", exact: true }).first().click()
       await expect(
-        page.getByRole("heading", { name: "Revise recommendation #51" })
-      ).toBeFocused()
+        page.getByRole("dialog").getByText("Revise recommendation #51").first()
+      ).toBeVisible()
       await expect(page.getByLabel("Team member")).toBeDisabled()
       await page
         .getByRole("textbox", { name: /^Rationale/ })
         .fill("Delivered the migration and coached three analysts.")
       await page.getByRole("button", { name: "Submit revision" }).click()
-      await expect(page.getByText(/Revision of #51/)).toBeVisible()
+      await expect(page.getByText("Recommendation submitted to HR.")).toBeVisible()
       expect(JSON.parse(writes[1])).toMatchObject({
         revises_id: 51,
         employee_id: 14,
@@ -243,7 +241,9 @@ for (const [device, width, height] of [
       await page.goto("/dashboard/to-do", { waitUntil: "domcontentloaded" })
       const queues = page.getByRole("navigation", { name: "To do queues" })
       await queues.getByRole("link", { name: "Review recommendations" }).click()
-      const card = page.getByRole("article")
+      await expect(page.getByText(/Senior analyst/).first()).toBeVisible()
+      await page.getByRole("button", { name: "Review", exact: true }).first().click()
+      const card = page.getByRole("dialog")
       await expect(card).toContainText("Senior analyst")
       await card.getByRole("button", { name: "Return", exact: true }).click()
       await expect(card.getByRole("alert")).toContainText("five characters")
@@ -262,7 +262,7 @@ for (const [device, width, height] of [
         "/dashboard/employees/profile-update-approvals?highlight=61",
         { waitUntil: "domcontentloaded" }
       )
-      const dialog = page.getByRole("alertdialog", { name: "PR-61" })
+      const dialog = page.getByRole("dialog", { name: "PR-61" })
       await expect(
         dialog.getByRole("button", { name: "Reject", exact: true })
       ).toBeVisible()

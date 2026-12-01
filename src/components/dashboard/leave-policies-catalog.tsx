@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Switch } from "@/components/ui/switch"
 import { Pencil, Trash2 } from "lucide-react"
+import { DocumentBulletList20Regular } from "@fluentui/react-icons"
 
 import { LeaveCatalogFrame } from "@/components/dashboard/leave-catalog-frame"
 import {
@@ -26,6 +27,8 @@ type LeavePoliciesCatalogProps = {
   onEdit: (row: AdminRecord) => void
   onDelete: (row: AdminRecord) => void
   onToggleStatus: (row: AdminRecord) => void
+  /** Further page sections shown below the list (inside the page card). */
+  after?: React.ReactNode
 }
 
 function readText(row: AdminRecord, keys: string[], fallback = "") {
@@ -62,6 +65,7 @@ export function LeavePoliciesCatalog({
   onEdit,
   onDelete,
   onToggleStatus,
+  after,
 }: LeavePoliciesCatalogProps) {
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("all")
@@ -98,8 +102,14 @@ export function LeavePoliciesCatalog({
 
   return (
     <LeaveCatalogFrame
+      icon={DocumentBulletList20Regular}
       title="Leave policies"
-      subtitle={`${rows.length} ${rows.length === 1 ? "policy" : "policies"}${rows.length ? ` · ${activeCount} active` : ""}`}
+      subtitle="How leave is earned, carried forward, encashed and who each policy applies to."
+      stats={rows.length ? [
+        { label: "Policies", value: rows.length },
+        { label: "Active", value: activeCount, tone: "success" },
+      ] : undefined}
+      after={after}
       search={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search policies"
@@ -137,7 +147,7 @@ export function LeavePoliciesCatalog({
             <li key={readText(item.row, ["id", "policy_id", "name"]) || item.name}>
               <div
                 className={cn(
-                  "flex items-center gap-3 px-3 py-3 hover:bg-muted/35 sm:px-4",
+                  "flex items-center gap-3 px-4 py-3 hover:bg-muted/35 sm:px-6",
                   inactive && "opacity-60",
                 )}
               >

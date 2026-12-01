@@ -147,7 +147,7 @@ export function AttendanceRetentionGovernance({
     <section className="mb-4 grid gap-4 border-b border-border pb-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" data-icon-unboxed="">
             <Database20Regular className="size-4" aria-hidden />
           </span>
           <div>

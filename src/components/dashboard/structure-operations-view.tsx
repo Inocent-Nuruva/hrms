@@ -5,16 +5,14 @@ import { Input } from "@/components/ui/input"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import { Textarea } from "@/components/ui/textarea"
-import { PlusIcon, RefreshCwIcon } from "lucide-react";
+import { CoinsIcon, HashIcon, LayersIcon, PencilIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import {
-  HeroBand,
-  StatStrip,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   optionLabel,
   primaryButtonClass,
@@ -23,14 +21,7 @@ import {
   secondaryButtonClass,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   createCostCenter,
@@ -260,31 +251,46 @@ export function StructureOperationsView({ activeTab }: { activeTab: StructureOps
 
   if (activeTab === "numbering") {
     return (
-      <section className="space-y-4">
-        <TalentDoodleSprites />
-        <HeroBand
-          eyebrow="Structure"
+      <PageShell>
+        <PageShellHeader
           title="Employee numbering"
           description="Set the prefix, digit width, and next ID assigned when someone joins."
+          icon={HashIcon}
         />
-        <EmployeeSetupView />
-      </section>
+        <PageShellBody>
+          <EmployeeSetupView />
+        </PageShellBody>
+      </PageShell>
     )
   }
 
+  const activeCount = rows.filter((row) => !["inactive", "disabled"].includes(readString(row, ["status"]).toLowerCase())).length
+  const linkedCount = rows.filter((row) =>
+    readString(
+      row,
+      activeTab === "grades"
+        ? ["level"]
+        : ["departmentId", "department_id", "branchId", "branch_id"],
+    ),
+  ).length
+
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
-      <HeroBand
-        eyebrow="Structure"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title={activeTab === "grades" ? "Pay grades" : "Cost centers"}
         description={
           activeTab === "grades"
             ? "Grades group people by pay and seniority. Use them on employee records and promotions."
             : "Cost centers show where money is spent. Assign them to branches or departments."
         }
+        icon={activeTab === "grades" ? LayersIcon : CoinsIcon}
+        stats={[
+          { label: activeTab === "grades" ? "Grades" : "Cost centers", value: rows.length },
+          { label: "In use", value: activeCount, tone: "success" },
+          { label: activeTab === "grades" ? "With a rank" : "Linked to a team", value: linkedCount, tone: "info" },
+        ]}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
               {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
               Refresh
@@ -301,38 +307,14 @@ export function StructureOperationsView({ activeTab }: { activeTab: StructureOps
               <PlusIcon className="size-4" />
               {activeTab === "grades" ? "Add a grade" : "Add a cost center"}
             </button>
-          </div>
+          </>
         }
       />
-      <StatStrip
-        items={[
-          {
-            label: activeTab === "grades" ? "Grades" : "Cost centers",
-            value: rows.length,
-            hint: activeTab === "grades" ? "Pay bands on file" : "Spend codes on file",
-          },
-          {
-            label: "In use",
-            value: rows.filter((row) => !["inactive", "disabled"].includes(readString(row, ["status"]).toLowerCase())).length,
-            hint: activeTab === "grades" ? "Ready to assign" : "Open for posting",
-          },
-          {
-            label: activeTab === "grades" ? "With a rank" : "Linked to a team",
-            value: rows.filter((row) =>
-              readString(
-                row,
-                activeTab === "grades"
-                  ? ["level"]
-                  : ["departmentId", "department_id", "branchId", "branch_id"],
-              ),
-            ).length,
-            hint: activeTab === "grades" ? "Have a seniority level" : "Tied to a branch or department",
-          },
-        ]}
-      />
-      <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
-      {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
+        <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
+      </div>
+      {error ? <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">{error}</div> : null}
+      <PageShellBody flush>
         <ResizableTable
           title={activeTab === "grades" ? "Grades" : "Cost centers"}
           data={visible}
@@ -351,26 +333,37 @@ export function StructureOperationsView({ activeTab }: { activeTab: StructureOps
             void loader(token, id).then((record) => record && setDetail(record)).catch(() => undefined)
           }}
         />
-      </div>
+      </PageShellBody>
       <RecordDetailsDialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)} title={optionLabel(detail)} row={detail} />
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>
-              {form.id
-                ? activeTab === "grades"
-                  ? "Edit pay grade"
-                  : "Edit cost center"
-                : activeTab === "grades"
-                  ? "Add a pay grade"
-                  : "Add a cost center"}
-            </DialogTitle>
-            <DialogDescription>
-              {activeTab === "grades"
-                ? "Give this grade a short code and a name people will recognize, like G4 or Senior Officer."
-                : "Give this cost center a short code and a name, then link it to a branch or department if needed."}
-            </DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={form.id ? <PencilIcon /> : <PlusIcon />}
+        title={
+          form.id
+            ? activeTab === "grades"
+              ? "Edit pay grade"
+              : "Edit cost center"
+            : activeTab === "grades"
+              ? "Add a pay grade"
+              : "Add a cost center"
+        }
+        description={
+          activeTab === "grades"
+            ? "Give this grade a short code and a name people will recognize, like G4 or Senior Officer."
+            : "Give this cost center a short code and a name, then link it to a branch or department if needed."
+        }
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</button>
+            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>
+              {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : form.id ? "Save changes" : activeTab === "grades" ? "Add grade" : "Add cost center"}
+            </button>
+          </>
+        }
+      >
           <div className="grid gap-3">
             <FormField label="Short code" hint="Used in reports and employee records. Keep it short.">
               <Input
@@ -448,14 +441,7 @@ export function StructureOperationsView({ activeTab }: { activeTab: StructureOps
             </FormField>
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>
-              {saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : form.id ? "Save changes" : activeTab === "grades" ? "Add grade" : "Add cost center"}
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   )
 }

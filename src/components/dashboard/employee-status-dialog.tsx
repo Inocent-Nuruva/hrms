@@ -2,12 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import {
-  Dialog as FluentDialog,
-  DialogSurface,
-  DialogTitle,
-} from "@fluentui/react-components"
-import { AlertCircle, CheckCircle2, Circle, Loader2, X } from "lucide-react"
+import { AlertCircle, CheckCircle2, Circle, Loader2 } from "lucide-react"
+import { AppDrawer } from "@/components/ui/app-drawer"
 
 import { Checkbox } from "@/components/ui/checkbox"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
@@ -641,53 +637,69 @@ export function EmployeeStatusDialog({
   }))
 
   return (
-    <FluentDialog
-      modalType="modal"
+    <AppDrawer
       open={open}
-      onOpenChange={(_event, data) => {
-        if (data.open) onOpenChange(true)
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true)
         else requestClose()
       }}
+      size="md"
+      busy={submitting}
+      title="Update Employee Status"
+      description="Update lifecycle status and complete everything it requires in one step."
+      footer={
+        <>
+            {step === "confirm" ? (
+              <>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium disabled:opacity-50"
+                  onClick={() => setStep("form")}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || !canSubmit}
+                  className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
+                  onClick={() => void submit()}
+                >
+                  {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
+                  {submitting ? "Saving…" : "Confirm"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium"
+                  onClick={requestClose}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
+                  onClick={() => {
+                    setSubmitError(null)
+                    setStep("confirm")
+                  }}
+                >
+                  Update Status
+                </button>
+              </>
+            )}
+        </>
+      }
     >
-      <DialogSurface
-        aria-describedby="employee-status-dialog-subtitle"
-        className={cn(
-          "!flex !flex-col !p-0 !gap-0 overflow-hidden",
-          // Full-height panel pinned to the right edge (same as other profile forms).
-          "!fixed !inset-y-0 !right-0 !left-auto !top-0 !m-0 !h-dvh !max-h-dvh !rounded-none !border-y-0 !border-r-0 !border-l !border-border",
-          "!w-full !max-w-full sm:!w-[min(720px,100vw)] sm:!max-w-[720px]",
-        )}
-      >
-        {/* Fixed header */}
-        <div className="shrink-0 border-b border-border px-5 py-4 sm:px-6">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <DialogTitle as="h2" className="!text-lg !font-semibold">
-                Update Employee Status
-              </DialogTitle>
-              <p id="employee-status-dialog-subtitle" className="mt-0.5 text-sm text-muted-foreground">
-                Update lifecycle status and complete everything it requires in one step.
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                <span className="truncate font-medium text-slate-800">{employeeName}</span>
-                <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                  Current: {statusLabel(currentStatus)}
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={requestClose}
-              className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X className="size-5" />
-            </button>
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+            <span className="truncate font-medium text-slate-800">{employeeName}</span>
+            <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              Current: {statusLabel(currentStatus)}
+            </span>
           </div>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth px-5 py-4 [scrollbar-gutter:stable] sm:px-6">
           {confirmDiscard ? (
             <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
               <p className="font-medium">Discard unsaved changes?</p>
@@ -879,62 +891,12 @@ export function EmployeeStatusDialog({
               </FormField>
             </div>
           )}
-        </div>
-
-        {/* Sticky footer */}
-        <div className="shrink-0 border-t border-border bg-background px-5 py-3 sm:px-6">
           {submitError ? (
-            <p role="alert" className="mb-2 text-sm text-rose-600">
+            <p role="alert" className="mt-4 text-sm text-rose-600">
               {submitError}
             </p>
           ) : null}
-          <div className="flex items-center justify-end gap-2">
-            {step === "confirm" ? (
-              <>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium disabled:opacity-50"
-                  onClick={() => setStep("form")}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || !canSubmit}
-                  className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
-                  onClick={() => void submit()}
-                >
-                  {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-                  {submitting ? "Saving…" : "Confirm"}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium"
-                  onClick={requestClose}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!canSubmit}
-                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
-                  onClick={() => {
-                    setSubmitError(null)
-                    setStep("confirm")
-                  }}
-                >
-                  Update Status
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </DialogSurface>
-    </FluentDialog>
+    </AppDrawer>
   )
 }
 

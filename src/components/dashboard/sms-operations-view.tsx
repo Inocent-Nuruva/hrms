@@ -4,16 +4,13 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { SmsGatewaySettingsPanel } from "@/components/dashboard/sms-gateway-settings"
 import { Textarea } from "@/components/ui/textarea"
-import { RefreshCwIcon } from "lucide-react";
+import { MessageSquareTextIcon, RefreshCwIcon, SendIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
-  HeroBand,
-  MetricTile,
   StatusChip,
-  TalentDoodleSprites,
   actionButtonClass,
   optionLabel,
   prettify,
@@ -24,14 +21,13 @@ import {
   secondaryButtonClass,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+  PageShell,
+  PageShellBody,
+  PageShellHeader,
+  PageShellTabs,
+} from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   getPlatformSmsGlobalSetting,
@@ -356,48 +352,84 @@ export function SmsOperationsView({ activeTab }: { activeTab: SmsOpsTab }) {
 
   const showTable = activeTab === "registry" || activeTab === "logs" || (activeTab === "platform" && platformKind !== "global")
 
+  const refreshButton = (
+    <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
+      {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
+      Refresh
+    </button>
+  )
+  const errorBanner = error ? (
+    <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">{error}</div>
+  ) : null
+
   return (
-    <section className="space-y-4">
-      <TalentDoodleSprites />
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        withTabs={activeTab === "platform"}
+        icon={MessageSquareTextIcon}
+        title={
+          activeTab === "overview"
+            ? "Company SMS"
+            : activeTab === "registry"
+              ? "SMS registry"
+              : activeTab === "logs"
+                ? "SMS logs"
+                : "Platform SMS"
+        }
+        description={
+          activeTab === "overview"
+            ? "Enable company SMS, inspect recent logs, and send a test message. Shown only if you have an SMS grant."
+            : activeTab === "platform"
+              ? "Platform registry and logs. Hidden without companies:read."
+              : "Templates and delivery logs for the current company."
+        }
+        stats={
+          activeTab === "overview"
+            ? [
+                { label: "Company SMS", value: global ? (settingEnabled(global) ? "On" : "Off") : "—", tone: global && settingEnabled(global) ? "success" : "default" },
+                { label: "Recent logs", value: logs.length },
+                { label: "Failed", value: logs.filter((row) => readString(row, ["status"]).toUpperCase() === "FAILED").length, tone: "danger" },
+              ]
+            : undefined
+        }
+        actions={
+          <>
+            {refreshButton}
+            {activeTab === "overview" && canSendTest ? (
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={() => {
+                  setCreateMode("test")
+                  setForm({
+                    country_code: DEFAULT_SMS_DIAL_DIGITS,
+                    phone_digits: "",
+                    message: "",
+                  })
+                  setCreateOpen(true)
+                }}
+              >
+                Send test
+              </button>
+            ) : null}
+          </>
+        }
+      />
+
+      {activeTab === "platform" ? (
+        <PageShellTabs
+          tabs={(["global", "registry", "logs"] as const).map((kind) => ({ id: kind, label: prettify(kind) }))}
+          active={platformKind}
+          onChange={setPlatformKind}
+          ariaLabel="Platform SMS sections"
+          idPrefix="sms-platform"
+        />
+      ) : null}
+
       {activeTab === "overview" ? (
-        <>
-          <HeroBand
-            eyebrow="SMS"
-            title="Company SMS"
-            description="Enable company SMS, inspect recent logs, and send a test message. Shown only if you have an SMS grant."
-            actions={
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
-                  {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-                  Refresh
-                </button>
-                {canSendTest ? (
-                  <button
-                    type="button"
-                    className={primaryButtonClass}
-                    onClick={() => {
-                      setCreateMode("test")
-                      setForm({
-                        country_code: DEFAULT_SMS_DIAL_DIGITS,
-                        phone_digits: "",
-                        message: "",
-                      })
-                      setCreateOpen(true)
-                    }}
-                  >
-                    Send test
-                  </button>
-                ) : null}
-              </div>
-            }
-          />
-          {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <MetricTile label="Company SMS" value={global ? (settingEnabled(global) ? "On" : "Off") : "—"} />
-            <MetricTile label="Recent logs" value={logs.length} />
-            <MetricTile label="Failed" value={logs.filter((row) => readString(row, ["status"]).toUpperCase() === "FAILED").length} />
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
+        <PageShellBody className="space-y-4">
+          {errorBanner}
+          <div className="rounded-lg border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">Company SMS settings</h2>
@@ -411,113 +443,93 @@ export function SmsOperationsView({ activeTab }: { activeTab: SmsOpsTab }) {
               ) : null}
             </div>
           </div>
-        </>
-      ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeTab === "registry" ? "SMS registry" : activeTab === "logs" ? "SMS logs" : "Platform SMS"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {activeTab === "platform"
-                ? "Platform registry and logs. Hidden without companies:read."
-                : "Templates and delivery logs for the current company."}
-            </p>
-          </div>
-          <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
-            {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-            Refresh
-          </button>
-        </div>
-      )}
-
-      {activeTab === "platform" ? (
-        <div className="flex flex-wrap gap-1.5">
-          {(["global", "registry", "logs"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => setPlatformKind(kind)}
-              className={platformKind === kind ? "rounded-md bg-primary px-3 py-1.5 text-xs font-semibold !text-white" : "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"}
-            >
-              {prettify(kind)}
-            </button>
-          ))}
-        </div>
+        </PageShellBody>
       ) : null}
 
       {activeTab === "platform" && platformKind === "global" ? (
-        <div className="rounded-xl border border-border bg-card p-4">
-          {error ? <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold">Platform SMS</h2>
-              <p className="text-sm text-muted-foreground">{readString(platformGlobal, ["description"], "Turns platform SMS on or off.")}</p>
+        <PageShellBody className="space-y-4" idPrefix="sms-platform" tabId={platformKind}>
+          <div className="rounded-lg border border-border bg-card p-4">
+            {error ? <div className="mb-3">{errorBanner}</div> : null}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold">Platform SMS</h2>
+                <p className="text-sm text-muted-foreground">{readString(platformGlobal, ["description"], "Turns platform SMS on or off.")}</p>
+              </div>
+              {canUpdateSettings ? (
+                <button type="button" className={actionButtonClass} disabled={!platformGlobal || busyId === "platform-global"} onClick={() => void toggleGlobal(true)}>
+                  {settingEnabled(platformGlobal) ? "Disable" : "Enable"}
+                </button>
+              ) : null}
             </div>
-            {canUpdateSettings ? (
-              <button type="button" className={actionButtonClass} disabled={!platformGlobal || busyId === "platform-global"} onClick={() => void toggleGlobal(true)}>
-                {settingEnabled(platformGlobal) ? "Disable" : "Enable"}
-              </button>
-            ) : null}
           </div>
-        </div>
+          {hasPlatformAccess && canAccess && <SmsGatewaySettingsPanel canEdit={canUpdateSettings} />}
+        </PageShellBody>
       ) : null}
 
-      {activeTab === "platform" && platformKind === "global" && hasPlatformAccess && canAccess && <SmsGatewaySettingsPanel canEdit={canUpdateSettings} />}
-
       {showTable ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
-            {activeTab === "logs" || (activeTab === "platform" && platformKind === "logs") ? (
-              <FluentSelect
-                ariaLabel="Log status"
-                className="max-w-40"
-                value={logStatus}
-                placeholder="All statuses"
-                onChange={setLogStatus}
-                options={[
-                  { value: "", label: "All statuses" },
-                  { value: "PENDING", label: "Pending" },
-                  { value: "SENT", label: "Sent" },
-                  { value: "FAILED", label: "Failed" },
-                ]}
-              />
-            ) : null}
-          </div>
-          {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="SMS records"
-              data={visible}
-              columns={columns}
-              loading={loading}
-              itemsPerPage={20}
-              showExport={false}
-              storageKey={`sms-${activeTab}-${platformKind}`}
-              onRowSelect={(_, row) => {
-                if (!row) return
-                setDetail(row)
-                const token = readStoredToken()
-                const code = registryCode(row)
-                if (token && code && (activeTab === "registry" || platformKind === "registry")) {
-                  const loader = activeTab === "platform" ? getPlatformSmsRegistryItem : getSmsRegistryItem
-                  void loader(token, code).then((record) => record && setDetail(record)).catch(() => undefined)
-                }
-              }}
-            />
-          </div>
-        </div>
+        <PageShellBody flush idPrefix={activeTab === "platform" ? "sms-platform" : undefined} tabId={activeTab === "platform" ? platformKind : undefined}>
+          {error ? <div className="px-4 pt-4 sm:px-6">{errorBanner}</div> : null}
+          <ResizableTable
+            title="SMS records"
+            data={visible}
+            columns={columns}
+            loading={loading}
+            itemsPerPage={20}
+            showExport={false}
+            storageKey={`sms-${activeTab}-${platformKind}`}
+            toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+            frameClassName="rounded-none border-0 shadow-none"
+            toolbarStart={
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
+                {activeTab === "logs" || (activeTab === "platform" && platformKind === "logs") ? (
+                  <FluentSelect
+                    ariaLabel="Log status"
+                    className="max-w-40"
+                    value={logStatus}
+                    placeholder="All statuses"
+                    onChange={setLogStatus}
+                    options={[
+                      { value: "", label: "All statuses" },
+                      { value: "PENDING", label: "Pending" },
+                      { value: "SENT", label: "Sent" },
+                      { value: "FAILED", label: "Failed" },
+                    ]}
+                  />
+                ) : null}
+              </div>
+            }
+            onRowSelect={(_, row) => {
+              if (!row) return
+              setDetail(row)
+              const token = readStoredToken()
+              const code = registryCode(row)
+              if (token && code && (activeTab === "registry" || platformKind === "registry")) {
+                const loader = activeTab === "platform" ? getPlatformSmsRegistryItem : getSmsRegistryItem
+                void loader(token, code).then((record) => record && setDetail(record)).catch(() => undefined)
+              }
+            }}
+          />
+        </PageShellBody>
       ) : null}
 
       <RecordDetailsDialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)} title={optionLabel(detail)} row={detail} />
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{createMode === "test" ? "Send test SMS" : "Update registry item"}</DialogTitle>
-            <DialogDescription>Send a test message or update this registry item.</DialogDescription>
-          </DialogHeader>
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        busy={saving}
+        icon={createMode === "test" ? <SendIcon /> : <MessageSquareTextIcon />}
+        title={createMode === "test" ? "Send test SMS" : "Update registry item"}
+        description="Send a test message or update this registry item."
+        footer={
+          <>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</button>
+            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
+          </>
+        }
+      >
           <div className="grid gap-3">
             {createMode === "test" ? (
               <>
@@ -554,12 +566,7 @@ export function SmsOperationsView({ activeTab }: { activeTab: SmsOpsTab }) {
             )}
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
-          <DialogFooter>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   )
 }

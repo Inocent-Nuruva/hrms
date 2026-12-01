@@ -382,7 +382,16 @@ export function LetterWizard({
       return null
     }
     const body = payload()
-    const saved = draftId ? await updateLetter(token, draftId, body) : await createLetter(token, body)
+    const saved = draftId
+      ? await updateLetter(token, draftId, {
+          extra_values: body.extra_values,
+          subject: body.subject,
+          salutation: body.salutation,
+          body: body.body,
+          closing: body.closing,
+          recipient_address: state.recipientAddress || null,
+        })
+      : await createLetter(token, body)
     setDraftId(saved.id)
     setServerMissing(saved.missing_placeholders ?? [])
     return saved

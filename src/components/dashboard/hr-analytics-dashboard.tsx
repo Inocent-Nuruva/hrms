@@ -68,14 +68,8 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { IconBadge } from "@/components/ui/icon-badge";
 import {
   Badge as FluentBadge,
   Button as FluentButton,
@@ -736,9 +730,9 @@ function DashboardPriorityCard({ priority }: { priority: DashboardPriority }) {
     >
       <UiCardHeader className="border-b border-border/60 py-3">
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/50 [&_svg]:size-4">
+          <IconBadge size="sm" tone="neutral" className="mt-0.5">
             {priority.icon}
-          </span>
+          </IconBadge>
           <div className="min-w-0">
             <UiCardTitle className="text-foreground">
               {priority.title}
@@ -784,9 +778,9 @@ function DashboardLifecycle({ stages }: { stages: LifecycleStage[] }) {
         {stages.map((stage) => {
           const content = (
             <div className="flex min-h-16 items-center gap-3 px-3 py-2 transition hover:bg-muted/25">
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-muted/30 [&_svg]:size-5">
+              <IconBadge size="md" tone="neutral">
                 {stage.icon}
-              </span>
+              </IconBadge>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium text-foreground">{stage.label}</p>
@@ -831,9 +825,7 @@ function DashboardIntelligence({ insights }: { insights: DashboardInsight[] }) {
   return (
     <section className="border-b border-border/70 pb-4">
       <div className="flex items-center gap-2 px-1">
-        <span className="inline-flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <SparklesIcon className="size-4" aria-hidden="true" />
-        </span>
+        <IconBadge icon={SparklesIcon} size="sm" />
         <div>
           <h2 className="text-base font-semibold text-foreground">
             HR briefing
@@ -1224,14 +1216,9 @@ function WorkforceMetricCard({
       />
 
       <div className="mt-3 flex items-center gap-2.5">
-        <span
-          className={cn(
-            "inline-flex size-8 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4",
-            tone.icon,
-          )}
-        >
+        <IconBadge size="sm" tone="none" className={tone.icon}>
           {metric.icon}
-        </span>
+        </IconBadge>
         <div className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
           {metric.value === null ? (
             "Unavailable"
@@ -3342,13 +3329,29 @@ export default function HrAnalyticsDashboard({
           </div>
         </FluentCard>
       </header>
-      <Sheet open={reviewOpen} onOpenChange={setReviewOpen}>
-        <SheetContent side="right" className="w-full gap-0 sm:max-w-lg">
-          <SheetHeader className="gap-0.5 p-3 pr-12">
-            <SheetTitle>Guided HR review</SheetTitle>
-            <SheetDescription>Today’s priority items.</SheetDescription>
-          </SheetHeader>
-          <div className="flex flex-1 flex-col overflow-y-auto px-3 py-2">
+      <AppDrawer
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        size="md"
+        icon={<SparklesIcon />}
+        title="Guided HR review"
+        description="Today’s priority items."
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">
+              Updated {lastUpdatedLabel}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setReviewOpen(false)}
+            >
+              Close
+            </Button>
+          </div>
+        }
+      >
+          <div className="flex flex-col">
             <div className="flex items-center gap-2 border-b border-border/70 px-1 py-2 text-xs">
               <SparklesIcon
                 className="size-4 shrink-0 text-primary"
@@ -3368,16 +3371,12 @@ export default function HrAnalyticsDashboard({
                 {priorities.map((priority) => {
                   const row = (
                     <div className="flex min-h-16 items-center gap-2.5 px-1 py-2 transition hover:bg-muted/25">
-                      <span
-                        className={cn(
-                          "inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 [&_svg]:size-4",
-                          priority.tone === "urgent"
-                            ? "text-destructive"
-                            : "text-primary",
-                        )}
+                      <IconBadge
+                        size="sm"
+                        tone={priority.tone === "urgent" ? "danger" : "muted"}
                       >
                         {priority.icon}
-                      </span>
+                      </IconBadge>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="truncate text-sm font-medium text-foreground">
@@ -3433,22 +3432,7 @@ export default function HrAnalyticsDashboard({
               </div>
             )}
           </div>
-          <SheetFooter className="p-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-muted-foreground">
-                Updated {lastUpdatedLabel}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setReviewOpen(false)}
-              >
-                Close
-              </Button>
-            </div>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      </AppDrawer>
 
       <div className="w-full px-1 sm:px-2 lg:px-3">
         <motion.section
@@ -3804,9 +3788,7 @@ export default function HrAnalyticsDashboard({
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-primary/20 bg-primary/4 px-4 py-8 text-center">
-                      <span className="inline-flex size-11 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-primary">
-                        <CalendarIcon className="size-4" />
-                      </span>
+                      <IconBadge icon={CalendarIcon} size="lg" />
                       <p className="mt-3 text-sm font-semibold text-foreground">
                         No leave requests to display
                       </p>

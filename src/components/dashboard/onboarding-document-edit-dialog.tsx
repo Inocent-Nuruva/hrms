@@ -2,14 +2,7 @@
 
 import * as React from "react"
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -64,14 +57,29 @@ export function OnboardingDocumentEditDialog({
   const hasChanges = Object.keys(payload).length > 0
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogPopup from="bottom" className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Edit document details</DialogTitle>
-          <DialogDescription>
-            Correct the title, notes or expiry date. The file itself is unchanged; upload a new document to replace it.
-          </DialogDescription>
-        </DialogHeader>
+    <AppDrawer
+      open={target !== null}
+      onOpenChange={(open) => (!open ? onClose() : undefined)}
+      size="sm"
+      title="Edit document details"
+      description="Correct the title, notes or expiry date. The file itself is unchanged; upload a new document to replace it."
+      busy={saving}
+      dirty={hasChanges}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={saving || !hasChanges || !draft.title.trim()}
+            onClick={() => onSubmit(payload)}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </>
+      }
+    >
         <div className="grid gap-4">
           <label className="grid gap-1.5 text-sm font-medium text-foreground">
             Title
@@ -98,19 +106,6 @@ export function OnboardingDocumentEditDialog({
             />
           </label>
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={saving || !hasChanges || !draft.title.trim()}
-            onClick={() => onSubmit(payload)}
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    </AppDrawer>
   )
 }

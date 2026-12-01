@@ -100,12 +100,12 @@ describe("admin API collection fallbacks", () => {
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      "http://localhost:8888/api/attendance/devices?page=1&limit=20&sortBy=created_at&sortOrder=DESC",
+      "http://localhost:8888/api/access-control/attendance-devices?page=1&limit=20&sortBy=created_at&sortOrder=DESC",
       expect.objectContaining({ method: "GET" }),
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      "http://localhost:8888/api/attendance/devices",
+      "http://localhost:8888/api/access-control/attendance-devices",
       expect.objectContaining({ method: "GET" }),
     )
     expect(result.rows).toEqual([

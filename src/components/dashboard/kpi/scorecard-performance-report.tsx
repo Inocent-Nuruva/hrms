@@ -1,9 +1,8 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import Link from "next/link";
 import { Badge } from "@fluentui/react-components";
-import { ArrowLeft20Regular, ArrowUpRight20Regular, CheckmarkCircle20Regular, ClipboardTask20Regular } from "@fluentui/react-icons";
+import { ArrowUpRight20Regular, CheckmarkCircle20Regular, ClipboardTask20Regular } from "@fluentui/react-icons";
 import type { Scorecard, ScorecardEntry } from "@/lib/scorecard-api";
 import { KpiStatusBadge } from "./kpi-page-elements";
 import { formatReportNumber, formatReportPercent, reportActual, reportComparison, reportContributions, reportTarget, reportWeightTotal } from "./scorecard-report-model";
@@ -80,7 +79,17 @@ function KpiBreakdown({ entry, index, weighted }: { entry: ScorecardEntry; index
   </article>;
 }
 
-export function ScorecardPerformanceReport({ card, owner, personal, embedded, actions, workflow }: { card: Scorecard; owner: string; personal: boolean; embedded: boolean; actions?: ReactNode; workflow?: ReactNode }) {
+/** "Scorecard #002 · CODE" — shown as the page header / drawer description. */
+export function scorecardIdentifier(card: Pick<Scorecard, "id" | "code">) {
+  return `Scorecard #${String(card.id).padStart(3, "0")} · ${card.code}`;
+}
+
+/**
+ * Scorecard report body. The page (or drawer) frame owns the title, identifier
+ * and back link; this renders the status, description, optional actions and
+ * identity strip followed by the report sections.
+ */
+export function ScorecardPerformanceReport({ card, owner, actions, workflow }: { card: Scorecard; owner: string; actions?: ReactNode; workflow?: ReactNode }) {
   const weighted = card.currentVersion.mode === "weighted";
   const approvedCount = card.entries.filter((entry) => entry.status === "scored").length;
   const completeness = Number(card.completenessPercent);
@@ -90,8 +99,7 @@ export function ScorecardPerformanceReport({ card, owner, personal, embedded, ac
   const reportStyle = { "--report-score-progress": `${scoreProgress}%` } as CSSProperties;
   return <div className={styles.report} style={reportStyle} data-scorecard-report>
     <header className={styles.header}>
-      {!embedded && <Link className={styles.backLink} href={personal ? "/dashboard/me/scorecards" : "/dashboard/kpi/scorecards"}><ArrowLeft20Regular aria-hidden="true" />{personal ? "My scorecards" : "Scorecards"}</Link>}
-      <div className={styles.headerMain}><div className={styles.headerText}><div className={styles.titleLine}><h1>{card.currentVersion.name}</h1><KpiStatusBadge status={card.status} /></div><p className={styles.identifier}>Scorecard #{String(card.id).padStart(3, "0")} · {card.code}</p>{card.currentVersion.description?.trim() && card.currentVersion.description.trim().toLowerCase() !== card.currentVersion.name.trim().toLowerCase() && <p className={styles.description}>{card.currentVersion.description}</p>}</div>{actions && <div className={styles.headerActions}>{actions}</div>}</div>
+      <div className={styles.headerMain}><div className={styles.headerText}><div className={styles.titleLine}><KpiStatusBadge status={card.status} /><span className={styles.identifier}>Configuration version {card.currentVersion.version}</span></div>{card.currentVersion.description?.trim() && card.currentVersion.description.trim().toLowerCase() !== card.currentVersion.name.trim().toLowerCase() && <p className={styles.description}>{card.currentVersion.description}</p>}</div>{actions && <div className={styles.headerActions}>{actions}</div>}</div>
       <dl className={styles.identityStrip}><div><dt>Owner</dt><dd>{owner}</dd></div><div><dt>Reporting period</dt><dd>{card.period?.label ?? "Unavailable"}</dd></div><div><dt>Configuration</dt><dd>Version {card.currentVersion.version} · {card.currentVersion.publishedAt ? "Published" : "Draft"}</dd></div></dl>
     </header>
 

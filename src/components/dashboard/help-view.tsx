@@ -2,8 +2,9 @@
 
 import Link from "next/link"
 import { motion } from "framer-motion"
+import { QuestionCircle20Regular } from "@fluentui/react-icons"
 
-import { HeroBand, TalentDoodleSprites } from "@/components/dashboard/talent-visuals"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useForbiddenPrefixes } from "@/hooks/use-forbidden-route-guard"
 import { canSeeDashboardPage } from "@/lib/forbidden-routes"
@@ -18,18 +19,18 @@ const SHORTCUTS = [
 type HelpDestination = { title: string; url: string; hint: string }
 
 const SELF_PAGES: HelpDestination[] = [
-  { title: "My profile", url: "/dashboard/me/profile", hint: "Name, photo, and contact details" },
-  { title: "My attendance", url: "/dashboard/attendance/attendance-history", hint: "Today’s state and punch history" },
-  { title: "My leave", url: "/dashboard/me/leave/requests", hint: "Requests, balances, and holidays" },
-  { title: "My payroll", url: "/dashboard/me/finance/payroll", hint: "Payslips and payment details" },
-  { title: "My probation", url: "/dashboard/me/probation", hint: "Your confirmation case" },
-  { title: "My field", url: "/dashboard/me/field/visits", hint: "Visits, plans, and follow-ups" },
-  { title: "My finance", url: "/dashboard/me/finance/payroll", hint: "Payroll, loans, and advances" },
-  { title: "My movements", url: "/dashboard/me/movements", hint: "Transfers and role changes" },
-  { title: "My team", url: "/dashboard/me/team/overview", hint: "People who report to you" },
-  { title: "My requests", url: "/dashboard/me/requests/actions", hint: "Things waiting on you" },
-  { title: "Onboarding", url: "/dashboard/me/onboarding", hint: "Your joining checklist" },
-  { title: "Offboarding", url: "/dashboard/me/offboarding", hint: "Your exit checklist" },
+  { title: "My Employee Profile", url: "/dashboard/me/profile", hint: "Name, photo, and contact details" },
+  { title: "My Attendance History", url: "/dashboard/attendance/attendance-history", hint: "Today’s state and punch history" },
+  { title: "My Leave Requests", url: "/dashboard/me/leave/requests", hint: "Requests, balances, and holidays" },
+  { title: "My Payroll", url: "/dashboard/me/finance/payroll", hint: "Payslips and payment details" },
+  { title: "My Probation", url: "/dashboard/me/probation", hint: "Your confirmation case" },
+  { title: "My Field Visits", url: "/dashboard/me/field/visits", hint: "Visits, plans, and follow-ups" },
+  { title: "My Finance", url: "/dashboard/me/finance/payroll", hint: "Payroll, loans, and advances" },
+  { title: "My Movements", url: "/dashboard/me/movements", hint: "Transfers and role changes" },
+  { title: "My Team Overview", url: "/dashboard/me/team/overview", hint: "People who report to you" },
+  { title: "Requests Awaiting My Action", url: "/dashboard/me/requests/actions", hint: "Things waiting on you" },
+  { title: "My Onboarding", url: "/dashboard/me/onboarding", hint: "Your joining checklist" },
+  { title: "My Offboarding", url: "/dashboard/me/offboarding", hint: "Your exit checklist" },
   { title: "Settings", url: "/dashboard/settings", hint: "Password, 2FA, and devices" },
 ]
 
@@ -62,13 +63,14 @@ export function HelpView() {
     : []
 
   return (
-    <motion.section className="space-y-8" variants={motionPreset.container} initial="hidden" animate="show">
-      <TalentDoodleSprites />
-      <HeroBand
-        eyebrow="Help"
+    <PageShell>
+      <PageShellHeader
+        icon={QuestionCircle20Regular}
         title="How to get around"
         description="Search, shortcuts, and the pages you can open with your current access."
       />
+      <PageShellBody>
+    <motion.div className="flex flex-col gap-8" variants={motionPreset.container} initial="hidden" animate="show">
 
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="space-y-3">
@@ -110,6 +112,8 @@ export function HelpView() {
           </ul>
         )}
       </div>
-    </motion.section>
+    </motion.div>
+      </PageShellBody>
+    </PageShell>
   )
 }

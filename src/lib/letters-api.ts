@@ -158,6 +158,7 @@ export type LetterTemplateInput = Partial<
     | "is_default"
   >
 >
+export type LetterTemplateUpdate = Omit<LetterTemplateInput, "letter_type">
 
 export type LetterCan = {
   edit: boolean
@@ -231,8 +232,9 @@ export type LetterInput = {
   salutation?: string
   body?: string
   closing?: string
-  recipient_address?: string
+  recipient_address?: string | null
 }
+export type LetterUpdate = Omit<LetterInput, "letter_type" | "template_id" | "employee_id" | "candidate_id">
 
 const BASE = "/api/letters"
 const post = <T>(token: string, path: string, body: unknown = {}) =>
@@ -273,7 +275,7 @@ export const getLetterTemplate = (token: string, id: number) =>
   adminRequest<LetterTemplate>(`${BASE}/templates/${id}`, { token })
 export const createLetterTemplate = (token: string, body: LetterTemplateInput) =>
   post<LetterTemplate>(token, `${BASE}/templates`, body)
-export const updateLetterTemplate = (token: string, id: number, body: LetterTemplateInput) =>
+export const updateLetterTemplate = (token: string, id: number, body: LetterTemplateUpdate) =>
   patch<LetterTemplate>(token, `${BASE}/templates/${id}`, body)
 export const duplicateLetterTemplate = (token: string, id: number) =>
   post<LetterTemplate>(token, `${BASE}/templates/${id}/duplicate`)
@@ -301,7 +303,7 @@ export const listLetters = (
 ) => adminRequest<{ data: Letter[]; meta: LetterListMeta }>(`${BASE}${query(params)}`, { token })
 export const getLetter = (token: string, id: number) => adminRequest<Letter>(`${BASE}/${id}`, { token })
 export const createLetter = (token: string, body: LetterInput) => post<Letter>(token, BASE, body)
-export const updateLetter = (token: string, id: number, body: LetterInput) => patch<Letter>(token, `${BASE}/${id}`, body)
+export const updateLetter = (token: string, id: number, body: LetterUpdate) => patch<Letter>(token, `${BASE}/${id}`, body)
 export const submitLetter = (token: string, id: number) => post<Letter>(token, `${BASE}/${id}/submit`)
 export const approveLetter = (token: string, id: number, note?: string) =>
   post<Letter>(token, `${BASE}/${id}/approve`, note ? { note } : {})

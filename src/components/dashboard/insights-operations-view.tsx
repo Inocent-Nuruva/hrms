@@ -4,7 +4,7 @@ import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import * as React from "react";
 import Link from "next/link";
-import { InfoIcon, RefreshCwIcon } from "lucide-react";
+import { BarChart3Icon, ClockIcon, InfoIcon, RefreshCwIcon, ShieldAlertIcon, UserCheckIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store";
 
 import { SearchToggleField } from "@/components/common/search-toggle-field";
@@ -90,23 +90,8 @@ import {
   readinessPersonName,
 } from "@/lib/employee-readiness-plain";
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog";
+import { AppDrawer } from "@/components/ui/app-drawer";
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 
 export type InsightsOpsTab =
   "hr" | "management" | "manager" | "sales-field" | "readiness";
@@ -674,7 +659,7 @@ function HrDocumentComplianceSection({
           </form>
           {detailLoading ? (
             <p className="mt-3 text-sm text-muted-foreground" role="status">
-              Loading employeesâ€¦
+              Loading employees…
             </p>
           ) : null}
           {detailError ? (
@@ -702,7 +687,7 @@ function HrDocumentComplianceSection({
                       </span>
                       <span className="text-xs text-muted-foreground">
                         {document
-                          ? `${readString(document, ["title"], "Document")} Â· ${readBoolean(document, ["is_verified"]) ? "Verified" : "Unverified"} Â· expiry ${readString(document, ["expiry_date"], "not set")}`
+                          ? `${readString(document, ["title"], "Document")} · ${readBoolean(document, ["is_verified"]) ? "Verified" : "Unverified"} · expiry ${readString(document, ["expiry_date"], "not set")}`
                           : "No matching document uploaded"}
                       </span>
                     </li>
@@ -721,7 +706,7 @@ function HrDocumentComplianceSection({
                 return (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
                     <span>
-                      {total} employees Â· page {detailPage} of {Math.max(1, totalPages)}
+                      {total} employees · page {detailPage} of {Math.max(1, totalPages)}
                     </span>
                     <div className="flex gap-2">
                       <button
@@ -1672,7 +1657,7 @@ function ManagerDashboardPanels({
       record: asRecord(
         capabilities?.activity_review ?? capabilities?.activityReview,
       ),
-      href: "/dashboard/activities/reviews",
+      href: "/dashboard/activities/team",
       linkLabel: "Open activity reviews",
       stats: [
         {
@@ -2404,259 +2389,229 @@ export function InsightsOperationsView({
 
   if (!canAccess) return null;
 
-  return (
-    <motion.section
-      className="space-y-4"
-      variants={motionPreset.container}
-      initial="hidden"
-      animate="show"
-    >
-      <TalentDoodleSprites />
-      {activeTab === "manager" && embedded ? (
-        <ManagerWelcomeHeader
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          onDateFromChange={setDateFrom}
-          onDateToChange={setDateTo}
-          onRefresh={() => void load()}
-          loading={loading}
-          generatedAt={generatedAtDate}
-        />
-      ) : <HeroBand
-        identity={<DashboardIdentitySummary compact tone="default" />}
-        eyebrow={embedded ? "Home" : "Insights"}
-        title={
-          <>
-            {activeTab === "readiness"
-              ? "Are we ready?"
-              : activeTab === "sales-field"
-                ? "Sales and field overview"
-                : `${prettify(activeTab)} overview`}
-            <TipIcon
-              variant="onPrimary"
-              text={
-                activeTab === "readiness"
-                  ? "Check system health, create starter clock-in rules, and review blocked actions."
-                  : "A snapshot of how the company is doing for the dates you pick."
-              }
+  const onHero = embedded;
+  const heroButtonClass = onHero ? heroGhostButtonClass : secondaryButtonClass;
+  const heroTitle =
+    activeTab === "readiness"
+      ? "Are we ready?"
+      : activeTab === "sales-field"
+        ? "Sales and field overview"
+        : `${prettify(activeTab)} overview`;
+  const heroTip =
+    activeTab === "readiness"
+      ? "Check system health, create starter clock-in rules, and review blocked actions."
+      : "A snapshot of how the company is doing for the dates you pick.";
+  const heroControls = (
+    <div className="flex w-full flex-wrap items-end gap-2 lg:w-auto">
+      {activeTab !== "readiness" ? (
+        <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
+          <label className="space-y-1">
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${onHero ? "text-white/75" : "text-muted-foreground"}`}>
+              From
+            </span>
+            <DatePickerPresets
+              value={dateFrom}
+              onChange={setDateFrom}
+              placeholder="Start date"
+              appearance={onHero ? "onPrimary" : "default"}
             />
-          </>
-        }
-        description={
-          activeTab === "manager"
-            ? "Team attendance, approvals, and work requiring your attention."
-            : undefined
-        }
-        actions={
-          <div className="flex w-full flex-wrap items-end gap-2 lg:w-auto">
-            {activeTab !== "readiness" ? (
-              <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-                <label className="space-y-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-white/75">
-                    From
-                  </span>
-                  <DatePickerPresets
-                    value={dateFrom}
-                    onChange={setDateFrom}
-                    placeholder="Start date"
-                    appearance="onPrimary"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-white/75">
-                    To
-                  </span>
-                  <DatePickerPresets
-                    value={dateTo}
-                    onChange={setDateTo}
-                    placeholder="End date"
-                    appearance="onPrimary"
-                  />
-                </label>
-              </div>
-            ) : null}
-            {activeTab !== "readiness" && activeTab !== "manager" ? (
-              <div className="relative w-full space-y-1 sm:w-64">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-white/75">
-                  {canLookupEmployees ? "Find employee" : "Employee ID"}
-                </span>
-                <Input
-                  type={canLookupEmployees ? "text" : "number"}
-                  min={canLookupEmployees ? undefined : 1}
-                  step={canLookupEmployees ? undefined : 1}
-                  inputMode={canLookupEmployees ? "search" : "numeric"}
-                  value={
-                    canLookupEmployees ? employeeLookupQuery : employeeIdDraft
-                  }
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    if (canLookupEmployees) {
-                      setEmployeeLookupQuery(value);
-                      setEmployeeIdDraft("");
-                    } else {
-                      setEmployeeIdDraft(value);
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      if (employeeIdDraft) {
-                        setEmployeeIdFilter(employeeIdDraft);
-                      }
-                    }
-                  }}
-                  placeholder={
-                    canLookupEmployees
-                      ? "Name or employee number"
-                      : "All in your scope"
-                  }
-                  aria-label={
-                    canLookupEmployees
-                      ? "Search employees within your access scope"
-                      : "Filter dashboard by employee ID"
-                  }
-                  aria-autocomplete={canLookupEmployees ? "list" : undefined}
-                  aria-expanded={
-                    canLookupEmployees && employeeLookupResults.length > 0
-                  }
-                  className="h-10 bg-white/95 text-foreground"
-                />
-                <span className="block text-[10px] text-white/70">
-                  {employeeIdFilter
-                    ? `Filtered to employee ID ${employeeIdFilter}.`
-                    : "Search is access-scoped; the dashboard also enforces scope."}
-                </span>
-                {canLookupEmployees && employeeLookupLoading ? (
-                  <span
-                    className="block text-[10px] text-white/75"
-                    role="status"
-                  >
-                    Searching employees…
-                  </span>
-                ) : null}
-                {canLookupEmployees && employeeLookupResults.length > 0 ? (
-                  <ul
-                    className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
-                    role="listbox"
-                    aria-label="Employee search results"
-                  >
-                    {employeeLookupResults.map((employee) => {
-                      const id = readNumber(employee, [
-                        "id",
-                        "employee_id",
-                        "employeeId",
-                      ]);
-                      if (id === null) return null;
-                      const name =
-                        readString(employee, [
-                          "full_name",
-                          "fullName",
-                          "employee_name",
-                          "employeeName",
-                          "name",
-                        ]) ||
-                        [
-                          readString(employee, ["first_name", "firstName"]),
-                          readString(employee, ["middle_name", "middleName"]),
-                          readString(employee, ["last_name", "lastName"]),
-                        ]
-                          .filter(Boolean)
-                          .join(" ") ||
-                        `Employee #${id}`;
-                      const number = readString(employee, [
-                        "employee_no",
-                        "employeeNumber",
-                      ]);
-                      return (
-                        <li key={id} role="option" aria-selected="false">
-                          <button
-                            type="button"
-                            className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                            onClick={() => {
-                              setEmployeeIdDraft(String(id));
-                              setEmployeeLookupQuery(
-                                `${name}${number ? ` (${number})` : ""}`,
-                              );
-                              setEmployeeLookupResults([]);
-                            }}
-                          >
-                            <span className="block font-medium">{name}</span>
-                            <span className="block text-xs text-muted-foreground">
-                              {number || `Employee ID ${id}`}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-                {canLookupEmployees &&
-                employeeLookupQuery.trim() &&
-                !employeeLookupLoading &&
-                employeeLookupResults.length === 0 &&
-                !employeeIdDraft ? (
-                  <span className="block text-xs text-white/75" role="status">
-                    No accessible employees matched that search.
-                  </span>
-                ) : null}
-                <span className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    className={`${heroGhostButtonClass} h-8 px-2 text-xs`}
-                    onClick={() => setEmployeeIdFilter(employeeIdDraft)}
-                    disabled={!employeeIdDraft}
-                  >
-                    Apply
-                  </button>
-                  <button
-                    type="button"
-                    className={`${heroGhostButtonClass} h-8 px-2 text-xs`}
-                    disabled={
-                      !employeeIdFilter &&
-                      !employeeIdDraft &&
-                      !employeeLookupQuery
-                    }
-                    onClick={() => {
-                      setEmployeeIdDraft("");
-                      setEmployeeLookupQuery("");
-                      setEmployeeLookupResults([]);
-                      setEmployeeIdFilter("");
-                    }}
-                  >
-                    Clear
-                  </button>
-                </span>
-              </div>
-            ) : null}
-            {activeTab !== "readiness" && activeTab !== "manager" ? (
-              <button
-                type="button"
-                className={`${heroGhostButtonClass} h-10`}
-                onClick={() => void onExport()}
-                disabled={exporting}
-              >
-                {exporting ? (
-                  <FluentLoadingIndicator className="size-4 animate-spin" />
-                ) : null}
-                Export CSV
-              </button>
-            ) : null}
+          </label>
+          <label className="space-y-1">
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${onHero ? "text-white/75" : "text-muted-foreground"}`}>
+              To
+            </span>
+            <DatePickerPresets
+              value={dateTo}
+              onChange={setDateTo}
+              placeholder="End date"
+              appearance={onHero ? "onPrimary" : "default"}
+            />
+          </label>
+        </div>
+      ) : null}
+      {activeTab !== "readiness" && activeTab !== "manager" ? (
+        <div className="relative w-full space-y-1 sm:w-64">
+          <span className={`text-[10px] font-semibold uppercase tracking-wide ${onHero ? "text-white/75" : "text-muted-foreground"}`}>
+            {canLookupEmployees ? "Find employee" : "Employee ID"}
+          </span>
+          <Input
+            type={canLookupEmployees ? "text" : "number"}
+            min={canLookupEmployees ? undefined : 1}
+            step={canLookupEmployees ? undefined : 1}
+            inputMode={canLookupEmployees ? "search" : "numeric"}
+            value={
+              canLookupEmployees ? employeeLookupQuery : employeeIdDraft
+            }
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (canLookupEmployees) {
+                setEmployeeLookupQuery(value);
+                setEmployeeIdDraft("");
+              } else {
+                setEmployeeIdDraft(value);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                if (employeeIdDraft) {
+                  setEmployeeIdFilter(employeeIdDraft);
+                }
+              }
+            }}
+            placeholder={
+              canLookupEmployees
+                ? "Name or employee number"
+                : "All in your scope"
+            }
+            aria-label={
+              canLookupEmployees
+                ? "Search employees within your access scope"
+                : "Filter dashboard by employee ID"
+            }
+            aria-autocomplete={canLookupEmployees ? "list" : undefined}
+            aria-expanded={
+              canLookupEmployees && employeeLookupResults.length > 0
+            }
+            className={onHero ? "h-10 bg-white/95 text-foreground" : "h-10"}
+          />
+          <span className={`block text-[10px] ${onHero ? "text-white/70" : "text-muted-foreground"}`}>
+            {employeeIdFilter
+              ? `Filtered to employee ID ${employeeIdFilter}.`
+              : "Search is access-scoped; the dashboard also enforces scope."}
+          </span>
+          {canLookupEmployees && employeeLookupLoading ? (
+            <span
+              className={`block text-[10px] ${onHero ? "text-white/75" : "text-muted-foreground"}`}
+              role="status"
+            >
+              Searching employees…
+            </span>
+          ) : null}
+          {canLookupEmployees && employeeLookupResults.length > 0 ? (
+            <ul
+              className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+              role="listbox"
+              aria-label="Employee search results"
+            >
+              {employeeLookupResults.map((employee) => {
+                const id = readNumber(employee, [
+                  "id",
+                  "employee_id",
+                  "employeeId",
+                ]);
+                if (id === null) return null;
+                const name =
+                  readString(employee, [
+                    "full_name",
+                    "fullName",
+                    "employee_name",
+                    "employeeName",
+                    "name",
+                  ]) ||
+                  [
+                    readString(employee, ["first_name", "firstName"]),
+                    readString(employee, ["middle_name", "middleName"]),
+                    readString(employee, ["last_name", "lastName"]),
+                  ]
+                    .filter(Boolean)
+                    .join(" ") ||
+                  `Employee #${id}`;
+                const number = readString(employee, [
+                  "employee_no",
+                  "employeeNumber",
+                ]);
+                return (
+                  <li key={id} role="option" aria-selected="false">
+                    <button
+                      type="button"
+                      className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                      onClick={() => {
+                        setEmployeeIdDraft(String(id));
+                        setEmployeeLookupQuery(
+                          `${name}${number ? ` (${number})` : ""}`,
+                        );
+                        setEmployeeLookupResults([]);
+                      }}
+                    >
+                      <span className="block font-medium">{name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {number || `Employee ID ${id}`}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {canLookupEmployees &&
+          employeeLookupQuery.trim() &&
+          !employeeLookupLoading &&
+          employeeLookupResults.length === 0 &&
+          !employeeIdDraft ? (
+            <span className={`block text-xs ${onHero ? "text-white/75" : "text-muted-foreground"}`} role="status">
+              No accessible employees matched that search.
+            </span>
+          ) : null}
+          <span className="flex gap-2 pt-1">
             <button
               type="button"
-              className={`${heroGhostButtonClass} h-10`}
-              onClick={() => void load()}
-              disabled={loading}
+              className={`${heroButtonClass} h-8 px-2 text-xs`}
+              onClick={() => setEmployeeIdFilter(employeeIdDraft)}
+              disabled={!employeeIdDraft}
             >
-              {loading ? (
-                <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                <RefreshCwIcon className="size-4" />
-              )}
-              Refresh
+              Apply
             </button>
-          </div>
-        }
-      />}
+            <button
+              type="button"
+              className={`${heroButtonClass} h-8 px-2 text-xs`}
+              disabled={
+                !employeeIdFilter &&
+                !employeeIdDraft &&
+                !employeeLookupQuery
+              }
+              onClick={() => {
+                setEmployeeIdDraft("");
+                setEmployeeLookupQuery("");
+                setEmployeeLookupResults([]);
+                setEmployeeIdFilter("");
+              }}
+            >
+              Clear
+            </button>
+          </span>
+        </div>
+      ) : null}
+      {activeTab !== "readiness" && activeTab !== "manager" ? (
+        <button
+          type="button"
+          className={`${heroButtonClass} h-10`}
+          onClick={() => void onExport()}
+          disabled={exporting}
+        >
+          {exporting ? (
+            <FluentLoadingIndicator className="size-4 animate-spin" />
+          ) : null}
+          Export CSV
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`${heroButtonClass} h-10`}
+        onClick={() => void load()}
+        disabled={loading}
+      >
+        {loading ? (
+          <FluentLoadingIndicator className="size-4 animate-spin" />
+        ) : (
+          <RefreshCwIcon className="size-4" />
+        )}
+        Refresh
+      </button>
+    </div>
+  );
+  const mainContent = (
+    <>
       {error ? <MessageBar intent={error.startsWith("Company timezone setup") ? "warning" : "error"} role="alert"><MessageBarBody><MessageBarTitle>{error.startsWith("Company timezone setup") ? "Company setup needed" : "Dashboard unavailable"}</MessageBarTitle>{error}</MessageBarBody></MessageBar> : null}
       {generatedAtDate && Number.isFinite(generatedAtDate.getTime()) && !(activeTab === "manager" && embedded) ? (
         <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -2939,30 +2894,34 @@ export function InsightsOperationsView({
         </>
       )}
 
-      <AlertDialog open={clockInDialogOpen} onOpenChange={setClockInDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Set up clock-in</AlertDialogTitle>
-            <AlertDialogDescription>
-              Give this starter set a simple label, then create it. Example:
-              “Office clock-in”. This is not a person or a time — just a name so
-              you can find the rules later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">
-            No clock-in rules yet. People cannot punch in until you create this
-            set.
-          </p>
-          <FormField className="mt-3" label="Name for these clock-in rules" htmlFor="clock-in-policy-name">
-            <Input
-              id="clock-in-policy-name"
-              value={policyName}
-              onChange={(event) => setPolicyName(event.target.value)}
-              placeholder="Office clock-in"
-            />
-          </FormField>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+    </>
+  );
+  const overlays = (
+    <>
+      <AppDrawer
+        open={clockInDialogOpen}
+        onOpenChange={setClockInDialogOpen}
+        size="sm"
+        busy={saving}
+        icon={<ClockIcon />}
+        title="Set up clock-in"
+        description={
+          <>
+            Give this starter set a simple label, then create it. Example:
+            “Office clock-in”. This is not a person or a time — just a name so
+            you can find the rules later.
+          </>
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={saving}
+              onClick={() => setClockInDialogOpen(false)}
+            >
+              Cancel
+            </button>
             <button
               type="button"
               className={primaryButtonClass}
@@ -2975,18 +2934,31 @@ export function InsightsOperationsView({
                 "Create clock-in rules"
               )}
             </button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          </>
+        }
+      >
+          <p className="text-sm text-amber-800 dark:text-amber-200">
+            No clock-in rules yet. People cannot punch in until you create this
+            set.
+          </p>
+          <FormField className="mt-3" label="Name for these clock-in rules" htmlFor="clock-in-policy-name">
+            <Input
+              id="clock-in-policy-name"
+              value={policyName}
+              onChange={(event) => setPolicyName(event.target.value)}
+              placeholder="Office clock-in"
+            />
+          </FormField>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(schedulePreview)}
         onOpenChange={(open) => !open && setSchedulePreview(null)}
-      >
-        <DialogPopup from="bottom" className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Schedule</DialogTitle>
-            <DialogDescription>
+        size="md"
+        icon={<ClockIcon />}
+        title="Schedule"
+        description={
+          <>
               {employees.find(
                 (row) =>
                   String(
@@ -3003,14 +2975,24 @@ export function InsightsOperationsView({
                   )
                 : "Selected employee"}{" "}
               · {formatDate(dateFrom)} to {formatDate(dateTo)}
-            </DialogDescription>
-          </DialogHeader>
+          </>
+        }
+        footer={
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setSchedulePreview(null)}
+          >
+            Close
+          </button>
+        }
+      >
           {schedulePreviewDays(schedulePreview).length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No scheduled days in this range.
             </p>
           ) : (
-            <ul className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
+            <ul className="space-y-1.5 text-sm">
               {schedulePreviewDays(schedulePreview).map((day, index) => {
                 const dateLabel = formatDate(
                   day.date ?? day.work_date ?? day.workDate ?? day.day,
@@ -3057,129 +3039,193 @@ export function InsightsOperationsView({
               })}
             </ul>
           )}
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-              onClick={() => setSchedulePreview(null)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(readinessDetail)}
         onOpenChange={(open) => !open && setReadinessDetail(null)}
+        size="md"
+        icon={<UserCheckIcon />}
+        title={readinessDetail ? readinessPersonName(readinessDetail) : "Readiness"}
+        description={
+          readinessDetail
+            ? isEmployeeReady(readinessDetail)
+              ? "Ready to clock in."
+              : readinessIssueText(readinessDetail) ||
+                "Not ready to clock in yet."
+            : undefined
+        }
+        footer={
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setReadinessDetail(null)}
+          >
+            Close
+          </button>
+        }
       >
-        <DialogPopup from="bottom" className="sm:max-w-md">
-          {readinessDetail ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>
-                  {readinessPersonName(readinessDetail)}
-                </DialogTitle>
-                <DialogDescription>
-                  {isEmployeeReady(readinessDetail)
-                    ? "Ready to clock in."
-                    : readinessIssueText(readinessDetail) ||
-                      "Not ready to clock in yet."}
-                </DialogDescription>
-              </DialogHeader>
-              <ul className="space-y-1.5 text-sm">
-                {readinessCheckItems(readinessDetail).map((item) => (
-                  <li
-                    key={item.key}
-                    className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-1.5"
-                  >
-                    <span>{item.label}</span>
-                    <span
-                      className={
-                        item.done
-                          ? "font-medium text-emerald-700"
-                          : "font-medium text-amber-700"
-                      }
-                    >
-                      {item.done ? "Done" : "Missing"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <DialogFooter>
-                <button
-                  type="button"
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-                  onClick={() => setReadinessDetail(null)}
+        {readinessDetail ? (
+          <ul className="space-y-1.5 text-sm">
+            {readinessCheckItems(readinessDetail).map((item) => (
+              <li
+                key={item.key}
+                className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-1.5"
+              >
+                <span>{item.label}</span>
+                <span
+                  className={
+                    item.done
+                      ? "font-medium text-emerald-700"
+                      : "font-medium text-amber-700"
+                  }
                 >
-                  Close
-                </button>
-              </DialogFooter>
-            </>
-          ) : null}
-        </DialogPopup>
-      </Dialog>
+                  {item.done ? "Done" : "Missing"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={Boolean(eventDetail)}
         onOpenChange={(open) => !open && setEventDetail(null)}
-      >
-        <DialogPopup from="bottom" className="sm:max-w-md">
-          {eventDetail ? (
+        size="md"
+        icon={<ShieldAlertIcon />}
+        title="Access was blocked"
+        description={
+          eventDetail ? (
             <>
-              <DialogHeader>
-                <DialogTitle>Access was blocked</DialogTitle>
-                <DialogDescription>
-                  {describeSecurityEvent(eventDetail, actorNames).who} was
-                  stopped from opening something they cannot use.
-                </DialogDescription>
-              </DialogHeader>
-              <dl className="grid gap-2 text-sm">
-                <div className="rounded-md border border-border/60 px-2.5 py-2">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                    What they tried
-                  </dt>
-                  <dd className="mt-0.5 font-medium">
-                    {describeSecurityEvent(eventDetail, actorNames).what}
-                  </dd>
-                </div>
-                <div className="rounded-md border border-border/60 px-2.5 py-2">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                    Why
-                  </dt>
-                  <dd className="mt-0.5 font-medium">
-                    {describeSecurityEvent(eventDetail, actorNames).why}
-                  </dd>
-                </div>
-                <div className="rounded-md border border-border/60 px-2.5 py-2">
-                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                    When
-                  </dt>
-                  <dd className="mt-0.5 font-medium">
-                    {formatDateTime(
-                      describeSecurityEvent(eventDetail, actorNames).whenRaw,
-                    ) === "—"
-                      ? "Time not recorded"
-                      : formatDateTime(
-                          describeSecurityEvent(eventDetail, actorNames)
-                            .whenRaw,
-                        )}
-                  </dd>
-                </div>
-              </dl>
-              <DialogFooter>
-                <button
-                  type="button"
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-                  onClick={() => setEventDetail(null)}
-                >
-                  Close
-                </button>
-              </DialogFooter>
+              {describeSecurityEvent(eventDetail, actorNames).who} was
+              stopped from opening something they cannot use.
             </>
-          ) : null}
-        </DialogPopup>
-      </Dialog>
+          ) : undefined
+        }
+        footer={
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setEventDetail(null)}
+          >
+            Close
+          </button>
+        }
+      >
+        {eventDetail ? (
+          <dl className="grid gap-2 text-sm">
+            <div className="rounded-md border border-border/60 px-2.5 py-2">
+              <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                What they tried
+              </dt>
+              <dd className="mt-0.5 font-medium">
+                {describeSecurityEvent(eventDetail, actorNames).what}
+              </dd>
+            </div>
+            <div className="rounded-md border border-border/60 px-2.5 py-2">
+              <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                Why
+              </dt>
+              <dd className="mt-0.5 font-medium">
+                {describeSecurityEvent(eventDetail, actorNames).why}
+              </dd>
+            </div>
+            <div className="rounded-md border border-border/60 px-2.5 py-2">
+              <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                When
+              </dt>
+              <dd className="mt-0.5 font-medium">
+                {formatDateTime(
+                  describeSecurityEvent(eventDetail, actorNames).whenRaw,
+                ) === "—"
+                  ? "Time not recorded"
+                  : formatDateTime(
+                      describeSecurityEvent(eventDetail, actorNames)
+                        .whenRaw,
+                    )}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+      </AppDrawer>
+    </>
+  );
+
+  if (!embedded) {
+    return (
+      <PageShell className="overflow-visible">
+        <PageShellHeader
+          icon={BarChart3Icon}
+          title={heroTitle}
+          description={
+            activeTab === "manager"
+              ? "Team attendance, approvals, and work requiring your attention."
+              : heroTip
+          }
+        />
+        <div className="border-b border-border px-4 py-3 sm:px-6">{heroControls}</div>
+        <PageShellBody>
+          <motion.div
+            className="space-y-4"
+            variants={motionPreset.container}
+            initial="hidden"
+            animate="show"
+          >
+            {mainContent}
+          </motion.div>
+        </PageShellBody>
+        {overlays}
+      </PageShell>
+    );
+  }
+
+  return (
+    <motion.section
+      className="space-y-4"
+      variants={motionPreset.container}
+      initial="hidden"
+      animate="show"
+    >
+      <TalentDoodleSprites />
+      {activeTab === "manager" && embedded ? (
+        <ManagerWelcomeHeader
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          onDateFromChange={setDateFrom}
+          onDateToChange={setDateTo}
+          onRefresh={() => void load()}
+          loading={loading}
+          generatedAt={generatedAtDate}
+        />
+      ) : <HeroBand
+        identity={<DashboardIdentitySummary compact tone="default" />}
+        eyebrow={embedded ? "Home" : "Insights"}
+        title={
+          <>
+            {activeTab === "readiness"
+              ? "Are we ready?"
+              : activeTab === "sales-field"
+                ? "Sales and field overview"
+                : `${prettify(activeTab)} overview`}
+            <TipIcon
+              variant="onPrimary"
+              text={
+                activeTab === "readiness"
+                  ? "Check system health, create starter clock-in rules, and review blocked actions."
+                  : "A snapshot of how the company is doing for the dates you pick."
+              }
+            />
+          </>
+        }
+        description={
+          activeTab === "manager"
+            ? "Team attendance, approvals, and work requiring your attention."
+            : undefined
+        }
+        actions={heroControls}
+      />}
+      {mainContent}
+      {overlays}
     </motion.section>
   );
 }

@@ -28,7 +28,6 @@ import {
 import {
   Add24Regular,
   ArrowLeft24Regular,
-  Dismiss24Regular,
   DocumentBulletList24Regular,
   ArrowDownload24Regular,
 } from "@fluentui/react-icons";
@@ -42,6 +41,8 @@ import {
   type Page,
   type Results,
 } from "@/lib/forms-feedback";
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell";
+import { AppDrawer } from "@/components/ui/app-drawer";
 import { FormBuilder } from "./builder";
 import { QuestionFields } from "./question-fields";
 const date = (value: string) => new Date(value).toLocaleString();
@@ -218,45 +219,44 @@ export function FormsFeedbackWorkspace() {
     });
   }
   if (!actor.ready) return <Spinner label="Loading forms…" />;
+  const showTabs = !selected && !results;
   return (
-    <main className="-mx-3 min-h-full w-[calc(100%+1.5rem)] bg-slate-50/60 sm:-mx-4 sm:w-[calc(100%+2rem)]">
-      <div className="flex w-full flex-col">
-        <div className="relative overflow-hidden border-y border-border bg-primary shadow-sm">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-r from-primary via-primary to-primary/90"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        icon={DocumentBulletList24Regular}
+        title="Forms & Feedback"
+        description={manage ? "Send feedback campaigns, collect responses and review results." : "Complete the forms and feedback requests assigned to you."}
+        withTabs={showTabs}
+        actions={manage && !builder ? (
+          <Button
+            appearance="primary"
+            aria-label="Create form"
+            icon={<Add24Regular />}
+            onClick={() => {
+              setBuilder("new");
+              setSelected(null);
+              setResults(null);
+            }}
           >
-            <div className="finance-hero-drift absolute -right-16 -top-24 size-80 rounded-full border-[42px] border-primary-foreground/[0.12]" />
-            <div className="finance-hero-orbit absolute right-16 top-[calc(50%-4.5rem)] size-36 rounded-full border border-primary-foreground/15" />
-            <div className="finance-hero-band absolute bottom-0 right-28 h-32 w-56 bg-primary-foreground/[0.08]" />
-            <div className="finance-hero-line absolute left-[46%] top-5 h-24 w-px bg-primary-foreground/15" />
-            <div className="finance-hero-dot absolute left-[49%] top-9 size-2 rounded-full bg-primary-foreground/25" />
-            <div className="finance-hero-dot finance-hero-dot-delayed absolute left-[51%] top-16 size-1.5 rounded-full bg-primary-foreground/20" />
-          </div>
-          <header className="relative flex min-h-28 flex-wrap items-center justify-between gap-5 px-5 py-5 text-primary-foreground sm:px-6">
-            <div className="flex min-w-0 items-center gap-4">
-              <DocumentBulletList24Regular className="size-9 shrink-0 text-primary-foreground/90" />
-              <h1 className="text-xl font-semibold tracking-tight text-primary-foreground sm:text-2xl">
-                Forms &amp; Feedback
-              </h1>
-            </div>
-            {manage && !builder ? (
-              <Button
-                appearance="outline"
-                aria-label="Create form"
-                className="!border-white/40 !bg-white/10 !text-white shadow-none backdrop-blur-sm hover:!border-white/60 hover:!bg-white/20 hover:!text-white"
-                icon={<Add24Regular />}
-                onClick={() => {
-                  setBuilder("new");
-                  setSelected(null);
-                  setResults(null);
-                }}
-              >
-                Create campaign
-              </Button>
-            ) : null}
-          </header>
-        </div>
+            Create campaign
+          </Button>
+        ) : undefined}
+      />
+      {showTabs ? (
+        <PageShellTabs
+          tabs={manage ? [{ id: "mine", label: "My forms" }, { id: "manage", label: "Manage forms" }] : [{ id: "mine", label: "My forms" }]}
+          active={manage ? area : "mine"}
+          onChange={(value) => {
+            if (!manage) return;
+            setArea(value);
+            setFilter("all");
+            setPage(1);
+            setSelectedForm(null);
+          }}
+          ariaLabel="Forms"
+          idPrefix="forms-feedback"
+        />
+      ) : null}
         <Dialog
           open={pendingClose !== null}
           onOpenChange={(_, data) => {
@@ -303,58 +303,45 @@ export function FormsFeedbackWorkspace() {
             </DialogBody>
           </DialogSurface>
         </Dialog>
-        <Dialog
+        <AppDrawer
           open={builder !== null}
-          onOpenChange={(_, data) => {
-            if (!data.open) setBuilder(null);
+          onOpenChange={(open) => {
+            if (!open) setBuilder(null);
           }}
+          size="lg"
+          icon={<DocumentBulletList24Regular />}
+          title={builder === "new" ? "Create campaign" : "Edit campaign schedule"}
         >
-          <DialogSurface data-size="wide" className="!max-h-[92dvh] !p-0">
-            <DialogBody className="!gap-0 overflow-hidden">
-              <DialogTitle
-                className="border-b border-border px-5 py-4"
-                action={
-                  <Button
-                    appearance="subtle"
-                    aria-label="Close campaign wizard"
-                    icon={<Dismiss24Regular />}
-                    onClick={() => setBuilder(null)}
-                  />
-                }
-              >
-                {builder === "new"
-                  ? "Create campaign"
-                  : "Edit campaign schedule"}
-              </DialogTitle>
-              <DialogContent className="!max-h-[calc(92dvh-4.25rem)] overflow-y-auto !px-5 !py-4 sm:!px-6">
-                {builder ? (
-                  <FormBuilder
-                    initial={builder === "new" ? undefined : builder}
-                    onDone={() => {
-                      setBuilder(null);
-                      setArea("manage");
-                      setRevision((r) => r + 1);
-                      setNotice(
-                        "Form saved. Scheduled forms open automatically at the selected time.",
-                      );
-                    }}
-                  />
-                ) : null}
-              </DialogContent>
-            </DialogBody>
-          </DialogSurface>
-        </Dialog>
-        {error && (
-          <MessageBar intent="error">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
-        )}
-        {notice && (
-          <MessageBar intent="success">
-            <MessageBarBody>{notice}</MessageBarBody>
-          </MessageBar>
-        )}
+          {builder ? (
+            <FormBuilder
+              initial={builder === "new" ? undefined : builder}
+              onDone={() => {
+                setBuilder(null);
+                setArea("manage");
+                setRevision((r) => r + 1);
+                setNotice(
+                  "Form saved. Scheduled forms open automatically at the selected time.",
+                );
+              }}
+            />
+          ) : null}
+        </AppDrawer>
+        {error || notice ? (
+          <div className="flex flex-col gap-2 px-4 pt-4 sm:px-6">
+            {error && (
+              <MessageBar intent="error">
+                <MessageBarBody>{error}</MessageBarBody>
+              </MessageBar>
+            )}
+            {notice && (
+              <MessageBar intent="success">
+                <MessageBarBody>{notice}</MessageBarBody>
+              </MessageBar>
+            )}
+          </div>
+        ) : null}
         {selected ? (
+          <PageShellBody>
           <form
             className="flex max-w-3xl flex-col gap-5"
             onSubmit={(e) => {
@@ -423,7 +410,9 @@ export function FormsFeedbackWorkspace() {
               {busy ? "Submitting…" : "Submit response"}
             </Button>
           </form>
+          </PageShellBody>
         ) : results ? (
+          <PageShellBody>
           <section className="flex flex-col gap-5">
             <div className="flex items-center justify-between gap-3">
               <Button
@@ -609,27 +598,15 @@ export function FormsFeedbackWorkspace() {
               </>
             )}
           </section>
+          </PageShellBody>
         ) : (
-          <section className="w-full overflow-hidden rounded-none border-y border-slate-200 bg-white shadow-sm">
+          <PageShellBody flush idPrefix="forms-feedback" tabId={manage ? area : "mine"}>
+          <section className="w-full">
             {manage ? (
               <>
-                <div className="border-b border-slate-200 px-4 pt-2 sm:px-5">
-                  <TabList
-                    selectedValue={area}
-                    onTabSelect={(_, data) => {
-                      setArea(String(data.value));
-                      setFilter("all");
-                      setPage(1);
-                      setSelectedForm(null);
-                    }}
-                  >
-                    <Tab value="mine">My forms</Tab>
-                    <Tab value="manage">Manage forms</Tab>
-                  </TabList>
-                </div>
                 {area === "manage" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-2 sm:px-5">
-                    <h2 className="font-semibold text-slate-950">Campaigns</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2 sm:px-5">
+                    <h2 className="font-semibold text-foreground">Campaigns</h2>
                     {!selectedForm ? (
                       <TabList
                         size="small"
@@ -656,16 +633,10 @@ export function FormsFeedbackWorkspace() {
                   </div>
                 ) : null}
               </>
-            ) : (
-              <div className="border-b border-slate-200 px-4 pt-2 sm:px-5">
-                <TabList selectedValue="mine">
-                  <Tab value="mine">My forms</Tab>
-                </TabList>
-              </div>
-            )}
+            ) : null}
             {!manage && !selectedForm && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-2 sm:px-5">
-                <Text as="p" className="text-sm font-medium text-slate-600">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-2 sm:px-5">
+                <Text as="p" className="text-sm font-medium text-muted-foreground">
                   Forms assigned to you
                 </Text>
                 <TabList
@@ -687,7 +658,7 @@ export function FormsFeedbackWorkspace() {
               </div>
             )}
             {selectedForm && (
-              <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
                 <Button
                   icon={<ArrowLeft24Regular />}
                   onClick={() => {
@@ -729,7 +700,7 @@ export function FormsFeedbackWorkspace() {
                         Schedule
                       </TableHeaderCell>
                       <TableHeaderCell>Responses</TableHeaderCell>
-                      <TableHeaderCell className="sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]">
+                      <TableHeaderCell className="sticky right-0 z-10 bg-card shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]">
                         Actions
                       </TableHeaderCell>
                     </TableRow>
@@ -739,7 +710,7 @@ export function FormsFeedbackWorkspace() {
                       <TableRow>
                         <TableCell colSpan={6}>
                           <div className="py-10 text-center">
-                            <p className="font-medium text-slate-800">
+                            <p className="font-medium text-foreground">
                               No campaigns yet
                             </p>
                             <p className="mt-1 text-sm text-muted-foreground">
@@ -754,10 +725,10 @@ export function FormsFeedbackWorkspace() {
                         <TableRow key={form.id}>
                           <TableCell>
                             <div className="min-w-32 max-w-56 py-1">
-                              <p className="truncate font-medium text-slate-900">
+                              <p className="truncate font-medium text-foreground">
                                 {form.definition.title}
                               </p>
-                              <p className="truncate text-xs text-slate-500">
+                              <p className="truncate text-xs text-muted-foreground">
                                 {form.definition.description ||
                                   form.definition.responseMode}
                               </p>
@@ -774,13 +745,13 @@ export function FormsFeedbackWorkspace() {
                           <TableCell className="hidden xl:table-cell">
                             <div>{scheduleLabel(form)}</div>
                             {form.nextOpenAt ? (
-                              <div className="text-xs text-slate-500">
+                              <div className="text-xs text-muted-foreground">
                                 Next: {date(form.nextOpenAt)}
                               </div>
                             ) : null}
                           </TableCell>
                           <TableCell>{form.submittedCount ?? 0}</TableCell>
-                          <TableCell className="sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]">
+                          <TableCell className="sticky right-0 z-10 bg-card shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.45)]">
                             <div className="flex min-w-max items-center gap-1">
                               <Button
                                 size="small"
@@ -849,8 +820,8 @@ export function FormsFeedbackWorkspace() {
             ) : (
               <div className="grid gap-3 p-4 sm:p-5">
                 {rounds.length === 0 && (
-                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center">
-                    <Text as="p" className="block font-medium text-slate-800">
+                  <div className="rounded-lg border border-dashed border-border bg-muted/30 px-5 py-10 text-center">
+                    <Text as="p" className="block font-medium text-foreground">
                       No campaign rounds have been sent
                     </Text>
                     <Text
@@ -870,7 +841,7 @@ export function FormsFeedbackWorkspace() {
                       appearance="filled"
                       key={round.id}
                       orientation="horizontal"
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-none transition-shadow hover:shadow-sm"
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-4 shadow-none transition-shadow hover:shadow-sm"
                     >
                       <div className="flex flex-col gap-2">
                         <Text
@@ -934,8 +905,8 @@ export function FormsFeedbackWorkspace() {
                 })}
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-5">
-              <Text as="span" className="text-sm text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-3 sm:px-5">
+              <Text as="span" className="text-sm text-muted-foreground">
                 {total === 0
                   ? "No results"
                   : `${total} ${total === 1 ? "form" : "forms"}`}
@@ -957,8 +928,8 @@ export function FormsFeedbackWorkspace() {
               </div>
             </div>
           </section>
+          </PageShellBody>
         )}
-      </div>
-    </main>
+    </PageShell>
   );
 }

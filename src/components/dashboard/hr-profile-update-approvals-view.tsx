@@ -4,14 +4,8 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import {
-  ArrowRightIcon, CheckCircle2, FilterIcon, ImageIcon, InfoIcon, RefreshCw, Undo2, UserRoundIcon, XCircle, XIcon } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+  ArrowRightIcon, CheckCircle2, FilterIcon, ImageIcon, InfoIcon, RefreshCw, Undo2, UserRoundIcon, XCircle } from "lucide-react";
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
@@ -22,7 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
-import { PageHeader } from "@/components/ui/page-header"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   Select,
@@ -55,7 +49,6 @@ import { cn } from "@/lib/utils"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useForbiddenRouteGuard } from "@/hooks/use-forbidden-route-guard"
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
-import { pageBleedClass } from "@/components/dashboard/talent-visuals"
 
 type ChangeRow = {
   field: string
@@ -1023,14 +1016,8 @@ export function HrProfileUpdateApprovalsView() {
     : ""
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "min-w-0 overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title="Profile updates"
         description="Review employee updates before they are applied to official records"
         actions={
@@ -1048,13 +1035,13 @@ export function HrProfileUpdateApprovalsView() {
       />
 
       {error ? (
-        <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 sm:px-6 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
       <div className="min-w-0 max-w-full space-y-2 py-3">
-        <div className="flex min-w-0 max-w-full flex-col gap-2 px-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="flex min-w-0 max-w-full flex-col gap-2 px-4 sm:px-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
           <div className="min-w-0 max-w-full">
             <h3 className="text-sm font-semibold tracking-tight text-foreground">Requests</h3>
             <p className="text-xs text-muted-foreground">
@@ -1192,7 +1179,7 @@ export function HrProfileUpdateApprovalsView() {
         ) : null}
       </div>
 
-      <AlertDialog
+      <AppDrawer
         open={reviewOpen}
         onOpenChange={(open) => {
           setReviewOpen(open)
@@ -1200,51 +1187,73 @@ export function HrProfileUpdateApprovalsView() {
             setFeedback(null)
           }
         }}
+        size="md"
+        busy={actionLoading !== null}
+        title={activeRequest ? getRequestTitle(activeRequest) : "Profile update"}
+        description={
+          activeRequest
+            ? "Inspect the requested changes, then approve or reject."
+            : "Loading request…"
+        }
+        headerAside={
+          activeRequest ? (
+            <span
+              className={cn(
+                "text-xs font-semibold capitalize",
+                statusMeta.textClassName
+              )}
+            >
+              {statusMeta.label}
+            </span>
+          ) : null
+        }
+        footer={
+          canDecide && !detailLoading && activeRequest ? (
+            <>
+          <button
+            type="button"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-orange-300/80 bg-background px-4 text-sm font-semibold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-orange-300 dark:hover:bg-orange-950/40 sm:flex-none"
+            onClick={() => void handleDecision("return")}
+            disabled={actionLoading !== null}
+          >
+            {actionLoading === "return" ? (
+              <FluentLoadingIndicator className="size-4 animate-spin" />
+            ) : (
+              <Undo2 className="size-4" />
+            )}
+            Return
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-rose-300/80 bg-background px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-rose-300 dark:hover:bg-rose-950/40 sm:flex-none"
+            onClick={() => void handleDecision("reject")}
+            disabled={actionLoading !== null}
+          >
+            {actionLoading === "reject" ? (
+              <FluentLoadingIndicator className="size-4 animate-spin" />
+            ) : (
+              <XCircle className="size-4" />
+            )}
+            Reject
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+            onClick={() => void handleDecision("approve")}
+            disabled={actionLoading !== null}
+          >
+            {actionLoading === "approve" ? (
+              <FluentLoadingIndicator className="size-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="size-4" />
+            )}
+            {finalApproval ? "Final approve" : "Approve"}
+          </button>
+            </>
+          ) : undefined
+        }
       >
-        <AlertDialogContent className="max-h-[min(90vh,44rem)] w-[calc(100%-1.25rem)] max-w-lg overflow-hidden p-0 sm:w-full sm:max-w-xl">
-          <div className="sticky top-0 z-10 border-b border-border/70 bg-popover px-5 pt-5 pb-4">
-            <AlertDialogHeader className="gap-1.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                    Review
-                  </p>
-                  <AlertDialogTitle className="text-base">
-                    {activeRequest ? getRequestTitle(activeRequest) : "Profile update"}
-                  </AlertDialogTitle>
-                  <AlertDialogDescription className="text-[13px]">
-                    {activeRequest
-                      ? "Inspect the requested changes, then approve or reject."
-                      : "Loading request…"}
-                  </AlertDialogDescription>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {activeRequest ? (
-                    <span
-                      className={cn(
-                        "text-xs font-semibold capitalize",
-                        statusMeta.textClassName
-                      )}
-                    >
-                      {statusMeta.label}
-                    </span>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 w-8 p-0 text-muted-foreground"
-                    onClick={() => setReviewOpen(false)}
-                    aria-label="Close"
-                  >
-                    <XIcon className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            </AlertDialogHeader>
-          </div>
-
-          <div className="max-h-[min(70vh,36rem)] space-y-5 overflow-y-auto px-5 py-4">
+          <div className="space-y-5">
             {detailLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
                 <FluentLoadingIndicator className="size-4 animate-spin" />
@@ -1344,54 +1353,10 @@ export function HrProfileUpdateApprovalsView() {
                   </p>
                 </div>
 
-                {canDecide ? (
-                  <div className="flex flex-wrap gap-2 border-t border-border/70 pt-4">
-                    <button
-                      type="button"
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
-                      onClick={() => void handleDecision("approve")}
-                      disabled={actionLoading !== null}
-                    >
-                      {actionLoading === "approve" ? (
-                        <FluentLoadingIndicator className="size-4 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="size-4" />
-                      )}
-                      {finalApproval ? "Final approve" : "Approve"}
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-orange-300/80 bg-background px-4 text-sm font-semibold text-orange-700 transition hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-orange-300 dark:hover:bg-orange-950/40 sm:flex-none"
-                      onClick={() => void handleDecision("return")}
-                      disabled={actionLoading !== null}
-                    >
-                      {actionLoading === "return" ? (
-                        <FluentLoadingIndicator className="size-4 animate-spin" />
-                      ) : (
-                        <Undo2 className="size-4" />
-                      )}
-                      Return
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-rose-300/80 bg-background px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-rose-300 dark:hover:bg-rose-950/40 sm:flex-none"
-                      onClick={() => void handleDecision("reject")}
-                      disabled={actionLoading !== null}
-                    >
-                      {actionLoading === "reject" ? (
-                        <FluentLoadingIndicator className="size-4 animate-spin" />
-                      ) : (
-                        <XCircle className="size-4" />
-                      )}
-                      Reject
-                    </button>
-                  </div>
-                ) : null}
               </>
             ) : null}
           </div>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
+      </AppDrawer>
+    </PageShell>
   )
 }

@@ -198,7 +198,7 @@ export function ContractsList({
 
   return (
     <section aria-label="Employment contracts" className="grid gap-3">
-      <div className={cn("flex flex-wrap items-center justify-between gap-2", !compact && "rounded-xl border border-border bg-muted/20 p-2")}>
+      <div className={cn("flex flex-wrap items-center justify-between gap-2", !compact && "rounded-lg border border-border bg-muted/20 p-2")}>
         {!compact ? (
           <div className="flex flex-1 flex-wrap items-end gap-2">
             {!employeeId ? (
@@ -240,7 +240,7 @@ export function ContractsList({
       {!compact ? <nav aria-label={m.quickFilters} className="flex flex-wrap gap-2">{STATUS_FILTERS.filter((item) => ["", "DRAFT", "PENDING_HR_SIGNATURE", "PENDING_EMPLOYEE_SIGNATURE", "SIGNED"].includes(item.value)).map((item) => <button key={item.value || "all"} type="button" aria-pressed={status === item.value && !validity} className="rounded-full border border-border px-3 py-1 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setStatus(item.value); setValidity(""); setPage(1) }}>{item.label}</button>)}<button type="button" aria-pressed={validity === "EXPIRING"} className="rounded-full border border-border px-3 py-1 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground" onClick={() => { setStatus(""); setValidity("EXPIRING"); setPage(1) }}>{VALIDITY_FILTERS.find((item) => item.value === "EXPIRING")?.label}</button></nav> : null}
       {error ? <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
 
-      <div className="overflow-hidden rounded-xl border border-border bg-background">
+      <div className="overflow-hidden rounded-lg border border-border bg-background">
         <StandardTable className="hidden w-full text-sm md:table">
           <StandardTableHeader className="bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <StandardTableRow>

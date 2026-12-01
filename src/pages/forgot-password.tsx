@@ -9,6 +9,7 @@ import { BorderBeam } from "@/components/ui/border-beam"
 import { Toaster } from "@/components/ui/sonner"
 import { authService } from "@/services/authService"
 import { ApiError } from "@/services/api"
+import { IconBadge } from "@/components/ui/icon-badge"
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
@@ -85,9 +86,9 @@ export default function ForgotPasswordPage() {
                     <span className="text-sm font-semibold tracking-tight">Alliance HRMS</span>
                   </div>
                   <div className="flex flex-1 flex-col items-center justify-center text-center">
-                    <div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
-                      <KeyRoundIcon className="size-6" />
-                    </div>
+                    <IconBadge size="lg" tone="none" className="mb-5 bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
+                      <KeyRoundIcon />
+                    </IconBadge>
                     <p className="max-w-[28ch] text-sm leading-relaxed text-white/75">
                       We&apos;ll email a secure link so you can set a new password and get back to
                       work.
@@ -103,9 +104,9 @@ export default function ForgotPasswordPage() {
               <div className="col-span-3 flex items-center bg-background p-4 md:p-6 lg:p-8 dark:bg-card">
                 <div className="mx-auto w-full max-w-[380px]">
                   <div className="mb-5 space-y-1.5">
-                    <div className="mb-3 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary md:hidden">
-                      <KeyRoundIcon className="size-5" />
-                    </div>
+                    <IconBadge size="md" className="mb-3 md:hidden">
+                      <KeyRoundIcon />
+                    </IconBadge>
                     <h1 className="text-xl font-semibold tracking-tight text-foreground">
                       Forgot password
                     </h1>

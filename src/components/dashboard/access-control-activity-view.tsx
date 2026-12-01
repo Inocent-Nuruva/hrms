@@ -8,14 +8,9 @@ import {
   Eye20Regular,
   ShieldCheckmark20Regular,
 } from "@fluentui/react-icons"
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+import { FileSearchIcon, HistoryIcon, KeyRoundIcon, RefreshCcwIcon, SquareTerminalIcon } from "lucide-react"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { Textarea } from "@/components/ui/textarea"
@@ -61,6 +56,13 @@ type SectionConfig = {
 }
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
+
+const SECTION_ICONS: Record<AccessControlActivitySectionKey, React.ComponentType<{ className?: string }>> = {
+  "access-credentials": KeyRoundIcon,
+  "audit-logs": HistoryIcon,
+  "device-command-logs": SquareTerminalIcon,
+  "hikvision-sync-logs": RefreshCcwIcon,
+}
 
 const SECTION_CONFIG: Record<AccessControlActivitySectionKey, SectionConfig> = {
   "access-credentials": {
@@ -497,9 +499,9 @@ function AccessControlDetailContent({
 
 export function AccessControlActivityView({
   section,
-  moduleTitle = "Access Control",
 }: {
   section: string
+  /** Kept for API compatibility; the section menu above the page names the module. */
   moduleTitle?: string
 }) {
   const actor = useDashboardActor()
@@ -739,8 +741,19 @@ export function AccessControlActivityView({
   if (!canAccess) return null
 
   return (
-    <div className="w-full space-y-2">
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title={config.title}
+        description={config.description}
+        icon={SECTION_ICONS[activeSection]}
+        stats={[
+          { label: "Records", value: rows.length },
+          ...(filteredRows.length !== rows.length ? [{ label: "Shown", value: filteredRows.length, tone: "info" as const }] : []),
+        ]}
+      />
+      {error ? (
+        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-red-600 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25">{error}</p>
+      ) : null}
 
       <ResizableTable
         title={config.title}
@@ -788,17 +801,9 @@ export function AccessControlActivityView({
         enableColumnVisibility
         hiddenColumnKeys={activeSection === "hikvision-sync-logs" ? ["id", "company_id", "companyId"] : ["id"]}
         storageKey={`access-control-${activeSection}`}
-        toolbarStart={
-          <div className="min-w-0 flex flex-col gap-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {moduleTitle}
-            </span>
-            <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-              {config.title}
-            </h2>
-            <p className="max-w-3xl text-xs text-muted-foreground">{config.description}</p>
-          </div>
-        }
+        className="[&>div:last-child]:mb-2"
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
         toolbarActions={
           <>
             <FluentSearchBox
@@ -903,74 +908,48 @@ export function AccessControlActivityView({
         }
       />
 
-      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogPopup className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{config.title} details</DialogTitle>
-            <DialogDescription>Review the selected backend record in a readable field-by-field format.</DialogDescription>
-          </DialogHeader>
-          {detailError ? <p className="text-sm text-red-600">{detailError}</p> : null}
-          {detailLoading ? (
-            <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
-              <FluentLoadingIndicator className="mr-2 h-4 w-4 animate-spin" />
-              Loading details…
-            </div>
-          ) : (
-            <AccessControlDetailContent
-              section={activeSection}
-              record={selectedRecord}
-              routes={selectedRoutes}
-            />
-          )}
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => setDetailOpen(false)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog open={actionOpen} onOpenChange={setActionOpen}>
-        <DialogPopup className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Manage credential lifecycle</DialogTitle>
-            <DialogDescription>
-              Update the backend credential state first. Device enable, disable, or removal stays explicit in the device flows.
-            </DialogDescription>
-          </DialogHeader>
-          {actionError ? <p className="text-sm text-red-600">{actionError}</p> : null}
-          <div className="grid gap-3">
-            <label className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Action</span>
-              <FluentSelect
-                ariaLabel="Action"
-                className="w-full"
-                value={actionKind}
-                onChange={(value) => setActionKind(value as CredentialLifecycleAction)}
-                options={[
-                  { value: "enable", label: "Enable" },
-                  { value: "disable", label: "Disable" },
-                  { value: "block", label: "Block" },
-                  { value: "lost", label: "Mark lost" },
-                  { value: "revoke", label: "Revoke" },
-                ]}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Reason</span>
-              <Textarea
-                className="min-h-24"
-                placeholder="Explain why you are updating this credential status."
-                value={actionReason}
-                onChange={(event) => setActionReason(event.target.value)}
-              />
-            </label>
+      <AppDrawer
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        size="lg"
+        icon={<FileSearchIcon />}
+        title={`${config.title} details`}
+        description="Review the selected backend record in a readable field-by-field format."
+        footer={
+          <button
+            type="button"
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            onClick={() => setDetailOpen(false)}
+          >
+            Close
+          </button>
+        }
+      >
+        {detailError ? <p className="mb-3 text-sm text-red-600">{detailError}</p> : null}
+        {detailLoading ? (
+          <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
+            <FluentLoadingIndicator className="mr-2 h-4 w-4 animate-spin" />
+            Loading details…
           </div>
-          <DialogFooter>
+        ) : (
+          <AccessControlDetailContent
+            section={activeSection}
+            record={selectedRecord}
+            routes={selectedRoutes}
+          />
+        )}
+      </AppDrawer>
+
+      <AppDrawer
+        open={actionOpen}
+        onOpenChange={setActionOpen}
+        size="sm"
+        icon={<ShieldCheckmark20Regular />}
+        title="Manage credential lifecycle"
+        description="Update the backend credential state first. Device enable, disable, or removal stays explicit in the device flows."
+        busy={actionLoading}
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
@@ -988,9 +967,38 @@ export function AccessControlActivityView({
               {actionLoading ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : null}
               {actionLoading ? "Updating…" : resolveCredentialActionLabel(actionKind)}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-    </div>
+          </>
+        }
+      >
+        {actionError ? <p className="mb-3 text-sm text-red-600">{actionError}</p> : null}
+        <div className="grid gap-3">
+          <label className="grid gap-1">
+            <span className="text-xs font-medium uppercase text-slate-600">Action</span>
+            <FluentSelect
+              ariaLabel="Action"
+              className="w-full"
+              value={actionKind}
+              onChange={(value) => setActionKind(value as CredentialLifecycleAction)}
+              options={[
+                { value: "enable", label: "Enable" },
+                { value: "disable", label: "Disable" },
+                { value: "block", label: "Block" },
+                { value: "lost", label: "Mark lost" },
+                { value: "revoke", label: "Revoke" },
+              ]}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-medium uppercase text-slate-600">Reason</span>
+            <Textarea
+              className="min-h-24"
+              placeholder="Explain why you are updating this credential status."
+              value={actionReason}
+              onChange={(event) => setActionReason(event.target.value)}
+            />
+          </label>
+        </div>
+      </AppDrawer>
+    </PageShell>
   )
 }

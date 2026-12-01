@@ -32,6 +32,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
+import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/dashboard/employee-profile/profile-record-views";
+import { readStorage, subscribeStorage, writeStorageBatch } from "@/lib/local-storage-store";
 import {
   EmployeeAccessRemovalDialog,
   type EmployeeAccessRemovalTarget,
@@ -91,10 +93,10 @@ import {
   permanentDeleteSummary,
 } from "@/lib/employee-permanent-delete";
 import { toast } from "@/components/ui/fluent-toast-store";
-import { pageBleedClass } from "@/components/dashboard/talent-visuals";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell";
 import { cn } from "@/lib/utils";
 import { FormField } from "@/components/ui/form-field";
+import { AppDrawer } from "@/components/ui/app-drawer";
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken";
 const EMPLOYEE_STATUS_REFRESH_KEY = "hrms.employees.status.updatedAt";
@@ -457,10 +459,30 @@ function writeSnapshot(cacheKey: string, snapshot: EmployeeListSnapshot) {
   } catch {}
 }
 
+const DIRECTORY_VIEW_STORAGE_KEY = "hrms.employees.directoryView";
+
+/** Card/List choice for the employee directory, remembered per browser. */
+function useDirectoryView(): [ProfileRecordView, (view: ProfileRecordView) => void] {
+  const view = React.useSyncExternalStore(
+    subscribeStorage,
+    () => (readStorage(DIRECTORY_VIEW_STORAGE_KEY) === "cards" ? "cards" : "list"),
+    () => "list" as const,
+  );
+  const setView = React.useCallback((next: ProfileRecordView) => {
+    try {
+      writeStorageBatch({ [DIRECTORY_VIEW_STORAGE_KEY]: next });
+    } catch {
+      // Storage blocked: the choice simply isn't remembered.
+    }
+  }, []);
+  return [view, setView];
+}
+
 export function EmployeesListView({
   directoryMode = "current",
 }: EmployeesListViewProps = {}) {
   const router = useRouter();
+  const [directoryView, setDirectoryView] = useDirectoryView();
   const actor = useDashboardActor();
   const [query, setQuery] = React.useState(DEFAULT_QUERY);
   const [rows, setRows] = React.useState<AdminRecord[]>([]);
@@ -1374,14 +1396,8 @@ export function EmployeesListView({
   );
 
   return (
-    <section
-      className={cn(
-        pageBleedClass,
-        "overflow-hidden border-y border-border bg-background shadow-sm sm:border-x",
-      )}
-    >
-      <PageHeader
-        className="border-b border-border px-3 py-3"
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
         title={directoryMode === "inactive" ? "Inactive employees" : "All employees"}
         description={
           directoryMode === "inactive"
@@ -1404,7 +1420,7 @@ export function EmployeesListView({
       <p className="sr-only">{rows.length} shown</p>
 
       {error ? (
-        <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 sm:px-6 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
@@ -1455,7 +1471,7 @@ export function EmployeesListView({
           });
         }
         return (
-          <div className="border-b border-border bg-muted/[0.12] px-3 py-3">
+          <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
             <div className="rounded-md border border-border bg-background p-3 shadow-sm">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -1599,6 +1615,7 @@ export function EmployeesListView({
         onSelectedRowIdsChange={setSelectedEmployeeIds}
         loading={loading}
         storageKey="employees"
+        layout={directoryView === "cards" ? "cards" : "auto"}
         enableAnimations
         enableColumnVisibility
         compact
@@ -1609,7 +1626,7 @@ export function EmployeesListView({
         totalItems={total}
         onPageChange={setPage}
         className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-3 py-2"
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
         frameClassName="rounded-none border-0 shadow-none"
         fluent
         toolbarActions={
@@ -1629,6 +1646,7 @@ export function EmployeesListView({
                 Archive ({selectedEmployees.length})
               </Button>
             ) : null}
+            <ProfileRecordViewToggle view={directoryView} onChange={setDirectoryView} label="Employees" />
             <Button
               type="button"
               variant="outline"
@@ -1656,65 +1674,75 @@ export function EmployeesListView({
         }
       />
 
-      <AlertDialog
+      <AppDrawer
         open={bulkArchiveOpen}
         onOpenChange={(open) => {
           if (bulkArchiveBusy) return;
           setBulkArchiveOpen(open);
           if (!open) setBulkArchiveResults([]);
         }}
-      >
-        <AlertDialogContent className="max-w-lg">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {bulkArchiveResults.length > 0 ? "Bulk archive finished" : "Archive selected employees?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {bulkArchiveResults.length > 0
-                ? "Review the result for each selected employee."
-                : `${selectedEmployees.length} employee${selectedEmployees.length === 1 ? "" : "s"} will be archived. Historical records remain available to the backend.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {bulkArchiveResults.length > 0 ? (
-            <ul className="max-h-64 space-y-1.5 overflow-y-auto text-sm">
-              {bulkArchiveResults.map((result) => (
-                <li
-                  key={result.id}
-                  className={result.success ? "text-emerald-700" : "text-rose-700"}
-                >
-                  {result.success ? "✓" : "✗"} {result.name}
-                  {!result.success && result.message ? `: ${result.message}` : ""}
-                </li>
-              ))}
-            </ul>
+        size="sm"
+        busy={bulkArchiveBusy}
+        title={bulkArchiveResults.length > 0 ? "Bulk archive finished" : "Archive selected employees?"}
+        description={
+          bulkArchiveResults.length > 0
+            ? "Review the result for each selected employee."
+            : `${selectedEmployees.length} employee${selectedEmployees.length === 1 ? "" : "s"} will be archived. Historical records remain available to the backend.`
+        }
+        footer={
+          bulkArchiveResults.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setBulkArchiveOpen(false);
+                setBulkArchiveResults([]);
+              }}
+            >
+              Done
+            </Button>
           ) : (
-            <ul className="max-h-52 space-y-1 overflow-y-auto text-sm text-foreground">
-              {selectedEmployees.map((employee) => (
-                <li key={employee.id}>{employee.name}</li>
-              ))}
-            </ul>
-          )}
-
-          <AlertDialogFooter>
-            {bulkArchiveResults.length > 0 ? (
-              <AlertDialogCancel>Done</AlertDialogCancel>
-            ) : (
-              <>
-                <AlertDialogCancel disabled={bulkArchiveBusy}>Cancel</AlertDialogCancel>
-                <button
-                  type="button"
-                  className="rounded-md bg-rose-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  disabled={bulkArchiveBusy || selectedEmployees.length === 0}
-                  onClick={() => void confirmBulkArchive()}
-                >
-                  {bulkArchiveBusy ? "Archiving…" : "Archive employees"}
-                </button>
-              </>
-            )}
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkArchiveBusy}
+                onClick={() => setBulkArchiveOpen(false)}
+              >
+                Cancel
+              </Button>
+              <button
+                type="button"
+                className="rounded-md bg-rose-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                disabled={bulkArchiveBusy || selectedEmployees.length === 0}
+                onClick={() => void confirmBulkArchive()}
+              >
+                {bulkArchiveBusy ? "Archiving…" : "Archive employees"}
+              </button>
+            </>
+          )
+        }
+      >
+        {bulkArchiveResults.length > 0 ? (
+          <ul className="space-y-1.5 text-sm">
+            {bulkArchiveResults.map((result) => (
+              <li
+                key={result.id}
+                className={result.success ? "text-emerald-700" : "text-rose-700"}
+              >
+                {result.success ? "✓" : "✗"} {result.name}
+                {!result.success && result.message ? `: ${result.message}` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="space-y-1 text-sm text-foreground">
+            {selectedEmployees.map((employee) => (
+              <li key={employee.id}>{employee.name}</li>
+            ))}
+          </ul>
+        )}
+      </AppDrawer>
 
       <AlertDialog
         open={Boolean(permanentDeleteTarget)}
@@ -1831,7 +1859,7 @@ export function EmployeesListView({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
+      <AppDrawer
         open={Boolean(passwordResetTarget)}
         onOpenChange={(open) => {
           if (!open && !passwordResetBusy) {
@@ -1840,109 +1868,115 @@ export function EmployeesListView({
             setShowTemporaryPassword(false);
           }
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset Password</AlertDialogTitle>
-            <AlertDialogDescription>
-              Set a temporary password for{" "}
-              {passwordResetTarget?.employeeName ?? "this employee"}. This signs
-              them out on every device, and they must change it after their next
-              login.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <Field label="Temporary password" className="mt-4">
-            <Input
-              type={showTemporaryPassword ? "text" : "password"}
-              contentAfter={
-                <FluentButton
-                  appearance="transparent"
-                  size="small"
-                  type="button"
-                  icon={showTemporaryPassword ? <EyeOff20Regular /> : <Eye20Regular />}
-                  aria-label={showTemporaryPassword ? "Hide temporary password" : "Show temporary password"}
-                  title={showTemporaryPassword ? "Hide temporary password" : "Show temporary password"}
-                  onClick={() => setShowTemporaryPassword((visible) => !visible)}
-                />
-              }
-              appearance="outline"
-              value={temporaryPassword}
-              onChange={(_event, data) => setTemporaryPassword(data.value)}
-              minLength={8}
-              autoComplete="new-password"
-              placeholder="Enter a temporary password"
-              className="password-reveal-managed w-full"
-            />
-          </Field>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={passwordResetBusy}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              render={
-                <Button type="button">
-                  {passwordResetBusy ? "Updating..." : "Update"}
-                </Button>
-              }
-              onClick={(event) => {
-                event.preventDefault();
-                void confirmPasswordReset();
+        size="sm"
+        busy={passwordResetBusy}
+        dirty={Boolean(temporaryPassword.trim())}
+        title="Reset Password"
+        description={
+          <>
+            Set a temporary password for{" "}
+            {passwordResetTarget?.employeeName ?? "this employee"}. This signs
+            them out on every device, and they must change it after their next
+            login.
+          </>
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={passwordResetBusy}
+              onClick={() => {
+                setPasswordResetTarget(null);
+                setTemporaryPassword("");
+                setShowTemporaryPassword(false);
               }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
               disabled={passwordResetBusy || !temporaryPassword.trim()}
-            />
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              onClick={() => void confirmPasswordReset()}
+            >
+              {passwordResetBusy ? "Updating..." : "Update"}
+            </Button>
+          </>
+        }
+      >
+        <Field label="Temporary password">
+          <Input
+            type={showTemporaryPassword ? "text" : "password"}
+            contentAfter={
+              <FluentButton
+                appearance="transparent"
+                size="small"
+                type="button"
+                icon={showTemporaryPassword ? <EyeOff20Regular /> : <Eye20Regular />}
+                aria-label={showTemporaryPassword ? "Hide temporary password" : "Show temporary password"}
+                title={showTemporaryPassword ? "Hide temporary password" : "Show temporary password"}
+                onClick={() => setShowTemporaryPassword((visible) => !visible)}
+              />
+            }
+            appearance="outline"
+            value={temporaryPassword}
+            onChange={(_event, data) => setTemporaryPassword(data.value)}
+            minLength={8}
+            autoComplete="new-password"
+            placeholder="Enter a temporary password"
+            className="password-reveal-managed w-full"
+          />
+        </Field>
+      </AppDrawer>
 
-      <AlertDialog
+      <AppDrawer
         open={Boolean(missingDialog)}
         onOpenChange={(open) => {
           if (!open) {
             setMissingDialog(null);
           }
         }}
+        size="sm"
+        title="Incomplete Profile Items"
+        description={
+          missingDialog
+            ? `${missingDialog.employeeNo} has ${missingDialog.missing.length} incomplete item(s).`
+            : "Incomplete profile details."
+        }
+        footer={
+          <Button type="button" variant="outline" onClick={() => setMissingDialog(null)}>
+            Close
+          </Button>
+        }
       >
-        <AlertDialogContent className="max-w-lg">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Incomplete Profile Items</AlertDialogTitle>
-            <AlertDialogDescription>
-              {missingDialog
-                ? `${missingDialog.employeeNo} has ${missingDialog.missing.length} incomplete item(s).`
-                : "Incomplete profile details."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {missingDialog && missingDialog.missing.length > 0 ? (
-            <div className="space-y-2">
-              {missingDialog.missing.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between rounded-md border border-slate-200 p-2"
+        {missingDialog && missingDialog.missing.length > 0 ? (
+          <div className="space-y-2">
+            {missingDialog.missing.map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between rounded-md border border-slate-200 p-2"
+              >
+                <span className="text-sm text-slate-800">{item.label}</span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                  onClick={() => {
+                    router.push(
+                      employeeProfileHref(missingDialog.employeeNo, item.key),
+                    );
+                  }}
                 >
-                  <span className="text-sm text-slate-800">{item.label}</span>
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
-                    onClick={() => {
-                      router.push(
-                        employeeProfileHref(missingDialog.employeeNo, item.key),
-                      );
-                    }}
-                  >
-                    Open profile
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-emerald-700">
-              All required items are completed.
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Close</AlertDialogCancel>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
+                  Open profile
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-emerald-700">
+            All required items are completed.
+          </p>
+        )}
+      </AppDrawer>
+    </PageShell>
   );
 }

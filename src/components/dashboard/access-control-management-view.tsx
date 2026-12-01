@@ -15,13 +15,19 @@ import {
 } from "@fluentui/react-icons"
 import { Button as FluentButton } from "@fluentui/react-components"
 import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/animate-ui/components/base/dialog"
+  ActivityIcon,
+  Building2Icon,
+  CalendarClockIcon,
+  CalendarRangeIcon,
+  DoorOpenIcon,
+  HistoryIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  UsersIcon,
+} from "lucide-react"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import { Textarea } from "@/components/ui/textarea"
@@ -100,6 +106,22 @@ const SECTION_TITLES: Record<AccessControlSectionKey, string> = {
   organizations: "Organization",
   groups: "Groups",
   "week-plans": "Week Plans",
+}
+
+const SECTION_DESCRIPTIONS: Record<AccessControlSectionKey, string> = {
+  doors: "Doors on each access device, their settings and live control.",
+  templates: "Schedule templates that decide when people may open doors.",
+  organizations: "Access organizations used to group people on devices.",
+  groups: "Access groups that link people, doors and schedules.",
+  "week-plans": "Weekly time plans used by schedule templates.",
+}
+
+const SECTION_ICONS: Record<AccessControlSectionKey, React.ComponentType<{ className?: string }>> = {
+  doors: DoorOpenIcon,
+  templates: CalendarClockIcon,
+  organizations: Building2Icon,
+  groups: UsersIcon,
+  "week-plans": CalendarRangeIcon,
 }
 
 const SECTION_FIELDS: Record<AccessControlSectionKey, FieldConfig[]> = {
@@ -823,9 +845,9 @@ function FieldInput({
 
 export function AccessControlManagementView({
   section,
-  moduleTitle = "Access Control",
 }: {
   section: string
+  /** Kept for API compatibility; the section menu above the page names the module. */
   moduleTitle?: string
 }) {
   const actor = useDashboardActor()
@@ -1506,10 +1528,18 @@ export function AccessControlManagementView({
   if (!canAccess) return null
 
   return (
-    <div className="w-full space-y-2">
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+    <PageShell className="overflow-hidden">
+      <PageShellHeader
+        title={title}
+        description={SECTION_DESCRIPTIONS[activeSection]}
+        icon={SECTION_ICONS[activeSection]}
+        stats={[{ label: "Records", value: rows.length }]}
+      />
+      {error ? (
+        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-red-600 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25">{error}</p>
+      ) : null}
 
-      {activeSection === "groups" && ["access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission)) ? <section className="space-y-2 rounded border p-3 text-sm">
+      {activeSection === "groups" && ["access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission)) ? <section className="space-y-2 border-b border-border px-4 py-3 text-sm sm:px-6">
         <div className="flex items-center justify-between gap-3"><div><p className="font-semibold">Recent access changes</p><p className="text-slate-600">Review records do not confirm that device access has changed.</p></div><FluentButton disabled={changesLoading} onClick={() => { const token = readStoredToken(); setChangesLoading(true); setChangesError(null); void listAccessReconciliationOperations(token).then((result) => setAccessChanges(result.data)).catch((err: unknown) => setChangesError(err instanceof Error ? err.message : "Could not load access changes")).finally(() => setChangesLoading(false)) }}>{changesLoading ? "Loading…" : "Load changes"}</FluentButton></div>
         {changesError ? <p className="text-red-700">{changesError}</p> : null}
         {accessChanges ? accessChanges.length ? <ul className="max-h-48 space-y-1 overflow-auto">{accessChanges.map((change) => <li key={change.id}>{change.employee_id === null ? `Unlinked device user ${change.unresolved_employee_no || "(number missing)"}` : `Employee #${change.employee_id}`} · Device #{change.device_id} · {change.group_id === null ? "Direct assignment" : `Group #${change.group_id}`} · {change.reason.replaceAll("_", " ")} · {change.status.replaceAll("_", " ")}{change.effective_date ? ` · Effective ${change.effective_date}` : ""}{change.last_error && <span className="block">{change.last_error}</span>}</li>)}</ul> : <p>No access changes recorded.</p> : null}
@@ -1622,16 +1652,9 @@ export function AccessControlManagementView({
         enableColumnVisibility
         hiddenColumnKeys={["id"]}
         storageKey={`access-${activeSection}`}
-        toolbarStart={
-          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {moduleTitle}
-            </span>
-            <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-              {title}
-            </h2>
-          </div>
-        }
+        className="[&>div:last-child]:mb-2"
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
         toolbarActions={
           <>
             {activeSection === "templates" || activeSection === "week-plans" ? (
@@ -1744,40 +1767,15 @@ export function AccessControlManagementView({
         }
       />
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Create {title}</DialogTitle>
-            <DialogDescription>Fill the fields and submit.</DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
-          <div className="grid max-h-[60vh] gap-2 overflow-auto pr-1">
-            {fields.map((field) => (
-              <label key={`create-${field.key}`} className="grid gap-1">
-                <span className="text-xs font-medium uppercase text-slate-600">
-                  {field.label}
-                  {field.required ? " *" : ""}
-                </span>
-                <FieldInput
-                  field={field}
-                  value={createValues[field.key] ?? ""}
-                  branches={branches}
-                  departments={departments}
-                  devices={devices}
-                  organizations={organizations}
-                  weekPlans={weekPlans}
-                  lookupLoading={lookupLoading}
-                  onWeekPlanSelected={
-                    activeSection === "templates"
-                      ? (plan) => applyWeekPlanAutoFill(setCreateValues, plan)
-                      : undefined
-                  }
-                  onChange={(next) => setCreateValues((prev) => ({ ...prev, [field.key]: next }))}
-                />
-              </label>
-            ))}
-          </div>
-          <DialogFooter>
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="md"
+        icon={<PlusIcon />}
+        title={`Create ${title}`}
+        description="Fill the fields and submit."
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
@@ -1795,44 +1793,47 @@ export function AccessControlManagementView({
             >
               Create
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
+        <div className="grid gap-2">
+          {fields.map((field) => (
+            <label key={`create-${field.key}`} className="grid gap-1">
+              <span className="text-xs font-medium uppercase text-slate-600">
+                {field.label}
+                {field.required ? " *" : ""}
+              </span>
+              <FieldInput
+                field={field}
+                value={createValues[field.key] ?? ""}
+                branches={branches}
+                departments={departments}
+                devices={devices}
+                organizations={organizations}
+                weekPlans={weekPlans}
+                lookupLoading={lookupLoading}
+                onWeekPlanSelected={
+                  activeSection === "templates"
+                    ? (plan) => applyWeekPlanAutoFill(setCreateValues, plan)
+                    : undefined
+                }
+                onChange={(next) => setCreateValues((prev) => ({ ...prev, [field.key]: next }))}
+              />
+            </label>
+          ))}
+        </div>
+      </AppDrawer>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit {title}</DialogTitle>
-            <DialogDescription>Update the selected record.</DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
-          <div className="grid max-h-[60vh] gap-2 overflow-auto pr-1">
-            {fields.map((field) => (
-              <label key={`edit-${field.key}`} className="grid gap-1">
-                <span className="text-xs font-medium uppercase text-slate-600">
-                  {field.label}
-                  {field.required ? " *" : ""}
-                </span>
-                <FieldInput
-                  field={field}
-                  value={editValues[field.key] ?? ""}
-                  branches={branches}
-                  departments={departments}
-                  devices={devices}
-                  organizations={organizations}
-                  weekPlans={weekPlans}
-                  lookupLoading={lookupLoading}
-                  onWeekPlanSelected={
-                    activeSection === "templates"
-                      ? (plan) => applyWeekPlanAutoFill(setEditValues, plan)
-                      : undefined
-                  }
-                  onChange={(next) => setEditValues((prev) => ({ ...prev, [field.key]: next }))}
-                />
-              </label>
-            ))}
-          </div>
-          <DialogFooter>
+      <AppDrawer
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        size="md"
+        icon={<PencilIcon />}
+        title={`Edit ${title}`}
+        description="Update the selected record."
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
@@ -1850,36 +1851,53 @@ export function AccessControlManagementView({
             >
               Update
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-      <Dialog open={deleteOpen} onOpenChange={(open) => {
-        setDeleteOpen(open)
-        if (!open) {
-          setDeleteConfirmation("")
-          setDeletingName("")
+          </>
         }
-      }}>
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete {title}</DialogTitle>
-            <DialogDescription>This will permanently remove the selected record. Type its name to confirm.</DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
-          <div className="grid gap-2">
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
-              Name: {deletingName || "-"}
-            </div>
-            <Input
-              size="small"
-              aria-label={`Type ${deletingName} to confirm deletion`}
-              placeholder={`Type ${deletingName} to confirm`}
-              value={deleteConfirmation}
-              onChange={(event) => setDeleteConfirmation(event.target.value)}
-            />
-          </div>
-          <DialogFooter>
+      >
+        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
+        <div className="grid gap-2">
+          {fields.map((field) => (
+            <label key={`edit-${field.key}`} className="grid gap-1">
+              <span className="text-xs font-medium uppercase text-slate-600">
+                {field.label}
+                {field.required ? " *" : ""}
+              </span>
+              <FieldInput
+                field={field}
+                value={editValues[field.key] ?? ""}
+                branches={branches}
+                departments={departments}
+                devices={devices}
+                organizations={organizations}
+                weekPlans={weekPlans}
+                lookupLoading={lookupLoading}
+                onWeekPlanSelected={
+                  activeSection === "templates"
+                    ? (plan) => applyWeekPlanAutoFill(setEditValues, plan)
+                    : undefined
+                }
+                onChange={(next) => setEditValues((prev) => ({ ...prev, [field.key]: next }))}
+              />
+            </label>
+          ))}
+        </div>
+      </AppDrawer>
+
+      <AppDrawer
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open)
+          if (!open) {
+            setDeleteConfirmation("")
+            setDeletingName("")
+          }
+        }}
+        size="sm"
+        icon={<Trash2Icon />}
+        title={`Delete ${title}`}
+        description="This will permanently remove the selected record. Type its name to confirm."
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
@@ -1899,11 +1917,25 @@ export function AccessControlManagementView({
             >
               Delete
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </>
+        }
+      >
+        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
+        <div className="grid gap-2">
+          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+            Name: {deletingName || "-"}
+          </div>
+          <Input
+            size="small"
+            aria-label={`Type ${deletingName} to confirm deletion`}
+            placeholder={`Type ${deletingName} to confirm`}
+            value={deleteConfirmation}
+            onChange={(event) => setDeleteConfirmation(event.target.value)}
+          />
+        </div>
+      </AppDrawer>
 
-      <Dialog
+      <AppDrawer
         open={doorControlOpen}
         onOpenChange={(open) => {
           setDoorControlOpen(open)
@@ -1914,17 +1946,28 @@ export function AccessControlManagementView({
             setDoorBusy("")
           }
         }}
+        size="sm"
+        icon={<DoorOpenIcon />}
+        title="Live door control"
+        description={
+          <>
+            Send an open, close, or lock command to door #{doorControlId || "—"}.
+            {readStringFromRecord(doorControlRow ?? {}, ["door_name", "doorName", "name"])
+              ? ` ${readStringFromRecord(doorControlRow ?? {}, ["door_name", "doorName", "name"])}`
+              : ""}
+          </>
+        }
+        footer={
+          <button
+            type="button"
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            onClick={() => setDoorControlOpen(false)}
+          >
+            Close
+          </button>
+        }
       >
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Live door control</DialogTitle>
-            <DialogDescription>
-              Send an open, close, or lock command to door #{doorControlId || "—"}.
-              {readStringFromRecord(doorControlRow ?? {}, ["door_name", "doorName", "name"])
-                ? ` ${readStringFromRecord(doorControlRow ?? {}, ["door_name", "doorName", "name"])}`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
+        <div className="grid gap-3">
           {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             {(
@@ -1970,21 +2013,19 @@ export function AccessControlManagementView({
               {JSON.stringify(doorConfig, null, 2)}
             </pre>
           ) : null}
-          <DialogFooter>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              onClick={() => setDoorControlOpen(false)}
-            >
-              Close
-            </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+        </div>
+      </AppDrawer>
 
-      <Dialog open={historyId !== null} onOpenChange={open => { if (!open) setHistoryId(null) }}>
-        <DialogPopup className="max-h-[80dvh] overflow-auto sm:max-w-xl">
-          <DialogHeader><DialogTitle>Schedule history</DialogTitle><DialogDescription>Latest 20 saved revisions, newest first.</DialogDescription></DialogHeader>
+      <AppDrawer
+        open={historyId !== null}
+        onOpenChange={open => { if (!open) setHistoryId(null) }}
+        size="md"
+        icon={<HistoryIcon />}
+        title="Schedule history"
+        description="Latest 20 saved revisions, newest first."
+        footer={<FluentButton onClick={() => setHistoryId(null)}>Close</FluentButton>}
+      >
+        <div className="grid gap-3">
           {deployment && canDeploySchedule && <div className="space-y-2 rounded border p-3 text-sm">
             <p>Automatic deployment to the assigned device is {deployment.enabled ? "on" : "off"}. {deployment.result}{deployment.verified_revision > 0 ? ` · Last verified revision ${deployment.verified_revision}` : ""}</p>
             <FluentButton disabled={deploymentBusy || !history?.length} onClick={() => void toggleDeployment()}>{deployment.enabled ? "Pause automatic deployment" : "Deploy this and future revisions automatically"}</FluentButton>
@@ -1996,55 +2037,38 @@ export function AccessControlManagementView({
               <dl className="mt-2 grid gap-1 text-sm">{Object.entries((row.configuration ?? {}) as AdminRecord).map(([key, value]) => <div key={key}><dt className="font-medium capitalize">{key.replaceAll("_", " ")}</dt><dd className="break-words">{Array.isArray(value) ? value.map(item => Array.isArray(item) ? item.join(" · ") : String(item)).join(", ") || "None" : String(value ?? "None")}</dd></div>)}</dl>
             </details>
           ))}
-          <DialogFooter><FluentButton onClick={() => setHistoryId(null)}>Close</FluentButton></DialogFooter>
-        </DialogPopup>
-      </Dialog>
-      <Dialog open={impactOpen} onOpenChange={setImpactOpen}>
-        <DialogPopup className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>Configuration impact</DialogTitle><DialogDescription>Review dependencies before changing this schedule.</DialogDescription></DialogHeader>
+        </div>
+      </AppDrawer>
+      <AppDrawer
+        open={impactOpen}
+        onOpenChange={setImpactOpen}
+        size="md"
+        icon={<ActivityIcon />}
+        title="Configuration impact"
+        description="Review dependencies before changing this schedule."
+        footer={<button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setImpactOpen(false)}>Close</button>}
+      >
+        <div className="grid gap-3">
           {impactLoading ? <p className="text-sm">Loading impact…</p> : null}
           {impactError ? <p className="text-sm text-red-700">{impactError}</p> : null}
           {impact ? <div className="space-y-3 text-sm"><p className="font-medium">{impact.name}</p><p>{impact.devices.length} device(s), {impact.groups.length} group(s), {impact.linked_employee_count} linked employee(s)</p><p>Devices: {impact.devices.map((device) => device.name).join(", ") || "None"}</p><p>Groups: {impact.groups.map((group) => group.name).join(", ") || "None"}</p><p className="text-amber-700">{impact.warning}</p></div> : null}
-          <DialogFooter><button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setImpactOpen(false)}>Close</button></DialogFooter>
-        </DialogPopup>
-      </Dialog>
+        </div>
+      </AppDrawer>
 
-      <Dialog open={syncToOpen} onOpenChange={setSyncToOpen}>
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {activeSection === "week-plans" ? "Sync week plan to device" : "Sync template to device"}
-            </DialogTitle>
-            <DialogDescription>
-              {activeSection === "week-plans"
-                ? `Push week plan #${syncToRecordId || "—"} to a Hikvision device.`
-                : `Push schedule template #${syncToRecordId || "—"} to a Hikvision device.`}
-            </DialogDescription>
-          </DialogHeader>
-          {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
-          <label className="grid gap-1">
-            <span className="text-xs font-medium uppercase text-slate-600">Device *</span>
-            <FluentSelect
-              ariaLabel="Device"
-              className="w-full"
-              value={syncToDeviceId}
-              placeholder="Select device"
-              onChange={setSyncToDeviceId}
-              options={[
-                { value: "", label: "Select device" },
-                ...devices.flatMap((device) => {
-                  const id = readNumberFromRecord(device, ["id", "device_id"])
-                  if (id === null) return []
-                  const name =
-                    readStringFromRecord(device, ["device_name", "deviceName", "name"]) ??
-                    `Device ${id}`
-                  const code = readStringFromRecord(device, ["device_code", "deviceCode"])
-                  return [{ value: String(id), label: code ? `${name} (${code})` : name }]
-                }),
-              ]}
-            />
-          </label>
-          <DialogFooter>
+      <AppDrawer
+        open={syncToOpen}
+        onOpenChange={setSyncToOpen}
+        size="sm"
+        icon={<ArrowDownload16Regular />}
+        title={activeSection === "week-plans" ? "Sync week plan to device" : "Sync template to device"}
+        description={
+          activeSection === "week-plans"
+            ? `Push week plan #${syncToRecordId || "—"} to a Hikvision device.`
+            : `Push schedule template #${syncToRecordId || "—"} to a Hikvision device.`
+        }
+        busy={syncing}
+        footer={
+          <>
             <button
               type="button"
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
@@ -2065,10 +2089,33 @@ export function AccessControlManagementView({
               {syncing ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : <ArrowDownload16Regular className="size-4" />}
               {syncing ? "Syncing…" : "Sync to device"}
             </button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
-    </div>
+          </>
+        }
+      >
+        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
+        <label className="grid gap-1">
+          <span className="text-xs font-medium uppercase text-slate-600">Device *</span>
+          <FluentSelect
+            ariaLabel="Device"
+            className="w-full"
+            value={syncToDeviceId}
+            placeholder="Select device"
+            onChange={setSyncToDeviceId}
+            options={[
+              { value: "", label: "Select device" },
+              ...devices.flatMap((device) => {
+                const id = readNumberFromRecord(device, ["id", "device_id"])
+                if (id === null) return []
+                const name =
+                  readStringFromRecord(device, ["device_name", "deviceName", "name"]) ??
+                  `Device ${id}`
+                const code = readStringFromRecord(device, ["device_code", "deviceCode"])
+                return [{ value: String(id), label: code ? `${name} (${code})` : name }]
+              }),
+            ]}
+          />
+        </label>
+      </AppDrawer>
+    </PageShell>
   )
 }

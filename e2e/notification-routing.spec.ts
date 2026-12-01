@@ -53,11 +53,11 @@ for (const [size,width,height] of [["desktop",1366,900],["mobile",390,844]] as c
     await expect(page.getByText(/Both switches must be on/)).toBeVisible()
     await expect(page.getByLabel("Provider account")).toHaveCount(0)
     await page.goto("/dashboard/operations/notifications")
-    await page.getByRole("button",{name:"Mail Logs",exact:true}).click()
+    await page.getByRole("tab",{name:"Mail Logs",exact:true}).click()
     await expect(page.getByText(/redirected to 2 configured test recipients/)).toBeVisible()
     for (const kind of ["template","rule"] as const) {
       const tab = kind === "template" ? "Templates" : "Rules"
-      await page.getByRole("button",{name:tab,exact:true}).click()
+      await page.getByRole("tab",{name:tab,exact:true}).click()
       await page.getByRole("button",{name:"View",exact:true}).first().click()
       await page.getByRole("button",{name:"Edit "+kind,exact:true}).click()
       const form = page.getByRole("form",{name:"Edit "+kind})
@@ -67,7 +67,7 @@ for (const [size,width,height] of [["desktop",1366,900],["mobile",390,844]] as c
       await form.getByRole("button",{name:"Save "+kind,exact:true}).click()
       expect((await sent).postDataJSON()).toMatchObject(kind === "template" ? {title:"Changed notice"} : {reminder_before_minutes:0})
       await expect(form).toHaveCount(0)
-      await page.keyboard.press("Escape")
+      await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click()
     }
   })
 }
@@ -75,7 +75,7 @@ for (const [size,width,height] of [["desktop",1366,900],["mobile",390,844]] as c
 test("hides template mutation controls for read-only staff", async ({page}) => {
   await notifications(page,false,false)
   await page.goto("/dashboard/operations/notifications")
-  await page.getByRole("button",{name:"Templates",exact:true}).click()
+  await page.getByRole("tab",{name:"Templates",exact:true}).click()
   await page.getByRole("button",{name:"View",exact:true}).first().click()
   await expect(page.getByRole("dialog")).toBeVisible()
   await expect(page.getByRole("button",{name:"Edit template"})).toHaveCount(0)

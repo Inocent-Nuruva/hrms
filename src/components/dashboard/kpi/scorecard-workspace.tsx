@@ -1,8 +1,11 @@
 "use client"
 import { kpiIdentifierFromName } from "./kpi-identifier"
 
-import { Badge, Button, Card, Checkbox, Combobox, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Option, ProgressBar, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text, Tooltip } from "@fluentui/react-components";
-import { Dismiss16Regular, Info16Regular } from "@fluentui/react-icons";
+import { Badge, Button, Checkbox, Combobox, Dropdown, Option, ProgressBar, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text, Tooltip } from "@fluentui/react-components";
+import { Add16Regular, ArrowLeft16Regular, ClipboardTask20Regular, Dismiss16Regular, Info16Regular } from "@fluentui/react-icons";
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { IconBadge } from "@/components/ui/icon-badge"
 import { KpiFluentInput } from "./kpi-fluent-fields";
 import * as React from "react"
 import { KpiFluentButton } from "./kpi-fluent-button"
@@ -15,6 +18,8 @@ import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
 import { scorecardApi, type Scorecard, type ScorecardCreate, type ScorecardDraft, type ScoringPolicy } from "@/lib/scorecard-api"
 import { scorecardEmployeeNames } from "./scorecard-subject-names"
 import { ScorecardDetail } from "./scorecard-detail"
+import { scorecardIdentifier } from "./scorecard-performance-report"
+import { kpiEmployeeLabel } from "./kpi-employee-label"
 
 const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
 const selectInput = "w-full min-w-0"
@@ -22,12 +27,12 @@ const button = "rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium tex
 const roles = ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER"]
 function errorText(error: unknown) { return error instanceof Error ? error.message : "Request failed" }
 function directoryLabel(row: AdminRecord) {
+  if (row.first_name || row.firstName || row.employee_no || row.employeeNo) return kpiEmployeeLabel(row)
   const read = (...keys: string[]) => keys.map((key) => row[key]).find((part): part is string => typeof part === "string" && !!part.trim())?.trim() ?? ""
   const fullName = [read("first_name", "firstName"), read("middle_name", "middleName"), read("last_name", "lastName")].filter(Boolean).join(" ")
   const name = fullName || read("full_name", "fullName", "display_name", "displayName", "name", "employee_name", "employeeName", "department_name", "departmentName", "branch_name", "branchName", "title")
   if (name) return name
-  const employeeNo = read("employee_no", "employeeNo", "employee_number", "employeeNumber")
-  return employeeNo ? `Employee (${employeeNo})` : "Unnamed"
+  return read("email", "work_email", "workEmail") || "Unnamed"
 }
 function recordId(row: AdminRecord) { return Number(row.id ?? row.employee_id ?? row.employeeId ?? row.department_id ?? row.departmentId ?? row.branch_id ?? row.branchId) }
 function targetSummary(target: Record<string, unknown> | undefined) { return target ? Object.values(target).map(String).join(" · ") : "Not set" }
@@ -80,34 +85,37 @@ export function ScorecardList() {
     const token = readKpiToken()
     if (token) void scorecardApi.list(token).then(setRows).catch((cause: unknown) => setError(errorText(cause)))
   }
-  return <div className="space-y-0">
-    <KpiPageHeader title="Scorecards" description="Review a person’s KPIs together for a reporting period." flushBelow actions={canCreate ? <Button appearance="subtle" onClick={() => router.push("/dashboard/kpi/scorecards/new")}>New scorecard</Button> : undefined} />
-    {loading && <div className="py-4"><Spinner size="small" label="Loading scorecards" /></div>}
-    {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
-    {!loading && !error && rows.length === 0 && <Card appearance="outline" className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl p-8 text-center">
-      <Text as="h2" size={400} weight="semibold">No scorecards yet</Text>
-      <Text as="p" size={300} className="max-w-lg text-muted-foreground">Create a scorecard from a person’s KPI assignments to review their progress in one place.</Text>
-    </Card>}
-    {!loading && !error && rows.length > 0 && <Card appearance="outline" className="overflow-hidden rounded-xl p-0 shadow-sm">
-      <div className="overflow-x-auto border-y border-border"><Table aria-label="KPI scorecards" size="small" className="min-w-[42rem] w-full text-left text-sm">
-        <TableHeader><TableRow><TableHeaderCell className="p-3">Scorecard</TableHeaderCell><TableHeaderCell className="p-3">Type / owner</TableHeaderCell><TableHeaderCell className="p-3">Period</TableHeaderCell><TableHeaderCell className="p-3">KPIs</TableHeaderCell><TableHeaderCell className="p-3">Status</TableHeaderCell></TableRow></TableHeader>
+  const activeCount = rows.filter((row) => row.status === "active").length
+  const draftCount = rows.filter((row) => !row.currentVersion.publishedAt).length
+  return <PageShell>
+    <KpiPageHeader title="Scorecards" icon={ClipboardTask20Regular} description="Review a person’s KPIs together for a reporting period." stats={loading || error ? undefined : [{ label: "Scorecards", value: rows.length }, { label: "Active", value: activeCount, tone: "success" }, { label: "Draft", value: draftCount, tone: "info" }]} actions={canCreate ? <Button appearance="primary" icon={<Add16Regular aria-hidden="true" />} onClick={() => router.push("/dashboard/kpi/scorecards/new")}>New scorecard</Button> : undefined} />
+    {(loading || error || rows.length === 0) && <PageShellBody><div className="flex min-w-0 flex-col gap-4">
+      {loading && <Spinner size="small" label="Loading scorecards" />}
+      {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
+      {!loading && !error && rows.length === 0 && <div className="flex min-h-44 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-8 text-center">
+        <IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" />
+        <Text as="h2" size={400} weight="semibold">No scorecards yet</Text>
+        <Text as="p" size={300} className="max-w-lg text-muted-foreground">Create a scorecard from a person’s KPI assignments to review their progress in one place.</Text>
+      </div>}
+    </div></PageShellBody>}
+    {!loading && !error && rows.length > 0 && <PageShellBody flush>
+      <div className="overflow-x-auto"><Table aria-label="KPI scorecards" size="small" className="min-w-[42rem] w-full text-left text-sm">
+        <TableHeader className="bg-muted/40"><TableRow><TableHeaderCell className="p-3">Scorecard</TableHeaderCell><TableHeaderCell className="p-3">Type / owner</TableHeaderCell><TableHeaderCell className="p-3">Period</TableHeaderCell><TableHeaderCell className="p-3">KPIs</TableHeaderCell><TableHeaderCell className="p-3">Status</TableHeaderCell></TableRow></TableHeader>
         <TableBody>{rows.map((row) => <TableRow key={row.id} className="cursor-pointer hover:bg-muted/40" onClick={(event) => { if (event.target instanceof Element && event.target.closest("button, a")) return; setSelectedScorecardId(row.id) }}><TableCell className="p-3"><button type="button" className="text-left font-semibold hover:underline focus-visible:underline" onClick={() => setSelectedScorecardId(row.id)}>{row.currentVersion.name}</button><Text as="span" size={200} className="block text-muted-foreground">{row.code}</Text></TableCell><TableCell className="p-3">{row.subjectType === "employee" ? employeeNames[row.subjectId] ?? `Employee #${row.subjectId}` : `${row.subjectType.replaceAll("_", " ")} #${row.subjectId}`}</TableCell><TableCell className="p-3">{row.period.label}</TableCell><TableCell className="p-3">{row.entries.length}</TableCell><TableCell className="p-3"><KpiStatusBadge status={row.status} /></TableCell></TableRow>)}</TableBody>
       </Table></div>
-    </Card>}
-    <Dialog open={selectedScorecardId !== null} onOpenChange={(_, data) => { if (!data.open) closeScorecard() }}>
-      <DialogSurface style={{ width: "min(1100px, calc(100vw - 32px))", maxWidth: "calc(100vw - 32px)", height: "min(900px, calc(100dvh - 32px))", maxHeight: "calc(100dvh - 32px)", padding: 0, overflow: "hidden" }}>
-        <DialogBody style={{ display: "flex", flexDirection: "column", height: "100%", minWidth: 0, gap: 0 }}>
-          <DialogTitle style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "16px 24px", borderBottom: "1px solid var(--border)" }}>
-            <span className="min-w-0 break-words" style={{ fontFamily: "var(--font-fredoka), sans-serif", fontSize: "clamp(24px, 2.4vw, 32px)", fontWeight: 600, lineHeight: 1.15 }}>{selectedScorecard?.currentVersion.name ?? "Scorecard"}</span>
-            <Button appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} onClick={closeScorecard}>Close</Button>
-          </DialogTitle>
-          <DialogContent style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", padding: "0 24px 24px" }}>
-            {selectedScorecardId !== null && <ScorecardDetail key={selectedScorecardId} id={selectedScorecardId} embedded />}
-          </DialogContent>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
-  </div>
+    </PageShellBody>}
+    <AppDrawer
+      open={selectedScorecardId !== null}
+      onOpenChange={(open) => { if (!open) closeScorecard() }}
+      size="lg"
+      icon={<ClipboardTask20Regular />}
+      title={selectedScorecard?.currentVersion.name ?? "Scorecard"}
+      description={selectedScorecard ? scorecardIdentifier(selectedScorecard) : undefined}
+      footer={<Button appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} onClick={closeScorecard}>Close</Button>}
+    >
+      {selectedScorecardId !== null && <ScorecardDetail key={selectedScorecardId} id={selectedScorecardId} embedded />}
+    </AppDrawer>
+  </PageShell>
 }
 
 export function ScorecardBuilder({ scorecardId }: { scorecardId?: number }) {
@@ -169,12 +177,15 @@ export function ScorecardBuilder({ scorecardId }: { scorecardId?: number }) {
   if (!actor.ready || loading) return <p className="p-6">Loading scorecard builder…</p>
   if (!canEdit) return <p role="alert" className="p-6">Scorecard editing is not available to your role.</p>
   if (existing?.currentVersion.publishedAt) return <p className="p-6">This configuration is published. Create a draft revision from its details page.</p>
-  return <Dialog open onOpenChange={(_, data) => { if (!data.open && !busy) router.push("/dashboard/kpi/scorecards") }}>
-    <DialogSurface style={{ width: "min(72rem, calc(100vw - 2rem))", maxWidth: "calc(100vw - 2rem)" }} className="max-h-[90vh] overflow-y-auto">
-      <DialogBody>
-        <DialogTitle><div className="flex items-center justify-between gap-4"><span>{existing ? "Edit draft scorecard" : "Create scorecard"}</span><Button appearance="secondary" disabled={busy} onClick={() => router.push("/dashboard/kpi/scorecards")}>Close</Button></div></DialogTitle>
-        <DialogContent className="max-h-[calc(90vh-7rem)] space-y-5 overflow-y-auto">
-          <p className="text-sm text-muted-foreground">Choose who the scorecard is for, select a reporting period, then add the matching KPI assignments.</p>
+  return <PageShell>
+    <KpiPageHeader
+      title={existing ? "Edit draft scorecard" : "Create scorecard"}
+      icon={ClipboardTask20Regular}
+      description="Choose who the scorecard is for, select a reporting period, then add the matching KPI assignments."
+      actions={<Button appearance="secondary" icon={<ArrowLeft16Regular aria-hidden="true" />} disabled={busy} onClick={() => router.push("/dashboard/kpi/scorecards")}>Back to scorecards</Button>}
+    />
+    <PageShellBody>
+      <div className="flex min-w-0 flex-col gap-5">
           {error && <KpiFeedback intent="error">{error}</KpiFeedback>}{notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
           <form ref={formRef} onSubmit={(event) => void save(event)} className="space-y-4">
             <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
@@ -197,8 +208,7 @@ export function ScorecardBuilder({ scorecardId }: { scorecardId?: number }) {
             </section>
             <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-card/95 py-3 backdrop-blur-sm"><Button appearance="secondary" disabled={busy} onClick={() => router.push("/dashboard/kpi/scorecards")}>Cancel</Button><Button type="submit" appearance="secondary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</Button>{periodId && <Button type="button" appearance="primary" disabled={busy} onClick={() => void save(undefined, true)}>{busy ? "Publishing…" : "Save & publish"}</Button>}</div>
           </form>
-        </DialogContent>
-      </DialogBody>
-    </DialogSurface>
-  </Dialog>
+      </div>
+    </PageShellBody>
+  </PageShell>
 }
