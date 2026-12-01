@@ -761,6 +761,7 @@ export function NotificationCenter({
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <div
+                                data-icon-unboxed=""
                                 className={cn(
                                   "flex size-7 shrink-0 items-center justify-center rounded-full",
                                   unread

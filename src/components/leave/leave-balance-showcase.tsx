@@ -84,7 +84,7 @@ export function LeaveBalanceShowcase({ items, fiscalYear, title = "My leave bala
     <div className={styles.heading}>
       {headingIcon ? (
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">{headingIcon}</span>
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">{headingIcon}</span>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-foreground">{title}</h3>
             <p className="!text-xs text-muted-foreground">{description}</p>

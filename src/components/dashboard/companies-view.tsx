@@ -1635,7 +1635,7 @@ export function CompaniesView() {
         <div className="border border-border/70 bg-card p-4 shadow-sm">
           <div className="mb-4 flex flex-wrap items-start gap-3">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center border border-primary/20 bg-primary/10 text-primary">
+              <div className="flex size-10 shrink-0 items-center justify-center border border-primary/20 bg-primary/10 text-primary" data-icon-unboxed="">
                 <Building2 className="size-5" />
               </div>
               <div>

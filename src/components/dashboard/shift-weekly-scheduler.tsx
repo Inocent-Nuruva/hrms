@@ -852,7 +852,7 @@ export function ShiftWeeklyScheduler({
       <div className="border-b border-border bg-gradient-to-r from-primary/[0.06] via-background to-background px-3 py-2 sm:px-4 sm:py-2.5">
         <div className="flex flex-col gap-2 sm:gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-background shadow-sm ring-1 ring-border/70 sm:grid">
+            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-background shadow-sm ring-1 ring-border/70 sm:grid" data-icon-unboxed="">
               <CalendarClock24Color aria-hidden="true" className="size-7" />
             </span>
             <div className="min-w-0 flex-1">

@@ -52,7 +52,7 @@ export function KpiHomeWidget({ personal }: { personal: boolean }) {
     <section className="mx-3 my-5 border-y border-border bg-background py-5 sm:mx-4 md:my-6" aria-labelledby="home-kpi-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ChartMultiple24Regular aria-hidden="true" /></span>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" data-icon-unboxed=""><ChartMultiple24Regular aria-hidden="true" /></span>
           <div><h2 id="home-kpi-title" className="text-xl font-semibold tracking-tight text-foreground" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>KPI performance</h2><p className="mt-0.5 text-sm text-muted-foreground">Approved results in your authorized scope</p></div>
         </div>
         <Link className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline" href={personal ? "/dashboard/me/kpi" : "/dashboard/kpi/analytics"}>View details <ArrowRight20Regular aria-hidden="true" /></Link>

@@ -15,6 +15,7 @@ import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
 import { evaluationsEnabled, readKpiToken } from "@/lib/kpi-session";
 import { KpiSearchSelect, type KpiChoice } from "./kpi-search-select";
 import { scorecardEmployeeNames } from "./scorecard-subject-names";
+import { kpiEmployeeLabel } from "./kpi-employee-label";
 
 const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
 const button = "rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
@@ -25,7 +26,7 @@ function personName(row: AdminRecord): string {
   return [first, last].filter(Boolean).join(" ") || String(row.full_name ?? row.name ?? row.email ?? `#${row.id}`);
 }
 function employeeChoices(rows: AdminRecord[]): KpiChoice[] {
-  return rows.map((row) => ({ id: Number(row.id), label: personName(row) })).filter((row) => Number.isInteger(row.id) && row.id > 0);
+  return rows.map((row) => ({ id: Number(row.id), label: kpiEmployeeLabel(row) })).filter((row) => Number.isInteger(row.id) && row.id > 0);
 }
 function useEvaluationAccess() {
   const actor = useDashboardActor();

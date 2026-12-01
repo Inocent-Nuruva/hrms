@@ -80,7 +80,7 @@ export function EmployeeCoverCard({ token, employeeId }: { token: string | null;
   return (
     <section aria-label="Availability and leave cover" className="space-y-3">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary" data-icon-unboxed="">
           <UserRoundCheckIcon className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">

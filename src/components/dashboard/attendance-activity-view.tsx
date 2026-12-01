@@ -77,6 +77,7 @@ import {
   AttendanceShiftTimeline,
   AttendanceStatusBadge,
   AttendanceStatusCounters,
+  AttendanceDailySummaryRibbon,
   attendanceStatusTone,
   buildStatusCounters,
   normalizeStatusKey,
@@ -2417,7 +2418,7 @@ function UnmatchedLogDetailsContent({
 
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300" data-icon-unboxed="">
             <PersonQuestionMark20Regular />
           </span>
           <div className="min-w-0">
@@ -4979,16 +4980,21 @@ export function AttendanceActivityView({ section }: { section: string }) {
               </>
             }
           />
-          {opsCounters.length > 1 ? (
+          {activeSection === "daily-summaries" ? (
+            <AttendanceDailySummaryRibbon
+              items={opsCounters}
+              value={opsStatusValue}
+              onChange={changeOpsStatus}
+              loading={loading}
+              available={dailySummaryStatusCounts != null}
+              hasPrimaryDimensions={Boolean(dailySummaryStatusCounts?.dimensions)}
+              note={!usesServerStatusFilter && (dailySummaryTotalPages ?? 1) > 1 ? "Counts cover the rows loaded on this page." : undefined}
+            />
+          ) : opsCounters.length > 1 ? (
             <AttendanceStatusCounters
               items={opsCounters}
               value={opsStatusValue}
               onChange={changeOpsStatus}
-              note={
-                activeSection === "daily-summaries" && !usesServerStatusFilter && (dailySummaryTotalPages ?? 1) > 1
-                  ? "Counts cover the rows loaded on this page."
-                  : undefined
-              }
             />
           ) : null}
         </div>

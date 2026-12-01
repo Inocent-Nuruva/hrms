@@ -123,7 +123,7 @@ export function HorizontalScrollContainer({
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 max-w-xs">
           <div className="pointer-events-auto rounded-lg border border-sky-200 bg-white/95 p-3 shadow-lg backdrop-blur-sm">
             <div className="flex items-start gap-3">
-              <div className="mt-0.5 rounded-full bg-sky-50 p-1 text-sky-600">
+              <div className="mt-0.5 rounded-full bg-sky-50 p-1 text-sky-600" data-icon-unboxed="">
                 <InfoIcon className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">

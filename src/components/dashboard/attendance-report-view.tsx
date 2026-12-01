@@ -1583,7 +1583,7 @@ export function AttendanceReportView() {
             whileTap={{ scale: 0.995 }}
             onClick={() => setActiveReport("attendance-download")}
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" data-icon-unboxed="">
               <FileSpreadsheetIcon className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
@@ -1602,7 +1602,7 @@ export function AttendanceReportView() {
               whileTap={{ scale: 0.995 }}
               onClick={() => router.push("/dashboard/operations/scheduled-reporting")}
             >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-sky-600 dark:text-sky-400" data-icon-unboxed="">
                 <MailIcon className="size-5" />
               </span>
               <span className="min-w-0 flex-1">

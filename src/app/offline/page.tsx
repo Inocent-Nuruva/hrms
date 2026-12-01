@@ -7,7 +7,7 @@ export default function OfflinePage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-5 py-12 text-foreground">
       <section className="w-full max-w-lg border-t-4 border-primary pt-8" aria-labelledby="offline-title">
-        <div className="mb-6 flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+        <div className="mb-6 flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary" data-icon-unboxed="">
           <CloudOff24Regular aria-hidden="true" className="size-8" />
         </div>
         <p className="text-sm font-semibold uppercase tracking-widest text-primary">Connection unavailable</p>
