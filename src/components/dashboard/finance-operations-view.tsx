@@ -1482,7 +1482,7 @@ export function FinanceOperationsView({
 
   return (
     <>
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         icon={Wallet24Regular}
         title={
@@ -1817,7 +1817,7 @@ export function FinanceOperationsView({
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <div className="min-w-0 space-y-2">
               <ResizableTable
                 title={
                   financeReportTypes.find(
@@ -1947,30 +1947,28 @@ export function FinanceOperationsView({
               {error}
             </div>
           ) : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title={activeTab === "products" ? "Finance products" : "Finance records"}
-              data={visible}
-              columns={columns}
-              loading={loading}
-              itemsPerPage={20}
-              showExport={false}
-              showToolbar={activeTab !== "products"}
-              storageKey={`finance-${activeTab}`}
-              onRowSelect={(_, row) => {
-                if (!row) return;
-                if (activeTab === "applications") {
-                  void loadApplicationDetail(row);
-                  return;
-                }
-                if (activeTab === "accounts") {
-                  void loadAccountDetail(row);
-                  return;
-                }
-                setDetail(row);
-              }}
-            />
-          </div>
+          <ResizableTable
+            title={activeTab === "products" ? "Finance products" : "Finance records"}
+            data={visible}
+            columns={columns}
+            loading={loading}
+            itemsPerPage={20}
+            showExport={false}
+            showToolbar={activeTab !== "products"}
+            storageKey={`finance-${activeTab}`}
+            onRowSelect={(_, row) => {
+              if (!row) return;
+              if (activeTab === "applications") {
+                void loadApplicationDetail(row);
+                return;
+              }
+              if (activeTab === "accounts") {
+                void loadAccountDetail(row);
+                return;
+              }
+              setDetail(row);
+            }}
+          />
         </div>
       ) : null}
       </PageShellBody>

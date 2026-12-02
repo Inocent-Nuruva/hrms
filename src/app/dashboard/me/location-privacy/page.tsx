@@ -170,6 +170,7 @@ export default function LocationPrivacyPage() {
 
   return (
     <SelfServicePage
+      surface="plain"
       icon={Location20Regular}
       title="Location privacy notice"
       description="Location is captured only for attendance and field visit events. Acknowledgement confirms receipt and review; it is not legal consent or policy approval."

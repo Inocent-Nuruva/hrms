@@ -2861,36 +2861,32 @@ export function InsightsOperationsView({
             onChange={setSearch}
             placeholder="Search people or activity"
           />
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="Employee"
-              toolbarStart={
-                <TipIcon text="Who can clock in, and what they still need." />
-              }
-              data={visibleEmployees}
-              columns={employeeColumns}
-              loading={loading}
-              itemsPerPage={20}
-              showExport={false}
-              storageKey="insights-readiness-employees"
-              onRowSelect={(_, row) => row && setReadinessDetail(row)}
-            />
-          </div>
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="Blocked action"
-              toolbarStart={
-                <TipIcon text="Times someone tried to open a page they do not have permission to use." />
-              }
-              data={visibleEvents}
-              columns={eventColumns}
-              loading={false}
-              itemsPerPage={20}
-              showExport={false}
-              storageKey="insights-security-events"
-              onRowSelect={(_, row) => row && setEventDetail(row)}
-            />
-          </div>
+          <ResizableTable
+            title="Employee"
+            toolbarStart={
+              <TipIcon text="Who can clock in, and what they still need." />
+            }
+            data={visibleEmployees}
+            columns={employeeColumns}
+            loading={loading}
+            itemsPerPage={20}
+            showExport={false}
+            storageKey="insights-readiness-employees"
+            onRowSelect={(_, row) => row && setReadinessDetail(row)}
+          />
+          <ResizableTable
+            title="Blocked action"
+            toolbarStart={
+              <TipIcon text="Times someone tried to open a page they do not have permission to use." />
+            }
+            data={visibleEvents}
+            columns={eventColumns}
+            loading={false}
+            itemsPerPage={20}
+            showExport={false}
+            storageKey="insights-security-events"
+            onRowSelect={(_, row) => row && setEventDetail(row)}
+          />
         </>
       )}
 
@@ -3153,7 +3149,7 @@ export function InsightsOperationsView({
 
   if (!embedded) {
     return (
-      <PageShell className="overflow-visible">
+      <PageShell surface="plain" className="overflow-visible">
         <PageShellHeader
           icon={BarChart3Icon}
           title={heroTitle}

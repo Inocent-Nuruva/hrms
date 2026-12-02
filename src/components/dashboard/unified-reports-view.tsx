@@ -63,7 +63,7 @@ export function UnifiedReportsView() {
   ]
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell surface="plain">
       {header}
       {operationalAccess && kpiAccess ? (
         <PageShellTabs<ReportsTab>

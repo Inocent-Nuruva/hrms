@@ -121,6 +121,7 @@ export function MovementSelfView() {
 
   return (
     <SelfServicePage
+      surface="plain"
       icon={ArrowSwap20Regular}
       title="My movements"
       description={

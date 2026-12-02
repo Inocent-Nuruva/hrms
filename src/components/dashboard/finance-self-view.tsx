@@ -1325,6 +1325,7 @@ export function FinanceSelfView() {
   return (
     <>
     <SelfServicePage
+      surface="plain"
       icon={Wallet20Regular}
       title="My loans & advances"
       description="Apply for staff loans and salary advances, answer guarantee requests and follow your loans."

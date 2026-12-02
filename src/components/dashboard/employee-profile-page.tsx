@@ -2538,7 +2538,7 @@ function EmployeeMovementsSection({
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-border bg-background p-4">
+                  <div className="min-w-0">
                     {details.length ? <RecordFieldGrid fields={details} /> : <p className="text-sm text-muted-foreground">No details recorded.</p>}
                   </div>
 
@@ -2548,7 +2548,7 @@ function EmployeeMovementsSection({
                       <p className="text-sm text-muted-foreground">No change breakdown was returned for this movement.</p>
                     ) : (
                       changes.map((change, index) => (
-                        <div key={`movement-detail-change-${index}`} className="rounded-lg border border-border bg-background p-4">
+                        <div key={`movement-detail-change-${index}`} className="min-w-0 border-t border-border pt-3">
                           <p className="mb-3 text-sm font-semibold text-foreground">{formatLabelValue(readString(change, ["field"]))}</p>
                           <RecordFieldGrid
                             fields={[
@@ -2575,7 +2575,7 @@ function EmployeeMovementsSection({
                       movementOperations.map((operation, index) => {
                         const operationStatus = readString(operation, ["status"])
                         return (
-                          <div key={`movement-operation-${readNumber(operation.id) ?? index}`} className="rounded-lg border border-border bg-background p-4">
+                          <div key={`movement-operation-${readNumber(operation.id) ?? index}`} className="min-w-0 border-t border-border pt-3">
                             <div className="mb-3 flex flex-wrap items-center gap-2">
                               <span className="text-sm font-semibold text-foreground">
                                 {formatLabelValue(readString(operation, ["operationType", "operation_type"]))}

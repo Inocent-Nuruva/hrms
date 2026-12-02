@@ -924,7 +924,7 @@ export function MovementOperationsView({
 
   return (
     <>
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         icon={ArrowSwap20Regular}
         title={
@@ -1064,41 +1064,37 @@ export function MovementOperationsView({
               {error}
             </div>
           ) : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="Movements"
-              data={visible}
-              columns={columns}
-              loading={loading}
-              itemsPerPage={20}
-              showExport={false}
-              storageKey={`movements-${activeTab}`}
-              onRowSelect={(_, row) => {
-                if (!row) return;
-                setDetail(row);
-                if (activeTab === "operations") void loadOperations(row);
-              }}
-            />
-          </div>
+          <ResizableTable
+            title="Movements"
+            data={visible}
+            columns={columns}
+            loading={loading}
+            itemsPerPage={20}
+            showExport={false}
+            storageKey={`movements-${activeTab}`}
+            onRowSelect={(_, row) => {
+              if (!row) return;
+              setDetail(row);
+              if (activeTab === "operations") void loadOperations(row);
+            }}
+          />
         </div>
       ) : null}
 
       {activeTab === "operations" ? (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <ResizableTable
-            title={
-              selected
-                ? `Operations for ${readString(selected, ["title"], `#${rowId(selected)}`)}`
-                : "Select a movement"
-            }
-            data={operations}
-            columns={operationColumns}
-            loading={false}
-            itemsPerPage={20}
-            showExport={false}
-            storageKey="movement-operations"
-          />
-        </div>
+        <ResizableTable
+          title={
+            selected
+              ? `Operations for ${readString(selected, ["title"], `#${rowId(selected)}`)}`
+              : "Select a movement"
+          }
+          data={operations}
+          columns={operationColumns}
+          loading={false}
+          itemsPerPage={20}
+          showExport={false}
+          storageKey="movement-operations"
+        />
       ) : null}
       </PageShellBody>
     </PageShell>

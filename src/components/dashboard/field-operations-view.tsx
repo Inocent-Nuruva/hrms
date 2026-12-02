@@ -400,7 +400,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
   if (!canAccess) return null
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell surface="plain" className="overflow-hidden">
       <PageShellHeader
         withTabs={activeTab === "setup"}
         icon={MapPinIcon}
@@ -477,7 +477,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
 
       {activeTab === "visits" && commercialSummary ? <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><h2 className="text-sm font-semibold">Commercial values by currency</h2><div className="grid gap-2 md:grid-cols-2">{[...asRecordArray(commercialSummary.sales_by_currency), ...asRecordArray(commercialSummary.premium_by_currency)].map((item, index) => <p key={`${readString(item, ["currency"], "")}-${index}`} className="text-xs">{readString(item, ["currency"], "TZS")}: {item.potential_value !== undefined ? `Potential ${readString(item, ["potential_value"], "0")} · validated actual ${readString(item, ["validated_actual_value"], "0")}` : `Premium ${readString(item, ["premium_value"], "0")}`}</p>)}</div><p className="text-xs text-muted-foreground">Stages: {asRecordArray(commercialSummary.opportunity_status_counts).map((item) => `${prettify(readString(item, ["status"], ""))} ${readString(item, ["opportunity_count"], "0")}`).join(" · ") || "No opportunities"}</p></div> : null}
 
-      {activeTab === "visits" ? <section className="space-y-3 rounded-lg border bg-card p-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Team weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{fieldWeekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visitRows.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{employeeLabel(visit)} - {prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
+      {activeTab === "visits" ? <section className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Team weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{fieldWeekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visitRows.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{employeeLabel(visit)} - {prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
 
       {activeTab === "map" ? (
         <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
@@ -497,68 +497,60 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
         <div className="space-y-3">
           <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
           {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <ResizableTable
-              title="Field records"
-              data={visible}
-              columns={columns}
-              loading={loading}
-              itemsPerPage={20}
-              showExport={false}
-              storageKey={`field-${activeTab}-${setupKind}`}
-              onRowSelect={(_, row) => row && setDetail(row)}
-            />
-          </div>
+          <ResizableTable
+            title="Field records"
+            data={visible}
+            columns={columns}
+            loading={loading}
+            itemsPerPage={20}
+            showExport={false}
+            storageKey={`field-${activeTab}-${setupKind}`}
+            onRowSelect={(_, row) => row && setDetail(row)}
+          />
           {activeTab === "visits" && plans.length > 0 ? (
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <ResizableTable title="Team visit plans" data={plans} columns={[
-                { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
-                { key: "date", label: "Date", render: (row) => formatDate(row.visitDate ?? row.visit_date) },
-                { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "DRAFT")} /> },
-                { key: "items", label: "Visits", render: (row) => String(Array.isArray(row.items) ? row.items.length : 0) },
-                { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "").toUpperCase() === "SUBMITTED" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("review"); setForm({ id: rowId(row), decision: "APPROVE", comments: "", kind: "plan" }); setCreateOpen(true) }}>Review</button> : null },
-              ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-plans" onRowSelect={(_, row) => row && setDetail(row)} />
-            </div>
+            <ResizableTable title="Team visit plans" data={plans} columns={[
+              { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
+              { key: "date", label: "Date", render: (row) => formatDate(row.visitDate ?? row.visit_date) },
+              { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "DRAFT")} /> },
+              { key: "items", label: "Visits", render: (row) => String(Array.isArray(row.items) ? row.items.length : 0) },
+              { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "").toUpperCase() === "SUBMITTED" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("review"); setForm({ id: rowId(row), decision: "APPROVE", comments: "", kind: "plan" }); setCreateOpen(true) }}>Review</button> : null },
+            ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-plans" onRowSelect={(_, row) => row && setDetail(row)} />
           ) : null}
           {activeTab === "visits" ? (
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <ResizableTable title="Team follow-ups" data={followUps} columns={[
-                { key: "action", label: "Action", render: (row) => readString(row, ["action"], "-") },
-                { key: "visit", label: "Visit", render: (row) => readString(row, ["visit_name", "visitName"], "-") },
-                { key: "owner", label: "Owner", render: (row) => { const employee = employees.find((item) => rowId(item) === String(row.assignedToEmployeeId ?? row.assigned_to_employee_id)); return employee ? employeeLabel(employee) : readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], "-") } },
-                { key: "due", label: "Due", render: (row) => formatDate(row.dueDate ?? row.due_date) },
-                { key: "priority", label: "Priority", render: (row) => prettify(readString(row, ["priority"], "NORMAL")) },
-                { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "OPEN")} /> },
-                { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "") === "OPEN" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setForm({ id: rowId(row), employee_id: readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], ""), reason: "" }); setCreateMode("assign-follow-up"); setCreateOpen(true) }}>Assign</button> : null },
-              ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-follow-ups" />
-            </div>
+            <ResizableTable title="Team follow-ups" data={followUps} columns={[
+              { key: "action", label: "Action", render: (row) => readString(row, ["action"], "-") },
+              { key: "visit", label: "Visit", render: (row) => readString(row, ["visit_name", "visitName"], "-") },
+              { key: "owner", label: "Owner", render: (row) => { const employee = employees.find((item) => rowId(item) === String(row.assignedToEmployeeId ?? row.assigned_to_employee_id)); return employee ? employeeLabel(employee) : readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], "-") } },
+              { key: "due", label: "Due", render: (row) => formatDate(row.dueDate ?? row.due_date) },
+              { key: "priority", label: "Priority", render: (row) => prettify(readString(row, ["priority"], "NORMAL")) },
+              { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "OPEN")} /> },
+              { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "") === "OPEN" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setForm({ id: rowId(row), employee_id: readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], ""), reason: "" }); setCreateMode("assign-follow-up"); setCreateOpen(true) }}>Assign</button> : null },
+            ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-follow-ups" />
           ) : null}
-          {activeTab === "visits" && corrections.length ? <div className="overflow-hidden rounded-xl border border-border bg-card"><ResizableTable title="Checkout correction requests" data={corrections} columns={[
+          {activeTab === "visits" && corrections.length ? <ResizableTable title="Checkout correction requests" data={corrections} columns={[
             { key: "visit", label: "Visit", render: (row) => readString(row, ["fieldVisitId", "field_visit_id"], "-") },
             { key: "employee", label: "Employee", render: (row) => { const employee = employees.find((item) => rowId(item) === String(row.employeeId ?? row.employee_id)); return employee ? employeeLabel(employee) : readString(row, ["employeeId", "employee_id"], "-") } },
             { key: "time", label: "Requested checkout", render: (row) => row.requestedCheckoutAt || row.requested_checkout_at ? new Date(String(row.requestedCheckoutAt ?? row.requested_checkout_at)).toLocaleString() : "-" },
             { key: "reason", label: "Reason", render: (row) => readString(row, ["reason"], "-") },
             { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "PENDING")} /> },
             { key: "review", label: "Action", render: (row) => canReview && readString(row, ["status"], "") === "PENDING" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("correction-review"); setForm({ id: rowId(row), decision: "APPROVE", comments: "" }); setCreateOpen(true) }}>Review</button> : null },
-          ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-checkout-corrections" onRowSelect={(_, row) => row && setDetail(row)} /></div> : null}
+          ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-checkout-corrections" onRowSelect={(_, row) => row && setDetail(row)} /> : null}
           {activeTab === "visits" && plannedVsActual.length > 0 ? (
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <ResizableTable
-                title="Planned vs actual"
-                data={plannedVsActual}
-                columns={[
-                  { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
-                  { key: "planned", label: "Planned", render: (row) => readString(row, ["planned", "plannedCount", "planned_count"], "—") },
-                  { key: "actual", label: "Actual", render: (row) => readString(row, ["actual", "actualCount", "actual_count"], "—") },
-                  { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "—")} /> },
-                ]}
-                loading={false}
-                itemsPerPage={20}
-                showExport={false}
-                storageKey="field-planned-vs-actual"
-                onRowSelect={(_, row) => row && setDetail(row)}
-              />
-            </div>
+            <ResizableTable
+              title="Planned vs actual"
+              data={plannedVsActual}
+              columns={[
+                { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
+                { key: "planned", label: "Planned", render: (row) => readString(row, ["planned", "plannedCount", "planned_count"], "—") },
+                { key: "actual", label: "Actual", render: (row) => readString(row, ["actual", "actualCount", "actual_count"], "—") },
+                { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "—")} /> },
+              ]}
+              loading={false}
+              itemsPerPage={20}
+              showExport={false}
+              storageKey="field-planned-vs-actual"
+              onRowSelect={(_, row) => row && setDetail(row)}
+            />
           ) : null}
         </div>
       ) : null}

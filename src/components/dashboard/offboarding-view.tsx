@@ -3866,7 +3866,7 @@ export function OffboardingView() {
                   </div>
 
                   {showDocumentComposer ? (
-                    <div className="grid gap-2 rounded-md border border-border/70 bg-muted/20 p-3">
+                    <div className="grid min-w-0 gap-2 border-t border-border pt-3">
                       <FormField label="Title">
                         <Input
                           value={documentForm.title}
@@ -4081,7 +4081,7 @@ export function OffboardingView() {
                   </div>
 
                   {showTaskComposer ? (
-                    <div className="grid gap-2 rounded-md border border-border/70 bg-muted/20 p-3">
+                    <div className="grid min-w-0 gap-2 border-t border-border pt-3">
                       <FormField label="Title">
                         <Input
                           value={taskForm.title}
@@ -4386,7 +4386,7 @@ export function OffboardingView() {
                   </div>
 
                   {showClearanceComposer ? (
-                    <div className="grid gap-2 rounded-md border border-border/70 bg-muted/20 p-3">
+                    <div className="grid min-w-0 gap-2 border-t border-border pt-3">
                       <FormField label="Clearance type">
                         <FluentSelect
                           ariaLabel="Clearance type"

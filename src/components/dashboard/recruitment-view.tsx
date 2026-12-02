@@ -41,7 +41,7 @@ export function RecruitmentView() {
 
   return (
     <FluentProvider theme={fluentTheme}>
-      <PageShell>
+      <PageShell surface="plain">
         {/* The pipeline supplies the page header (with its actions) and body. */}
         <RecruitmentPipelineView />
       </PageShell>

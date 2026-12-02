@@ -403,7 +403,7 @@ export function FinanceServicingView({
 
   return (
     <>
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         icon={activeTab === "payroll" ? ReceiptMoney20Regular : activeTab === "servicing" ? Wrench20Regular : Settings20Regular}
         title={

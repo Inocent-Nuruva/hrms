@@ -907,7 +907,7 @@ export function LeaveBalanceImportView() {
   }
 
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         icon={FileSpreadsheetIcon}
         title="Leave balance bulk import"

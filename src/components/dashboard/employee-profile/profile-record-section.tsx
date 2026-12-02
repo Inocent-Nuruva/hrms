@@ -428,7 +428,7 @@ export function Section({
                     </RecordBadges>
                   </div>
                 </div>
-                <div className="rounded-lg border border-border bg-background p-4">
+                <div className="min-w-0">
                   {fields.all.length ? (
                     <RecordFieldGrid fields={fields.all} />
                   ) : (

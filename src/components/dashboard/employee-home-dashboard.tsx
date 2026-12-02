@@ -4364,7 +4364,7 @@ export function EmployeeHomeDashboard() {
                       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Before you save</p>
                       <div className="mt-3 grid gap-3 text-xs leading-relaxed text-muted-foreground">
                         <p>Enter your country of residence and the institution and qualification details.</p>
-                        <div className="rounded-lg border border-border bg-background p-3">
+                        <div className="min-w-0 border-y border-border py-2">
                           <p className="font-semibold text-foreground">Provide certificate proof</p>
                           <p className="mt-1">Choose either a certificate file or a secure HTTPS verification link.</p>
                         </div>

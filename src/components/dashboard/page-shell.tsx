@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
  * The layout standard for HR workspace pages (invite, registration,
  * onboarding, contracts, letters, salary approvals, recruitment and the
  * employee profile). One width, one spacing scale, so every page lines up:
- * - card: 100% of the content width on every device, bordered card
+ * - surface: 100% of the content width on every device
  * - space below the section menu: 16px (phone) / 24px (tablet and up)
  * - space below the card: 24px (phone/tablet) / 40px (desktop)
  * - horizontal content padding: 16px (phone) / 24px (tablet and up)
@@ -20,13 +20,20 @@ export const PAGE_SHELL_WIDTH = "max-w-full"
 export function PageShell({
   children,
   className,
+  surface = "card",
 }: {
   children: React.ReactNode
   className?: string
+  /** Use a plain layout when the body already has its own cards or table frames. */
+  surface?: "card" | "plain"
 }) {
   return (
     <div className={cn("mx-auto w-full min-w-0 pt-4 pb-6 sm:pt-6 lg:pb-10", PAGE_SHELL_WIDTH)}>
-      <section className={cn("flex min-w-0 flex-col rounded-[var(--hrms-control-radius)] border border-border bg-card", className)}>
+      <section className={cn(
+        "flex min-w-0 flex-col",
+        surface === "card" && "rounded-[var(--hrms-control-radius)] border border-border bg-card",
+        className,
+      )}>
         {children}
       </section>
     </div>

@@ -35,7 +35,7 @@ export default function ToDoPage() {
     })
   )
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         title="To do"
         description="Approval and review queues assigned to you."

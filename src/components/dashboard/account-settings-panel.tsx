@@ -296,7 +296,7 @@ const SETTINGS_SECTION_TABS: ReadonlyArray<PageShellTab<SettingsSection>> = [
 
 function AccountSettingsPanelLoadingFallback() {
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader title={SETTINGS_PAGE_TITLE} description={SETTINGS_PAGE_DESCRIPTION} icon={Settings2Icon} />
       <PageShellBody>
         <Card>
@@ -952,7 +952,7 @@ function AccountSettingsPanelContent({
   }
 
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader title={SETTINGS_PAGE_TITLE} description={SETTINGS_PAGE_DESCRIPTION} icon={Settings2Icon} withTabs />
       <PageShellTabs
         tabs={SETTINGS_SECTION_TABS}
@@ -1227,12 +1227,12 @@ function AccountSettingsPanelContent({
             </div>
           ) : null}
 
-          <div className="overflow-hidden rounded-lg border">
+          <div className="overflow-hidden">
             <div
               className="flex w-full transition-transform duration-300 ease-out"
               style={{ transform: `translateX(-${tabIndex * 100}%)` }}
             >
-              <div className="w-full shrink-0 p-4">
+              <div className="w-full min-w-0 shrink-0 px-1 py-4">
                 <ChangePasswordForm
                   onSubmit={handleChangePassword}
                   loading={passwordBusy || loading}
@@ -1242,7 +1242,7 @@ function AccountSettingsPanelContent({
                 />
               </div>
 
-              <div className="w-full shrink-0 p-4">
+              <div className="w-full min-w-0 shrink-0 px-1 py-4">
                 <div className="space-y-4">
                   <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
                     {securityLoading ? (
@@ -1476,7 +1476,7 @@ function AccountSettingsPanelContent({
                 </div>
               </div>
 
-              <div className="w-full shrink-0 p-4">
+              <div className="w-full min-w-0 shrink-0 px-1 py-4">
                 <div className="space-y-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
@@ -1594,7 +1594,7 @@ function AccountSettingsPanelContent({
                 </div>
               </div>
 
-              <div className="w-full shrink-0 p-4">
+              <div className="w-full min-w-0 shrink-0 px-1 py-4">
                 <div className="space-y-3">
                   <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
                     {securityLoading ? (
