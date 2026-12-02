@@ -4,40 +4,46 @@ import { canShowKpiNavigationRoute, mergeUniqueNavItems, selfServiceHomeFor } fr
 import { canSeeDashboardPage } from "./forbidden-routes"
 
 describe("mixed employee helper navigation", () => {
-  it("matches KPI navigation to company role and review authority", () => {
+  it("matches KPI navigation to KPI permissions, not role names", () => {
+    // Grants per system role from migration 1798100700000.
+    const grants: Record<string, string[]> = {
+      COMPANY_ADMIN: ["kpi:administer", "kpi:manage", "kpi:read", "kpi_assignments:read"],
+      HR_ADMIN: ["kpi:administer", "kpi:manage", "kpi:read", "kpi_assignments:read"],
+      MANAGER: ["kpi:manage", "kpi:read", "kpi_assignments:read"],
+      VIEWER: ["kpi:read", "kpi_assignments:read"],
+      EMPLOYEE: ["kpi:self-service"],
+    }
     const see = (url: string, role: string, scope: "company" | "platform" = "company") =>
-      canShowKpiNavigationRoute(url, [role], scope)
-    for (const role of ["COMPANY_ADMIN", "HR_MANAGER"]) {
+      canShowKpiNavigationRoute(url, ["IGNORED"], scope, grants[role])
+    for (const role of ["COMPANY_ADMIN", "HR_ADMIN"]) {
       expect(see("/dashboard/kpi", role)).toBe(true)
       expect(see("/dashboard/kpi/reviews", role)).toBe(true)
       expect(see("/dashboard/kpi/evaluations", role)).toBe(true)
+      expect(see("/dashboard/kpi/evaluation-cycles", role)).toBe(true)
       expect(see("/dashboard/kpi/analytics", role)).toBe(true)
       expect(see("/dashboard/kpi/reports", role)).toBe(true)
       expect(see("/dashboard/me/kpi/reports", role)).toBe(false)
       expect(see("/dashboard/me/kpi", role)).toBe(true)
     }
-    for (const role of ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"]) {
-      expect(see("/dashboard/kpi/scorecards", role)).toBe(true)
-      expect(see("/dashboard/kpi/reviews", role)).toBe(true)
-      expect(see("/dashboard/kpi/evaluations", role)).toBe(true)
-      expect(see("/dashboard/kpi/evaluation-cycles", role)).toBe(false)
-    }
-    expect(see("/dashboard/kpi/analytics", "MANAGEMENT")).toBe(true)
-    expect(see("/dashboard/kpi/reviews", "MANAGEMENT")).toBe(false)
-    expect(see("/dashboard/kpi/evaluations", "MANAGEMENT")).toBe(false)
-    expect(see("/dashboard/me/evaluations", "MANAGEMENT")).toBe(false)
+    expect(see("/dashboard/kpi/scorecards", "MANAGER")).toBe(true)
+    expect(see("/dashboard/kpi/reviews", "MANAGER")).toBe(true)
+    expect(see("/dashboard/kpi/evaluations", "MANAGER")).toBe(true)
+    expect(see("/dashboard/kpi/evaluation-cycles", "MANAGER")).toBe(false)
+    expect(see("/dashboard/kpi/analytics", "VIEWER")).toBe(true)
+    expect(see("/dashboard/kpi/reviews", "VIEWER")).toBe(false)
+    expect(see("/dashboard/kpi/evaluations", "VIEWER")).toBe(false)
+    expect(see("/dashboard/me/evaluations", "VIEWER")).toBe(false)
     expect(see("/dashboard/me/kpi", "EMPLOYEE")).toBe(true)
     expect(see("/dashboard/me/kpi/reports", "EMPLOYEE")).toBe(true)
     expect(see("/dashboard/kpi", "EMPLOYEE")).toBe(false)
+    expect(canShowKpiNavigationRoute("/dashboard/kpi", ["COMPANY_ADMIN"], "company", [])).toBe(false)
     expect(canShowKpiNavigationRoute("/dashboard/kpi", ["TEST"], "company", ["kpi_assignments:read"])).toBe(true)
     expect(canShowKpiNavigationRoute("/dashboard/kpi/assignments", ["TEST"], "company", ["kpi_assignments:read", "kpi_assignments:create"])).toBe(true)
     expect(canShowKpiNavigationRoute("/dashboard/kpi/reviews", ["TEST"], "company", ["kpi_assignments:read"])).toBe(false)
     expect(canShowKpiNavigationRoute("/dashboard/kpi/create", ["TEST"], "company", ["kpi_definitions:create"])).toBe(true)
-    expect(canShowKpiNavigationRoute("/dashboard/kpi/create", ["DEPARTMENT_MANAGER"], "company")).toBe(true)
-    expect(canShowKpiNavigationRoute("/dashboard/kpi/create", ["BRANCH_MANAGER"], "company")).toBe(true)
-    expect(canShowKpiNavigationRoute("/dashboard/kpi/create", ["HR_MANAGER"], "company")).toBe(true)
+    expect(canShowKpiNavigationRoute("/dashboard/kpi/create", ["TEST"], "company", ["kpi:manage"])).toBe(true)
     expect(see("/dashboard/kpi", "COMPANY_ADMIN", "platform")).toBe(false)
-    expect(see("/dashboard/leave-management", "EMPLOYEE")).toBe(true)
+    expect(canShowKpiNavigationRoute("/dashboard/leave-management", [], "company")).toBe(true)
   })
   it("keeps personal routes visible to company users in an admin shell", () => {
     const permissions: string[] = []

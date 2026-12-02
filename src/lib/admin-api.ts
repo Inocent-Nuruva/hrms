@@ -761,8 +761,14 @@ export interface OnboardingDeviceProvisioning {
   continue_on_error?: boolean;
 }
 
+export interface OnboardingRoleScope extends RoleAssignmentScopeInput {
+  role_id: number;
+}
+
 export interface OnboardingProvisioning {
   role_ids?: number[];
+  /** Optional reach and validity per picked role. */
+  role_scopes?: OnboardingRoleScope[];
   branch_access_ids?: number[];
   attendance_mode?: OnboardingAttendanceMode;
   attendance_policy_id?: number;
@@ -16070,15 +16076,82 @@ export async function deleteCurrentCompanyUser(
   });
 }
 
+/** Reach and validity of one role assignment (RBAC phase 2). Omitted fields keep the current value. */
+export type RoleAssignmentScopeType = "self" | "team" | "department" | "branch" | "company"
+
+export type RoleAssignmentScopeInput = {
+  scope_type?: RoleAssignmentScopeType | null
+  /** Branch ids for a branch scope, department ids for a department scope. */
+  scope_ids?: number[] | null
+  /** Inclusive `YYYY-MM-DD` dates; null = open-ended. */
+  valid_from?: string | null
+  valid_to?: string | null
+  reason?: string | null
+}
+
+/** One role assignment's permissions and reach, as returned with the session. */
+export type AccessGrant = {
+  role: string | null
+  permissions: string[]
+  scopes: RoleAssignmentScopeType[]
+  branchIds: number[] | null
+  departmentIds: number[] | null
+}
+
+export type AccessReviewRow = {
+  membership_id: number
+  user_id: number
+  name: string
+  email: string
+  employee_id: number | null
+  employee_no: string | null
+  via: "role" | "direct"
+  role: string | null
+  role_display_name: string | null
+  scope_type: RoleAssignmentScopeType | null
+  scope_ids: number[] | null
+  valid_from: string | null
+  valid_to: string | null
+  reaches_employee?: boolean
+}
+
+export type RoleConflictRow = {
+  membership_id: number
+  name: string
+  email: string
+  roles: string[]
+  conflicts: Array<{ rule: string; severity: "blocking" | "warning"; roles: string[]; message: string }>
+}
+
+/** Who can perform `permission` (optionally on one employee), through which role and reach. */
+export async function getAccessReviewWhoCan(
+  token: string,
+  permission: string,
+  employeeId?: number | null,
+) {
+  const query = new URLSearchParams({ permission })
+  if (employeeId) query.set("employee_id", String(employeeId))
+  return adminRequest<{ permission: string; employee_id: number | null; rows: AccessReviewRow[] }>(
+    `/api/access-review/who-can?${query.toString()}`,
+    { token },
+  )
+}
+
+/** Members whose current roles break segregation of duties. */
+export async function getAccessReviewConflicts(token: string) {
+  return adminRequest<{ rows: RoleConflictRow[] }>(`/api/access-review/conflicts`, { token })
+}
+
 export async function assignRoleToCurrentCompanyUser(
   token: string,
   userId: string | number,
   roleId: string | number,
+  scope?: RoleAssignmentScopeInput,
 ) {
   return adminRequest<unknown>(`/api/companies/current/users/${userId}/roles`, {
     method: "POST",
     token,
-    body: { role_id: Number(roleId) },
+    body: { role_id: Number(roleId), ...(scope ?? {}) },
   });
 }
 
@@ -16814,11 +16887,12 @@ export async function assignUserToRole(
   token: string,
   roleId: string | number,
   userId: string | number,
+  scope?: RoleAssignmentScopeInput,
 ) {
   return adminRequest<unknown>(`/api/roles/${roleId}/users`, {
     method: "POST",
     token,
-    body: { user_id: Number(userId) },
+    body: { user_id: Number(userId), ...(scope ?? {}) },
   });
 }
 

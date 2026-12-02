@@ -1847,7 +1847,12 @@ export default function HrAnalyticsDashboard({
   );
   const canReadHrDashboard = actor.ready && hasPermission(actor.permissionLabels, "dashboard:hr");
   const canReadHrAnalytics = actor.ready && hasPermission(actor.permissionLabels, "analytics:dashboards-hr");
-  const employeeOnly = actor.roleNames.length > 0 && actor.roleNames.every((role) => role.trim().toUpperCase() === "EMPLOYEE");
+  // Self-service-only actors hold broad read grants for their own records; they
+  // have none of the company/HR dashboard or approval grants.
+  const employeeOnly = actor.ready && !hasPermission(actor.permissionLabels, {
+    permissions: ["company_dashboard:read", "dashboard:hr", "analytics:dashboards-hr", "leave_requests:approve"],
+    mode: "any",
+  });
   const canReadAttendance = actor.ready && !employeeOnly && hasPermission(actor.permissionLabels, "attendance_summaries:read");
   const canReadDepartments = actor.ready && hasPermission(actor.permissionLabels, "departments:read");
   const canReadLeave = actor.ready && !employeeOnly && hasPermission(actor.permissionLabels, "leave_requests:read");

@@ -1,0 +1,230 @@
+"use client"
+
+import * as React from "react"
+import { ChevronDown } from "lucide-react"
+
+import { DateInput } from "@/components/ui/date-input"
+import type { RoleAssignmentScopeType } from "@/lib/admin-api"
+
+/**
+ * Shared pieces for a role assignment's reach and validity. Used by the
+ * role-assignment drawer and by the role pickers in employee registration
+ * and onboarding provisioning.
+ */
+
+export type ScopeChoice = "" | RoleAssignmentScopeType
+
+export const SCOPE_OPTIONS: Array<{ value: ScopeChoice; label: string; hint: string }> = [
+  { value: "", label: "Role default", hint: "Use the reach built into the role." },
+  { value: "self", label: "Own records", hint: "Only the member's own employee record." },
+  { value: "team", label: "Direct and indirect reports", hint: "Everyone in the member's reporting line." },
+  { value: "department", label: "Departments", hint: "Chosen departments, or the member's department access." },
+  { value: "branch", label: "Branches", hint: "Chosen branches, or the member's branch access." },
+  { value: "company", label: "Whole company", hint: "Every employee in this company." },
+]
+
+export type ScopeOption = { id: number; label: string }
+
+export type RoleConflict = { rule?: string; message?: string; roles?: string[]; severity?: string }
+
+/** Segregation-of-duties conflicts from a 409 API error. */
+export function readRoleConflicts(error: unknown): RoleConflict[] {
+  const payload = (error as { payload?: unknown })?.payload as
+    | {
+        conflicts?: RoleConflict[]
+        error?: { conflicts?: RoleConflict[] }
+        message?: { conflicts?: RoleConflict[] }
+      }
+    | undefined
+  const list = payload?.conflicts ?? payload?.error?.conflicts ?? payload?.message?.conflicts
+  return Array.isArray(list) ? list : []
+}
+
+export function toScopeOptions(rows: Array<Record<string, unknown>>): ScopeOption[] {
+  return rows
+    .map((row) => ({
+      id: Number(row.id),
+      label: String(row.name ?? row.display_name ?? row.code ?? row.id),
+    }))
+    .filter((option) => Number.isFinite(option.id))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+export function RoleConflictList({ conflicts }: { conflicts: RoleConflict[] }) {
+  if (!conflicts.length) return null
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      {conflicts.map((conflict, index) => (
+        <li key={`${conflict.rule}-${index}`}>{conflict.message}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** Reach and dates picked for one role during registration/onboarding. */
+export type RoleScopeValue = {
+  scope_type: ScopeChoice
+  scope_ids: number[]
+  valid_from: string
+  valid_to: string
+}
+
+export const EMPTY_ROLE_SCOPE: RoleScopeValue = {
+  scope_type: "",
+  scope_ids: [],
+  valid_from: "",
+  valid_to: "",
+}
+
+export type RoleScopePayload = {
+  role_id: number
+  scope_type?: RoleAssignmentScopeType | null
+  scope_ids?: number[] | null
+  valid_from?: string | null
+  valid_to?: string | null
+}
+
+/** Builds `role_scopes` for the picked roles, skipping roles left at default. */
+export function buildRoleScopesPayload(
+  roleIds: number[],
+  scopes: Record<number, RoleScopeValue | undefined>,
+): RoleScopePayload[] | undefined {
+  const result = roleIds.flatMap((roleId) => {
+    const scope = scopes[roleId]
+    if (!scope) return []
+    const hasIds = (scope.scope_type === "branch" || scope.scope_type === "department") && scope.scope_ids.length > 0
+    if (!scope.scope_type && !scope.valid_from && !scope.valid_to) return []
+    return [
+      {
+        role_id: roleId,
+        scope_type: scope.scope_type || null,
+        scope_ids: hasIds ? scope.scope_ids : null,
+        valid_from: scope.valid_from || null,
+        valid_to: scope.valid_to || null,
+      },
+    ]
+  })
+  return result.length ? result : undefined
+}
+
+export function roleScopeDatesInvalid(scope: RoleScopeValue | undefined) {
+  return Boolean(scope?.valid_from && scope.valid_to && scope.valid_from > scope.valid_to)
+}
+
+export function summarizeRoleScope(scope: RoleScopeValue | undefined): string {
+  if (!scope) return "Role default"
+  const label = SCOPE_OPTIONS.find((option) => option.value === scope.scope_type)?.label ?? "Role default"
+  const ids = scope.scope_ids.length ? ` (${scope.scope_ids.length})` : ""
+  const dates =
+    scope.valid_from || scope.valid_to ? ` · ${scope.valid_from || "…"} → ${scope.valid_to || "…"}` : ""
+  return `${label}${ids}${dates}`
+}
+
+/**
+ * Compact, collapsed-by-default "Reach & dates" control for one picked role.
+ */
+export function RoleScopeInline({
+  value,
+  onChange,
+  branches,
+  departments,
+  idPrefix,
+  disabled,
+}: {
+  value: RoleScopeValue | undefined
+  onChange: (value: RoleScopeValue) => void
+  branches: ScopeOption[]
+  departments: ScopeOption[]
+  idPrefix: string
+  disabled?: boolean
+}) {
+  const [open, setOpen] = React.useState(false)
+  const current = value ?? EMPTY_ROLE_SCOPE
+  const idOptions =
+    current.scope_type === "branch" ? branches : current.scope_type === "department" ? departments : []
+  const datesInvalid = roleScopeDatesInvalid(current)
+
+  return (
+    <div className="mt-1 text-xs">
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+        aria-controls={`${idPrefix}-scope`}
+        onClick={() => setOpen((next) => !next)}
+        disabled={disabled}
+      >
+        <ChevronDown className={`size-3 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        Reach &amp; dates: <span className="font-medium">{summarizeRoleScope(value)}</span>
+      </button>
+      {open ? (
+        <div id={`${idPrefix}-scope`} className="mt-2 space-y-3 rounded-md border bg-muted/30 p-3">
+          <label className="block space-y-1">
+            <span className="text-muted-foreground">Applies to</span>
+            <select
+              className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+              value={current.scope_type}
+              disabled={disabled}
+              onChange={(event) =>
+                onChange({ ...current, scope_type: event.target.value as ScopeChoice, scope_ids: [] })
+              }
+            >
+              {SCOPE_OPTIONS.map((option) => (
+                <option key={option.value || "default"} value={option.value} title={option.hint}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {idOptions.length > 0 ? (
+            <fieldset className="space-y-1">
+              <legend className="text-muted-foreground">
+                {current.scope_type === "branch" ? "Branches" : "Departments"} (none selected = the
+                member&apos;s own {current.scope_type} access)
+              </legend>
+              <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border bg-background p-2">
+                {idOptions.map((option) => (
+                  <label key={option.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={current.scope_ids.includes(option.id)}
+                      onChange={(event) =>
+                        onChange({
+                          ...current,
+                          scope_ids: event.target.checked
+                            ? [...current.scope_ids, option.id]
+                            : current.scope_ids.filter((id) => id !== option.id),
+                        })
+                      }
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-muted-foreground">Valid from</span>
+              <DateInput
+                value={current.valid_from}
+                onValueChange={(next) => onChange({ ...current, valid_from: next })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-muted-foreground">Valid to</span>
+              <DateInput
+                value={current.valid_to}
+                onValueChange={(next) => onChange({ ...current, valid_to: next })}
+              />
+            </label>
+          </div>
+          {datesInvalid ? (
+            <p className="text-destructive">The end date must be on or after the start date.</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

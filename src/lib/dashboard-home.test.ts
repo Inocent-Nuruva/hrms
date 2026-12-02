@@ -52,71 +52,77 @@ describe("resolveHomeDashboardKind", () => {
     ).toBe("platform")
   })
 
-  it("sends HR Manager to the HR dashboard even with company-dashboard access", () => {
+  it("sends an HR dashboard holder to the HR dashboard even with company-dashboard access", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: ["company_dashboard:read", "dashboards:read"],
-        roleNames: ["HR_MANAGER"],
+        permissionLabels: ["company_dashboard:read", "dashboards:read", "dashboard:hr"],
+        roleNames: ["HR_ADMIN"],
       }),
     ).toBe("hr")
   })
 
-  it("recognizes HR inside longer job-role names", () => {
+  it("ignores role-name text: an HR-sounding custom role without grants is an employee", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "employee",
         permissionLabels: [],
         roleNames: ["Manager - Head of Department - HR Manager"],
       }),
-    ).toBe("hr")
+    ).toBe("employee")
   })
 
   it("uses an explicit HR dashboard grant before the employee fallback", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "employee",
-        permissionLabels: ["hr_dashboards:read"],
+        permissionLabels: ["analytics:dashboards-hr"],
         roleNames: ["COMPANY_USER"],
       }),
     ).toBe("hr")
   })
 
-  it("sends a line manager to the manager dashboard, not management", () => {
+  it("sends a line manager without the company overview to the manager dashboard", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: ["view_manager_dashboard"],
-        roleNames: ["MANAGER"],
+        permissionLabels: ["manager_team:read"],
+        roleNames: ["Custom Team Lead"],
       }),
     ).toBe("manager")
   })
 
-  it("sends management / director roles to the management dashboard", () => {
+  it("sends management dashboard holders to the management dashboard", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: [],
-        roleNames: ["MANAGEMENT"],
+        permissionLabels: ["company_dashboard:read", "dashboard:management"],
+        roleNames: ["VIEWER"],
       }),
     ).toBe("management")
   })
 
-  it("sends company admin to the company overview", () => {
+  it("sends company admin (HR + management dashboards) to the company overview", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: ["company_dashboard:read"],
+        permissionLabels: [
+          "company_dashboard:read",
+          "dashboard:hr",
+          "dashboard:management",
+          "dashboard:manager",
+          "analytics:dashboards-sales-field",
+        ],
         roleNames: ["COMPANY_ADMIN"],
       }),
     ).toBe("company")
   })
 
-  it("uses a specific dashboard grant when the role name is generic", () => {
+  it("uses the sales-field dashboard grant", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: ["sales_field:read"],
+        permissionLabels: ["analytics:dashboards-sales-field"],
         roleNames: ["COMPANY_USER"],
       }),
     ).toBe("sales-field")
@@ -142,11 +148,11 @@ describe("resolveHomeDashboardKind", () => {
     ).toBe("company")
   })
 
-  it("lets an explicit company dashboard assignment override a manager role", () => {
+  it("lets an explicit company dashboard assignment override manager grants", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "admin",
-        permissionLabels: ["company_dashboard:read", "view_manager_dashboard"],
+        permissionLabels: ["company_dashboard:read", "dashboard:manager", "manager_team:read"],
         roleNames: ["MANAGER"],
       }),
     ).toBe("company")
@@ -155,9 +161,9 @@ describe("resolveHomeDashboardKind", () => {
   it("reads role names from the user record and JWT-shaped payload", () => {
     expect(
       readRoleNamesFromUnknown({
-        roles: [{ name: "HR_MANAGER", display_name: "HR Manager" }],
+        roles: [{ name: "HR_ADMIN", display_name: "HR Admin" }],
       }),
-    ).toEqual(["HR_MANAGER"])
+    ).toEqual(["HR_ADMIN"])
   })
 
   it("keeps employees on the self-service home", () => {
@@ -170,22 +176,22 @@ describe("resolveHomeDashboardKind", () => {
     ).toBe("employee")
   })
 
-  it("does not let permission grants replace the employee home dashboard", () => {
+  it("does not let the company overview grant replace the employee home dashboard", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "employee",
-        permissionLabels: ["company_dashboard:read", "view_manager_dashboard", "sales_field:read"],
+        permissionLabels: ["company_dashboard:read", "data_scope:department"],
         roleNames: ["COMPANY_USER"],
       }),
     ).toBe("employee")
   })
 
-  it("still lets role-derived manager identities keep their role home", () => {
+  it("gives employee-shell team leads the manager home from their team grant", () => {
     expect(
       resolveHomeDashboardKind({
         accessMode: "employee",
-        permissionLabels: ["view_manager_dashboard"],
-        roleNames: ["MANAGER"],
+        permissionLabels: ["manager_team:read"],
+        roleNames: ["Anything"],
       }),
     ).toBe("manager")
   })
@@ -196,8 +202,8 @@ describe("canSeeHrLeaveRequestsQueue", () => {
     expect(
       canSeeHrLeaveRequestsQueue({
         accessMode: "admin",
-        permissionLabels: ["leave_requests:read", "leave_requests:approve"],
-        roleNames: ["HR_MANAGER"],
+        permissionLabels: ["leave_requests:read", "leave_requests:approve", "dashboard:hr"],
+        roleNames: ["HR_ADMIN"],
       }),
     ).toBe(true)
   })

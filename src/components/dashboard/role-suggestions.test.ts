@@ -52,12 +52,12 @@ describe("role suggestions", () => {
       catalog,
     )
     expect(available.map((item) => item.id)).toEqual(
-      expect.arrayContaining(["hr-manager", "sales-representative", "employee"]),
+      expect.arrayContaining(["hr-admin", "sales-representative", "employee"]),
     )
   })
 
   it("resolves HR permissions from the catalog and skips hardware access", () => {
-    const hr = ROLE_SUGGESTION_TEMPLATES.find((item) => item.id === "hr-manager")!
+    const hr = ROLE_SUGGESTION_TEMPLATES.find((item) => item.id === "hr-admin")!
     const names = resolveSuggestionPermissions(
       hr,
       catalog.map((item) => item.name),
@@ -77,5 +77,20 @@ describe("role suggestions", () => {
     )
     expect(names).toContain("field_visits:self-service-update")
     expect(names).not.toContain("field_visits:config")
+  })
+
+  it("uses a default reach instead of data_scope permissions", () => {
+    for (const template of ROLE_SUGGESTION_TEMPLATES) {
+      expect(template.include.some((name) => name.startsWith("data_scope:"))).toBe(false)
+      const names = resolveSuggestionPermissions(
+        template,
+        catalog.map((item) => item.name),
+      )
+      expect(names.some((name) => name.startsWith("data_scope:"))).toBe(false)
+    }
+    const byId = (id: string) => ROLE_SUGGESTION_TEMPLATES.find((item) => item.id === id)!
+    expect(byId("employee").defaultScope).toBe("self")
+    expect(byId("hr-admin").defaultScope).toBe("company")
+    expect(byId("manager").defaultScope).toBe("department")
   })
 })

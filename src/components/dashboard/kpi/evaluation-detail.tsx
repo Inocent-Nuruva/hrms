@@ -9,6 +9,7 @@ import { KpiWizardControls, KpiWizardProgress, type KpiEntryMode } from "./kpi-g
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { KPI_PERMISSIONS, kpiCan, mayHoldKpiPermission } from "@/lib/kpi-permissions";
 import { evaluationApi, type Evaluation, type SelfData, type ManagerData } from "@/lib/evaluation-api";
 import { evaluationsEnabled, readKpiToken } from "@/lib/kpi-session";
 import { KpiWorkflowGuidancePanel } from "./kpi-workflow-guidance";
@@ -24,8 +25,8 @@ const blankManager: ManagerData = { competencyRatings: {}, strengths: "", develo
 const display = (value: unknown) => value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value);
 export function EvaluationDetail({ id, personal = false }: { id: number; personal?: boolean }) {
   const actor = useDashboardActor(), token = readKpiToken();
-  const canHr = actor.roleNames.some((r) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(r)) && actor.scope === "company";
-  const canManager = actor.roleNames.some((r) => ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(r));
+  const canHr = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.evaluationHrReview) && actor.scope === "company";
+  const canManager = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.evaluationManagerReview);
   const [row, setRow] = React.useState<Evaluation | null>(null), [self, setSelf] = React.useState<SelfData>(blankSelf), [manager, setManager] = React.useState<ManagerData>(blankManager), [comment, setComment] = React.useState(""), [newManagerId, setNewManagerId] = React.useState(""), [newHrReviewerId, setNewHrReviewerId] = React.useState(""), [busy, setBusy] = React.useState(false), [loading, setLoading] = React.useState(true), [error, setError] = React.useState(""), [notice, setNotice] = React.useState("");
   const [entryMode, setEntryMode] = React.useState<KpiEntryMode>("manual"), [wizardStep, setWizardStep] = React.useState(0);
   const [exceptionStage, setExceptionStage] = React.useState<"self" | "manager" | "hr" | "ack">("self");
@@ -35,7 +36,7 @@ export function EvaluationDetail({ id, personal = false }: { id: number; persona
   }, [token]);
   const loadHrChoices = React.useCallback(async (search: string): Promise<KpiChoice[]> => {
     const result = await listCurrentCompanyUsers(token, { limit: 100, search });
-    return result.rows.filter((user: AdminRecord) => ["COMPANY_ADMIN", "HR_MANAGER"].some((role) => JSON.stringify(user.roles ?? []).includes(role))).map((user: AdminRecord) => ({ id: Number(user.company_user_id ?? user.companyUserId ?? user.id), label: String(user.name ?? user.email ?? `User #${user.id}`) })).filter((choice) => Number.isInteger(choice.id));
+    return result.rows.filter((user: AdminRecord) => mayHoldKpiPermission(user, KPI_PERMISSIONS.evaluationHrReview)).map((user: AdminRecord) => ({ id: Number(user.company_user_id ?? user.companyUserId ?? user.id), label: String(user.name ?? user.email ?? `User #${user.id}`) })).filter((choice) => Number.isInteger(choice.id));
   }, [token]);
   const load = React.useCallback(async () => { if (!token || !evaluationsEnabled) return; const result = await evaluationApi.get(token, id); setRow(result); setSelf({ ...blankSelf, ...(result.selfData ?? {}) } as SelfData); setManager({ ...blankManager, ...(result.managerData ?? {}) } as ManagerData); setLoading(false); }, [token, id]);
   React.useEffect(() => { if (actor.ready) void load().catch((e: unknown) => { setError(e instanceof Error ? e.message : "Unable to load evaluation"); setLoading(false); }); }, [actor.ready, load]);

@@ -12,6 +12,7 @@ import { KpiFluentButton } from "./kpi-fluent-button"
 import { KpiFeedback, KpiPageHeader, KpiStatusBadge } from "./kpi-page-elements"
 import { useRouter } from "next/navigation"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { listBranches, listDepartments, listEmployees, type AdminRecord } from "@/lib/admin-api"
 import { kpiApi, type KpiAssignment, type KpiPeriod } from "@/lib/kpi-api"
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
@@ -24,7 +25,6 @@ import { kpiEmployeeLabel } from "./kpi-employee-label"
 const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
 const selectInput = "w-full min-w-0"
 const button = "rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-const roles = ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER"]
 function errorText(error: unknown) { return error instanceof Error ? error.message : "Request failed" }
 function directoryLabel(row: AdminRecord) {
   if (row.first_name || row.firstName || row.employee_no || row.employeeNo) return kpiEmployeeLabel(row)
@@ -78,7 +78,7 @@ export function ScorecardList() {
     }).catch((e: unknown) => setError(errorText(e))).finally(() => setLoading(false))
   }, [actor.ready])
   if (!scorecardsEnabled) return <p className="p-6">Scorecards are disabled in this environment.</p>
-  const canCreate = actor.roleNames.some((r) => roles.includes(r))
+  const canCreate = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage)
   const selectedScorecard = rows.find((row) => row.id === selectedScorecardId)
   function closeScorecard() {
     setSelectedScorecardId(null)
@@ -152,7 +152,7 @@ export function ScorecardBuilder({ scorecardId }: { scorecardId?: number }) {
     })
     return () => { active = false }
   }, [actor.ready, token])
-  const canEdit = actor.roleNames.some((r) => roles.includes(r))
+  const canEdit = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage)
   const available = assignments.filter((a) => a.status === "active" && a.period?.id === Number(periodId) &&
     (subjectType === "organization" || (a.subjectType === subjectType && a.subjectId === Number(subjectId))) && !items.some((i) => i.assignmentId === a.id))
   const subjects = subjectType === "employee" ? employees : subjectType === "department" ? departments : subjectType === "branch" ? branches : []

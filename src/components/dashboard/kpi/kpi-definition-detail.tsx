@@ -8,6 +8,7 @@ import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { kpiApi, type KpiDefinition, type KpiPeriod, type KpiVersion } from "@/lib/kpi-api"
 import { kpiEnabled, readKpiToken } from "@/lib/kpi-session"
 import { KpiFluentButton } from "./kpi-fluent-button"
@@ -43,9 +44,9 @@ function VersionDetails({ version }: { version: KpiVersion }) {
 
 export function KpiDefinitionDetail({ id, embedded = false, onTitleChange, onAssign }: { id: number; embedded?: boolean; onTitleChange?: (title: string) => void; onAssign?: (definitionId: number) => void }) {
   const actor = useDashboardActor()
-  const canArchive = actor.roleNames?.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(role)) ?? false
-  const canEdit = canArchive || actor.roleNames?.some((role) => ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(role)) || actor.permissionLabels.includes("kpi_definitions:create")
-  const canAssign = actor.roleNames?.some((role) => ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(role)) || actor.permissionLabels.includes("kpi_assignments:create")
+  const canArchive = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer)
+  const canEdit = canArchive || kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage, "kpi_definitions:create")
+  const canAssign = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage, "kpi_assignments:create")
   const [record, setRecord] = React.useState<KpiDefinition | null>(null)
   const [error, setError] = React.useState("")
   const [loading, setLoading] = React.useState(true)

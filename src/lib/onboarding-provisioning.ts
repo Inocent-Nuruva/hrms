@@ -3,6 +3,11 @@ import type {
   OnboardingAttendanceMode,
   OnboardingProvisioning,
 } from "@/lib/admin-api"
+import {
+  buildRoleScopesPayload,
+  roleScopeDatesInvalid,
+  type RoleScopeValue,
+} from "@/components/dashboard/role-scope-fields"
 
 export type OnboardingShiftAssignmentDraft = {
   shiftId: string
@@ -38,6 +43,8 @@ export type OnboardingDeviceAssignmentDraft = {
 
 export type OnboardingProvisioningDraft = {
   roleIds: number[]
+  /** Reach and dates per picked role (absent = role default). */
+  roleScopes?: Record<number, RoleScopeValue | undefined>
   branchAccessIds: number[]
   attendanceMode: "" | OnboardingAttendanceMode
   attendancePolicyId: string
@@ -101,6 +108,12 @@ export function buildOnboardingProvisioningPayload(
 
   if (normalizedRoleIds.length > 0) {
     provisioning.role_ids = normalizedRoleIds
+    const scopes = draft.roleScopes ?? {}
+    if (normalizedRoleIds.some((roleId) => roleScopeDatesInvalid(scopes[roleId]))) {
+      return { error: "A role's valid-to date must be on or after its valid-from date." }
+    }
+    const roleScopes = buildRoleScopesPayload(normalizedRoleIds, scopes)
+    if (roleScopes) provisioning.role_scopes = roleScopes
   }
 
   if (normalizedBranchAccessIds.length > 0) {

@@ -49,7 +49,7 @@ describe("dashboard access snapshots", () => {
 
     publishDashboardActorSnapshot({
       permissionLabels: ["employees:read"],
-      roleNames: ["HR_MANAGER"],
+      roleNames: ["HR_ADMIN"],
       scope: "company",
       accessMode: "admin",
       isAdmin: true,
@@ -64,7 +64,7 @@ describe("dashboard access snapshots", () => {
 
     publishDashboardActorSnapshot({
       permissionLabels: ["employees:read", "payroll:read"],
-      roleNames: ["HR_MANAGER"],
+      roleNames: ["HR_ADMIN"],
       scope: "company",
       accessMode: "admin",
       isAdmin: true,
@@ -88,7 +88,7 @@ describe("dashboard access snapshots", () => {
 
     publishDashboardActorSnapshot({
       permissionLabels: [],
-      roleNames: ["HR_MANAGER"],
+      roleNames: ["HR_ADMIN"],
       scope: "company",
       accessMode: "admin",
       isAdmin: true,

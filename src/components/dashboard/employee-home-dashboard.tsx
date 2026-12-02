@@ -2293,14 +2293,10 @@ export function EmployeeDashboardView({
     ? formatDate(probationEndDateRaw)
     : "—"
 
-  const roleLooksManager = (dashboardData.user.roles ?? []).some((role) => {
-    const name = `${role.name ?? ""} ${role.display_name ?? ""}`.toLowerCase()
-    return (
-      name.includes("manager") ||
-      name.includes("supervisor") ||
-      name.includes("team lead") ||
-      name.includes("team_lead")
-    )
+  // Team leads are recognised by their team grants, not by role-name text.
+  const roleLooksManager = hasPermission(actor.permissionLabels, {
+    permissions: ["manager_team:read", "leave_requests:approve"],
+    mode: "any",
   })
   const isManager =
     readBooleanValue(employeeRecord, ["is_manager", "isManager", "is_managerial", "isManagerial"]) ??

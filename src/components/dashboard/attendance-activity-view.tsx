@@ -5949,7 +5949,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
         {activeSection === "unmatched-logs" ? (
           <>
-          {actor.roleNames?.some((role) => role.toUpperCase() === "COMPANY_ADMIN") && actor.permissionLabels.includes("companies:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
+          {actor.permissionLabels.includes("attendance_processing:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
           <TableBlock
             rows={rows}
             section={activeSection}
@@ -5969,7 +5969,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
         {activeSection === "recalculation-jobs" ? (
           <div>
-            {actor.roleNames?.some((role) => role.toUpperCase() === "COMPANY_ADMIN") && actor.permissionLabels.includes("companies:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
+            {actor.permissionLabels.includes("attendance_processing:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
             <TableBlock
               rows={opsRows}
               section={activeSection}

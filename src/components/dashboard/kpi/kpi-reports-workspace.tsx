@@ -9,6 +9,7 @@ import { AppDrawer } from "@/components/ui/app-drawer";
 import { KpiWizardControls, KpiWizardProgress, type KpiEntryMode } from "./kpi-guided-flow";
 import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions";
 import { readKpiToken, reportsEnabled } from "@/lib/kpi-session";
 import { kpiReportApi, type KpiReportDocument, type KpiReportKind } from "@/lib/kpi-report-api";
 import { kpiAnalyticsApi } from "@/lib/kpi-analytics-api";
@@ -26,10 +27,9 @@ export function personalReportPeriods(assignments: KpiAssignment[]): KpiPeriod[]
 
 export function KpiReportsWorkspace({ personal = false, embedded = false }: { personal?: boolean; embedded?: boolean }) {
   const actor = useDashboardActor();
-  const roles = actor.roleNames ?? [];
-  const admin = roles.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(role));
-  const executive = roles.includes("MANAGEMENT") && !admin;
-  const manager = roles.some((role) => ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(role));
+  const admin = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer);
+  const manager = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage);
+  const executive = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read) && !admin && !manager;
   const [kind, setKind] = React.useState<KpiReportKind>(personal ? "individual" : "hr");
   const [periodId, setPeriodId] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState("");

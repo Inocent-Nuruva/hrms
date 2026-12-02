@@ -134,7 +134,7 @@ describe("roles and permissions admin API helpers", () => {
           users: [{ id: 99, name: "Not a role" }],
           roles: [
             { id: 1, name: "COMPANY_ADMIN", display_name: "Company Admin" },
-            { id: 2, name: "HR_MANAGER", display_name: "HR Manager" },
+            { id: 2, name: "HR_ADMIN", display_name: "HR Admin" },
           ],
         },
       }),
@@ -152,7 +152,7 @@ describe("roles and permissions admin API helpers", () => {
       "http://localhost:8888/api/roles",
       expect.objectContaining({ method: "GET" }),
     )
-    expect(result.rows.map((row) => row.name)).toEqual(["HR_MANAGER"])
+    expect(result.rows.map((row) => row.name)).toEqual(["HR_ADMIN"])
     expect(result.total).toBe(1)
   })
 
@@ -327,7 +327,7 @@ describe("roles and permissions admin API helpers", () => {
   it("loads a single role by id", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
-        data: { id: 4, name: "HR_MANAGER", display_name: "HR Manager" },
+        data: { id: 4, name: "HR_ADMIN", display_name: "HR Admin" },
       }),
     )
     vi.stubGlobal("fetch", fetchMock)
@@ -346,7 +346,7 @@ describe("roles and permissions admin API helpers", () => {
     expect(role).toEqual(
       expect.objectContaining({
         id: 4,
-        name: "HR_MANAGER",
+        name: "HR_ADMIN",
       }),
     )
   })

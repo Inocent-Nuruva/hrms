@@ -13,6 +13,7 @@ import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { listBranches, listDepartments, listEmployees, type AdminRecord } from "@/lib/admin-api"
 import { kpiApi, type KpiAssignment, type KpiDefinition, type KpiDefinitionForm, type KpiPeriod, type KpiTemplate } from "@/lib/kpi-api"
 import { kpiEnabled, readKpiToken } from "@/lib/kpi-session"
@@ -136,12 +137,12 @@ function assignmentSubjectName(row: KpiAssignment, labels: Record<string, string
 export function KpiWorkspace({ view = "library" }: { view?: string }) {
   const router = useRouter()
   const actor = useDashboardActor()
-  const canDefine = actor.roleNames?.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(role)) ?? false
-  const legacyCanAssign = actor.roleNames?.some((role) => ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(role)) ?? false
+  const canDefine = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer)
+  const legacyCanAssign = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage)
   const canCreateDefinition = legacyCanAssign || actor.permissionLabels.includes("kpi_definitions:create")
   const canAssign = legacyCanAssign || actor.permissionLabels.includes("kpi_assignments:create")
   const canUpdateAssignment = legacyCanAssign || actor.permissionLabels.includes("kpi_assignments:update")
-  const hasLegacyManagementRole = actor.roleNames?.some((role) => ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER", "MANAGEMENT"].includes(role)) ?? false
+  const hasLegacyManagementRole = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read)
   const canReadAssignments = hasLegacyManagementRole || actor.permissionLabels.includes("kpi_assignments:read")
   const canRead = hasLegacyManagementRole || actor.permissionLabels.includes("kpi_assignments:read") || canCreateDefinition
   const [definitions, setDefinitions] = React.useState<KpiDefinition[]>([])

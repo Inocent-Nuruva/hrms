@@ -12,6 +12,7 @@ import { Add20Regular, ClipboardTask20Regular, Delete16Regular, DocumentBulletLi
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { listBranches, listDepartments, listEmployees, type AdminRecord } from "@/lib/admin-api"
 import { kpiApi, type KpiDefinition, type KpiPeriod } from "@/lib/kpi-api"
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
@@ -56,7 +57,7 @@ export function ScorecardTemplates() {
   const [periodId, setPeriodId] = React.useState("")
   const loadSequence = React.useRef(0)
   const saving = React.useRef(false)
-  const canEdit = actor.roleNames.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(role))
+  const canEdit = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer)
   const publishedPolicies = policies.flatMap((policy) => policy.versions.filter((version) => version.publishedAt).map((version) => ({ id: version.id, label: version.name + " · v" + version.version })))
   const kpiName = (id: number) => definitions.find((row) => row.id === id)?.currentVersion?.name ?? "KPI #" + id
   const loadSubjects = React.useCallback(async (search: string): Promise<KpiChoice[]> => {

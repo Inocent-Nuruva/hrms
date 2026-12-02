@@ -1,7 +1,7 @@
 import { adminRequest } from "@/lib/admin-api"
 
 export type KpiWorkflowStageId = "setup" | "define" | "assign" | "track" | "submit" | "review" | "approve" | "close"
-export type KpiWorkflowStage = { id: KpiWorkflowStageId; name: string; description: string; roles: string[]; next: KpiWorkflowStageId[] }
+export type KpiWorkflowStage = { id: KpiWorkflowStageId; name: string; description: string; permissions: string[]; next: KpiWorkflowStageId[] }
 export type KpiWorkflowAction = { id: string; stage: KpiWorkflowStageId; title: string; description: string; owner: string; href: string; recordId?: number; dueDate?: string | null; blocked?: boolean; reason?: string; resolveHref?: string }
 export type KpiWorkflowRecord = { kind: "definition" | "assignment" | "achievement" | "scorecard" | "evaluation"; id: number; stage: KpiWorkflowStageId; status: string; href: string; owner: string; blockedReason?: string }
 export type KpiWorkflowWaitingStep = { id: string; title: string; status: "complete" | "pending" | "unavailable"; owner: string; explanation: string; reminderKey?: string; reminderBlockedReason?: string; reminderStatus?: "none" | "active" | "closed_unresolved" | "no_recipient" }

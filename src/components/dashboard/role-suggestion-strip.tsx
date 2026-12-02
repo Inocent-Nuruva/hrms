@@ -12,11 +12,11 @@ import { cn } from "@/lib/utils"
 
 const ICONS: Record<string, typeof People20Regular> = {
   employee: People20Regular,
-  "hr-manager": PeopleTeam20Regular,
+  "hr-admin": PeopleTeam20Regular,
   "hr-officer": Briefcase20Regular,
   "sales-representative": Briefcase20Regular,
   "sales-manager": PeopleTeam20Regular,
-  "department-manager": PeopleTeam20Regular,
+  manager: PeopleTeam20Regular,
 }
 
 export function RoleSuggestionStrip({

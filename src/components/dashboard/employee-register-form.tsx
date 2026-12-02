@@ -47,6 +47,14 @@ import {
   type CreateEmployeeResponse,
   type OnboardingAttendanceMode,
 } from "@/lib/admin-api"
+import {
+  readRoleConflicts,
+  RoleConflictList,
+  RoleScopeInline,
+  toScopeOptions,
+  type RoleConflict,
+  type RoleScopeValue,
+} from "@/components/dashboard/role-scope-fields"
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications"
 import { Tabs, TabsContent, TabsContents, TabsList, TabsTrigger } from "@/components/animate-ui/components/animate/tabs"
 import { AppDrawer } from "@/components/ui/app-drawer"
@@ -239,6 +247,7 @@ type OnboardingFormState = {
   plannedCompletionDate: string
   submit: boolean
   roleIds: number[]
+  roleScopes: Record<number, RoleScopeValue | undefined>
   branchAccessIds: number[]
   attendanceMode: "" | OnboardingAttendanceMode
   attendancePolicyId: string
@@ -433,6 +442,7 @@ const EMPTY_ONBOARDING_FORM: OnboardingFormState = {
   plannedCompletionDate: "",
   submit: false,
   roleIds: [],
+  roleScopes: {},
   branchAccessIds: [],
   attendanceMode: "",
   attendancePolicyId: "",
@@ -1347,6 +1357,7 @@ export function EmployeeRegisterForm() {
   const [, setRolesLoading] = React.useState(false)
   const [, setRolesError] = React.useState<string | null>(null)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
+  const [submitConflicts, setSubmitConflicts] = React.useState<RoleConflict[]>([])
   const [employeeNoTouched, setEmployeeNoTouched] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [createdEmployeeResult, setCreatedEmployeeResult] = React.useState<CreateEmployeeResponse | null>(null)
@@ -1706,6 +1717,14 @@ export function EmployeeRegisterForm() {
         }))
         .filter((role) => Number.isFinite(role.id)),
     [roles]
+  )
+  const roleScopeBranchOptions = React.useMemo(
+    () => toScopeOptions(branchRecords as Array<Record<string, unknown>>),
+    [branchRecords]
+  )
+  const roleScopeDepartmentOptions = React.useMemo(
+    () => toScopeOptions(departmentRecords as Array<Record<string, unknown>>),
+    [departmentRecords]
   )
   const currentStepIndex = REGISTER_STEP_ORDER.indexOf(currentStep)
   const visibleRegisterSteps: readonly RegisterStep[] = isInviteMode ? ["details"] : REGISTER_STEP_ORDER
@@ -2779,6 +2798,7 @@ export function EmployeeRegisterForm() {
       return
     }
     setSubmitError(null)
+    setSubmitConflicts([])
 
     const accessToken = resolveAccessTokenFromStorage()
     if (!accessToken) {
@@ -3216,6 +3236,7 @@ export function EmployeeRegisterForm() {
     } catch (errorObject) {
       const message = errorObject instanceof Error ? errorObject.message : "Failed to save employee."
       setSubmitError(message)
+      setSubmitConflicts(readRoleConflicts(errorObject))
       toast.error(message)
     } finally {
       setIsSubmitting(false)
@@ -3405,7 +3426,8 @@ export function EmployeeRegisterForm() {
       ) : null}
       {submitError ? (
         <div role="alert" className="mx-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:mx-6">
-          {submitError}
+          <p>{submitError}</p>
+          <RoleConflictList conflicts={submitConflicts} />
         </div>
       ) : null}
       <div className="min-w-0">
@@ -4048,6 +4070,27 @@ export function EmployeeRegisterForm() {
                             emptyText="No roles available."
                             hint="Optional roles to provision automatically when onboarding completes."
                           />
+                          {onboarding.roleIds.length > 0 ? (
+                            <div className="space-y-2 lg:col-span-2">
+                              <p className="text-xs font-medium text-muted-foreground">Role reach &amp; dates</p>
+                              {onboarding.roleIds.map((roleId) => (
+                                <div key={roleId} className="rounded-md border border-border bg-card px-3 py-2">
+                                  <p className="text-sm font-medium">
+                                    {onboardingRoleOptions.find((option) => option.id === roleId)?.label ?? `Role ${roleId}`}
+                                  </p>
+                                  <RoleScopeInline
+                                    idPrefix={`register-role-${roleId}`}
+                                    value={onboarding.roleScopes[roleId]}
+                                    branches={roleScopeBranchOptions}
+                                    departments={roleScopeDepartmentOptions}
+                                    onChange={(value) =>
+                                      updateOnboardingField("roleScopes", { ...onboarding.roleScopes, [roleId]: value })
+                                    }
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
 
                           <MultiSelectChecklist
                             label="Branch access"

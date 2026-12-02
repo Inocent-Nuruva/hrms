@@ -34,6 +34,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { hasPermission } from "@/lib/dashboard-permissions"
 
 type Queue = "mine" | "manager" | "hr"
 
@@ -63,7 +64,8 @@ function statusLabel(status: unknown) {
 
 export function OvertimeRequestsPanel({ token }: { token: string | null }) {
   const actor = useDashboardActor()
-  const isHr = actor.roleNames.some((role) => ["HR_MANAGER", "HR_OFFICER", "COMPANY_ADMIN"].includes(role.toUpperCase()))
+  // Mirrors the backend guard on GET/POST /overtime-requests/hr/* (leave_requests:approve).
+  const isHr = hasPermission(actor.permissionLabels, "leave_requests:approve")
   const [queue, setQueue] = React.useState<Queue>("mine")
   const [mine, setMine] = React.useState<AdminRecord[]>([])
   const [manager, setManager] = React.useState<AdminRecord[]>([])
@@ -146,7 +148,7 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
     }
   }
 
-  const isManager = actor.roleNames.some((role) => /MANAGER|SUPERVISOR|TEAM_LEAD/i.test(role)) || manager.length > 0 || queue === "manager"
+  const isManager = hasPermission(actor.permissionLabels, "manager_team:read") || manager.length > 0 || queue === "manager"
   const rows = queue === "mine" ? mine : queue === "manager" ? manager : hr
 
   return (

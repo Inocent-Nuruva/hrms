@@ -787,7 +787,6 @@ type LeaveActor = {
   userId: number | null;
   email: string;
   employeeId: number | null;
-  isCompanyAdmin: boolean;
   /** Approvers/HR may cancel any open or approved request (backend: leave_requests:approve). */
   canCancelAny?: boolean;
   /** HR may act in place of an unavailable manager (leave_requests:override). */
@@ -856,21 +855,11 @@ function resolveLeaveActor(
     .trim()
     .toLowerCase();
   const employeeId = readNumber(profile ?? {}, ["employee_id", "employeeId"]);
-  const roleNames = Array.isArray(jwt?.roles)
-    ? jwt!.roles.map((role) => String(role).toLowerCase())
-    : asRecordList(profile?.roles).map((role) =>
-        readString(role, ["name", "display_name"]).toLowerCase(),
-      );
-  const isCompanyAdmin = roleNames.some(
-    (role) => role.includes("company_admin") || role.includes("admin"),
-  );
-
   return {
     membershipId,
     userId,
     email: email === "-" ? "" : email,
     employeeId,
-    isCompanyAdmin,
   };
 }
 
@@ -1067,7 +1056,7 @@ function getLeaveRequestPermissions(
   const canCancel =
     !isTerminal &&
     Boolean(actor) &&
-    (isOwner || Boolean(actor?.isCompanyAdmin) || Boolean(actor?.canCancelAny));
+    (isOwner || Boolean(actor?.canCancelAny));
 
   // HR stepping in for an unavailable manager (backend: hr_override at level 1).
   const canOverride =
@@ -1401,9 +1390,9 @@ export function LeaveManagementView({
   );
   const canAdjustBalances = canPerformPermission(actor.permissionLabels, {
     permissions: [
-      "leave_balances:update",
-      "leave_balances:create",
       "leave_balances:manage",
+      "leave_balances:adjust",
+      "leave_balances:adjust-manually",
     ],
     mode: "any",
   });
