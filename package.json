@@ -58,7 +58,10 @@
     "zod": "^4.4.3"
   },
   "overrides": {
-    "keyborg": "3.498.0"
+    "keyborg": "3.498.0",
+    "engine.io-client": {
+      "ws": "^8.23.1"
+    }
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
