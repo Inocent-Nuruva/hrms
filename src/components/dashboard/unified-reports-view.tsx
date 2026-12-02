@@ -7,6 +7,7 @@ import { ChartMultiple20Regular, DataBarVertical20Regular, DocumentData20Regular
 import ReportsAnalyticsView from "@/components/dashboard/reports-analytics-view"
 import { KpiReportsWorkspace } from "@/components/dashboard/kpi/kpi-reports-workspace"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import {
   ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   hasPermission,
@@ -30,10 +31,7 @@ export function UnifiedReportsView() {
   const selectedTab = requestedTab === "kpi" && kpiAccess ? "kpi" :
     requestedTab === "operations" && operationalAccess ? "operations" :
     operationalAccess ? "operations" : "kpi"
-  const roles = actor.roleNames ?? []
-  const personal = selfOnly || !roles.some((role) =>
-    ["COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER", "MANAGEMENT"].includes(role.toUpperCase()),
-  )
+  const personal = selfOnly || !kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read)
 
   const header = (
     <PageShellHeader

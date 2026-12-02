@@ -85,10 +85,17 @@ describe("tightened dashboard permissions", () => {
         permissions: ["branches:read"],
       }).accessMode,
     ).toBe("employee")
+    // Role names never select the shell; company_dashboard:read does.
     expect(
       buildDashboardActorSnapshotFromSources({
         permissions: ["employees:read"],
-        roles: [{ name: "HR_MANAGER" }],
+        roles: [{ name: "HR_ADMIN" }],
+      }).accessMode,
+    ).toBe("employee")
+    expect(
+      buildDashboardActorSnapshotFromSources({
+        permissions: ["employees:read", "company_dashboard:read"],
+        roles: [{ name: "Custom People Team" }],
       }).accessMode,
     ).toBe("admin")
     expect(
@@ -100,6 +107,12 @@ describe("tightened dashboard permissions", () => {
     expect(
       buildDashboardActorSnapshotFromSources({
         roles: [{ name: "ADMIN" }],
+        permissions: [],
+      }).accessMode,
+    ).toBe("employee")
+    expect(
+      buildDashboardActorSnapshotFromSources({
+        user_type: "OWNER",
         permissions: [],
       }).accessMode,
     ).toBe("admin")
@@ -227,7 +240,7 @@ describe("tightened dashboard permissions", () => {
     expect(
       buildDashboardActorSnapshotFromSources({
         dashboard_type: "employee",
-        roles: [{ name: "HR_MANAGER" }],
+        roles: [{ name: "HR_ADMIN" }],
         permissions: ["company_dashboard:read"],
       }).accessMode,
     ).toBe("admin")

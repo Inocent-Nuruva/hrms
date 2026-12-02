@@ -194,6 +194,20 @@ import {
   type OnboardingTimetableAssignmentDraft,
 } from "@/lib/onboarding-provisioning";
 import {
+  readRoleConflicts,
+  RoleScopeInline,
+  summarizeRoleScope,
+  toScopeOptions,
+} from "@/components/dashboard/role-scope-fields";
+
+/** Appends segregation-of-duties conflicts (409) to an error message. */
+function withRoleConflicts(message: string, error: unknown): string {
+  const conflicts = readRoleConflicts(error)
+    .map((conflict) => conflict.message)
+    .filter(Boolean);
+  return conflicts.length ? `${message} ${conflicts.join(" ")}` : message;
+}
+import {
   filterAssigneesForStep,
   findAssigneeRecord,
   flattenAssigneeRecord,
@@ -1718,7 +1732,12 @@ export function OnboardingView() {
     () => canPerformPermission(actorPermissions, "payroll:profiles-read"),
     [actorPermissions],
   );
-  const canReadJoiningSalary = canReadPayrollProfile;
+  const canReadJoiningSalary = React.useMemo(
+    () =>
+      canReadPayrollProfile ||
+      canPerformPermission(actorPermissions, "employee_salary:read"),
+    [actorPermissions, canReadPayrollProfile],
+  );
   const canReadEmploymentContracts = React.useMemo(
     () =>
       canPerformPermission(
@@ -1736,6 +1755,14 @@ export function OnboardingView() {
     [actorPermissions],
   );
   const canManageJoiningSalary = React.useMemo(
+    () =>
+      canPerformPermission(actorPermissions, {
+        permissions: ["payroll:profiles", "employee_salary:assign"],
+        mode: "any",
+      }),
+    [actorPermissions],
+  );
+  const canManagePayrollProfile = React.useMemo(
     () => canPerformPermission(actorPermissions, "payroll:profiles"),
     [actorPermissions],
   );
@@ -2060,6 +2087,14 @@ export function OnboardingView() {
     [roles],
   );
 
+  const roleScopeBranchOptions = React.useMemo(
+    () => toScopeOptions(branches as Array<Record<string, unknown>>),
+    [branches],
+  );
+  const roleScopeDepartmentOptions = React.useMemo(
+    () => toScopeOptions(departments as Array<Record<string, unknown>>),
+    [departments],
+  );
   const requestBranchAccessOptions = React.useMemo(
     () =>
       branches
@@ -4231,9 +4266,12 @@ export function OnboardingView() {
       await reloadAll(activeTab, true);
     } catch (errorObject) {
       const message =
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Failed to create onboarding request.";
+        withRoleConflicts(
+          errorObject instanceof Error
+            ? errorObject.message
+            : "Failed to create onboarding request.",
+          errorObject,
+        );
       setError(message);
       showErrorAlert(message);
     } finally {
@@ -4386,10 +4424,12 @@ export function OnboardingView() {
         });
       }
     } catch (errorObject) {
-      const message =
+      const message = withRoleConflicts(
         errorObject instanceof Error
           ? errorObject.message
-          : `Failed to ${action} request.`;
+          : `Failed to ${action} request.`,
+        errorObject,
+      );
       setError(message);
       showErrorAlert(message);
     } finally {
@@ -4597,14 +4637,25 @@ export function OnboardingView() {
       rawProvisioning: provisioning,
       roleLabels:
         roleIds.length > 0
-          ? roleIds.map((id) =>
-              resolveProvisioningLabel(
+          ? roleIds.map((id) => {
+              const label = resolveProvisioningLabel(
                 roles,
                 id,
                 ["id", "role_id"],
                 ["display_name", "name", "title"],
-              ),
-            )
+              );
+              const scope = Array.isArray(provisioning?.role_scopes)
+                ? provisioning.role_scopes.find((entry) => entry?.role_id === id)
+                : undefined;
+              return scope
+                ? `${label} (${summarizeRoleScope({
+                    scope_type: scope.scope_type ?? "",
+                    scope_ids: scope.scope_ids ?? [],
+                    valid_from: scope.valid_from ?? "",
+                    valid_to: scope.valid_to ?? "",
+                  })})`
+                : label;
+            })
           : [],
       branchAccessLabels:
         branchAccessIds.length > 0
@@ -7417,6 +7468,40 @@ export function OnboardingView() {
                                 }
                                 emptyText="No roles available."
                               />
+                              {requestProvisioning.roleIds.length > 0 ? (
+                                <div className="space-y-2 sm:col-span-2">
+                                  {requestProvisioning.roleIds.map((roleId) => (
+                                    <div
+                                      key={roleId}
+                                      className="rounded-md border px-3 py-2"
+                                    >
+                                      <p className="text-sm font-medium">
+                                        {requestRoleOptions.find(
+                                          (option) => option.id === roleId,
+                                        )?.label ?? `Role ${roleId}`}
+                                      </p>
+                                      <RoleScopeInline
+                                        idPrefix={`onboarding-role-${roleId}`}
+                                        value={
+                                          requestProvisioning.roleScopes?.[roleId]
+                                        }
+                                        branches={roleScopeBranchOptions}
+                                        departments={roleScopeDepartmentOptions}
+                                        onChange={(value) =>
+                                          updateRequestProvisioningField(
+                                            "roleScopes",
+                                            {
+                                              ...(requestProvisioning.roleScopes ??
+                                                {}),
+                                              [roleId]: value,
+                                            },
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null}
                               <MultiSelectChecklist
                                 compact
                                 label="Branch access (where they can work)"
@@ -10458,7 +10543,7 @@ export function OnboardingView() {
                   ["employee_no"],
                   "",
                 )}
-                canEdit={canManageJoiningSalary}
+                canEdit={canManagePayrollProfile}
                 onClose={() => setPayrollDrawerOpen(false)}
                 onChanged={() => {
                   if (selectedRequestRow)

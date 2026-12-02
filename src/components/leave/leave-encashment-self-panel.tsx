@@ -25,7 +25,17 @@ const typeName = (row: AdminRecord) => {
  * request and cancel it while pending. The backend enforces the policy
  * (encashment enabled, maximum days, minimum balance kept, approval).
  */
-export function LeaveEncashmentSelfPanel({ token, balances }: { token: string | null; balances: AdminRecord[] }) {
+export function LeaveEncashmentSelfPanel({
+  token,
+  balances,
+  requestsEnabled,
+  eligibleLeaveTypeIds,
+}: {
+  token: string | null
+  balances: AdminRecord[]
+  requestsEnabled: boolean
+  eligibleLeaveTypeIds: number[]
+}) {
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [balanceKey, setBalanceKey] = React.useState("")
   const [days, setDays] = React.useState("")
@@ -35,14 +45,19 @@ export function LeaveEncashmentSelfPanel({ token, balances }: { token: string | 
   const options = React.useMemo(
     () =>
       balances
-        .filter((b) => b.leave_type_id != null && b.fiscal_year != null)
+        .filter((b) =>
+          b.leave_type_id != null &&
+          b.fiscal_year != null &&
+          eligibleLeaveTypeIds.includes(Number(b.leave_type_id)) &&
+          Number(b.available_days ?? b.available ?? 0) > 0,
+        )
         .map((b) => ({
           key: `${String(b.leave_type_id)}:${String(b.fiscal_year)}`,
           leaveTypeId: Number(b.leave_type_id),
           fiscalYear: String(b.fiscal_year),
           label: `${typeName(b)} · ${String(b.fiscal_year)} · ${text(b.available_days ?? b.available)} days available`,
         })),
-    [balances],
+    [balances, eligibleLeaveTypeIds],
   )
 
   const load = React.useCallback(async () => {
@@ -94,15 +109,17 @@ export function LeaveEncashmentSelfPanel({ token, balances }: { token: string | 
     }
   }
 
-  if (!options.length && !rows.length) return null
+  if ((!requestsEnabled || !options.length) && !rows.length) return null
 
   return (
     <section className="rounded-lg border border-border bg-card p-4">
-      <h3 className="text-sm font-semibold">Encash leave</h3>
-      <p className="mb-3 text-xs text-muted-foreground">
-        Ask to be paid for unused leave days. Only leave types whose policy allows encashment are accepted; approved requests are paid through payroll.
-      </p>
-      {options.length ? (
+      <h3 className="text-sm font-semibold">{requestsEnabled ? "Encash leave" : "Leave encashment history"}</h3>
+      {requestsEnabled ? (
+        <p className="mb-3 text-xs text-muted-foreground">
+          Ask to be paid for unused leave days. Only leave types whose policy allows encashment are accepted; approved requests are paid through payroll.
+        </p>
+      ) : null}
+      {requestsEnabled && options.length ? (
         <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr_2fr_auto]">
           <FluentSelect
             ariaLabel="Leave balance"

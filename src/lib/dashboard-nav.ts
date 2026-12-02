@@ -1,4 +1,5 @@
 import { kpiEnabled } from "@/lib/kpi-session"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 
 export function mergeUniqueNavItems<T extends { url?: string; title: string }>(
   ...groups: T[][]
@@ -21,21 +22,13 @@ function normalizeDashboardPath(url: string) {
   return path.endsWith("/") && path.length > 1 ? path.slice(0, -1) : path
 }
 
-const KPI_READ_ROLES = new Set([
-  "COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER", "MANAGEMENT",
-])
-const KPI_WRITE_ROLES = new Set([
-  "COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER",
-])
-const KPI_ADMIN_ROLES = new Set(["COMPANY_ADMIN", "HR_MANAGER"])
-const KPI_PERSONAL_ROLES = new Set([
-  "EMPLOYEE", "COMPANY_ADMIN", "HR_MANAGER", "DEPARTMENT_MANAGER", "BRANCH_MANAGER",
-])
-
-/** Navigation only. KPI API guards and record scope remain authoritative. */
+/**
+ * Navigation only. KPI API guards and record scope remain authoritative.
+ * Gated by KPI permissions; role names are not used (decision D8).
+ */
 export function canShowKpiNavigationRoute(
   url: string,
-  roleNames: string[],
+  _roleNames: string[],
   scope: "platform" | "company" | null | undefined,
   permissionLabels: string[] = [],
 ) {
@@ -46,26 +39,25 @@ export function canShowKpiNavigationRoute(
   }
   if (!kpiEnabled) return false
   if (scope !== "company") return false
-  const roles = new Set(roleNames.map((role) => role.trim().toUpperCase()))
-  const hasAny = (allowed: Set<string>) => [...roles].some((role) => allowed.has(role))
+  const can = (...permissions: string[]) => kpiCan(permissionLabels, ...permissions)
   const canReadAssignments = permissionLabels.includes("kpi_assignments:read")
   const canCreateDefinitions = permissionLabels.includes("kpi_definitions:create")
   const canManageAssignments = permissionLabels.includes("kpi_assignments:create") || permissionLabels.includes("kpi_assignments:update") || permissionLabels.includes("kpi_targets:revise")
-  if (path === "/dashboard/me/kpi/reports") return roles.has("EMPLOYEE")
-  if (path.startsWith("/dashboard/me/")) return hasAny(KPI_PERSONAL_ROLES)
-  if (path === "/dashboard/kpi/create") return hasAny(KPI_WRITE_ROLES) || canCreateDefinitions
+  if (path === "/dashboard/me/kpi/reports") return can(KPI_PERMISSIONS.selfService)
+  if (path.startsWith("/dashboard/me/")) return can(KPI_PERMISSIONS.selfService, KPI_PERMISSIONS.manage)
+  if (path === "/dashboard/kpi/create") return can(KPI_PERMISSIONS.manage) || canCreateDefinitions
   if (path === "/dashboard/kpi/periods" ||
       path === "/dashboard/kpi/templates" ||
       path.startsWith("/dashboard/kpi/evaluation-cycles") ||
       path.startsWith("/dashboard/kpi/evaluation-templates") ||
       path.startsWith("/dashboard/kpi/scoring-policies") ||
-      path.startsWith("/dashboard/kpi/scorecard-templates")) return hasAny(KPI_ADMIN_ROLES)
-  if (path.startsWith("/dashboard/kpi/assignments") || path.startsWith("/dashboard/kpi/targets")) return hasAny(KPI_WRITE_ROLES) || canReadAssignments || canManageAssignments
+      path.startsWith("/dashboard/kpi/scorecard-templates")) return can(KPI_PERMISSIONS.administer)
+  if (path.startsWith("/dashboard/kpi/assignments") || path.startsWith("/dashboard/kpi/targets")) return can(KPI_PERMISSIONS.manage) || canReadAssignments || canManageAssignments
   if (path.startsWith("/dashboard/kpi/reviews") ||
       path.startsWith("/dashboard/kpi/evaluations") ||
       path.startsWith("/dashboard/kpi/scorecards/new") ||
-      /\/dashboard\/kpi\/scorecards\/[^/]+\/edit(?:\/|$)/.test(path)) return hasAny(KPI_WRITE_ROLES)
-  return hasAny(KPI_READ_ROLES) || (path === "/dashboard/kpi" && (canReadAssignments || canCreateDefinitions))
+      /\/dashboard\/kpi\/scorecards\/[^/]+\/edit(?:\/|$)/.test(path)) return can(KPI_PERMISSIONS.manage)
+  return can(KPI_PERMISSIONS.read) || (path === "/dashboard/kpi" && (canReadAssignments || canCreateDefinitions))
 }
 
 const PERSONAL_ATTENDANCE_ROUTES = new Set([

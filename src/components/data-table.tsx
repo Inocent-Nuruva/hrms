@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { RoleAssignmentDrawer } from "@/components/dashboard/role-assignment-drawer";
 import {
   PageShell,
   PageShellBody,
@@ -132,6 +133,47 @@ interface BasicEntityForm {
   name: string;
   display_name: string;
   description: string;
+  /** Roles only: default reach (`default_scope_type`); empty = none. */
+  default_scope_type?: string;
+}
+
+const ROLE_REACH_OPTIONS = [
+  { value: "self", label: "Own records" },
+  { value: "team", label: "Reporting line" },
+  { value: "department", label: "Departments" },
+  { value: "branch", label: "Branches" },
+  { value: "company", label: "Whole company" },
+] as const;
+
+function RoleReachSelect({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next ?? "")}
+      disabled={disabled}
+    >
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder="Not set" />
+      </SelectTrigger>
+      <SelectContent>
+        {ROLE_REACH_OPTIONS.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 
 interface CompanyForm {
@@ -814,6 +856,7 @@ type AccessControlTableRow = AdminRecord & {
 
 function readEmbeddedRoleUserCount(row: AdminRecord): number | null {
   for (const key of [
+    "holders_count",
     "users_count",
     "user_count",
     "usersCount",
@@ -954,6 +997,7 @@ function toEntityForm(row: AdminRecord): BasicEntityForm {
     name: readRecordString(row, ["name"]),
     display_name: readRecordString(row, ["display_name", "displayName"]),
     description: readRecordString(row, ["description"]),
+    default_scope_type: readRecordString(row, ["default_scope_type"]),
   };
 }
 
@@ -1057,6 +1101,10 @@ export function DataTable({
     React.useState<ResolvedRoleSuggestion | null>(null);
   const [companyForm, setCompanyForm] =
     React.useState<CompanyForm>(EMPTY_COMPANY_FORM);
+  const [scopeTarget, setScopeTarget] = React.useState<{
+    userId: number;
+    name: string;
+  } | null>(null);
   const [editingEntity, setEditingEntity] = React.useState<{
     resource: EntityResource;
     /** Platform-level system role: read-only for company admins. */
@@ -1147,6 +1195,14 @@ export function DataTable({
       ),
     [permissions, pickerPermissions],
   );
+  // Reach is set as the role's default reach, never granted as a permission.
+  const rolePermissionOptions = React.useMemo(
+    () =>
+      permissionOptions.filter(
+        (option) => !option.name.startsWith("data_scope:"),
+      ),
+    [permissionOptions],
+  );
   const roleSuggestions = React.useMemo(
     () =>
       activeResource === "roles"
@@ -1204,7 +1260,13 @@ export function DataTable({
         key: readRecordString(row, ["name"]) || "—",
         module: "Role",
         description: readRecordString(row, ["description"]) || "—",
-        type: isSystemGenerated(row) ? "System" : "Custom",
+        // Retired by the role restructure; kept until no one holds it.
+        type:
+          row.is_deprecated === true
+            ? "Deprecated"
+            : isSystemGenerated(row)
+              ? "System"
+              : "Custom",
         permissions_count: rolePermissionNamesFromRecord(row).length,
         users_count: embeddedUsers ?? undefined,
         __source: row,
@@ -1281,6 +1343,7 @@ export function DataTable({
         name: slugifyRoleKey(`${suggestion.displayName} custom`),
         display_name: `${suggestion.displayName} (custom)`,
         description: suggestion.description,
+        default_scope_type: suggestion.defaultScope,
       });
       setRolePermissionNames(
         canonicalizePermissionNames(
@@ -1329,7 +1392,9 @@ export function DataTable({
       editingEntityForm.name !== initialEditingEntityForm.name ||
       editingEntityForm.display_name !==
         initialEditingEntityForm.display_name ||
-      editingEntityForm.description !== initialEditingEntityForm.description
+      editingEntityForm.description !== initialEditingEntityForm.description ||
+      (editingEntityForm.default_scope_type ?? "") !==
+        (initialEditingEntityForm.default_scope_type ?? "")
     );
   }, [
     editingEntity,
@@ -1426,6 +1491,9 @@ export function DataTable({
           name: roleForm.name.trim(),
           display_name: roleForm.display_name.trim(),
           description: roleForm.description.trim(),
+          ...(roleForm.default_scope_type
+            ? { default_scope_type: roleForm.default_scope_type }
+            : {}),
           permission_ids: canUsePermissionCatalog
             ? permissionIdsFromSelection(rolePermissionNames)
             : [],
@@ -1535,6 +1603,11 @@ export function DataTable({
         name: editingEntityForm.name.trim(),
         display_name: editingEntityForm.display_name.trim(),
         description: editingEntityForm.description.trim(),
+        ...(editingEntity.resource === "roles" &&
+        (editingEntityForm.default_scope_type ?? "") !==
+          (initialEditingEntityForm.default_scope_type ?? "")
+          ? { default_scope_type: editingEntityForm.default_scope_type || null }
+          : {}),
       });
       setEditingEntity(null);
       setInitialEditingEntityForm(EMPTY_ENTITY_FORM);
@@ -1726,11 +1799,19 @@ export function DataTable({
           label: "Type",
           defaultWidth: 100,
           sortable: true,
-          render: (row) => (
-            <span className="text-sm text-slate-700 dark:text-slate-300">
-              {row.type}
-            </span>
-          ),
+          render: (row) =>
+            row.type === "Deprecated" ? (
+              <span
+                className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                title="Retired role: move its holders to the replacement role"
+              >
+                Deprecated
+              </span>
+            ) : (
+              <span className="text-sm text-slate-700 dark:text-slate-300">
+                {row.type}
+              </span>
+            ),
         },
         actionsColumn,
       ];
@@ -2683,6 +2764,26 @@ export function DataTable({
                   placeholder="What this is for"
                 />
               </div>
+              {isCreatingRole ? (
+                <div className="space-y-1">
+                  <Label htmlFor="create-role-reach" className="text-xs">
+                    Default reach
+                  </Label>
+                  <RoleReachSelect
+                    id="create-role-reach"
+                    value={roleForm.default_scope_type ?? ""}
+                    onChange={(value) =>
+                      setRoleForm((prev) => ({
+                        ...prev,
+                        default_scope_type: value,
+                      }))
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Whose records people with this role can see. An assignment can narrow or widen it.
+                  </p>
+                </div>
+              ) : null}
               {isCreatingRole && canUsePermissionCatalog ? (
                 <div className="space-y-1.5">
                   <Label className="text-xs">
@@ -2703,7 +2804,7 @@ export function DataTable({
                       compact
                       loading={pickerPermissionsLoading}
                       reviewSelected={Boolean(activeRoleSuggestion)}
-                      options={permissionOptions}
+                      options={rolePermissionOptions}
                       selectedNames={rolePermissionNames}
                       onChange={setRolePermissionNames}
                     />
@@ -4032,6 +4133,24 @@ export function DataTable({
                         }
                       />
                     </div>
+                    {editingEntity?.resource === "roles" ? (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="entity-default-reach">Default reach</Label>
+                        <RoleReachSelect
+                          id="entity-default-reach"
+                          value={editingEntityForm.default_scope_type ?? ""}
+                          onChange={(value) =>
+                            setEditingEntityForm((prev) => ({
+                              ...prev,
+                              default_scope_type: value,
+                            }))
+                          }
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Whose records people with this role can see. An assignment can narrow or widen it.
+                        </p>
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -4201,6 +4320,25 @@ export function DataTable({
                               {user.email}
                             </p>
                           </div>
+                          {canManageAssignments &&
+                          editingEntity?.resource === "roles" &&
+                          user.userId ? (
+                            <button
+                              type="button"
+                              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                              title={`Reach and dates for ${user.name}`}
+                              aria-label={`Reach and dates for ${user.name}`}
+                              disabled={membersBusy}
+                              onClick={() =>
+                                setScopeTarget({
+                                  userId: Number(user.userId),
+                                  name: user.name,
+                                })
+                              }
+                            >
+                              <ShieldCheckIcon className="size-3.5" />
+                            </button>
+                          ) : null}
                           {canManageAssignments ? (
                             <button
                               type="button"
@@ -4236,7 +4374,7 @@ export function DataTable({
                 ) : canUpdateResource || editingEntity?.systemRole ? (
                   <PermissionPicker
                     loading={pickerPermissionsLoading}
-                    options={permissionOptions}
+                    options={rolePermissionOptions}
                     selectedNames={displayedRolePermissionNames}
                     onChange={handleRolePermissionsChange}
                     selectionDisabled={membersBusy || !!editingEntity?.systemRole}
@@ -4246,7 +4384,7 @@ export function DataTable({
                 ) : (
                   <div className="min-h-0 flex-1 overflow-y-auto">
                     <MicrosoftPermissionList
-                      options={permissionOptions}
+                      options={rolePermissionOptions}
                       selectedNames={displayedRolePermissionNames}
                       emptyLabel="No permissions are included in this role yet."
                     />
@@ -4257,6 +4395,21 @@ export function DataTable({
           </div>
 
       </AppDrawer>
+
+      {token && editingEntity?.resource === "roles" && scopeTarget ? (
+        <RoleAssignmentDrawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setScopeTarget(null);
+          }}
+          token={token}
+          userId={scopeTarget.userId}
+          roleId={Number(editingEntity.id)}
+          roleLabel={String(editingEntity.label ?? "Role")}
+          memberLabel={scopeTarget.name}
+          onSaved={() => setMembersRefreshKey((key) => key + 1)}
+        />
+      ) : null}
 
       <AlertDialog
         open={Boolean(revokeConfirm)}

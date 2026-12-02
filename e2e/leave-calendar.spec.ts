@@ -149,6 +149,7 @@ test("offers Request in the employee's own Encash leave panel", async ({ page })
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) json = { ...user, data: user }
     if (path === "/api/employees/me") json = { data: employee }
     if (path === "/api/me/leave/balances") json = { data: [{ employee_id: employee.id, leave_balances: [{ id: 9, fiscal_year: "2031", leave_type_id: 4, leave_type_name: "Annual", available_days: 5 }] }] }
+    if (path === "/api/me/leave/policies") json = [{ leave_type_id: 4, leave_type_name: "Annual", policy: { encashment_enabled: true } }]
     if (path === "/api/leave/comp-off/eligibility") json = { types: [], convertible_overtime: [] }
     if (path === "/api/me/leave/accrual" || path === "/api/leave/encashments/me") json = []
     await route.fulfill({ json })
@@ -162,4 +163,24 @@ test("offers Request in the employee's own Encash leave panel", async ({ page })
   const request = page.waitForRequest(req => new URL(req.url()).pathname === "/api/leave/encashments" && req.method() === "POST")
   await panel.getByRole("button", { name: "Request", exact: true }).click()
   expect((await request).postDataJSON()).toEqual({ leave_type_id: 4, fiscal_year: "2031", requested_days: 2, reason: "Test encashment" })
+})
+
+test("hides encashment requests when the employee's policy does not allow them", async ({ page }) => {
+  const user = await installDashboardFixture(page, "employee", [])
+  const employee = { id: 19, user_id: user.id, employee_no: "DEMO-19" }
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname
+    let json: unknown = { data: [] }
+    if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) json = { ...user, data: user }
+    if (path === "/api/employees/me") json = { data: employee }
+    if (path === "/api/me/leave/balances") json = { data: [{ employee_id: employee.id, leave_balances: [{ id: 9, fiscal_year: "2031", leave_type_id: 4, leave_type_name: "Annual", available_days: 5 }] }] }
+    if (path === "/api/me/leave/policies") json = [{ leave_type_id: 4, leave_type_name: "Annual", policy: { encashment_enabled: false } }]
+    if (path === "/api/leave/comp-off/eligibility") json = { types: [], convertible_overtime: [] }
+    if (path === "/api/me/leave/accrual" || path === "/api/leave/encashments/me") json = []
+    await route.fulfill({ json })
+  })
+  await page.goto("/dashboard/me/leave/balances")
+  await expect(page.getByRole("heading", { name: "My leave balances" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Encash leave" })).toHaveCount(0)
+  await expect(page.getByLabel("Days to encash")).toHaveCount(0)
 })

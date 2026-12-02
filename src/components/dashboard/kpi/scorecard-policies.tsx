@@ -20,6 +20,7 @@ import { Add16Regular, Calculator20Regular, Delete16Regular, Info20Regular } fro
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session"
 import { scorecardApi, type RatingBand, type ScoringConfig, type ScoringPolicy } from "@/lib/scorecard-api"
 import { KpiFluentSelect } from "./kpi-fluent-fields"
@@ -107,7 +108,7 @@ export function ScorecardPolicies() {
   }, [token])
   React.useEffect(() => { if (actor.ready) void load() }, [actor.ready, load])
 
-  const canEdit = actor.roleNames.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(role))
+  const canEdit = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer)
   function reset() {
     setEditing(null); setCode(""); setName(""); setMethod("weighted")
     setConfig({ ...initialConfig, qualitativeRubric: [] }); setBands(initialBands.map((band) => ({ ...band })))

@@ -10,6 +10,7 @@ import type { PageStat } from "@/components/ui/page-header";
 import { CalendarClock20Regular, ClipboardTextLtr20Regular, PersonStar20Regular } from "@fluentui/react-icons";
 import { KpiModeSelector, KpiWizardControls, KpiWizardProgress, type KpiEntryMode } from "./kpi-guided-flow";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { KPI_PERMISSIONS, kpiCan, mayHoldKpiPermission } from "@/lib/kpi-permissions";
 import { evaluationApi, type Evaluation, type EvaluationCycle, type EvaluationTemplate } from "@/lib/evaluation-api";
 import { kpiApi, type KpiPeriod } from "@/lib/kpi-api";
 import { listCurrentCompanyUsers, listEmployees, type AdminRecord } from "@/lib/admin-api";
@@ -32,7 +33,7 @@ function employeeChoices(rows: AdminRecord[]): KpiChoice[] {
 }
 function useEvaluationAccess() {
   const actor = useDashboardActor();
-  return { actor, token: readKpiToken(), canHr: actor.roleNames.some((r) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(r)) && actor.scope === "company", canManager: actor.roleNames.some((r) => ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(r)) };
+  return { actor, token: readKpiToken(), canHr: kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer) && actor.scope === "company", canManager: kpiCan(actor.permissionLabels, KPI_PERMISSIONS.evaluationManagerReview) };
 }
 function Frame({ children, title, description, back, personal = false, icon, stats }: { children: React.ReactNode; title: string; description: string; back?: string; personal?: boolean; icon?: React.ComponentType<{ className?: string }>; stats?: PageStat[] }) {
   return <KpiPage personal={personal} title={title} description={description} icon={icon} stats={stats} back={back ? { href: back, label: "My KPIs" } : undefined}>
@@ -133,10 +134,7 @@ export function EvaluationCycles() {
   }, [token]);
   const loadReviewerChoices = React.useCallback(async (search: string): Promise<KpiChoice[]> => {
     const result = await listCurrentCompanyUsers(token, { limit: 100, search: search || undefined });
-    return result.rows.filter((row) => {
-      const roles = Array.isArray(row.roles) ? row.roles as AdminRecord[] : [];
-      return roles.some((role) => ["COMPANY_ADMIN", "HR_MANAGER"].includes(String(role.name)));
-    }).map((row) => ({
+    return result.rows.filter((row) => mayHoldKpiPermission(row, KPI_PERMISSIONS.evaluationHrReview)).map((row) => ({
       id: Number(row.company_user_id),
       label: personName(row),
     })).filter((row) => Number.isInteger(row.id) && row.id > 0);

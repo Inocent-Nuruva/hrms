@@ -25,6 +25,7 @@ import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { RoleAssignmentDrawer } from "@/components/dashboard/role-assignment-drawer";
 import { IconBadge } from "@/components/ui/icon-badge";
 import {
   PageShell,
@@ -531,6 +532,11 @@ function collectAssignmentIds(row: AdminRecord, keys: string[]) {
   return Array.from(ids);
 }
 
+/** Roles retired by the role restructure are marked "(deprecated)" by the migration. */
+function isDeprecatedRole(role: AdminRecord) {
+  return /\(deprecated\)\s*$/i.test(readString(role, ["display_name"]));
+}
+
 function memberRoleIds(row: AdminRecord) {
   const user = nestedAdminRecord(row, "user");
   const companyUser = nestedAdminRecord(row, "company_user");
@@ -646,6 +652,11 @@ export function CompaniesView() {
     null,
   );
   const [grantSearch, setGrantSearch] = React.useState("");
+  const [scopeTarget, setScopeTarget] = React.useState<{
+    userId: number;
+    roleId: number;
+    roleLabel: string;
+  } | null>(null);
   const [editingMemberRoleIds, setEditingMemberRoleIds] = React.useState<
     string[]
   >([]);
@@ -2069,6 +2080,15 @@ export function CompaniesView() {
                       const id = readNumber(role, ["id"]);
                       if (id === null) return null;
                       const value = String(id);
+                      const savedRoleIds = editingMember
+                        ? memberRoleIds(editingMember)
+                        : [];
+                      const saved = savedRoleIds.includes(value);
+                      // Retired roles stay visible only while someone still holds them.
+                      if (isDeprecatedRole(role) && !saved) return null;
+                      const editingUserId = currentCompanyUserId(
+                        editingMember ?? {},
+                      );
                       return (
                         <label
                           key={id}
@@ -2084,9 +2104,29 @@ export function CompaniesView() {
                               )
                             }
                           />
-                          <span>
+                          <span className="flex-1">
                             {readString(role, ["display_name", "name"])}
                           </span>
+                          {saved && editingUserId !== null ? (
+                            <button
+                              type="button"
+                              className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              title="Set who this role applies to and for how long"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                setScopeTarget({
+                                  userId: editingUserId,
+                                  roleId: id,
+                                  roleLabel: readString(role, [
+                                    "display_name",
+                                    "name",
+                                  ]),
+                                });
+                              }}
+                            >
+                              Reach &amp; dates
+                            </button>
+                          ) : null}
                         </label>
                       );
                     })}
@@ -2202,6 +2242,21 @@ export function CompaniesView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {scopeTarget && editingMember ? (
+        <RoleAssignmentDrawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setScopeTarget(null);
+          }}
+          token={readStoredToken() ?? ""}
+          userId={scopeTarget.userId}
+          roleId={scopeTarget.roleId}
+          roleLabel={scopeTarget.roleLabel}
+          memberLabel={currentCompanyUserLabel(editingMember)}
+          onSaved={() => void loadData()}
+        />
+      ) : null}
     </>
   );
 }

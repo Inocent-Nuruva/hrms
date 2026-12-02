@@ -23,8 +23,8 @@ export function showsPersonalRoutesAlongsideWorkRoutes(
       permissions: [
         "manager_self_service:read",
         "manager_team:read",
-        "view_manager_dashboard",
-        "manager_dashboards:read",
+        "dashboard:manager",
+        "analytics:dashboards-manager",
         "data_scope:department",
         "data_scope:branch",
         "data_scope:team",
@@ -124,133 +124,45 @@ export function isHumanResourcesEmployeeRecord(value: unknown) {
   return false
 }
 
-function normalizeRoleName(value: string) {
-  return value.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ")
+/** Real backend dashboard grants per home dashboard kind. */
+const HR_DASHBOARD_PERMISSIONS = ["dashboard:hr", "analytics:dashboards-hr"]
+const MANAGEMENT_DASHBOARD_PERMISSIONS = [
+  "dashboard:management",
+  "analytics:dashboards-management",
+]
+const MANAGER_DASHBOARD_PERMISSIONS = [
+  "dashboard:manager",
+  "manager_team:read",
+  "manager_self_service:read",
+  "analytics:dashboards-manager",
+]
+const SALES_FIELD_DASHBOARD_PERMISSIONS = ["analytics:dashboards-sales-field"]
+
+function hasAny(permissionLabels: string[], permissions: string[]) {
+  return hasPermission(permissionLabels, { permissions, mode: "any" })
 }
 
-function isHrRole(name: string) {
-  const words = name.split(" ").filter(Boolean)
-  return (
-    name === "hr" ||
-    words.includes("hr") ||
-    name.startsWith("hr ") ||
-    name.endsWith(" hr") ||
-    name.includes("human resource") ||
-    name.includes("people ops") ||
-    name.includes("people operations")
-  )
-}
-
-function isManagementRole(name: string) {
-  return (
-    name.includes("management") ||
-    name.includes("executive") ||
-    name.includes("director") ||
-    name.includes("c level") ||
-    name === "cfo" ||
-    name === "coo" ||
-    name === "ceo"
-  )
-}
-
-function isManagerRole(name: string) {
-  if (isHrRole(name) || isManagementRole(name)) return false
-  return (
-    name === "manager" ||
-    name.endsWith(" manager") ||
-    name.includes("line manager") ||
-    name.includes("team lead") ||
-    name.includes("team leader") ||
-    name.includes("supervisor")
-  )
-}
-
-function isSalesFieldRole(name: string) {
-  return (
-    name.includes("sales field") ||
-    name.includes("field sales") ||
-    (name.includes("sales") && name.includes("field"))
-  )
-}
-
-function isCompanyAdminRole(name: string) {
-  return (
-    name.includes("company admin") ||
-    name === "admin" ||
-    name === "administrator" ||
-    name.includes("super admin") ||
-    name === "owner" ||
-    name === "root"
-  )
-}
-
-function kindFromRoles(roleNames: string[]): HomeDashboardKind | null {
-  const names = roleNames.map(normalizeRoleName).filter(Boolean)
-  if (names.some(isHrRole)) return "hr"
-  if (names.some(isManagementRole)) return "management"
-  if (names.some(isManagerRole)) return "manager"
-  if (names.some(isSalesFieldRole)) return "sales-field"
-  if (names.some(isCompanyAdminRole)) return "company"
-  return null
-}
-
-function kindFromSpecificPermissions(permissionLabels: string[]): HomeDashboardKind | null {
-  if (
-    hasPermission(permissionLabels, {
-      permissions: ["view_hr_dashboard", "hr_dashboards:read"],
-      mode: "any",
-    })
-  ) {
-    return "hr"
-  }
-  if (
-    hasPermission(permissionLabels, {
-      permissions: ["view_management_dashboard", "management_dashboards:read"],
-      mode: "any",
-    })
-  ) {
-    return "management"
-  }
-  if (
-    hasPermission(permissionLabels, {
-      permissions: [
-        "view_manager_dashboard",
-        "manager_dashboards:read",
-        "manager_self_service:read",
-        "manager_team:read",
-        "data_scope:department",
-        "data_scope:branch",
-        "data_scope:team",
-      ],
-      mode: "any",
-    })
-  ) {
-    return "manager"
-  }
-  if (
-    hasPermission(permissionLabels, {
-      permissions: ["view_sales_field", "sales_field:read"],
-      mode: "any",
-    })
-  ) {
-    return "sales-field"
-  }
-  if (
-    hasPermission(permissionLabels, {
-      permissions: ["company_dashboard:read", "company_data:read"],
-      mode: "any",
-    })
-  ) {
-    return "company"
-  }
+/**
+ * Dashboard kind from explicit dashboard grants (replaces role-name guessing).
+ * Holding both the HR and the management dashboard means the actor oversees
+ * the whole company (e.g. COMPANY_ADMIN), so they get the company overview.
+ */
+function kindFromDashboardGrants(permissionLabels: string[]): HomeDashboardKind | null {
+  const hr = hasAny(permissionLabels, HR_DASHBOARD_PERMISSIONS)
+  const management = hasAny(permissionLabels, MANAGEMENT_DASHBOARD_PERMISSIONS)
+  if (hr && management) return "company"
+  if (hr) return "hr"
+  if (management) return "management"
+  if (hasAny(permissionLabels, MANAGER_DASHBOARD_PERMISSIONS)) return "manager"
+  if (hasAny(permissionLabels, SALES_FIELD_DASHBOARD_PERMISSIONS)) return "sales-field"
   return null
 }
 
 /**
- * Pick the home dashboard for `/dashboard`.
- * Role names win (HR Manager vs Company Admin), then specific dashboard
- * grants. Shared `dashboards:read` is not used here so one grant cannot
- * collapse every role into the HR view.
+ * Pick the home dashboard for `/dashboard` from permissions only, so custom
+ * and renamed roles resolve the same way as system roles. Shared
+ * `dashboards:read` is not used so one grant cannot collapse every role into
+ * the HR view. `roleNames` is accepted for compatibility and ignored.
  */
 export function resolveHomeDashboardKind(input: {
   accessMode: DashboardAccessMode
@@ -260,40 +172,29 @@ export function resolveHomeDashboardKind(input: {
 }): HomeDashboardKind {
   if (input.scope === "platform") return "platform"
 
-  const fromRole = kindFromRoles(input.roleNames ?? [])
-  // HR and executive dashboards stay role-specific even when their roles also
-  // carry the company overview permission.
-  if (fromRole === "hr" || fromRole === "management") return fromRole
+  const fromGrant = kindFromDashboardGrants(input.permissionLabels)
+  // HR and executive dashboards are explicit assignments and win even when
+  // the role also carries the company overview permission or keeps the
+  // employee shell for self-service.
+  if (fromGrant === "hr" || fromGrant === "management") return fromGrant
 
-  // Some HR users intentionally keep the employee shell for self-service,
-  // while the API grants their HR work surface explicitly. That dedicated
-  // grant must be evaluated before the generic employee fallback.
-  if (
-    hasPermission(input.permissionLabels, {
-      permissions: ["view_hr_dashboard", "hr_dashboards:read"],
-      mode: "any",
-    })
-  ) {
-    return "hr"
-  }
-
-  if (input.accessMode === "employee") return fromRole ?? "employee"
+  if (input.accessMode === "employee") return fromGrant ?? "employee"
 
   // This is an explicit dashboard assignment. It must win over manager/team
-  // scope grants, which describe data access but do not select the home view.
-  if (
-    hasPermission(input.permissionLabels, {
-      permissions: ["company_dashboard:read"],
-      mode: "any",
-    })
-  ) {
-    return "company"
-  }
+  // grants, which describe data access but do not select the home view.
+  if (hasAny(input.permissionLabels, ["company_dashboard:read"])) return "company"
 
-  if (fromRole) return fromRole
-
-  const fromGrant = kindFromSpecificPermissions(input.permissionLabels)
   if (fromGrant) return fromGrant
+
+  if (
+    hasAny(input.permissionLabels, [
+      "data_scope:department",
+      "data_scope:branch",
+      "data_scope:team",
+    ])
+  ) {
+    return "manager"
+  }
 
   return "company"
 }

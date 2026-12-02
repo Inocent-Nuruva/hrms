@@ -1,6 +1,8 @@
 import type { AdminRecord } from "@/lib/admin-api"
 import type { PermissionOption } from "@/components/dashboard/permission-selection"
 
+export type RoleReach = "self" | "team" | "department" | "branch" | "company"
+
 export type RoleSuggestionTemplate = {
   id: string
   key: string
@@ -11,6 +13,8 @@ export type RoleSuggestionTemplate = {
   include: string[]
   includePrefixes: string[]
   excludePrefixes: string[]
+  /** Saved as the role's default reach (`default_scope_type`). */
+  defaultScope: RoleReach
 }
 
 export type ResolvedRoleSuggestion = RoleSuggestionTemplate & {
@@ -18,7 +22,6 @@ export type ResolvedRoleSuggestion = RoleSuggestionTemplate & {
 }
 
 const SELF_SERVICE = [
-  "data_scope:self",
   "company_data:read",
   "users:update",
   "employees:read",
@@ -68,16 +71,16 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
     include: SELF_SERVICE,
     includePrefixes: [],
     excludePrefixes: [],
+    defaultScope: "self",
   },
   {
-    id: "hr-manager",
-    key: "HR_MANAGER",
-    displayName: "HR Manager",
+    id: "hr-admin",
+    key: "HR_ADMIN",
+    displayName: "HR Admin",
     description: "Runs HR: employees, leave, attendance, onboarding, and reports.",
     audience: "HR leadership",
-    aliases: ["human_resources_manager", "hr"],
+    aliases: ["hr_manager", "hr_admin", "human_resources_manager", "hr"],
     include: [
-      "data_scope:company",
       "company_dashboard:read",
       "users:read",
       ...SELF_SERVICE,
@@ -109,6 +112,7 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
       "employee_device_assignments",
       "access_control",
     ],
+    defaultScope: "company",
   },
   {
     id: "hr-officer",
@@ -118,7 +122,6 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
     audience: "HR operations",
     aliases: ["hr_staff", "human_resources_officer"],
     include: [
-      "data_scope:company",
       "users:read",
       ...SELF_SERVICE,
       ...ORG_READ,
@@ -152,6 +155,7 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
       "employees:force-exit",
       "attendance_devices",
     ],
+    defaultScope: "company",
   },
   {
     id: "sales-representative",
@@ -171,6 +175,7 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
     ],
     includePrefixes: ["field_visits:self-service", "work_activities:self-service"],
     excludePrefixes: ["field_visits:config", "work_activities:config"],
+    defaultScope: "self",
   },
   {
     id: "sales-manager",
@@ -180,7 +185,6 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
     audience: "Sales leadership",
     aliases: ["field_manager", "sales_lead"],
     include: [
-      "data_scope:department",
       "company_dashboard:read",
       ...SELF_SERVICE,
       ...ORG_READ,
@@ -199,16 +203,16 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
       "field_locations",
     ],
     excludePrefixes: ["field_visits:config", "work_activities:config"],
+    defaultScope: "department",
   },
   {
-    id: "department-manager",
-    key: "DEPARTMENT_MANAGER",
-    displayName: "Department Manager",
+    id: "manager",
+    key: "MANAGER",
+    displayName: "Manager",
     description: "Approves team leave, attendance, and onboarding steps.",
     audience: "Line managers",
-    aliases: ["manager", "line_manager", "hod", "head_of_department"],
+    aliases: ["department_manager", "branch_manager", "line_manager", "hod", "head_of_department"],
     include: [
-      "data_scope:department",
       "company_dashboard:read",
       ...SELF_SERVICE,
       ...ORG_READ,
@@ -229,6 +233,7 @@ export const ROLE_SUGGESTION_TEMPLATES: RoleSuggestionTemplate[] = [
       "offboarding_clearances",
     ],
     excludePrefixes: [],
+    defaultScope: "department",
   },
 ]
 
@@ -281,6 +286,8 @@ export function resolveSuggestionPermissions(
   const catalog = Array.from(catalogNames)
   const include = new Set(template.include)
   const selected = catalog.filter((name) => {
+    // Reach is the role's default scope, never a permission.
+    if (name.startsWith("data_scope:")) return false
     if (template.excludePrefixes.some((prefix) => matchesPrefix(name, prefix))) {
       return false
     }

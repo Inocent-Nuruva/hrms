@@ -1,4 +1,4 @@
-import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
+import { canAccessDashboardRoute, hasPermission } from "@/lib/dashboard-permissions"
 import type { DashboardAccessMode } from "@/lib/dashboard-permissions"
 import {
   canSeeHrLeaveRequestsQueue,
@@ -292,16 +292,16 @@ export function hideSmsNavIfEmpty(
 }
 
 /**
- * /dashboard/users is for platform owners (owner accounts) and company
- * administrators (COMPANY_ADMIN, their company's users only). The backend
- * enforces the same rule; this keeps the page out of everyone else's view.
+ * /dashboard/users is for platform owners and company user administrators.
+ * Company-side access is decided by `company_users:read` (granted to
+ * COMPANY_ADMIN and SYSTEM_ADMIN), never by role-name text.
  */
 export function canOpenUsersAdminPage(options?: {
-  roleNames?: string[]
+  permissionLabels?: string[]
   scope?: "platform" | "company" | null
 }) {
   if (options?.scope === "platform") return true
-  return (options?.roleNames ?? []).some((role) => role.trim().toUpperCase() === "COMPANY_ADMIN")
+  return hasPermission(options?.permissionLabels ?? [], "company_users:read")
 }
 
 export function isUsersAdminRoute(url: string) {
@@ -337,7 +337,7 @@ export function canSeeDashboardPage(
   if (isRememberedForbiddenRoute(url)) {
     return false
   }
-  if (isUsersAdminRoute(url) && !canOpenUsersAdminPage(options)) {
+  if (isUsersAdminRoute(url) && !canOpenUsersAdminPage({ ...options, permissionLabels })) {
     return false
   }
   // Fail-closed: company-scoped admins have companies:read but cannot list

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { canAccessDashboardRoute } from "./dashboard-permissions"
 import {
+  canOpenUsersAdminPage,
   canSeeDashboardPage,
   confirmPlatformRoute,
   firstVisibleSiblingOrHome,
@@ -118,7 +119,7 @@ describe("forbidden route memory", () => {
   it("shows self-service tabs in the admin shell when the actor is a manager", () => {
     const options = {
       homeDashboardKind: "manager" as const,
-      roleNames: ["DEPARTMENT_MANAGER"],
+      roleNames: ["MANAGER"],
       scope: "company" as const,
     }
     expect(
@@ -238,5 +239,14 @@ describe("forbidden route memory", () => {
     expect(
       canSeeDashboardPage("/dashboard/companies", ["companies:read"], "admin"),
     ).toBe(false)
+  })
+})
+
+describe("canOpenUsersAdminPage", () => {
+  it("opens for platform scope and for company_users:read holders, never by role name", () => {
+    expect(canOpenUsersAdminPage({ scope: "platform" })).toBe(true)
+    expect(canOpenUsersAdminPage({ scope: "company", permissionLabels: ["company_users:read"] })).toBe(true)
+    expect(canOpenUsersAdminPage({ scope: "company", permissionLabels: ["users:read"] })).toBe(false)
+    expect(canOpenUsersAdminPage({ scope: "company", permissionLabels: [] })).toBe(false)
   })
 })

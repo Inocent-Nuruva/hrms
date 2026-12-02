@@ -25,6 +25,7 @@ import {
   TableHeader, TableRow,
 } from "./kpi-fluent-surface";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions";
 import {
   listBranches,
   listDepartments,
@@ -851,29 +852,13 @@ export function KpiAnalyticsWorkspace({
   const [teamSearch, setTeamSearch] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
-  const canManage =
-    actor.roleNames?.some((role) =>
-      [
-        "COMPANY_ADMIN",
-        "HR_MANAGER",
-        "DEPARTMENT_MANAGER",
-        "BRANCH_MANAGER",
-        "MANAGEMENT",
-      ].includes(role),
-    ) ?? false;
-  const isAdmin =
-    actor.roleNames?.some((role) =>
-      ["COMPANY_ADMIN", "HR_MANAGER"].includes(role),
-    ) ?? false;
+  const canManage = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read);
+  const isAdmin = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer);
+  const isKpiManager = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage);
+  // Mirrors the API audience: admin, then manager, then executive reader.
   const isExecutive =
-    !isAdmin && (actor.roleNames?.includes("MANAGEMENT") ?? false);
-  const isManager =
-    !isAdmin &&
-    !isExecutive &&
-    (actor.roleNames?.some((role) =>
-      ["DEPARTMENT_MANAGER", "BRANCH_MANAGER"].includes(role),
-    ) ??
-      false);
+    !isAdmin && !isKpiManager && kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read);
+  const isManager = !isAdmin && isKpiManager;
   const requestedEmployeeId = searchParams?.get("employeeId") ?? "";
   const employeeId = selectedEmployeeId;
   const activeFilterCount = [periodId, departmentId, branchId, cycleId, category, definitionId, approvalStatus, scorecardType, evaluationStatus, managerId, employeeId].filter(Boolean).length;

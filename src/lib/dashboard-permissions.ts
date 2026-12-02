@@ -621,6 +621,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/users",
   "/dashboard/roles",
   "/dashboard/permissions",
+  "/dashboard/access-review",
 ]
 
 const DASHBOARD_ROUTE_SHELLS: Record<string, DashboardAccessMode | null> = {
@@ -665,52 +666,22 @@ const EMPLOYEE_DIRECTORY_MANAGE_PERMISSIONS: PermissionRequirement = {
   mode: "any",
 }
 
-const ADMIN_IDENTITY_HINTS = new Set([
-  "admin",
-  "administrator",
-  "hr",
-  "human resources",
-  "human_resources",
-  "human-resources",
-  "super admin",
-  "super_admin",
-  "super-admin",
-  "root",
-  "owner",
-])
+/**
+ * Account-type values (backend `user_type`, not role names). OWNER is the
+ * platform owner account, which always uses the admin shell.
+ */
+const ADMIN_ACCOUNT_TYPES = new Set(["owner"])
+const EMPLOYEE_ACCOUNT_TYPES = new Set(["company user"])
 
-const EMPLOYEE_IDENTITY_HINTS = new Set([
-  "employee",
-  "staff",
-  "self service",
-  "self_service",
-  "self-service",
-  "ess",
-  "company user",
-  "company_user",
-])
-
-function roleNameImpliesAdminShell(value: string) {
-  const name = normalizeIdentityHint(value)
-  if (!name || EMPLOYEE_IDENTITY_HINTS.has(name)) {
-    return false
-  }
-  if (name.includes("employee") && !name.includes("admin") && !name.includes("hr")) {
-    return false
-  }
-  if (ADMIN_IDENTITY_HINTS.has(name)) {
-    return true
-  }
-  return (
-    name.includes("human resource") ||
-    name.startsWith("hr ") ||
-    name.endsWith(" hr") ||
-    name.includes("administrator") ||
-    name.includes("admin") ||
-    name.includes("director") ||
-    name.includes("management") ||
-    name.includes("super admin")
-  )
+/**
+ * Mirrors backend auth.service resolveDashboardType: the admin shell is granted
+ * by `company_dashboard:read` only, so custom and renamed roles behave the same.
+ */
+function permissionsGrantAdminShell(permissionLabels: string[]) {
+  return hasPermission(permissionLabels, {
+    permissions: [COMPANY_DASHBOARD_SWITCH_PERMISSION],
+    mode: "any",
+  })
 }
 
 const ATTENDANCE_ROUTE_PERMISSIONS: PermissionRequirement = {
@@ -750,7 +721,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/kpi": null,
   "/dashboard/me/scorecards": null,
   "/dashboard/me/evaluations": null,
-  "/dashboard/kpi": { permissions: ["kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
+  "/dashboard/kpi": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
   "/dashboard/me/profile": null,
   "/dashboard/me/organization": null,
   "/dashboard/me/promotion": null,
@@ -1074,6 +1045,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/access-control/permissions": "permissions:read",
   "/dashboard/roles": "roles:read",
   "/dashboard/permissions": "permissions:read",
+  "/dashboard/access-review": "access_review:read",
   "/dashboard/settings": null,
   "/dashboard/settings/banks": "employees:update",
   "/dashboard/settings/default-avatars": {
@@ -1685,23 +1657,18 @@ function resolveDashboardActorIdentity(...sources: unknown[]): DashboardActorIde
   const permissionLabels = readPermissionLabelsFromUnknown(...sources)
   const roleNames = readRoleNamesFromUnknown(...sources)
   const identityHints = readDashboardIdentityHintsFromUnknown(...sources)
-  const hasExplicitAdminIdentity = Array.from(identityHints).some((hint) =>
-    ADMIN_IDENTITY_HINTS.has(hint)
-  )
+  const hasExplicitAdminIdentity =
+    scope === "platform" ||
+    Array.from(identityHints).some((hint) => ADMIN_ACCOUNT_TYPES.has(hint))
   const hasExplicitEmployeeIdentity = Array.from(identityHints).some((hint) =>
-    EMPLOYEE_IDENTITY_HINTS.has(hint)
+    EMPLOYEE_ACCOUNT_TYPES.has(hint)
   )
   const hasPermissionBasedAdminAccess = hasAdminDashboardAccess(permissionLabels)
-  const hasAdminRole = roleNames.some(roleNameImpliesAdminShell)
+  const grantsAdminShell = permissionsGrantAdminShell(permissionLabels)
   const accessMode: DashboardAccessMode =
-    explicitAccessMode === "admin" ||
-    (explicitAccessMode === "employee" && hasAdminRole && hasPermissionBasedAdminAccess)
+    explicitAccessMode === "admin" || hasExplicitAdminIdentity || grantsAdminShell
       ? "admin"
-      : explicitAccessMode === "employee"
-        ? "employee"
-        : hasExplicitAdminIdentity || hasAdminRole
-          ? "admin"
-          : "employee"
+      : "employee"
 
   return {
     permissionLabels,

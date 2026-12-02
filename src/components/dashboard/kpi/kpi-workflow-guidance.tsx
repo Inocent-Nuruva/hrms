@@ -4,6 +4,7 @@ import * as React from "react"
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody, ProgressBar, Spinner, Text, Tooltip, tokens } from "@fluentui/react-components"
 import { ArrowRight24Regular, CheckmarkCircle24Regular, LockClosed24Regular } from "@fluentui/react-icons"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { kpiResponsibilityLabel } from "@/lib/kpi-permissions"
 import { readKpiToken } from "@/lib/kpi-session"
 import { useRouter } from "next/navigation"
 import { kpiWorkflowApi, type KpiWorkflowAction, type KpiWorkflowGuidance, type KpiWorkflowRecord, type KpiWorkflowStageId } from "@/lib/kpi-workflow-api"
@@ -27,7 +28,7 @@ export function KpiWorkflowProgress({ guidance, record, compact = false }: { gui
       const completed = index < current && !exceptional
       const active = stage.id === record.stage
       return <li key={stage.id} aria-current={active ? "step" : undefined} className="min-w-0">
-        <Tooltip content={`${stage.name}: ${stage.description} Responsible: ${stage.roles.join(", ")}`} relationship="description"><div className="min-w-0"><span aria-hidden="true" className="mb-1 block h-1 rounded-full" style={{ background: completed ? "var(--success)" : active ? "var(--primary)" : "var(--border)" }} /><span className="block truncate text-xs font-medium" style={{ color: completed ? "var(--success)" : active ? "var(--primary)" : "var(--muted-foreground)" }}>{completed ? "✓ " : ""}{stage.name}</span></div></Tooltip>
+        <Tooltip content={`${stage.name}: ${stage.description} Responsible: ${kpiResponsibilityLabel(stage.permissions)}`} relationship="description"><div className="min-w-0"><span aria-hidden="true" className="mb-1 block h-1 rounded-full" style={{ background: completed ? "var(--success)" : active ? "var(--primary)" : "var(--border)" }} /><span className="block truncate text-xs font-medium" style={{ color: completed ? "var(--success)" : active ? "var(--primary)" : "var(--muted-foreground)" }}>{completed ? "✓ " : ""}{stage.name}</span></div></Tooltip>
       </li>
     })}</ol>
     <div className="mt-2 border-t border-border pt-2 text-sm"><strong>{guidance.stages.find((stage) => stage.id === record.stage)?.name ?? record.stage}</strong><p className="mt-1 text-muted-foreground">Responsible: {record.owner}{record.blockedReason ? ` · ${record.blockedReason}` : ""}</p></div>
@@ -39,7 +40,7 @@ export function KpiWorkflowProgress({ guidance, record, compact = false }: { gui
       const index = steps.indexOf(stage.id)
       const completed = index < current && !exceptional
       const active = stage.id === record.stage
-      const label = `${stage.name}: ${stage.description} Responsible: ${stage.roles.join(", ")}`
+      const label = `${stage.name}: ${stage.description} Responsible: ${kpiResponsibilityLabel(stage.permissions)}`
       return <li key={stage.id} aria-current={active ? "step" : undefined}><Tooltip content={label} relationship="description"><Badge appearance={active ? "filled" : "outline"} color={completed ? "success" : active ? "brand" : "informative"}>{completed ? <CheckmarkCircle24Regular fontSize={14} aria-hidden /> : index + 1} {stage.name}</Badge></Tooltip></li>
     })}</ol>
     <Text size={200} style={{ color: tokens.colorNeutralForeground2 }}>{compact ? `Next step: ${guidance.stages.find((stage) => stage.id === record.stage)?.name ?? record.stage}. ${record.owner} is responsible.` : `Responsible: ${record.owner}. ${record.blockedReason ?? (exceptional ? "This record needs follow-up; its earlier result remains in history." : "Open the record for available actions.")}`}</Text>

@@ -506,12 +506,13 @@ const platformData: SidebarData = {
     {
       title: "Access Governance",
       url: "/dashboard/roles",
-      matchUrls: ["/dashboard/roles", "/dashboard/permissions"],
+      matchUrls: ["/dashboard/roles", "/dashboard/permissions", "/dashboard/access-review"],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
       items: [
         { title: "Roles", url: "/dashboard/roles" },
         { title: "Permissions", url: "/dashboard/permissions" },
+        { title: "Access review", url: "/dashboard/access-review" },
       ],
     },
     {
@@ -530,6 +531,7 @@ const platformSearchIndex: SearchItem[] = [
   { title: "Companies", url: "/dashboard/companies", section: "Platform", keywords: ["tenants", "organizations"] },
   { title: "Access Governance / Roles", url: "/dashboard/roles", section: "Governance", keywords: ["access", "roles"] },
   { title: "Access Governance / Permissions", url: "/dashboard/permissions", section: "Governance", keywords: ["access", "permissions"] },
+  { title: "Access Governance / Access review", url: "/dashboard/access-review", section: "Governance", keywords: ["access", "review", "segregation", "conflicts", "who can"] },
   { title: "Notifications / Current notifications", url: "/dashboard/operations/notifications", section: "Notifications", keywords: ["inbox", "alerts", "read", "seen", "archive"] },
   { title: "Notifications / Mail / SMTP configuration", url: "/dashboard/smtp", section: "Notifications", keywords: ["smtp", "email", "mail"] },
   { title: "Notifications / SMS configuration", url: "/dashboard/sms", section: "Notifications", keywords: ["sms", "registry", "logs"] },

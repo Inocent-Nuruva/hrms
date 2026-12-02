@@ -1319,7 +1319,7 @@ export default function AdminDashboardView({
       (isUsersAdminRoute(currentPath) &&
         !canOpenUsersAdminPage({
           scope: actorSnapshot.scope,
-          roleNames: actorSnapshot.roleNames,
+          permissionLabels: effectivePermissionLabels,
         }))
     ) {
       rememberForbiddenRoute(currentPath);

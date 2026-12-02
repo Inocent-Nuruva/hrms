@@ -63,12 +63,8 @@ const NOTIFICATION_CONFIG: Record<RequestNotificationKind, RequestNotificationCo
     fallbackRequirement: {
       permissions: [
         "self_service_requests:approve",
-        "self_service_requests:update",
-        "self_service_requests:read",
         "employees:update",
         "employees:read",
-        "hr_profile_update_requests:approve",
-        "hr_profile_update_requests:read",
       ],
       mode: "any",
     },
@@ -86,13 +82,6 @@ const NOTIFICATION_CONFIG: Record<RequestNotificationKind, RequestNotificationCo
     fallbackRequirement: {
       permissions: [
         "self_service_requests:approve",
-        "self_service_requests:update",
-        "self_service_requests:read",
-        "attendance_corrections:approve",
-        "attendance_corrections:update",
-        "attendance_corrections:read",
-        "attendance:update",
-        "attendance:read",
       ],
       mode: "any",
     },
@@ -114,9 +103,6 @@ const NOTIFICATION_CONFIG: Record<RequestNotificationKind, RequestNotificationCo
         "leave_requests:read",
         "leave_workflows:update",
         "leave_workflows:read",
-        "leave:approve",
-        "leave:update",
-        "leave:read",
         "self_service_requests:approve",
       ],
       mode: "any",

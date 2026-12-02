@@ -2761,12 +2761,6 @@ export function PayrollOperationsView() {
 
   const canMutatePayroll = canPerformPermission(actor.permissionLabels, {
     permissions: [
-      "payroll:create",
-      "payroll:update",
-      "payroll_runs:create",
-      "payroll_inputs:create",
-      "payroll_configuration:create",
-      "manage_payroll",
       "payroll:config",
       "payroll:profiles",
       "payroll:periods",
@@ -2782,11 +2776,6 @@ export function PayrollOperationsView() {
   });
   const canApprovePayroll = canPerformPermission(actor.permissionLabels, {
     permissions: [
-      "payroll:update",
-      "payroll_runs:update",
-      "payroll_runs:approve",
-      "payroll_inputs:approve",
-      "manage_payroll",
       "payroll:runs-approve",
       "payroll:runs-lock",
       "payroll:inputs-approve",

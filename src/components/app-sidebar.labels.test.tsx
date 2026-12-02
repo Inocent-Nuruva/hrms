@@ -79,10 +79,11 @@ describe("sidebar module names are role-independent", () => {
   })
   const roles: Array<[string, string[], "admin" | "employee"]> = [
     ["EMPLOYEE", ["data_scope:self"], "employee"],
-    ["DEPARTMENT_MANAGER", ["data_scope:department", "self_service_requests:manager_review", "manager_team:read"], "employee"],
-    ["DEPARTMENT_MANAGER", ["data_scope:department", "self_service_requests:manager_review", "manager_team:read"], "admin"],
-    ["HR_MANAGER", ["data_scope:company", "employees:read", "attendance_summaries:read", "leave_requests:read"], "admin"],
-    ["COMPANY_ADMIN", ["data_scope:company"], "admin"],
+    ["MANAGER", ["data_scope:department", "self_service_requests:manager_review", "manager_team:read"], "employee"],
+    ["MANAGER", ["data_scope:department", "self_service_requests:manager_review", "manager_team:read", "company_dashboard:read"], "admin"],
+    ["HR_ADMIN", ["data_scope:company", "employees:read", "attendance_summaries:read", "leave_requests:read", "company_dashboard:read", "dashboard:hr"], "admin"],
+    ["COMPANY_ADMIN", ["data_scope:company", "company_dashboard:read", "company_users:read", "dashboard:hr", "dashboard:management"], "admin"],
+    ["Custom role", ["data_scope:company", "company_dashboard:read", "dashboard:management"], "admin"],
   ]
 
   it.each(roles)("%s (%s, %s mode) only sees canonical module names", async (role, permissions, mode) => {

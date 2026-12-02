@@ -45,7 +45,7 @@ async function workspace(page: Page, additionalPermissions: string[] = [], revie
 for (const [name,width,height] of [["desktop",1366,900],["mobile",390,844]] as const) {
   test(`opens Users from Access Control and by bookmark on ${name}`,async ({page})=>{
     await page.setViewportSize({width,height})
-    await workspace(page,["roles:read","users:read"],false,true)
+    await workspace(page,["roles:read","users:read","company_users:read"],false,true)
     await page.goto("/dashboard/access-control/roles")
     await page.getByRole("tab",{name:"Users",exact:true}).click()
     await expect(page).toHaveURL(/\/dashboard\/users$/)

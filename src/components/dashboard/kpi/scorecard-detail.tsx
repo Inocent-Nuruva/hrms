@@ -7,6 +7,7 @@ import * as React from "react";
 import { KpiFluentButton } from "./kpi-fluent-button";
 import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions";
 import { readKpiToken, scorecardsEnabled } from "@/lib/kpi-session";
 import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
 import { ScorecardPerformanceReport, scorecardIdentifier } from "./scorecard-performance-report";
@@ -97,14 +98,7 @@ export function ScorecardDetail({
   }, [token, card?.subjectType, card?.subjectId]);
   const canEdit =
     !personal &&
-    actor.roleNames.some((r) =>
-      [
-        "COMPANY_ADMIN",
-        "HR_MANAGER",
-        "DEPARTMENT_MANAGER",
-        "BRANCH_MANAGER",
-      ].includes(r),
-    );
+    kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage);
   async function action(run: () => Promise<unknown>, message: string) {
     setBusy(true);
     setError("");
