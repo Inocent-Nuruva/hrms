@@ -1,6 +1,5 @@
 "use client"
 import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
-import { IconBadge } from "@/components/ui/icon-badge"
 import { LeaveBalanceShowcase, type LeaveBalanceItem } from "@/components/leave/leave-balance-showcase"
 import { downloadLeavePdfWithFallback } from "@/lib/leave-pdf-download"
 
@@ -93,7 +92,7 @@ import {
   listMyAttendanceCorrectionRequests,
   listMyLeaveBalances,
   listMyMovements,
-  listLeavePolicies,
+  listMyApplicableLeavePolicies,
   listMyLeaveRequests,
   listLeaveTypes,
   createMyProfileChangeRequest,
@@ -3282,9 +3281,10 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       }
 
       if (activeTab === "balances") {
-        const [balancesResult, typesResult] = await Promise.allSettled([
+        const [balancesResult, typesResult, policiesResult] = await Promise.allSettled([
           listMyLeaveBalances(token, { page: 1, limit: 100 }),
           listLeaveTypes(token, { page: 1, limit: 100 }),
+          listMyApplicableLeavePolicies(token),
         ])
 
         if (balancesResult.status === "fulfilled") {
@@ -3301,6 +3301,13 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
           setLeaveTypes([])
           setLeaveTypesError(readEndpointError(typesResult.reason, "Failed to load leave types."))
         }
+        if (policiesResult.status === "fulfilled") {
+          setPolicies(policiesResult.value)
+          setPoliciesError(null)
+        } else {
+          setPolicies([])
+          setPoliciesError(readEndpointError(policiesResult.reason, "Failed to load leave policies."))
+        }
       }
 
       if (activeTab === "holidays") {
@@ -3309,8 +3316,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       }
 
       if (activeTab === "policies") {
-        const policiesResult = await listLeavePolicies(token, { page: 1, limit: 100 })
-        setPolicies(policiesResult.rows)
+        setPolicies(await listMyApplicableLeavePolicies(token))
       }
     } catch (errorObject) {
       if (activeTab === "balances") {
@@ -3751,6 +3757,10 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
   if (activeTab === "balances") {
     const fiscalYear = leaveBalancesFull?.current_fiscal_year || String(new Date().getFullYear())
     const showBalancesError = balancesError && balancesError !== SELF_SERVICE_UNAVAILABLE_MESSAGE
+    const encashableLeaveTypeIds = policies
+      .filter((row) => asRecord(row.policy)?.encashment_enabled === true)
+      .map((row) => Number(row.leave_type_id))
+      .filter((id) => Number.isInteger(id) && id > 0)
     const balanceItems: LeaveBalanceItem[] = balances.map((row, index) => {
       const nestedLeaveType = asRecord(row.leave_type)
       const leaveTypeId = readNumberish(row.leave_type_id ?? nestedLeaveType?.id)
@@ -3790,8 +3800,16 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
         ) : null}
         {!loading && balanceItems.length > 0 ? <LeaveBalanceShowcase items={balanceItems} fiscalYear={fiscalYear} /> : null}
         {balances.length > 0 ? <LeaveAccrualProjectionCard token={token} /> : null}
-        <LeaveEncashmentSelfPanel token={token} balances={balances} />
+        {!loading ? (
+          <LeaveEncashmentSelfPanel
+            token={token}
+            balances={balances}
+            requestsEnabled={encashableLeaveTypeIds.length > 0}
+            eligibleLeaveTypeIds={encashableLeaveTypeIds}
+          />
+        ) : null}
         <LeaveCompOffPanel token={token} mode="self" />
+        {policiesError ? <p className="text-sm text-muted-foreground">Leave policy details are temporarily unavailable. Encashment requests are hidden until eligibility can be verified.</p> : null}
         {showBalancesError ? <p className="text-sm text-slate-500">{balancesError}</p> : null}
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
       </section>
@@ -3922,7 +3940,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
   }
 
   if (activeTab === "policies") {
-    const showPoliciesError = policiesError && policiesError !== SELF_SERVICE_UNAVAILABLE_MESSAGE
+    const showPoliciesError = policiesError
     tabContent = (
       <section className="w-full min-w-0 space-y-4">
         {loading ? (
@@ -3931,19 +3949,72 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
             <p className="text-sm text-muted-foreground">Loading policies...</p>
           </div>
         ) : null}
-        {!loading && policies.length === 0 ? <p className="text-sm text-slate-500">No leave policies found.</p> : null}
-        <div className="space-y-2">
-          {policies.map((row, index) => (
-            <div key={String(row.id ?? index)} className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-4">
-              <IconBadge icon={DocumentBulletList20Regular} size="sm" />
-              <div className="min-w-0">
-                <p className="font-medium text-foreground">{readString(row, ["name"], "Policy")}</p>
-                <p className="text-sm text-muted-foreground">Status: {readString(row, ["status"], "-")}</p>
-                <p className="text-sm text-muted-foreground">Accrual: {readString(row, ["accrual_method"], "-")}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+        {!loading && !policiesError && policies.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No leave balances are available yet. Your applicable policies will appear with your leave types.</p>
+        ) : null}
+        {!loading ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {policies.map((row, index) => {
+              const policy = asRecord(row.policy)
+              const defaults = asRecord(row.leave_type_defaults)
+              const name = readString(row, ["leave_type_name"], "Leave type")
+              const rule = (label: string, value: React.ReactNode) => (
+                <div className="flex min-w-0 justify-between gap-3 border-b border-border/60 py-2 text-sm last:border-b-0">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="text-right font-medium text-foreground">{value}</dd>
+                </div>
+              )
+              return (
+                <article key={String(row.leave_type_id ?? index)} className="min-w-0 rounded-lg border border-border bg-card p-4">
+                  <div className="mb-2 flex items-start gap-2">
+                    <DocumentBulletList20Regular className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-foreground">{name}</h3>
+                      {policy ? (
+                        <p className="text-xs text-muted-foreground">
+                          {readString(policy, ["name"], "Applicable policy")}
+                          {policy.version_no != null ? ` · Version ${String(policy.version_no)}` : ""}
+                          {policy.effective_from ? ` · Effective from ${String(policy.effective_from).slice(0, 10)}` : ""}
+                          {policy.effective_to ? ` · Until ${String(policy.effective_to).slice(0, 10)}` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  {policy ? (
+                    <>
+                      {policy.description ? <p className="mb-2 text-sm text-muted-foreground">{String(policy.description)}</p> : null}
+                      <dl>
+                        {rule("Policy annual quota", `${String(policy.annual_quota_days ?? "—")} days`)}
+                        {rule("Earned", `${String(policy.accrual_method ?? "—").replaceAll("_", " ")} · ${String(policy.accrual_timing ?? "—").replaceAll("_", " ")}`)}
+                        {rule("Earning starts", String(policy.accrual_start_basis ?? "—").replaceAll("_", " "))}
+                        {rule("Maximum per request", policy.max_per_request_days == null ? "No additional policy limit" : `${String(policy.max_per_request_days)} days`)}
+                        {rule("Approval", policy.requires_approval ? "Required" : "Not required")}
+                        {rule("Minimum notice", policy.minimum_notice_days == null ? "Not specified" : `${String(policy.minimum_notice_days)} days`)}
+                        {rule("Backdating limit", `${String(policy.maximum_backdate_days ?? 0)} days`)}
+                        {rule("During probation", policy.allow_during_probation ? "Allowed" : "Not allowed")}
+                        {rule("Half day", policy.allow_half_day ? "Allowed" : "Not allowed")}
+                        {rule("Negative balance", policy.allow_negative_balance ? "Allowed" : "Not allowed")}
+                        {rule("Carry forward", policy.carry_forward_enabled ? (policy.carry_forward_max_days == null ? "Allowed" : `Up to ${String(policy.carry_forward_max_days)} days`) : "Not allowed")}
+                        {rule("Encashment", policy.encashment_enabled ? "Allowed by policy" : "Not allowed")}
+                      </dl>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mb-2 text-sm text-muted-foreground">No currently effective leave policy is assigned. The balance uses the leave type’s basic settings; contact HR for rules not shown here.</p>
+                      {defaults ? (
+                        <dl>
+                          {rule("Basic annual quota", `${String(defaults.annual_quota_days ?? "—")} days`)}
+                          {rule("Carry forward", defaults.carry_forward_enabled ? (defaults.carry_forward_max_days == null ? "Allowed" : `Up to ${String(defaults.carry_forward_max_days)} days`) : "Not allowed")}
+                          {rule("Encashment", "Not enabled without an applicable policy")}
+                        </dl>
+                      ) : null}
+                    </>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        ) : null}
         {showPoliciesError ? <p className="text-sm text-slate-500">{policiesError}</p> : null}
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
       </section>

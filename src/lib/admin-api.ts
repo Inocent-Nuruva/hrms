@@ -5199,6 +5199,10 @@ export async function listLeavePolicies(
   return { rows, ...pagination };
 }
 
+export async function listMyApplicableLeavePolicies(token: string): Promise<AdminRecord[]> {
+  return normalizeList(await adminRequest<unknown>("/api/me/leave/policies", { token }));
+}
+
 export async function listLeaveWorkflows(
   token: string,
   params: LeaveWorkflowsQueryParams = {},
