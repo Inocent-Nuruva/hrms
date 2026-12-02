@@ -3902,7 +3902,7 @@ export function EmployeeRegisterForm() {
                 </div>
 
                 {isRegisteringOthers && !isInviteMode && canConfigureEmployeeProvisioning ? (
-                  <div className="mt-8 rounded-lg border border-border bg-background p-4">
+                  <div className="mt-8 border-t border-border pt-6">
                     <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex items-start gap-2">
                         <div>
@@ -4066,7 +4066,7 @@ export function EmployeeRegisterForm() {
 
                         {isOnboardingStatus ? (
                         <>
-                        <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
+                        <div className="grid min-w-0 gap-4 border-t border-border pt-4 md:grid-cols-2">
                           <div className="md:col-span-2">
                             <p className="text-sm font-semibold text-foreground">Attendance assignment</p>
                             <p className="mt-1 text-xs text-muted-foreground">
@@ -4105,7 +4105,7 @@ export function EmployeeRegisterForm() {
                         </div>
 
                         {onboarding.attendanceMode === "shift" ? (
-                          <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
+                          <div className="grid min-w-0 gap-4 border-t border-border pt-4 md:grid-cols-2">
                             <div className="md:col-span-2">
                               <p className="text-sm font-medium text-foreground">Shift assignment</p>
                               <p className="text-xs text-muted-foreground">
@@ -4200,7 +4200,7 @@ export function EmployeeRegisterForm() {
                         ) : null}
 
                         {onboarding.attendanceMode === "timetable" ? (
-                          <div className="grid gap-4 rounded-lg border border-border bg-background p-4 md:grid-cols-2">
+                          <div className="grid min-w-0 gap-4 border-t border-border pt-4 md:grid-cols-2">
                             <div className="md:col-span-2">
                               <p className="text-sm font-medium text-foreground">Timetable assignment</p>
                               <p className="text-xs text-muted-foreground">
@@ -4255,7 +4255,7 @@ export function EmployeeRegisterForm() {
                           </div>
                         ) : null}
 
-                        {canConfigureTechnicalAccess ? <div className="rounded-lg border border-border bg-background p-4">
+                        {canConfigureTechnicalAccess ? <div className="min-w-0 border-t border-border pt-4">
                           <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
                             <div className="space-y-1">
                               <p className="text-sm font-medium text-foreground">Device and access control setup</p>

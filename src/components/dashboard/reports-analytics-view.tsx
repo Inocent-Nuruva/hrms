@@ -1143,7 +1143,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   if (embedded) return <div className="min-w-0 text-foreground">{content}</div>
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell surface="plain" className="overflow-hidden">
       <PageShellHeader
         icon={BarChart3Icon}
         title="Operational reports from live HRMS data"

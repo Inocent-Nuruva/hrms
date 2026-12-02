@@ -1522,7 +1522,7 @@ export function CompaniesView() {
 
   return (
     <>
-    <PageShell className="overflow-hidden">
+    <PageShell surface={isPlatformScope ? "card" : "plain"}>
       <PageShellHeader
         title={isPlatformScope ? "Tenant companies" : "Company"}
         description={
@@ -1590,7 +1590,7 @@ export function CompaniesView() {
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-border/60 bg-background px-3 py-3">
+              <div className="min-w-0 border-t border-border pt-3">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Company
                 </p>
@@ -1601,7 +1601,7 @@ export function CompaniesView() {
                   Slug: {myCompany ? companySlug(myCompany) : "—"}
                 </p>
               </div>
-              <div className="rounded-lg border border-border/60 bg-background px-3 py-3">
+              <div className="min-w-0 border-t border-border pt-3">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Onboarding
                 </p>
@@ -1762,7 +1762,7 @@ export function CompaniesView() {
       ) : null}
 
       {!isPlatformScope ? (
-        <section className="rounded-xl border border-border/70 bg-card p-4">
+        <section className="min-w-0">
           <h2 className="mb-3 text-base font-semibold text-foreground">
             Active Company Members
           </h2>

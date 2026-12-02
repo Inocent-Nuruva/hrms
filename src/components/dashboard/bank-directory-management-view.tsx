@@ -181,7 +181,7 @@ function CompanyBankDirectory() {
       <p role="alert">You do not have access to manage this bank directory.</p>
     )
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell surface="plain" className="overflow-hidden">
       <PageShellHeader
         title="Bank directory"
         description="Banks employees and payroll can pick from."

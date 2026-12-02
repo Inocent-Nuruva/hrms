@@ -42,7 +42,7 @@ function ContractsWorkspace() {
   const employeeId = Number(searchParams?.get("employee_id")) || null
 
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         withTabs
         title="Employment contracts"

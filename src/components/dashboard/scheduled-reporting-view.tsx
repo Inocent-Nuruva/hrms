@@ -3258,7 +3258,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                       </div>
                     ) : null}
                     {asRecordArray(detailRecord.recipients).length > 0 ? (
-                      <div className="rounded-md border border-border bg-background px-3 py-3">
+                      <div className="min-w-0 border-t border-border pt-3">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                           Recipients
                         </p>
@@ -3499,7 +3499,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                     ))}
                 </div>
                 {asRecordArray(executionDetail.resolvedRecipients).length > 0 ? (
-                  <div className="rounded-md border border-border bg-background px-3 py-3">
+                  <div className="min-w-0 border-t border-border pt-3">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                       Resolved recipients
                     </p>
@@ -3523,13 +3523,13 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                   </div>
                 ) : null}
                 {objectEntries(executionDetail.appliedFilters).length > 0 ? (
-                  <div className="rounded-md border border-border bg-background">
-                    <div className="border-b border-border px-3 py-2">
+                  <div className="min-w-0 space-y-2">
+                    <div className="border-t border-border pt-2">
                       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                         Applied filters
                       </p>
                     </div>
-                    <div className="grid gap-x-4 gap-y-2 px-3 py-3 md:grid-cols-2">
+                    <div className="grid min-w-0 gap-2 md:grid-cols-2">
                       {objectEntries(executionDetail.appliedFilters).map(([key, value]) => (
                         <div key={key} className="rounded-md border border-border/70 bg-muted/20 px-2.5 py-2">
                           <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -3544,13 +3544,13 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
                   </div>
                 ) : null}
                 {objectEntries(executionDetail.executionMetadata).length > 0 ? (
-                  <div className="rounded-md border border-border bg-background">
-                    <div className="border-b border-border px-3 py-2">
+                  <div className="min-w-0 space-y-2">
+                    <div className="border-t border-border pt-2">
                       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                         Execution metadata
                       </p>
                     </div>
-                    <div className="grid gap-x-4 gap-y-2 px-3 py-3 md:grid-cols-2">
+                    <div className="grid min-w-0 gap-2 md:grid-cols-2">
                       {objectEntries(executionDetail.executionMetadata).map(([key, value]) => (
                         <div key={key} className="rounded-md border border-border/70 bg-muted/20 px-2.5 py-2">
                           <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">

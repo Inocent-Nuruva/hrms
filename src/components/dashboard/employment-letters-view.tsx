@@ -265,7 +265,7 @@ function EmploymentLettersContent() {
 
   const canCreate = permissions.create
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         withTabs
         title="Employee letters"

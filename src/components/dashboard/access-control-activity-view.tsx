@@ -374,14 +374,14 @@ function AccessControlDetailContent({
           <DetailField label="Updated" value={updatedAt} />
         </div>
         {routes ? (
-          <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
+          <section>
             <h3 className="text-sm font-semibold text-foreground">Device action routes</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {Object.entries(routes).map(([key, value]) => (
                 <DetailField key={key} label={prettifyLabel(key)} value={stringifyValue(value)} />
               ))}
             </div>
-          </div>
+          </section>
         ) : null}
       </div>
     )

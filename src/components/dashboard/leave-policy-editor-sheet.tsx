@@ -796,7 +796,7 @@ export function LeavePolicyEditorSheet({
                     </div>
                   ) : (
                     <>
-                      <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-border dark:bg-muted/30">
+                      <section className="min-w-0 space-y-3 border-b border-border pb-4">
                         <div>
                           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Shared accrual schedule</h3>
                           <p className="mt-0.5 text-xs leading-relaxed text-slate-500">

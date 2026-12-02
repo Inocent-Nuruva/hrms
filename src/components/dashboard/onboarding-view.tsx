@@ -8617,7 +8617,7 @@ export function OnboardingView() {
                     {workspaceTab === "payroll" && bankVerificationOpen ? (
                       <div
                         id="onboarding-bank-verification"
-                        className="mb-5 rounded-lg border border-border bg-muted/20 p-4"
+                        className="mb-5 min-w-0 space-y-3 border-b border-border pb-4"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>

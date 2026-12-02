@@ -2851,13 +2851,13 @@ export function NotificationsView() {
                 ) : null}
 
                 {detailMetadata.length > 0 ? (
-                  <div className="rounded-md border border-border bg-background">
-                    <div className="border-b border-border px-3 py-2">
+                  <div className="min-w-0 space-y-2">
+                    <div className="border-t border-border pt-2">
                       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                         Metadata
                       </p>
                     </div>
-                    <div className="grid gap-x-4 gap-y-2 px-3 py-3 md:grid-cols-2">
+                    <div className="grid min-w-0 gap-2 md:grid-cols-2">
                       {detailMetadata.map(([key, value]) => (
                         <div
                           key={key}

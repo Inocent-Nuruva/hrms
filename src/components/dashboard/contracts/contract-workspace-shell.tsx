@@ -1319,7 +1319,7 @@ export function ContractWorkspaceShell({
               {group === "Parties" && draft && direct.state ? (
                 <label
                   id="field-assigned_signatory_id"
-                  className="mb-3 grid gap-1 rounded border border-border p-3"
+                  className="mb-3 grid min-w-0 gap-1"
                 >
                   {m.companySignatory}
                   <select
@@ -1364,7 +1364,7 @@ export function ContractWorkspaceShell({
                 </label>
               ) : null}
               {group === "Terms" && draft && direct.state ? (
-                <label className="mb-3 grid gap-1 rounded border border-border p-3">
+                <label className="mb-3 grid min-w-0 gap-1">
                   {m.contractTitle}
                   <Input
                     aria-label={m.contractTitle}
@@ -1597,7 +1597,7 @@ export function ContractWorkspaceShell({
                             aria-describedby={
                               fieldError ? `error-${item.key}` : undefined
                             }
-                            className={`scroll-mt-4 grid content-start gap-1.5 rounded-lg border border-border p-3 ${item.inputKind === "longtext" ? "md:col-span-2" : ""}`}
+                            className={`scroll-mt-4 grid min-w-0 content-start gap-1.5 border-t border-border pt-3 ${item.inputKind === "longtext" ? "md:col-span-2" : ""}`}
                           >
                             <dt
                               id={`label-${item.key}`}

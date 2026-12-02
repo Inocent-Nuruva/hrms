@@ -256,7 +256,7 @@ export function FinanceIntegrationsView() {
   );
 
   return (
-    <PageShell>
+    <PageShell surface="plain">
       <PageShellHeader
         icon={PlugZap}
         title="Bank, ERP, and loan migration"
@@ -296,7 +296,7 @@ export function FinanceIntegrationsView() {
         }
       >
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="grid gap-3 rounded-lg border border-border p-3">
+          <div className="grid min-w-0 content-start gap-3 border-t border-border pt-3">
             <h3 className="text-sm font-semibold">ERP / accounting</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Mode">{select("erp_mode", ["OFF", "FILE", "DIRECT"])}</Field>
@@ -311,7 +311,7 @@ export function FinanceIntegrationsView() {
               <Input type="password" autoComplete="off" placeholder='{"token": "..."}' value={erpSecret} onChange={(event) => setErpSecret(event.target.value)} />
             </Field>
           </div>
-          <div className="grid gap-3 rounded-lg border border-border p-3">
+          <div className="grid min-w-0 content-start gap-3 border-t border-border pt-3">
             <h3 className="text-sm font-semibold">Bank</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Mode">{select("bank_mode", ["OFF", "FILE", "DIRECT"])}</Field>
@@ -331,7 +331,7 @@ export function FinanceIntegrationsView() {
           </div>
         </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
-          <div className="grid gap-2 rounded-lg border border-border p-3 lg:col-span-1">
+          <div className="grid min-w-0 content-start gap-2 border-t border-border pt-3 lg:col-span-1">
             <h3 className="text-sm font-semibold">General-ledger accounts</h3>
             {Object.entries(GL_LABELS).map(([role, label]) => (
               <Field key={role} label={label}>

@@ -8912,7 +8912,7 @@ export function PayrollOperationsView() {
           if (row) void onLockRun(row, true);
         }}
       />
-      <PageShell>
+      <PageShell surface="plain">
         <PageShellHeader
           icon={PersonMoney20Regular}
           title="Payroll"
@@ -9770,7 +9770,7 @@ export function PayrollOperationsView() {
                     Choose the payroll run whose bank payments you are checking.
                   </p>
                 </div>
-                <div className="rounded-lg border border-border bg-muted/15 p-3">
+                <div className="min-w-0 border-t border-border pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold">
@@ -10407,8 +10407,8 @@ export function PayrollOperationsView() {
                     ) : null}
                     {readString(reportResult, ["code"]) ===
                     "payroll-run-reconciliation" ? (
-                      <div className="grid gap-3 xl:grid-cols-2">
-                        <div className="rounded-lg border border-border bg-muted/20 p-3">
+                      <div className="grid gap-4 xl:grid-cols-2">
+                        <div className="min-w-0 border-t border-border pt-3">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-semibold">
                               Deduction preview
@@ -10475,7 +10475,7 @@ export function PayrollOperationsView() {
                             </StandardTable>
                           </div>
                         </div>
-                        <div className="rounded-lg border border-border bg-muted/20 p-3">
+                        <div className="min-w-0 border-t border-border pt-3">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm font-semibold">
                               Shortfall drilldown
@@ -10538,7 +10538,7 @@ export function PayrollOperationsView() {
                             )}
                           </div>
                         </div>
-                        <div className="rounded-lg border border-border bg-muted/20 p-3">
+                        <div className="min-w-0 border-t border-border pt-3">
                           <h3 className="text-sm font-semibold">
                             Approval checklist
                           </h3>
@@ -10571,7 +10571,7 @@ export function PayrollOperationsView() {
                             )}
                           </div>
                         </div>
-                        <div className="rounded-lg border border-border bg-muted/20 p-3">
+                        <div className="min-w-0 border-t border-border pt-3">
                           <h3 className="text-sm font-semibold">
                             Reconciliation outputs
                           </h3>

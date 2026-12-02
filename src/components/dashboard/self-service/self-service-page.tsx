@@ -17,9 +17,9 @@ export type SelfServiceFact = {
 
 /**
  * Page frame for every /dashboard/me page, built from the same parts as
- * /dashboard/me/profile: the full-width PageShell card, the profile header
+ * /dashboard/me/profile: the full-width PageShell, the profile header
  * (icon, title, status badges, actions), the facts strip, underline tabs and
- * the padded body. Change the look here and every self-service page follows.
+ * the padded body.
  */
 export function SelfServicePage<T extends string = string>({
   icon: Icon,
@@ -34,6 +34,7 @@ export function SelfServicePage<T extends string = string>({
   onTabChange,
   idPrefix = "self-service",
   flush = false,
+  surface = "card",
   children,
 }: {
   icon: React.ComponentType<{ className?: string }>
@@ -52,10 +53,11 @@ export function SelfServicePage<T extends string = string>({
   idPrefix?: string
   /** No body padding (edge-to-edge content). */
   flush?: boolean
+  surface?: React.ComponentProps<typeof PageShell>["surface"]
   children: React.ReactNode
 }) {
   return (
-    <PageShell>
+    <PageShell surface={surface}>
       <div className={tabs ? undefined : "border-b border-border"}>
         {back ? (
           <div className="flex items-center border-b border-border px-4 py-2.5 sm:px-6">

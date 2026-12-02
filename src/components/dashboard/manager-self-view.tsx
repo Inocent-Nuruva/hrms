@@ -694,6 +694,7 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
 
   return (
     <SelfServicePage
+      surface="plain"
       icon={meta.icon}
       title={meta.title}
       description={meta.description}
@@ -835,22 +836,20 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
               <ProfileRecordEmpty title={meta.sectionTitle} message={meta.empty} />
             )
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border bg-background">
-              <ResizableTable
-                title={meta.sectionTitle}
-                data={filteredRows}
-                columns={columns}
-                loading={loading}
-                itemsPerPage={activeTab === "activity-summary" ? 25 : 20}
-                showExport={false}
-                storageKey={`manager-${activeTab}`}
-                emptyContent={<ProfileRecordEmpty title={meta.sectionTitle} message={meta.empty} />}
-                onRowSelect={(_, row) => {
-                  if (!row) return;
-                  openMember(row);
-                }}
-              />
-            </div>
+            <ResizableTable
+              title={meta.sectionTitle}
+              data={filteredRows}
+              columns={columns}
+              loading={loading}
+              itemsPerPage={activeTab === "activity-summary" ? 25 : 20}
+              showExport={false}
+              storageKey={`manager-${activeTab}`}
+              emptyContent={<ProfileRecordEmpty title={meta.sectionTitle} message={meta.empty} />}
+              onRowSelect={(_, row) => {
+                if (!row) return;
+                openMember(row);
+              }}
+            />
           )}
           {activeTab === "activity-summary" ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">

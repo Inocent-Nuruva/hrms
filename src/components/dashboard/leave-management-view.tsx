@@ -1305,6 +1305,7 @@ function LeaveTabPage({
   stats,
   actions,
   error,
+  surface = "card",
   children,
 }: {
   icon: React.ComponentProps<typeof PageShellHeader>["icon"];
@@ -1313,10 +1314,11 @@ function LeaveTabPage({
   stats?: PageStat[];
   actions?: React.ReactNode;
   error?: string | null;
+  surface?: React.ComponentProps<typeof PageShell>["surface"];
   children: React.ReactNode;
 }) {
   return (
-    <PageShell>
+    <PageShell surface={surface}>
       <PageShellHeader
         icon={icon}
         title={title}
@@ -8906,6 +8908,7 @@ export function LeaveManagementView({
       {tab === "reports" ? (
         <LeaveTabPage
           icon={DocumentTable20Regular}
+          surface="plain"
           title="Leave reports"
           description="Download leave registers and filtered leave data for review and spreadsheet analysis."
           error={error}

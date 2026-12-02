@@ -2288,6 +2288,7 @@ export function EmployeePromotionView() {
 
   return (
     <SelfServicePage
+      surface="plain"
       icon={PeopleTeam20Regular}
       title="My Promotion"
       description={
