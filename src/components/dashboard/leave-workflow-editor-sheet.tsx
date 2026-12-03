@@ -514,7 +514,7 @@ export function LeaveWorkflowEditorSheet({
       description={
         stage === "details"
           ? "Start with the name, leave type, status, and routing."
-          : "Exactly two required levels: 1 uses DEPARTMENT_MANAGER (the employee’s own department manager, without filters); 2 selects the HR approver."
+          : "Use two required levels. Level 1 routes to the employee's manager. Level 2 routes to the HR approver you select."
       }
       bodyClassName="relative flex flex-col !overflow-hidden !p-0"
       footer={(

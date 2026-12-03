@@ -40,6 +40,7 @@ type LeaveWorkflowStepDialogProps = {
   open: boolean
   mode: "create" | "edit"
   value: LeaveWorkflowStepFormValue
+  managerRoleId: string
   roleOptions: WorkflowOption[]
   positionOptions: WorkflowOption[]
   companyUserOptions: WorkflowOption[]
@@ -118,6 +119,7 @@ export function LeaveWorkflowStepDialog({
   open,
   mode,
   value,
+  managerRoleId,
   roleOptions,
   positionOptions,
   companyUserOptions,
@@ -164,15 +166,20 @@ export function LeaveWorkflowStepDialog({
   // Routing uses exactly two levels: 1 = department manager (resolved per
   // employee), 2 = HR. A third approval comes from management approval rules.
   const hasValidLevel = levelNumber === 1 || levelNumber === 2
-  const departmentManagerRole = roleOptions.find((option) =>
-    /department[ _]?manager/i.test(`${option.label} ${option.value}`),
-  )
-  const hasApprover = Boolean(approverConfig.selectedValue)
+  const hasApprover = levelNumber === 1
+    ? Boolean(managerRoleId) &&
+      value.approver_type === "role" &&
+      value.role_id === managerRoleId &&
+      !value.assigned_branch_id &&
+      !value.assigned_department_id
+    : Boolean(approverConfig.selectedValue)
   const isReady = hasValidLevel && hasApprover
   const missingHint = !hasValidLevel
     ? "Use level 1 (department manager) or level 2 (HR)."
     : !hasApprover
-      ? `Select a ${approverConfig.label.toLowerCase()}.`
+      ? levelNumber === 1
+        ? "Level 1 requires the Manager role with no branch or department filter."
+        : `Select a ${approverConfig.label.toLowerCase()}.`
       : "Ready to save."
 
   const setLevel = (next: number) => {
@@ -182,13 +189,16 @@ export function LeaveWorkflowStepDialog({
         ? {
             approval_level: "1",
             approver_type: "role",
-            role_id: departmentManagerRole?.value ?? value.role_id,
+            role_id: managerRoleId,
             position_id: "",
             company_user_id: "",
             assigned_branch_id: "",
             assigned_department_id: "",
           }
-        : { approval_level: String(level) },
+        : {
+            approval_level: String(level),
+            role_id: levelNumber === 1 ? "" : value.role_id,
+          },
     )
   }
   const bumpLevel = (delta: number) => {
@@ -286,7 +296,7 @@ export function LeaveWorkflowStepDialog({
                 </div>
                 <p className="pl-9 text-xs text-slate-500">
                   {levelNumber === 1
-                    ? "Level 1 is the employee's department manager, found automatically from their department (or their reports-to manager). Keep the Department Manager role with no branch or department filter."
+                    ? "Level 1 is the employee's department manager, found automatically from their department (or their reports-to manager). Use the Manager role without branch or department filters."
                     : "Level 2 is the HR step. For a third approval, add a management approval rule instead of another level."}
                 </p>
               </section>

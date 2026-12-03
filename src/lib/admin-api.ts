@@ -11158,6 +11158,11 @@ export async function deleteLeaveWorkflow(token: string, id: string | number) {
   });
 }
 
+export async function listLeaveWorkflowApproverRoles(token: string) {
+  const payload = await adminRequest<unknown>("/api/leave/workflows/approver-roles", { token });
+  return normalizeList(payload);
+}
+
 export async function listLeaveWorkflowSteps(
   token: string,
   workflowId: string | number,
@@ -17952,6 +17957,21 @@ export async function getPayrollDashboard(token: string) {
       token,
     },
   );
+  return normalizeSingle(payload) ?? asRecord(payload);
+}
+
+export async function listPayrollFinalSettlements(token: string) {
+  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements", { token });
+  return normalizeList(payload);
+}
+
+export async function listEligiblePayrollSettlementOffboarding(token: string) {
+  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements/eligible-offboarding", { token });
+  return normalizeList(payload);
+}
+
+export async function getPayrollFinalSettlement(token: string, id: string) {
+  const payload = await adminRequest<unknown>(`/api/payroll/reports/final-settlements/${id}`, { token });
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 

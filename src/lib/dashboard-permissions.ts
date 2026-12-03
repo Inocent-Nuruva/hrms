@@ -107,6 +107,7 @@ export const PAYROLL_ROUTE_PERMISSION: PermissionRequirement = {
     "payroll:accounting",
     "payroll:reports",
     "payroll:final-settlements",
+    "payroll:final-settlements-approve",
   ],
   mode: "any",
 }
@@ -770,6 +771,10 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/schedule-preview": null,
   "/dashboard/attendance/corrections": null,
   "/dashboard/attendance/work-from-home-requests": null,
+  "/dashboard/attendance/overtime": {
+    permissions: ["attendance_summaries:read", "overtime_requests:hr-review"],
+    mode: "any",
+  },
   // Route permissions stay permission-first regardless of shell unless an
   // explicit shell requirement is defined separately.
   "/dashboard/employees": {
@@ -804,7 +809,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   },
   "/dashboard/employees/contracts": EMPLOYMENT_CONTRACT_READ_PERMISSION,
   "/dashboard/employees/salary-approvals": {
-    permissions: ["payroll:salary-approve", "payroll:profiles-read"],
+    permissions: ["payroll:salary-approve", "payroll:profiles-read", "employee_salary:read"],
     mode: "any",
   },
   "/dashboard/employees/offboarding": {

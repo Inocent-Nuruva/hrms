@@ -7,6 +7,8 @@ import { ScheduleManagementClient } from "@/components/dashboard/schedule-manage
 import { AttendanceWorkFromHomeClient } from "@/components/dashboard/attendance-work-from-home-client"
 import { AccessControlActivityClient } from "@/components/dashboard/access-control-activity-client"
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
+import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
+import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 
 const ALLOWED_VIEWS = new Set([
   "settings",
@@ -33,6 +35,7 @@ const ALLOWED_VIEWS = new Set([
   "schedule-preview",
   "corrections",
   "correction-requests",
+  "overtime",
   "shifts",
   "shift-breaks",
   "shift-assignments",
@@ -131,6 +134,10 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
 
   if (normalized === "correction-requests") {
     return <HrAttendanceCorrectionApprovalsView />
+  }
+
+  if (normalized === "overtime") {
+    return <PageShell><PageShellBody><OvertimeRequestsPanel /></PageShellBody></PageShell>
   }
 
   if (normalized === "work-from-home-requests") {

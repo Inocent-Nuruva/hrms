@@ -144,7 +144,7 @@ import {
   listLeaveWorkflowSteps,
   listLeaveWorkflows,
   listPositions,
-  listResource,
+  listLeaveWorkflowApproverRoles,
   patchLeaveHoliday,
   patchLeavePolicy,
   patchLeaveRequestMedicalDetail,
@@ -1998,7 +1998,7 @@ export function LeaveManagementView({
             case "roles":
               return {
                 key,
-                result: await listResource("roles", token).then((rows) => ({
+                result: await listLeaveWorkflowApproverRoles(token).then((rows) => ({
                   rows,
                   page: 1,
                   limit: 100,
@@ -3001,6 +3001,14 @@ export function LeaveManagementView({
       return { value: String(id), label: readString(row, ["name", "title"]) };
     })
     .filter((option): option is SearchableOption => Boolean(option));
+
+  const managerRoleId = String(readNumber(
+    roles.find((row) => readString(row, ["name"]).toUpperCase() === "MANAGER") ?? {},
+    ["id", "role_id"],
+  ) ?? "");
+  const stepForm = editingWorkflowStepId === null && workflowStepForm.approval_level === "1"
+    ? { ...workflowStepForm, role_id: managerRoleId }
+    : workflowStepForm;
 
   const workflowRoleOptions: SearchableOption[] = roles
     .map((row) => {
@@ -4890,7 +4898,7 @@ export function LeaveManagementView({
       return;
     }
     const token = readStoredToken();
-    const stepPayload = buildWorkflowStepPayload(workflowStepForm);
+    const stepPayload = buildWorkflowStepPayload(stepForm);
 
     if (
       !Number.isFinite(stepPayload.approval_level) ||
@@ -9778,7 +9786,8 @@ export function LeaveManagementView({
           <LeaveWorkflowStepDialog
             open={stepDialogOpen}
             mode={editingWorkflowStepId === null ? "create" : "edit"}
-            value={workflowStepForm}
+            value={stepForm}
+            managerRoleId={managerRoleId}
             roleOptions={workflowRoleOptions}
             positionOptions={positionOptions}
             companyUserOptions={employeeOptions}

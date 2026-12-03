@@ -77,6 +77,22 @@ describe("sidebar module names are role-independent", () => {
     const search = resolveDashboardSearchItems({ scope: "company", accessMode: "employee", permissionLabels: ["data_scope:self"], employeeLinked: false })
     expect(search.filter((item) => item.url !== "/dashboard/to-do" && isSelfServiceDashboardRoute(item.url))).toEqual([])
   })
+  it("puts Access review in the company menu for a reviewer without role management access", async () => {
+    const permissionLabels = ["company_dashboard:read", "access_review:read"]
+    await topLevelTitles("AUDITOR", permissionLabels, "admin")
+    const accessControl = capture.items.find((item) => item.title === "Access Control")
+    expect(accessControl?.items).toContainEqual(expect.objectContaining({
+      title: "Access review",
+      url: "/dashboard/access-review",
+    }))
+    expect(resolveDashboardSearchItems({ scope: "company", accessMode: "admin", permissionLabels }))
+      .toContainEqual(expect.objectContaining({ url: "/dashboard/access-review" }))
+
+    await topLevelTitles("Custom role", ["company_dashboard:read", "roles:read"], "admin")
+    expect(capture.items.find((item) => item.title === "Access Control")?.items)
+      .not.toContainEqual(expect.objectContaining({ url: "/dashboard/access-review" }))
+  })
+
   const roles: Array<[string, string[], "admin" | "employee"]> = [
     ["EMPLOYEE", ["data_scope:self"], "employee"],
     ["MANAGER", ["data_scope:department", "self_service_requests:manager_review", "manager_team:read"], "employee"],

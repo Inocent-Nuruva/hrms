@@ -215,6 +215,10 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
       },
     ],
   },
+  {
+    title: "Overtime",
+    items: [{ title: "Overtime requests", url: "/dashboard/attendance/overtime" }],
+  },
 ];
 
 export const attendanceWorkspaceSectionTabGroups: DashboardSectionTabGroup[] = [
@@ -612,6 +616,7 @@ const ACCESS_CONTROL_DEVICE_TABS: DashboardSectionTab[] = [
 const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
   { title: "Roles", url: "/dashboard/roles" },
   { title: "Permissions", url: "/dashboard/permissions" },
+  { title: "Access review", url: "/dashboard/access-review" },
 ];
 
 export const accessControlDeviceSectionTabGroups: DashboardSectionTabGroup[] = [
