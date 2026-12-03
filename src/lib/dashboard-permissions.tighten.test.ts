@@ -154,7 +154,7 @@ describe("tightened dashboard permissions", () => {
         expect(canAccessDashboardRoute(route, [permission], "employee")).toBe(true)
       }
       expect(canAccessDashboardRoute(route, ["attendance_holidays:read"], "admin")).toBe(false)
-      expect(canAccessDashboardRoute(route, ["data_scope:self", "attendance_business_trips:read"], "employee")).toBe(false)
+      expect(canAccessDashboardRoute(route, ["data_scope:self", "attendance_business_trips:read"], "employee")).toBe(true)
     }
   })
 
@@ -173,6 +173,12 @@ describe("tightened dashboard permissions", () => {
     ).toBe(false)
     expect(
       canAccessDashboardRoute("/dashboard/operations/recruitment", ["employees:create"], "admin"),
+    ).toBe(false)
+    expect(
+      canAccessDashboardRoute("/dashboard/operations/recruitment", ["recruitment:manage"], "admin"),
+    ).toBe(true)
+    expect(
+      canAccessDashboardRoute("/dashboard/operations/recruitment", ["recruitment:request"], "admin"),
     ).toBe(true)
     expect(canAccessDashboardRoute("/dashboard/operations/promotion", [], "admin")).toBe(false)
     expect(

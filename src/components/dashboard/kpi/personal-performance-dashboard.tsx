@@ -8,12 +8,14 @@ import { Add20Regular, Target20Regular } from "@fluentui/react-icons";
 import { EmployeeKpiProposalDialog } from "./employee-kpi-proposal-dialog";
 import primaryButtonStyles from "./kpi-primary-button.module.css";
 import { FluentSearchBox } from "@/components/common/fluent-search-box";
+import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 import { achievementApi, type Achievement } from "@/lib/achievement-api";
-import { kpiApi, type KpiAssignment } from "@/lib/kpi-api";
+import { kpiApi, type KpiAssignment, type KpiProposal } from "@/lib/kpi-api";
 import { readKpiToken } from "@/lib/kpi-session";
 import { KpiFeedback, KpiPage, KpiStatusBadge } from "./kpi-page-elements";
 
-type PersonalData = { assignments: KpiAssignment[]; achievements: Achievement[] };
+type PersonalData = { assignments: (KpiAssignment & Partial<KpiProposal>)[]; achievements: Achievement[] };
+const proposalStatuses = ["pending_approval", "rejected", "withdrawn"];
 
 function displayValue(value: unknown, unit?: string | null): string {
   if (value == null || value === "") return "—";
@@ -53,6 +55,9 @@ function AssignmentList({ title, rows, achievements, empty, showHeading = true }
 
 export function PersonalPerformanceDashboard() {
   const [proposalOpen, setProposalOpen] = React.useState(false);
+  const [editingProposal, setEditingProposal] = React.useState<KpiProposal>();
+  const [withdrawBusy, setWithdrawBusy] = React.useState<number | null>(null);
+  const [proposalError, setProposalError] = React.useState("");
   const [data, setData] = React.useState<PersonalData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
@@ -81,10 +86,10 @@ export function PersonalPerformanceDashboard() {
   const date = new Date();
   const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const allAssignments = data?.assignments ?? [];
-  const proposals = allAssignments.filter((row) => row.status === "pending_approval" || row.status === "rejected");
+  const proposals = allAssignments.filter((row): row is KpiProposal => Boolean(row.proposalRevision) && proposalStatuses.includes(row.status));
   const current = allAssignments.filter((row) => row.status === "active" && (!row.period?.startDate || row.period.startDate <= today) && (!row.period?.endDate || row.period.endDate >= today));
   const upcoming = allAssignments.filter((row) => row.status === "active" && !!row.period?.startDate && row.period.startDate > today);
-  const previous = allAssignments.filter((row) => !["pending_approval", "rejected"].includes(row.status) && (row.status !== "active" || (!!row.period?.endDate && row.period.endDate < today))).sort((a, b) => (b.period?.endDate ?? "").localeCompare(a.period?.endDate ?? ""));
+  const previous = allAssignments.filter((row) => !proposalStatuses.includes(row.status) && (row.status !== "active" || (!!row.period?.endDate && row.period.endDate < today))).sort((a, b) => (b.period?.endDate ?? "").localeCompare(a.period?.endDate ?? ""));
   const achievements = new Map<number, Achievement>(data?.achievements.map((item) => [item.assignmentId, item]) ?? []);
   const periodOptions = [...new Map(allAssignments.filter((row) => row.period).map((row) => [row.period.id, row.period])).values()];
   const searchTerm = kpiSearch.trim().toLocaleLowerCase();
@@ -99,6 +104,22 @@ export function PersonalPerformanceDashboard() {
   const filteredPrevious = previous.filter(matchesKpiFilters);
   const hasKpiFilters = !!searchTerm || statusFilter !== "all" || periodFilter !== "all";
 
+  async function withdraw(proposal: KpiProposal) {
+    if (!(await fluentConfirm(`Withdraw the proposal for ${proposal.definitionVersion?.name ?? "this KPI"}?`))) return;
+    const token = readKpiToken();
+    if (!token) return;
+    setProposalError("");
+    setWithdrawBusy(proposal.id);
+    try {
+      await kpiApi.withdrawMyProposal(token, proposal.id, proposal.proposalRevision);
+      await load();
+    } catch (cause) {
+      setProposalError(cause instanceof Error ? cause.message : "Could not withdraw this proposal.");
+    } finally {
+      setWithdrawBusy(null);
+    }
+  }
+
   return <KpiPage
     personal
     icon={Target20Regular}
@@ -107,7 +128,13 @@ export function PersonalPerformanceDashboard() {
     actions={<Button appearance="primary" className={primaryButtonStyles.button} icon={<Add20Regular />} onClick={() => setProposalOpen(true)}>Propose a KPI</Button>}
   >
     <div className="flex min-w-0 flex-col gap-8" aria-label="My Performance">
-      <EmployeeKpiProposalDialog open={proposalOpen} onClose={() => setProposalOpen(false)} onCreated={() => void load()} />
+      <EmployeeKpiProposalDialog
+        key={editingProposal?.id ?? "new"}
+        open={proposalOpen}
+        proposal={editingProposal}
+        onClose={() => { setProposalOpen(false); setEditingProposal(undefined); }}
+        onCreated={() => { setProposalError(""); void load(); }}
+      />
       {loading && <div className="py-8"><Spinner label="Loading your performance" size="medium" /></div>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {!loading && !error && data && <>
@@ -119,7 +146,38 @@ export function PersonalPerformanceDashboard() {
           <span className="ml-auto text-sm text-muted-foreground">Showing {filteredCurrent.length + filteredUpcoming.length + filteredPrevious.length} of {allAssignments.length}</span>
         </div>
         <AssignmentList title="Current KPIs" showHeading={false} rows={filteredCurrent} achievements={achievements} empty={hasKpiFilters ? "No current KPIs match your filters." : allAssignments.length ? "No KPIs are due in the current reporting period." : "Your manager has not assigned a KPI yet. New assignments will appear here."} />
-        {proposals.length > 0 && <section className="space-y-2"><h2 className="text-lg font-semibold">Your KPI proposals</h2><div className="overflow-x-auto border border-border"><Table aria-label="Your KPI proposals" size="small" className="min-w-[38rem] w-full"><TableHeader><TableRow><TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Reporting period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell></TableRow></TableHeader><TableBody>{proposals.map((proposal) => <TableRow key={proposal.id}><TableCell>{proposal.definitionVersion?.name ?? "—"}</TableCell><TableCell>{proposal.period?.label ?? "—"}</TableCell><TableCell>{displayValue(proposal.currentTarget?.target, proposal.definitionVersion?.measurementUnit)}</TableCell><TableCell><KpiStatusBadge status={proposal.status === "pending_approval" ? "Awaiting manager approval" : "Not approved"} /></TableCell></TableRow>)}</TableBody></Table></div></section>}
+        {proposals.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">Your KPI proposals</h2>
+            {proposalError && <KpiFeedback intent="error">{proposalError}</KpiFeedback>}
+            <div className="overflow-x-auto border border-border">
+              <Table aria-label="Your KPI proposals" size="small" className="min-w-[38rem] w-full">
+                <TableHeader><TableRow>
+                  <TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Reporting period</TableHeaderCell>
+                  <TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Actions</TableHeaderCell>
+                </TableRow></TableHeader>
+                <TableBody>{proposals.map((proposal) => {
+                  const pending = proposal.status === "pending_approval";
+                  return <TableRow key={proposal.id}>
+                    <TableCell>{proposal.definitionVersion?.name ?? "—"}</TableCell>
+                    <TableCell>{proposal.period?.label ?? "—"}</TableCell>
+                    <TableCell>{displayValue(proposal.currentTarget?.target, proposal.definitionVersion?.measurementUnit)}</TableCell>
+                    <TableCell>
+                      <KpiStatusBadge status={pending ? "Awaiting manager approval" : proposal.status === "rejected" ? "Rejected" : "Withdrawn"} />
+                      {proposal.rejectionReason && <p className="mt-1 max-w-60 whitespace-pre-wrap break-words text-sm">{proposal.rejectionReason}</p>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-2">
+                        {proposal.status !== "withdrawn" && <Button size="small" disabled={withdrawBusy !== null} onClick={() => { setEditingProposal(proposal); setProposalOpen(true); }}>{pending ? "Edit" : "Revise and resubmit"}</Button>}
+                        {pending && <Button size="small" disabled={withdrawBusy !== null} onClick={() => void withdraw(proposal)}>Withdraw</Button>}
+                      </div>
+                    </TableCell>
+                  </TableRow>;
+                })}</TableBody>
+              </Table>
+            </div>
+          </section>
+        )}
         {(upcoming.length > 0 || filteredUpcoming.length > 0) && <AssignmentList title="Upcoming KPIs" rows={filteredUpcoming} achievements={achievements} />}
         {(previous.length > 0 || filteredPrevious.length > 0) && <AssignmentList title="Previous KPIs" rows={filteredPrevious} achievements={achievements} />}
       </>}

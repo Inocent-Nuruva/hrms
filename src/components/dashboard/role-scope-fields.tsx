@@ -4,7 +4,8 @@ import * as React from "react"
 import { ChevronDown } from "lucide-react"
 
 import { DateInput } from "@/components/ui/date-input"
-import type { RoleAssignmentScopeType } from "@/lib/admin-api"
+import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { listBranches, listDepartments, type RoleAssignmentScopeInput, type RoleAssignmentScopeType } from "@/lib/admin-api"
 
 /**
  * Shared pieces for a role assignment's reach and validity. Used by the
@@ -40,6 +41,31 @@ export function readRoleConflicts(error: unknown): RoleConflict[] {
   return Array.isArray(list) ? list : []
 }
 
+export function readAssignmentWarnings(response: unknown): RoleConflict[] {
+  const payload = response as { segregation_warnings?: RoleConflict[]; data?: { segregation_warnings?: RoleConflict[] } } | null
+  const warnings = payload?.segregation_warnings ?? payload?.data?.segregation_warnings
+  return Array.isArray(warnings) ? warnings : []
+}
+
+export function useRoleScopeOptions(token: string | undefined | null, active: boolean) {
+  const [options, setOptions] = React.useState<{ branches: ScopeOption[]; departments: ScopeOption[] }>({ branches: [], departments: [] })
+  React.useEffect(() => {
+    if (!active || !token) return
+    let current = true
+    Promise.allSettled([
+      listRoleScopeOptions(token, listBranches),
+      listRoleScopeOptions(token, listDepartments),
+    ]).then(([branches, departments]) => {
+      if (current) setOptions({
+        branches: branches.status === "fulfilled" ? branches.value : [],
+        departments: departments.status === "fulfilled" ? departments.value : [],
+      })
+    })
+    return () => { current = false }
+  }, [token, active])
+  return options
+}
+
 export function toScopeOptions(rows: Array<Record<string, unknown>>): ScopeOption[] {
   return rows
     .map((row) => ({
@@ -61,12 +87,33 @@ export function RoleConflictList({ conflicts }: { conflicts: RoleConflict[] }) {
   )
 }
 
+export async function confirmRoleWarnings(conflicts: RoleConflict[]) {
+  const warnings = conflicts.filter((conflict) => conflict.severity === "warning")
+  if (!warnings.length) return true
+  return fluentConfirm(warnings.map((warning) => warning.message).join("\n"), {
+    title: "Review role assignment warnings",
+    confirmLabel: "Continue assignment",
+  })
+}
+
+export async function listRoleScopeOptions(token: string, list: typeof listBranches | typeof listDepartments) {
+  const rows: Array<Record<string, unknown>> = []
+  const limit = 100
+  for (let page = 1; page <= 50; page += 1) {
+    const result = await list(token, { page, limit })
+    rows.push(...result.rows)
+    if (result.rows.length < limit || (result.totalPages !== null && page >= result.totalPages)) break
+  }
+  return toScopeOptions(rows)
+}
+
 /** Reach and dates picked for one role during registration/onboarding. */
 export type RoleScopeValue = {
   scope_type: ScopeChoice
   scope_ids: number[]
   valid_from: string
   valid_to: string
+  changed?: ("reach" | "from" | "to")[]
 }
 
 export const EMPTY_ROLE_SCOPE: RoleScopeValue = {
@@ -93,18 +140,27 @@ export function buildRoleScopesPayload(
     const scope = scopes[roleId]
     if (!scope) return []
     const hasIds = (scope.scope_type === "branch" || scope.scope_type === "department") && scope.scope_ids.length > 0
-    if (!scope.scope_type && !scope.valid_from && !scope.valid_to) return []
+    if (!scope.changed?.length && !scope.scope_type && !scope.valid_from && !scope.valid_to) return []
+    const changes = scope.changed ?? ["reach", "from", "to"]
     return [
       {
         role_id: roleId,
-        scope_type: scope.scope_type || null,
-        scope_ids: hasIds ? scope.scope_ids : null,
-        valid_from: scope.valid_from || null,
-        valid_to: scope.valid_to || null,
+        ...(changes.includes("reach") && { scope_type: scope.scope_type || null, scope_ids: hasIds ? scope.scope_ids : null }),
+        ...(changes.includes("from") && { valid_from: scope.valid_from || null }),
+        ...(changes.includes("to") && { valid_to: scope.valid_to || null }),
       },
     ]
   })
   return result.length ? result : undefined
+}
+
+export function roleScopeFromAssignment(value: RoleAssignmentScopeInput): RoleScopeValue {
+  return {
+    scope_type: value.scope_type ?? "",
+    scope_ids: value.scope_ids ?? [],
+    valid_from: value.valid_from ?? "",
+    valid_to: value.valid_to ?? "",
+  }
 }
 
 export function roleScopeDatesInvalid(scope: RoleScopeValue | undefined) {
@@ -143,6 +199,9 @@ export function RoleScopeInline({
   const idOptions =
     current.scope_type === "branch" ? branches : current.scope_type === "department" ? departments : []
   const datesInvalid = roleScopeDatesInvalid(current)
+  function update(field: NonNullable<RoleScopeValue["changed"]>[number], values: Partial<RoleScopeValue>) {
+    onChange({ ...current, ...values, changed: [...new Set([...(current.changed ?? []), field])] })
+  }
 
   return (
     <div className="mt-1 text-xs">
@@ -165,9 +224,7 @@ export function RoleScopeInline({
               className="h-8 w-full rounded-md border bg-background px-2 text-xs"
               value={current.scope_type}
               disabled={disabled}
-              onChange={(event) =>
-                onChange({ ...current, scope_type: event.target.value as ScopeChoice, scope_ids: [] })
-              }
+              onChange={(event) => update("reach", { scope_type: event.target.value as ScopeChoice, scope_ids: [] })}
             >
               {SCOPE_OPTIONS.map((option) => (
                 <option key={option.value || "default"} value={option.value} title={option.hint}>
@@ -190,8 +247,7 @@ export function RoleScopeInline({
                       disabled={disabled}
                       checked={current.scope_ids.includes(option.id)}
                       onChange={(event) =>
-                        onChange({
-                          ...current,
+                        update("reach", {
                           scope_ids: event.target.checked
                             ? [...current.scope_ids, option.id]
                             : current.scope_ids.filter((id) => id !== option.id),
@@ -209,20 +265,25 @@ export function RoleScopeInline({
               <span className="text-muted-foreground">Valid from</span>
               <DateInput
                 value={current.valid_from}
-                onValueChange={(next) => onChange({ ...current, valid_from: next })}
+                disabled={disabled}
+                onValueChange={(next) => update("from", { valid_from: next })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-muted-foreground">Valid to</span>
               <DateInput
                 value={current.valid_to}
-                onValueChange={(next) => onChange({ ...current, valid_to: next })}
+                disabled={disabled}
+                onValueChange={(next) => update("to", { valid_to: next })}
               />
             </label>
           </div>
           {datesInvalid ? (
             <p className="text-destructive">The end date must be on or after the start date.</p>
           ) : null}
+          <button type="button" disabled={disabled} className="underline" onClick={() => onChange({ ...EMPTY_ROLE_SCOPE, changed: ["reach", "from", "to"] })}>
+            Use role default and clear dates
+          </button>
         </div>
       ) : null}
     </div>

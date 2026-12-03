@@ -27,8 +27,12 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { FormField } from "@/components/ui/form-field"
 import { PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { PhoneInput } from "@/components/ui/phone-input"
+import { LetterWizard } from "@/components/dashboard/letters/letter-wizard"
+import { LetterDetailPanel } from "@/components/dashboard/letters/letter-detail-panel"
+import { useLetterPermissions } from "@/components/dashboard/letters/letter-shared"
+import type { Letter, LetterRecipient } from "@/lib/letters-api"
 
-type FormMode = "request" | "candidate" | "interview" | "score" | "check" | "offer" | "convert"
+type FormMode = "request" | "reject-request" | "candidate" | "interview" | "score" | "check" | "offer" | "convert"
 
 function readToken() {
   if (typeof window === "undefined") return ""
@@ -66,6 +70,7 @@ export function RecruitmentPipelineView() {
   const [token, setToken] = React.useState("")
   const [requests, setRequests] = React.useState<AdminRecord[]>([])
   const [candidates, setCandidates] = React.useState<AdminRecord[]>([])
+  const [candidatesUnavailable, setCandidatesUnavailable] = React.useState(false)
   const [positions, setPositions] = React.useState<AdminRecord[]>([])
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
   const [users, setUsers] = React.useState<AdminRecord[]>([])
@@ -77,6 +82,10 @@ export function RecruitmentPipelineView() {
   const [loading, setLoading] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [requestQuery, setRequestQuery] = React.useState("")
+  const [offerRecipient, setOfferRecipient] = React.useState<LetterRecipient | null>(null)
+  const [offerLetterId, setOfferLetterId] = React.useState<number | null>(null)
+  const [offerDraft, setOfferDraft] = React.useState<Letter | null>(null)
+  const letterPermissions = useLetterPermissions()
 
   const request = requests.find((row) => idOf(row) === requestId)
   const candidate = candidates.find((row) => idOf(row) === candidateId)
@@ -85,12 +94,13 @@ export function RecruitmentPipelineView() {
     if (!accessToken) return
     setLoading(true)
     try {
-      const [nextRequests, nextCandidates] = await Promise.all([
+      const [nextRequests, candidateResult] = await Promise.all([
         listRecruitmentRequests(accessToken),
-        selectedRequestId ? listRecruitmentCandidates(accessToken, selectedRequestId) : Promise.resolve([]),
+        selectedRequestId ? listRecruitmentCandidates(accessToken, selectedRequestId).then((rows) => ({ rows, unavailable: false })).catch(() => ({ rows: [], unavailable: true })) : Promise.resolve({ rows: [], unavailable: false }),
       ])
       setRequests(nextRequests)
-      setCandidates(nextCandidates)
+      setCandidates(candidateResult.rows)
+      setCandidatesUnavailable(candidateResult.unavailable)
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Recruitment records could not be loaded")
     } finally { setLoading(false) }
@@ -139,6 +149,7 @@ export function RecruitmentPipelineView() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (mode === "reject-request" && requestId) return command(`requests/${requestId}/reject`, { reason: form.reason })
     if (mode === "request") return command("requests", {
       position_id: Number(form.position_id), manager_employee_id: Number(form.manager_employee_id),
       vacancies: Number(form.vacancies), budget_amount: form.budget_amount,
@@ -279,7 +290,7 @@ export function RecruitmentPipelineView() {
                 <p className="mt-1 text-xs text-muted-foreground">Request #{idOf(request)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {requestStatus.startsWith("PENDING_") ? <Button className="h-9" onClick={() => void command(`requests/${requestId}/approve`)} disabled={busy}><CheckCircle2 className="size-4" /> Approve</Button> : null}
+                {requestStatus.startsWith("PENDING_") ? <><Button className="h-9" onClick={() => void command(`requests/${requestId}/approve`)} disabled={busy}><CheckCircle2 className="size-4" /> Approve</Button><Button variant="outline" className="h-9" onClick={() => open("reject-request")} disabled={busy}>Reject</Button></> : null}
                 {requestStatus === "APPROVED" ? <Button className="h-9" onClick={() => void command(`requests/${requestId}/post`)} disabled={busy}><Megaphone className="size-4" /> Post vacancy</Button> : null}
                 {requestStatus === "POSTED" ? <Button className="h-9" variant="outline" onClick={() => void command(`requests/${requestId}/close`)} disabled={busy}>Close vacancy</Button> : null}
               </div>
@@ -289,6 +300,7 @@ export function RecruitmentPipelineView() {
               <Fact label="Monthly budget" value={`TZS ${Number(request.budgetAmount ?? 0).toLocaleString()}`} />
               <Fact label="Posting closes" value={request.closesOn ? String(request.closesOn).slice(0, 10) : "Not set"} />
             </dl>
+            {requestStatus === "REJECTED" && value(request, "rejectionReason") ? <div className="p-4"><p className="text-xs font-medium text-muted-foreground">Rejection reason</p><p className="whitespace-pre-wrap text-sm">{value(request, "rejectionReason")}</p></div> : null}
             {value(request, "jobDescription") ? (
               <div className="p-4">
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">Job description</p>
@@ -304,7 +316,7 @@ export function RecruitmentPipelineView() {
               </h3>
               {requestStatus === "POSTED" ? <Button variant="outline" className="h-9" onClick={() => open("candidate")}><UserPlus className="size-4" /> Add applicant</Button> : null}
             </div>
-            {candidates.length ? (
+            {candidatesUnavailable ? <p className="text-sm text-muted-foreground">Candidate details are unavailable. Check your access or try again.</p> : candidates.length ? (
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {candidates.map((row) => {
                   const selected = candidateId === idOf(row)
@@ -387,6 +399,14 @@ export function RecruitmentPipelineView() {
                       <Button className="h-9" onClick={() => open("offer")}>Draft offer</Button>
                     </> : null}
                     {candidateStatus === "OFFER_DRAFT" ? <>
+                      {letterPermissions.create && letterPermissions.read && <Button variant="outline" className="h-9" onClick={() => {
+                        setOfferDraft(null)
+                        setOfferRecipient({
+                          kind: "candidate", id: idOf(candidate),
+                          name: label(candidate), employee_no: null, department: null,
+                          position: value(request, "jobTitle"), email: value(candidate, "email"), status: candidateStatus,
+                        })
+                      }}>Generate offer letter</Button>}
                       <UploadButton label="Upload offer letter" accept=".pdf" onFile={(file) => void upload("offer-letter", file)} />
                       <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/offer/approve`)} disabled={busy}>Approve offer</Button>
                     </> : null}
@@ -417,11 +437,12 @@ export function RecruitmentPipelineView() {
       size="md"
       busy={busy}
       icon={mode === "request" ? <BriefcaseBusiness /> : mode === "candidate" ? <UserPlus /> : mode === "interview" ? <CalendarClock /> : mode === "score" ? <CheckCircle2 /> : mode === "check" ? <ShieldCheck /> : mode === "offer" ? <FileText /> : <MailPlus />}
-      title={mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}
+      title={mode === "reject-request" ? "Reject recruitment request" : mode === "request" ? "New recruitment request" : mode === "candidate" ? "New applicant" : mode === "interview" ? "Schedule interview" : mode === "score" ? "Panel score" : mode === "check" ? "Verification check" : mode === "offer" ? "Draft offer" : "Create invitation"}
       footer={<><Button type="button" variant="outline" onClick={() => setMode(null)} disabled={busy}>Cancel</Button><Button type="submit" form="recruitment-pipeline-form" disabled={busy}>{busy ? <FluentLoadingIndicator className="size-4 animate-spin" /> : null} Save</Button></>}
     >
         <form id="recruitment-pipeline-form" onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
           <div className="grid grid-cols-1 gap-x-5 gap-y-5 py-1 sm:grid-cols-2">
+            {mode === "reject-request" ? <div className="sm:col-span-2"><Field title="Rejection reason" required><Textarea required maxLength={2000} rows={4} formatting={false} value={form.reason ?? ""} onChange={(event) => set("reason", event.target.value)} /></Field></div> : null}
             {mode === "request" ? <>
               <Field title="Position"><FluentSelect ariaLabel="Position" className="w-full" value={form.position_id ?? ""} placeholder="Select" onChange={(next) => { const selected = positions.find((row) => idOf(row) === Number(next)); setForm((current) => ({ ...current, position_id: next, job_title: String(selected?.name ?? current.job_title ?? "") })) }} options={[{ value: "", label: "Select" }, ...positions.map((row) => ({ value: String(idOf(row)), label: value(row, "name") }))]} /></Field>
               <Field title="Manager"><FluentSelect ariaLabel="Manager" className="w-full" value={form.manager_employee_id ?? ""} placeholder="Select" onChange={(next) => set("manager_employee_id", next)} options={[{ value: "", label: "Select" }, ...employees.map((row) => ({ value: String(idOf(row)), label: label(row) }))]} /></Field>
@@ -447,6 +468,23 @@ export function RecruitmentPipelineView() {
           </div>
         </form>
     </AppDrawer>
+    <LetterWizard
+      open={Boolean(offerRecipient) || Boolean(offerDraft)}
+      token={token}
+      letter={offerDraft}
+      presetRecipient={offerRecipient}
+      onOpenChange={(open) => { if (!open) { setOfferRecipient(null); setOfferDraft(null) } }}
+      onSaved={(letter) => setOfferLetterId(letter.id)}
+    />
+    <LetterDetailPanel
+      open={offerLetterId !== null}
+      token={token}
+      letterId={offerLetterId}
+      onOpenChange={(open) => { if (!open) setOfferLetterId(null) }}
+      onChanged={() => void refresh(token, requestId)}
+      onOpenLetter={setOfferLetterId}
+      onEdit={(letter) => { setOfferLetterId(null); setOfferDraft(letter) }}
+    />
     </div>
     </PageShellBody>
   </>

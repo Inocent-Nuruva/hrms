@@ -737,6 +737,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/finance/applications": null,
   "/dashboard/me/activities": null,
   "/dashboard/me/activities/today": null,
+  "/dashboard/me/data-requests": null,
   "/dashboard/me/activities/reports": null,
   "/dashboard/me/movements": null,
   "/dashboard/me/team": MANAGER_ROUTE_PERMISSION,
@@ -958,7 +959,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   // Any shell restriction is handled separately so this remains the permission source of truth.
   "/dashboard/company-overview": COMPANY_DASHBOARD_PERMISSION,
   "/dashboard/operations/promotion": MOVEMENT_ROUTE_PERMISSION,
-  "/dashboard/operations/recruitment": EMPLOYEE_DIRECTORY_MANAGE_PERMISSIONS,
+  "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "payroll:config"], mode: "any" },
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
   "/dashboard/operations/reports": ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   "/dashboard/operations/scheduled-reporting": SCHEDULED_REPORTING_ROUTE_PERMISSION,
@@ -1053,6 +1054,8 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/access-review": "access_review:read",
   "/dashboard/settings": null,
   "/dashboard/settings/banks": "employees:update",
+  "/dashboard/settings/public-policies": "companies:update",
+  "/dashboard/data-protection": "privacy_requests:manage",
   "/dashboard/settings/default-avatars": {
     permissions: [
       "company_data:read",
@@ -1596,7 +1599,8 @@ export function canAccessDashboardRoute(
   // employees may enter it, while the page keeps operational data out of view.
   if (path === "/dashboard/operations/reports" && selfOnly && reportsEnabled) return true
   const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests"]
-  if (selfOnly && (path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
+  const personalBusinessTrip = path === "/dashboard/leave-management/business-trips" || path === "/dashboard/attendance/business-trips"
+  if (selfOnly && !personalBusinessTrip && (path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
     return false
   }
 

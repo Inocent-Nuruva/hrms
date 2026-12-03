@@ -4,7 +4,7 @@ import * as React from "react"
 import { Button, Combobox, Dropdown, Field, Input, Option, TeachingPopover, TeachingPopoverBody, TeachingPopoverSurface, TeachingPopoverTitle, TeachingPopoverTrigger, Textarea } from "@fluentui/react-components"
 import { InfoRegular, TargetAdd20Regular } from "@fluentui/react-icons"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { kpiApi, type KpiDefinitionForm, type KpiPeriod } from "@/lib/kpi-api"
+import { kpiApi, type KpiDefinitionForm, type KpiPeriod, type KpiProposal } from "@/lib/kpi-api"
 import { readKpiToken } from "@/lib/kpi-session"
 import { kpiNumericCodeFromName } from "./kpi-identifier"
 import { validateKpiDefinition } from "./kpi-definition-validation"
@@ -33,14 +33,31 @@ function HelpLabel({ text, explanation, mountNode }: { text: string; explanation
   </span>
 }
 
-export function EmployeeKpiProposalDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const [form, setForm] = React.useState<KpiDefinitionForm>(blank)
+export function EmployeeKpiProposalDialog({ open, proposal, onClose, onCreated }: {
+  open: boolean
+  proposal?: KpiProposal
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const version = proposal?.definitionVersion
+  const resubmit = proposal?.status === "rejected"
+  const [form, setForm] = React.useState<KpiDefinitionForm>(() => version ? {
+    code: proposal?.definitionCode ?? "", name: version.name, category: version.category,
+    description: version.description ?? "", strategicObjective: version.strategicObjective ?? "",
+    measurementType: version.measurementType, measurementUnit: version.measurementUnit ?? "",
+    direction: version.direction, frequency: version.frequency,
+  } : blank)
   const [periods, setPeriods] = React.useState<KpiPeriod[]>([])
-  const [periodId, setPeriodId] = React.useState("")
+  const [periodId, setPeriodId] = React.useState(() => proposal ? String(proposal.periodId) : "")
   const [periodSearch, setPeriodSearch] = React.useState("")
   const [periodLoading, setPeriodLoading] = React.useState(false)
   const [periodError, setPeriodError] = React.useState("")
-  const [target, setTarget] = React.useState("")
+  const [target, setTarget] = React.useState(() => {
+    const saved = proposal?.currentTarget?.target
+    if (!saved) return ""
+    if (version?.direction === "range") return `${saved.min},${saved.max}`
+    return String(saved.value ?? saved.description ?? "")
+  })
   const [error, setError] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [dialogSurface, setDialogSurface] = React.useState<HTMLDivElement | null>(null)
@@ -76,7 +93,9 @@ export function EmployeeKpiProposalDialog({ open, onClose, onCreated }: { open: 
     try {
       const targetValue = targetFor(form.measurementType, form.direction, target)
       setBusy(true); setError("")
-      await kpiApi.createMyProposal(token, { ...form, periodId: Number(periodId), preferredPeriodId: Number(periodId), target: targetValue })
+      const body = { ...form, periodId: Number(periodId), preferredPeriodId: Number(periodId), target: targetValue }
+      if (proposal) await kpiApi.reviseMyProposal(token, proposal.id, resubmit, { ...body, expectedRevision: proposal.proposalRevision })
+      else await kpiApi.createMyProposal(token, body)
       setForm(blank); setPeriodId(""); setTarget(""); onCreated(); onClose()
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not send KPI to your manager") }
     finally { setBusy(false) }
@@ -95,14 +114,15 @@ export function EmployeeKpiProposalDialog({ open, onClose, onCreated }: { open: 
     onOpenChange={(next) => { if (!next) close() }}
     busy={busy}
     icon={<TargetAdd20Regular />}
-    title="Propose a KPI"
+    title={resubmit ? "Revise and resubmit KPI" : proposal ? "Edit KPI proposal" : "Propose a KPI"}
     description="Set your target. Your manager reviews it before the KPI becomes active."
-    footer={<><Button appearance="secondary" onClick={close} disabled={busy}>Cancel</Button><Button appearance="primary" className={primaryButtonStyles.button} onClick={() => void submit()} disabled={busy || periodLoading || Boolean(periodError)}>{busy ? "Sending…" : "Send for manager approval"}</Button></>}
+    footer={<><Button appearance="secondary" onClick={close} disabled={busy}>Cancel</Button><Button appearance="primary" className={primaryButtonStyles.button} onClick={() => void submit()} disabled={busy || periodLoading || Boolean(periodError)}>{busy ? "Saving…" : resubmit ? "Resubmit for approval" : proposal ? "Save proposal" : "Send for manager approval"}</Button></>}
   >
         <div ref={setDialogSurface} className="relative min-w-0">
+          {proposal?.rejectionReason && <p className="mb-4 whitespace-pre-wrap text-sm">Rejection reason: {proposal.rejectionReason}</p>}
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={<HelpLabel text="KPI name" explanation="Name the result you will track. Use a clear, specific outcome, such as Incidents resolved on time." mountNode={dialogSurface} />} required className="min-w-0 sm:col-span-2"><Input className="!w-full" value={form.name} maxLength={160} onChange={(_, data) => setForm((current) => ({ ...current, name: data.value, code: !current.code || current.code === kpiNumericCodeFromName(current.name) ? kpiNumericCodeFromName(data.value) : current.code }))} /></Field>
-            <Field label={<HelpLabel text="KPI code" explanation="A five-digit reference is generated from the name. Use a different five-digit code if that reference is already taken." mountNode={dialogSurface} />} required className="min-w-0"><Input className="!w-full" inputMode="numeric" maxLength={5} value={form.code} onChange={(_, data) => change("code", data.value.replace(/\D/g, "").slice(0, 5))} /></Field>
+            <Field label={<HelpLabel text="KPI name" explanation="Name the result you will track. Use a clear, specific outcome, such as Incidents resolved on time." mountNode={dialogSurface} />} required className="min-w-0 sm:col-span-2"><Input className="!w-full" value={form.name} maxLength={160} onChange={(_, data) => setForm((current) => ({ ...current, name: data.value, code: !proposal && (!current.code || current.code === kpiNumericCodeFromName(current.name)) ? kpiNumericCodeFromName(data.value) : current.code }))} /></Field>
+            <Field label={<HelpLabel text="KPI code" explanation="A five-digit reference is generated from the name. Use a different five-digit code if that reference is already taken." mountNode={dialogSurface} />} required className="min-w-0"><Input className="!w-full" inputMode="numeric" maxLength={5} value={form.code} readOnly={Boolean(proposal)} onChange={(_, data) => change("code", data.value.replace(/\D/g, "").slice(0, 5))} /></Field>
             <Field label={<HelpLabel text="Category" explanation="Group related KPIs under a shared topic, such as IT operations, service quality, or security." mountNode={dialogSurface} />} required className="min-w-0"><Input className="!w-full" value={form.category} onChange={(_, data) => change("category", data.value)} /></Field>
             <Field label={<HelpLabel text="Description" explanation="Explain what counts toward this KPI, how the result will be measured, and any important exclusions." mountNode={dialogSurface} />} className="min-w-0 sm:col-span-2"><Textarea className="!w-full" value={form.description ?? ""} rows={3} onChange={(_, data) => change("description", data.value)} /></Field>
             <Field label={<HelpLabel text="Measurement" explanation="Choose the kind of result: a number, percentage, money, time, yes/no outcome, milestone, or descriptive assessment." mountNode={dialogSurface} />} required className="min-w-0"><Dropdown className="!w-full" value={measurementLabels[form.measurementType]} selectedOptions={[form.measurementType]} onOptionSelect={(_, data) => setForm((current) => ({ ...current, measurementType: data.optionValue ?? "numeric", measurementUnit: data.optionValue === "percentage" ? "%" : "", direction: ["binary", "milestone", "qualitative"].includes(data.optionValue ?? "") ? "not_applicable" : "higher" }))}>{Object.entries(measurementLabels).map(([value, label]) => <Option key={value} value={value}>{label}</Option>)}</Dropdown></Field>

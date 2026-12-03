@@ -43,12 +43,15 @@ import {
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { FluentSelect } from "@/components/ui/fluent-select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { PayrollRecordSelect } from "./payroll-record-select";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   useForbiddenRouteGuard,
   useLeaveIfForbidden,
 } from "@/hooks/use-forbidden-route-guard";
-import { canAccessDashboardRoute } from "@/lib/dashboard-permissions";
+import { canAccessDashboardRoute, canPerformPermission } from "@/lib/dashboard-permissions";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import {
   backfillEmployeeFinanceInterest,
@@ -69,6 +72,7 @@ import {
   previewEmployeeFinanceSanctionTemplate,
   resolveEmployeeFinancePayrollShortfall,
   revokeEmployeeFinanceDelegation,
+  searchEmployeeFinanceDelegates,
   runEmployeeFinanceEscalationSweep,
   runEmployeeFinanceOverdueSweep,
   saveEmployeeFinanceSanctionTemplate,
@@ -219,6 +223,22 @@ export function FinanceServicingView({
   const [delegations, setDelegations] = React.useState<AdminRecord[]>([]);
   const [delegationForm, setDelegationForm] = React.useState<Record<string, string>>({});
   const [delegationStages, setDelegationStages] = React.useState<string[]>([]);
+  const [delegateUsers, setDelegateUsers] = React.useState<AdminRecord[]>([]);
+  const [delegateQuery, setDelegateQuery] = React.useState("");
+  const [selectedDelegate, setSelectedDelegate] = React.useState<AdminRecord>();
+  const delegateSearch = useDebouncedValue(delegateQuery, 250);
+  const canDelegate = actor.ready && canPerformPermission(actor.permissionLabels, "employee_finance:delegations");
+
+  React.useEffect(() => {
+    if (activeTab !== "settings" || !canDelegate || !token()) return;
+    let active = true;
+    searchEmployeeFinanceDelegates(token(), delegateSearch).then((rows) => {
+      if (active) setDelegateUsers(rows);
+    }).catch(() => {
+      if (active) toast.error("Delegates could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [activeTab, canDelegate, delegateSearch]);
 
   const loadServicing = React.useCallback(async () => {
     const accessToken = token();
@@ -669,11 +689,12 @@ export function FinanceServicingView({
             description="What loans expect the next payroll to deduct. Rows above the employee's usual deduction capacity are flagged so you can act before payroll runs."
             actions={
               <>
-                <Input
-                  className="!w-44"
-                  aria-label="Payroll period ID" placeholder="Payroll period ID"
+                <PayrollRecordSelect
+                  kind="finance-period"
+                  label="Payroll period"
+                  getToken={token}
                   value={periodId}
-                  onChange={(event) => setPeriodId(event.target.value)}
+                  onChange={setPeriodId}
                 />
                 <Button
                   type="button"
@@ -721,7 +742,7 @@ export function FinanceServicingView({
                 />
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Enter a payroll period ID to preview.</p>
+              <p className="text-sm text-muted-foreground">Select a payroll period to preview.</p>
             )}
           </Section>
 
@@ -731,12 +752,7 @@ export function FinanceServicingView({
             description="For one run: what each loan asked for, what payroll reserved and put on the payslip, and what reached the loan ledger."
             actions={
               <>
-                <Input
-                  className="!w-44"
-                  aria-label="Payroll run ID" placeholder="Payroll run ID"
-                  value={runId}
-                  onChange={(event) => setRunId(event.target.value)}
-                />
+                <PayrollRecordSelect kind="finance-run" label="Payroll run" getToken={token} value={runId} onChange={setRunId} />
                 <Button
                   type="button"
                   appearance="primary"
@@ -785,7 +801,7 @@ export function FinanceServicingView({
                 />
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Enter a payroll run ID to reconcile.</p>
+              <p className="text-sm text-muted-foreground">Select a payroll run to reconcile.</p>
             )}
           </Section>
 
@@ -924,12 +940,20 @@ export function FinanceServicingView({
             <div className="grid gap-3 lg:grid-cols-[1fr_1.4fr]">
               <div className="grid gap-3">
                 <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium">Delegate (company user ID)</span>
-                  <Input
+                  <span className="font-medium">Delegate</span>
+                  <SearchableSelect
+                    ariaLabel="Delegate"
+                    disabled={!canDelegate}
                     value={delegationForm.delegate_company_user_id ?? ""}
-                    onChange={(event) =>
-                      setDelegationForm((current) => ({ ...current, delegate_company_user_id: event.target.value }))
-                    }
+                    onSearch={setDelegateQuery}
+                    onChange={(value) => {
+                      setSelectedDelegate(delegateUsers.find((row) => rowId(row) === value));
+                      setDelegationForm((current) => ({ ...current, delegate_company_user_id: value }));
+                    }}
+                    options={[
+                      ...delegateUsers,
+                      ...(!selectedDelegate || delegateUsers.some((row) => row.id === selectedDelegate.id) ? [] : [selectedDelegate]),
+                    ].map((row) => ({ value: rowId(row), label: readString(row, ["label"], "Company member") }))}
                   />
                 </label>
                 <div className="grid gap-1.5 text-sm">

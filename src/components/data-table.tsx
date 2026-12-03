@@ -16,6 +16,12 @@ import { Button } from "@/components/ui/button";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { RoleAssignmentDrawer } from "@/components/dashboard/role-assignment-drawer";
 import {
+  buildRoleScopesPayload, confirmRoleWarnings, readAssignmentWarnings, readRoleConflicts,
+  RoleConflictList, roleScopeDatesInvalid, roleScopeFromAssignment, RoleScopeInline,
+  useRoleScopeOptions, type RoleScopeValue,
+} from "@/components/dashboard/role-scope-fields";
+import { editCurrentCompanyRoleAssignments, listCurrentCompanyRoleAssignments, previewNewCompanyRoleAssignments, type RoleAssignmentInput } from "@/lib/admin-api";
+import {
   PageShell,
   PageShellBody,
   PageShellHeader,
@@ -33,7 +39,7 @@ import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import type {
   AdminRecord, AdminResourceKey, SortOrder, UsersQueryParams, } from "@/lib/admin-api";
 import {
-  RESOURCE_LABELS, USER_TWO_FACTOR_FIELDS, assignPermissionToCurrentCompanyUser, assignPermissionToRole, assignUserToRole, assignUserAvatar, disableUserTwoFactor, enableUserTwoFactor, readForceTwoFactor, setUserForceTwoFactor, extractDefaultAvatarImageUrl, getPermissionById, getRoleById, isSelectableDefaultAvatar, listAllCurrentCompanyUsers, listDefaultAvatars, listResource, listRolePermissions, readDefaultAvatarId, listRoleUsers, readTwoFactorEnabled, revokePermissionFromCurrentCompanyUser, revokePermissionFromRole, revokeUserFromRole, } from "@/lib/admin-api";
+  RESOURCE_LABELS, USER_TWO_FACTOR_FIELDS, assignPermissionToCurrentCompanyUser, assignPermissionToRole, assignUserAvatar, disableUserTwoFactor, enableUserTwoFactor, readForceTwoFactor, setUserForceTwoFactor, extractDefaultAvatarImageUrl, getPermissionById, getRoleById, isSelectableDefaultAvatar, listAllCurrentCompanyUsers, listDefaultAvatars, listResource, listRolePermissions, readDefaultAvatarId, listRoleUsers, readTwoFactorEnabled, revokePermissionFromCurrentCompanyUser, revokePermissionFromRole, revokeUserFromRole, } from "@/lib/admin-api";
 import {
   PermissionPicker, canonicalizePermissionNames, isPermissionSelected, permissionGroupFromName, permissionTokenFromAssignment, toPermissionOptions, type PermissionOption, } from "@/components/dashboard/permission-picker";
 import { RoleSuggestionStrip } from "@/components/dashboard/role-suggestion-strip";
@@ -72,7 +78,7 @@ interface DataTableProps {
   ) => void;
   loading: boolean;
   error: string | null;
-  onCreate: (resource: AdminResourceKey, payload: AdminRecord) => Promise<void>;
+  onCreate: (resource: AdminResourceKey, payload: AdminRecord) => Promise<unknown>;
   onPatch: (
     resource: Exclude<AdminResourceKey, "companies">,
     id: string | number,
@@ -89,9 +95,9 @@ interface DataTableProps {
   ) => Promise<void>;
   onSyncUserRoles: (
     userId: string | number,
-    addRoleIds: (string | number)[],
-    removeRoleIds: (string | number)[],
-  ) => Promise<void>;
+    assignments: RoleAssignmentInput[],
+    removeRoleIds: number[],
+  ) => ReturnType<typeof editCurrentCompanyRoleAssignments>;
   /** Reload list after side-effect mutations (e.g. admin 2FA toggle). */
   onRefresh?: () => Promise<void>;
 }
@@ -1164,6 +1170,33 @@ export function DataTable({
     displayName: string;
   } | null>(null);
   const [peopleDialogOpen, setPeopleDialogOpen] = React.useState(false);
+  const [addPersonScope, setAddPersonScope] = React.useState<RoleScopeValue>();
+  const [createRoleScopes, setCreateRoleScopes] = React.useState<Record<number, RoleScopeValue>>({});
+  const [editRoleScopes, setEditRoleScopes] = React.useState<Record<number, RoleScopeValue>>({});
+  const [existingAssignments, setExistingAssignments] = React.useState<RoleAssignmentInput[] | null>(null);
+  const [roleLoadError, setRoleLoadError] = React.useState("");
+  const [roleSaveBusy, setRoleSaveBusy] = React.useState(false);
+  const canEditAssignments = hasActorPermission(actorPermissions, "company_users:update");
+  const scopeOptions = useRoleScopeOptions(token, peopleDialogOpen || Boolean(editingUser) || activeResource === "users");
+
+  React.useEffect(() => {
+    if (!editingUser || !canEditAssignments) return;
+    let current = true;
+    setExistingAssignments(null);
+    setRoleLoadError("");
+    setEditRoleScopes({});
+    listCurrentCompanyRoleAssignments(token, editingUser.id)
+      .then((assignments) => {
+        if (!current) return;
+        setExistingAssignments(assignments);
+        setEditUserForm((form) => ({ ...form, roleIds: assignments.map(({ role_id }) => String(role_id)) }));
+        setEditRoleScopes(Object.fromEntries(assignments.map((assignment) => [assignment.role_id, roleScopeFromAssignment(assignment)])));
+      })
+      .catch((cause) => {
+        if (current) setRoleLoadError(cause instanceof Error ? cause.message : "Could not load role assignments.");
+      });
+    return () => { current = false; };
+  }, [canEditAssignments, editingUser, token]);
   const rolePermissionsDraftDirtyRef = React.useRef(false);
   const permissionOptionsRef = React.useRef<PermissionOption[]>([]);
   const permissionMutationNextAllowedAtRef = React.useRef(0);
@@ -1463,7 +1496,21 @@ export function DataTable({
           return;
         }
 
-        await onCreate("users", {
+        const roleIds = createUserForm.roleIds.map(Number);
+        if (roleIds.some((id) => roleScopeDatesInvalid(createRoleScopes[id]))) {
+          toast.error("Fix the role validity dates before saving.");
+          return;
+        }
+        const roleScopes = buildRoleScopesPayload(roleIds, createRoleScopes);
+        if (roleIds.length) {
+          const { conflicts } = await previewNewCompanyRoleAssignments(token, roleIds.map((id) => roleScopes?.find((entry) => entry.role_id === id) ?? { role_id: id }));
+          if (conflicts.some((conflict) => conflict.severity === "blocking")) {
+            toast.error("Role assignment breaks segregation of duties", { description: <RoleConflictList conflicts={conflicts} /> });
+            return;
+          }
+          if (!(await confirmRoleWarnings(conflicts))) return;
+        }
+        const created = await onCreate("users", {
           first_name: createUserForm.first_name.trim(),
           last_name: createUserForm.last_name.trim(),
           phone: createUserForm.phone.trim(),
@@ -1474,8 +1521,12 @@ export function DataTable({
           roles: createUserForm.roleIds.map((id) => ({
             id: rolePayloadId(id),
           })),
+          role_scopes: roleScopes,
         });
         setCreateUserForm(EMPTY_USER_FORM);
+        setCreateRoleScopes({});
+        const warnings = readAssignmentWarnings(created);
+        if (warnings.length) toast.warning("Review the assigned roles", { description: <RoleConflictList conflicts={warnings} /> });
       }
 
       if (activeResource === "roles") {
@@ -1544,7 +1595,8 @@ export function DataTable({
     } catch (errorObject) {
       const message =
         errorObject instanceof Error ? errorObject.message : "Create failed.";
-      toast.error(message);
+      const conflicts = readRoleConflicts(errorObject);
+      toast.error(message, { description: <RoleConflictList conflicts={conflicts} /> });
     }
   };
 
@@ -1553,7 +1605,26 @@ export function DataTable({
       return;
     }
 
+    setRoleSaveBusy(true);
     try {
+      const roleIds = editUserForm.roleIds.map(Number);
+      const changes = existingAssignments
+        ? roleIds.filter((id) => editRoleScopes[id]?.changed?.length || !existingAssignments.some((role) => role.role_id === id))
+        : [];
+      const removeIds = existingAssignments?.map((role) => role.role_id).filter((id) => !roleIds.includes(id)) ?? [];
+      if (changes.some((id) => roleScopeDatesInvalid(editRoleScopes[id]))) {
+        throw new Error("Fix the role validity dates before saving.");
+      }
+      const scopeChanges = buildRoleScopesPayload(changes, editRoleScopes) ?? [];
+      const assignments = changes.map((id) => scopeChanges.find((scope) => scope.role_id === id) ?? { role_id: id });
+      if (assignments.length || removeIds.length) {
+        const { conflicts } = await editCurrentCompanyRoleAssignments(token, editingUser.id, assignments, removeIds, true);
+        if (conflicts.some((conflict) => conflict.severity === "blocking")) {
+          toast.error("Role assignment breaks segregation of duties", { description: <RoleConflictList conflicts={conflicts} /> });
+          return;
+        }
+        if (!(await confirmRoleWarnings(conflicts))) return;
+      }
       await onUpdateUser(editingUser.id, {
         first_name: editUserForm.first_name.trim(),
         last_name: editUserForm.last_name.trim(),
@@ -1563,22 +1634,8 @@ export function DataTable({
         status: editUserForm.status,
       });
 
-      const existingRow = rows.find(
-        (row, index) => getRowId(row, index + 1) === editingUser.id,
-      );
-      const previousRoleIds = new Set(
-        existingRow ? userRoleIds(existingRow) : [],
-      );
-      const nextRoleIds = new Set(editUserForm.roleIds);
-      const addRoleIds = Array.from(nextRoleIds)
-        .filter((id) => !previousRoleIds.has(id))
-        .map(rolePayloadId);
-      const removeRoleIds = Array.from(previousRoleIds)
-        .filter((id) => !nextRoleIds.has(id))
-        .map(rolePayloadId);
-
-      if (addRoleIds.length > 0 || removeRoleIds.length > 0) {
-        await onSyncUserRoles(editingUser.id, addRoleIds, removeRoleIds);
+      if (assignments.length || removeIds.length) {
+        await onSyncUserRoles(editingUser.id, assignments, removeIds);
       }
 
       setEditingUser(null);
@@ -1586,7 +1643,9 @@ export function DataTable({
     } catch (errorObject) {
       const message =
         errorObject instanceof Error ? errorObject.message : "Update failed.";
-      toast.error(message);
+      toast.error(message, { description: <RoleConflictList conflicts={readRoleConflicts(errorObject)} /> });
+    } finally {
+      setRoleSaveBusy(false);
     }
   };
 
@@ -2354,20 +2413,27 @@ export function DataTable({
           return next;
         });
       } else {
-        // POST /api/roles/{roleId}/users  body: { user_id }
         const companyUser = memberCompanyUsers.find(
           (row) => companyUserMembershipId(row) === membershipId,
         );
         const userId =
           selected?.userId ??
-          (companyUser ? resolveRoleAssignUserId(companyUser) : null) ??
-          membershipId;
+          (companyUser ? resolveRoleAssignUserId(companyUser) : null);
         if (!userId) {
           throw new Error(
             "Could not resolve user_id for the selected person. Check that the company user has a linked account.",
           );
         }
-        await assignUserToRole(token, editingEntity.id, userId);
+        const roleId = Number(editingEntity.id);
+        if (roleScopeDatesInvalid(addPersonScope)) throw new Error("Fix the role validity dates before assigning.");
+        const assignments = buildRoleScopesPayload([roleId], { [roleId]: addPersonScope }) ?? [{ role_id: roleId }];
+        const { conflicts } = await editCurrentCompanyRoleAssignments(token, userId, assignments, [], true);
+        if (conflicts.some((conflict) => conflict.severity === "blocking")) {
+          toast.error("Role assignment breaks segregation of duties", { description: <RoleConflictList conflicts={conflicts} /> });
+          return;
+        }
+        if (!(await confirmRoleWarnings(conflicts))) return;
+        await editCurrentCompanyRoleAssignments(token, userId, assignments);
         showSuccessAlert(
           selected?.name
             ? `Assigned ${selected.name} to this role.`
@@ -2378,12 +2444,13 @@ export function DataTable({
       }
       requestDashboardAccessRefresh();
       setMemberToAdd("");
+      setAddPersonScope(undefined);
     } catch (errorObject) {
       const message =
         errorObject instanceof Error
           ? errorObject.message
           : "Failed to assign to user.";
-      showErrorAlert(message);
+      toast.error(message, { description: <RoleConflictList conflicts={readRoleConflicts(errorObject)} /> });
     } finally {
       setMembersBusy(false);
     }
@@ -2635,6 +2702,7 @@ export function DataTable({
     setPeopleDialogOpen(open);
     if (!open) {
       setMemberToAdd("");
+      setAddPersonScope(undefined);
       setAssignPickerQuery("");
     }
   };
@@ -3015,6 +3083,17 @@ export function DataTable({
                               </button>
                             ))}
                           </div>
+                          {roleOptions.filter((role) => createUserForm.roleIds.includes(role.id)).map((role) => (
+                            <div key={role.id} className="rounded border p-2">
+                              <p className="text-sm font-medium">{role.label}</p>
+                              <RoleScopeInline
+                                idPrefix={`create-user-role-${role.id}`}
+                                value={createRoleScopes[Number(role.id)]}
+                                onChange={(value) => setCreateRoleScopes((current) => ({ ...current, [Number(role.id)]: value }))}
+                                {...scopeOptions}
+                              />
+                            </div>
+                          ))}
                         </div>
                       </>
                     ) : null}
@@ -3642,7 +3721,7 @@ export function DataTable({
             </Button>
             <Button
               onClick={handleSaveUserEdit}
-              disabled={loading || !editingUser}
+              disabled={loading || !editingUser || roleSaveBusy || (canEditAssignments && !existingAssignments && !roleLoadError)}
             >
               Save Changes
             </Button>
@@ -3733,11 +3812,14 @@ export function DataTable({
             </div>
             <div className="space-y-2 md:col-span-2">
               <Label>Assigned Roles</Label>
+              {roleLoadError && <p role="alert" className="text-sm text-destructive">{roleLoadError}</p>}
+              {canEditAssignments && !existingAssignments && !roleLoadError && <p role="status" className="text-sm">Loading role assignments…</p>}
               <div className="flex flex-wrap gap-2">
                 {roleOptions.map((role) => (
                   <button
                     key={role.id}
                     type="button"
+                    disabled={!existingAssignments || !canEditAssignments || roleSaveBusy}
                     onClick={() =>
                       toggleRoleId(editUserForm.roleIds, role.id, (next) =>
                         setEditUserForm((prev) => ({ ...prev, roleIds: next })),
@@ -3754,6 +3836,18 @@ export function DataTable({
                   </button>
                 ))}
               </div>
+              {canEditAssignments && existingAssignments && roleOptions.filter((role) => editUserForm.roleIds.includes(role.id)).map((role) => (
+                <div key={role.id} className="rounded border p-2">
+                  <p className="text-sm font-medium">{role.label}</p>
+                  <RoleScopeInline
+                    idPrefix={`edit-user-role-${role.id}`}
+                    value={editRoleScopes[Number(role.id)]}
+                    onChange={(value) => setEditRoleScopes((current) => ({ ...current, [Number(role.id)]: value }))}
+                    disabled={roleSaveBusy}
+                    {...scopeOptions}
+                  />
+                </div>
+              ))}
             </div>
           </div>
       </AppDrawer>
@@ -4483,7 +4577,7 @@ export function DataTable({
             <Button
               type="button"
               size="sm"
-              disabled={!memberToAdd || membersBusy || membersLoading}
+              disabled={!memberToAdd || membersBusy || membersLoading || roleScopeDatesInvalid(addPersonScope)}
               onClick={() => void handleAssignMember()}
             >
               {membersBusy ? (
@@ -4520,12 +4614,15 @@ export function DataTable({
               autoFocus
             />
             {selectedMemberToAdd ? (
-              <p className="shrink-0 text-[11px] text-muted-foreground">
+              <div className="shrink-0">
+              <p className="text-[11px] text-muted-foreground">
                 Selected:{" "}
                 <span className="font-medium text-foreground">
                   {selectedMemberToAdd.label}
                 </span>
               </p>
+              <RoleScopeInline idPrefix="add-person-scope" value={addPersonScope} onChange={setAddPersonScope} disabled={membersBusy} {...scopeOptions} />
+              </div>
             ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/60 bg-background">
               {membersLoading ? (
@@ -4549,7 +4646,7 @@ export function DataTable({
                         <button
                           type="button"
                           disabled={membersBusy}
-                          onClick={() => setMemberToAdd(user.membershipId)}
+                          onClick={() => { setMemberToAdd(user.membershipId); setAddPersonScope(undefined); }}
                           className={cn(
                             "flex w-full items-start gap-2 px-2.5 py-2 text-left transition-colors",
                             selected

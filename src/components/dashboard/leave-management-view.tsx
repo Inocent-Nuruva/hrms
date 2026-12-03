@@ -95,6 +95,7 @@ import {
   endLeaveEarly,
   carryForwardLeaveBalances,
   createLeaveHoliday,
+  importReviewedLeaveHolidays,
   createLeavePolicy,
   createLeaveRequest,
   createLeaveType,
@@ -1685,11 +1686,8 @@ export function LeaveManagementView({
   const [holidayImportError, setHolidayImportError] = React.useState<
     string | null
   >(null);
-  const [holidayImportProgress, setHolidayImportProgress] = React.useState<{
-    completed: number;
-    total: number;
-    label: string;
-  } | null>(null);
+  const [approvedHolidayKeys, setApprovedHolidayKeys] = React.useState<string[]>([]);
+  const [holidayApprovalReference, setHolidayApprovalReference] = React.useState("");
   const [holidayRemoveCountry, setHolidayRemoveCountry] =
     React.useState<HolidayImportCountryCode>("TZ");
   const [holidayRemoveYear, setHolidayRemoveYear] = React.useState(
@@ -2587,14 +2585,8 @@ export function LeaveManagementView({
   }, [fetchHolidayCatalog, holidayRemoveCountry, holidayRemoveYear]);
 
   React.useEffect(() => {
-    if (!holidayImportDialogOpen) {
-      if (!holidayImportBusy) {
-        setHolidayImportProgress(null);
-      }
-      return;
-    }
-    void loadHolidayImportCatalog();
-  }, [holidayImportBusy, holidayImportDialogOpen, loadHolidayImportCatalog]);
+    if (holidayImportDialogOpen) void loadHolidayImportCatalog();
+  }, [holidayImportDialogOpen, loadHolidayImportCatalog]);
 
   React.useEffect(() => {
     if (!holidayRemoveDialogOpen) {
@@ -3208,73 +3200,26 @@ export function LeaveManagementView({
 
   async function importCountryHolidays() {
     const token = readStoredToken();
-    if (!token) {
-      const message = "Authentication required. Please log in again.";
-      setError(message);
-      showErrorAlert(message);
-      return;
-    }
-
-    if (selectedHolidayMissing.length === 0) {
-      showSuccessAlert(
-        "All selected country holidays are already in the list.",
-      );
-      return;
-    }
-
+    const approved = selectedHolidayMissing.filter((entry) => approvedHolidayKeys.includes(holidayMatchKey(entry.name, entry.holidayDate)));
+    if (!token || !approved.length || !holidayApprovalReference.trim()) return;
     setHolidayImportBusy(true);
-    setError(null);
+    setHolidayImportError(null);
     try {
-      const total = selectedHolidayMissing.length;
-      setHolidayImportProgress({
-        completed: 0,
-        total,
-        label: `Importing holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry}`,
+      const result = await importReviewedLeaveHolidays(token, {
+        country: holidayImportCountry,
+        year: Number(holidayImportYear),
+        approval_reference: holidayApprovalReference.trim(),
+        holidays: approved.map((entry) => ({ name: entry.name, holiday_date: entry.holidayDate })),
       });
-
-      let completed = 0;
-      for (const entry of selectedHolidayMissing) {
-        await createLeaveHoliday(token, {
-          name: entry.name.trim(),
-          holiday_date: entry.holidayDate,
-          import_country_code: entry.countryCode,
-          is_recurring: entry.isRecurring,
-        });
-        completed += 1;
-        setHolidayImportProgress({
-          completed,
-          total,
-          label: `Importing holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((country) => country.code === holidayImportCountry)?.label ?? holidayImportCountry}`,
-        });
-      }
       await reloadAll(tab, true);
-      setHolidayImportProgress({
-        completed: total,
-        total,
-        label: `Imported holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry}`,
-      });
-      showSuccessAlert(
-        `${selectedHolidayMissing.length} holiday${selectedHolidayMissing.length === 1 ? "" : "ies"} imported for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry}.`,
-      );
+      showSuccessAlert(`${result.added} holidays published. ${result.skipped} were already recorded.`);
       setHolidayImportDialogOpen(false);
-    } catch (errorObject) {
-      const message =
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Failed to import country holidays.";
-      await reloadAll(tab, true);
-      setError(message);
-      showErrorAlert(message);
+      setApprovedHolidayKeys([]);
+      setHolidayApprovalReference("");
+    } catch (cause) {
+      setHolidayImportError(cause instanceof Error ? cause.message : "Could not publish the approved holidays.");
     } finally {
       setHolidayImportBusy(false);
-      window.setTimeout(() => {
-        setHolidayImportProgress((current) => {
-          if (!current || current.completed < current.total) {
-            return current;
-          }
-          return null;
-        });
-      }, 1800);
     }
   }
 
@@ -8687,7 +8632,10 @@ export function LeaveManagementView({
 
       <AppDrawer
         open={holidayImportDialogOpen}
-        onOpenChange={setHolidayImportDialogOpen}
+        onOpenChange={(open) => {
+          setHolidayImportDialogOpen(open);
+          if (!open) { setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }
+        }}
         size="md"
         bodyClassName="space-y-4"
         icon={<ArrowDownload20Regular />}
@@ -8700,7 +8648,7 @@ export function LeaveManagementView({
             <button
               type="button"
               className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => setHolidayImportDialogOpen(false)}
+              onClick={() => { setHolidayImportDialogOpen(false); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
               disabled={holidayImportBusy}
             >
               Cancel
@@ -8720,10 +8668,10 @@ export function LeaveManagementView({
               disabled={
                 holidayImportLoading ||
                 holidayImportBusy ||
-                selectedHolidayMissing.length === 0
+                (approvedHolidayKeys.length === 0 || !holidayApprovalReference.trim())
               }
             >
-              {holidayImportBusy ? "Importing..." : "Import Holidays"}
+              {holidayImportBusy ? "Publishing..." : "Publish approved holidays"}
             </button>
           </>
         }
@@ -8739,9 +8687,7 @@ export function LeaveManagementView({
                   className="w-full"
                   value={holidayImportCountry}
                   disabled={holidayImportBusy}
-                  onChange={(value) =>
-                    setHolidayImportCountry(value as HolidayImportCountryCode)
-                  }
+                  onChange={(value) => { setHolidayImportCountry(value as HolidayImportCountryCode); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
                   options={HOLIDAY_IMPORT_COUNTRIES.map((entry) => ({
                     value: entry.code,
                     label: entry.label,
@@ -8757,7 +8703,7 @@ export function LeaveManagementView({
                   min={1970}
                   max={2100} className="w-full"
                   value={holidayImportYear}
-                  onChange={(event) => setHolidayImportYear(event.target.value)}
+                  onChange={(event) => { setHolidayImportYear(event.target.value); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
                   disabled={holidayImportBusy}
                 />
               </label>
@@ -8765,12 +8711,12 @@ export function LeaveManagementView({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
               <span>
                 {holidayImportLoading
-                  ? "Loading official holidays..."
-                  : `${holidayImportCatalog.length} official holiday${holidayImportCatalog.length === 1 ? "" : "s"} available for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry} ${holidayImportYear}.`}
+                  ? "Loading suggested dates..."
+                  : `${holidayImportCatalog.length} suggested holiday${holidayImportCatalog.length === 1 ? "" : "s"} available for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry} ${holidayImportYear}.`}
               </span>
               {!holidayImportLoading && holidayImportCatalog.length > 0 ? (
                 <>
-                  <span>{selectedHolidayMissing.length} ready to import</span>
+                  <span>{selectedHolidayMissing.length} available for review</span>
                   <span>
                     {selectedHolidayMatches.length} already in this list
                   </span>
@@ -8780,18 +8726,22 @@ export function LeaveManagementView({
             {holidayImportError ? (
               <p className="text-sm text-rose-600">{holidayImportError}</p>
             ) : null}
-            {holidayImportProgress ? (
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <ExampleProgress
-                  label={holidayImportProgress.label}
-                  value={progressPercent(
-                    holidayImportProgress.completed,
-                    holidayImportProgress.total,
-                  )}
-                  helperText={`${holidayImportProgress.completed} of ${holidayImportProgress.total} holidays processed`}
-                />
-              </div>
-            ) : null}
+            <div className="max-h-64 space-y-2 overflow-y-auto border p-3" aria-label="Dates to publish">
+              {selectedHolidayMissing.map((entry) => {
+                const key = holidayMatchKey(entry.name, entry.holidayDate);
+                return <label key={key} className="flex gap-2 text-sm">
+                  <input type="checkbox" checked={approvedHolidayKeys.includes(key)} disabled={holidayImportBusy}
+                    onChange={(event) => setApprovedHolidayKeys((current) => event.target.checked ? [...current, key] : current.filter((item) => item !== key))} />
+                  <span>{entry.holidayDate} {entry.name}</span>
+                </label>;
+              })}
+            </div>
+            <label className="block space-y-1 text-sm">
+              <span>Approved source or sign-off reference</span>
+              <Input value={holidayApprovalReference} maxLength={500} disabled={holidayImportBusy}
+                onChange={(event) => setHolidayApprovalReference(event.target.value)} />
+            </label>
+            <p className="text-sm text-muted-foreground">Select only dates approved for this calendar year. Confirm movable and religious dates against the approved source.</p>
           </div>
       </AppDrawer>
 
@@ -8879,7 +8829,7 @@ export function LeaveManagementView({
               </span>
               {!holidayRemoveLoading && holidayRemoveCatalog.length > 0 ? (
                 <span>
-                  {holidayRemoveCatalog.length} official holidays checked
+                  {holidayRemoveCatalog.length} suggested holidays checked
                   against your list
                 </span>
               ) : null}
@@ -9256,7 +9206,7 @@ export function LeaveManagementView({
             storageKey="leave-balances-by-employee"
           />
           <section className="rounded-lg border border-border bg-card p-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Employees with missing balance records</h3><p className="text-xs text-muted-foreground">FY {balanceYear}. Shows missing records for active leave types, matching balance generation. Review policy eligibility before using a balance.</p></div><div className="flex gap-2 text-xs"><button type="button" disabled={missingPage <= 1 || missingLoading} onClick={() => setMissingPage((page) => page - 1)}>Previous</button><span>Page {missingPage}</span><button type="button" disabled={missingLoading || (missingTotalPages !== null ? missingPage >= missingTotalPages : missingBalances.length < 20)} onClick={() => setMissingPage((page) => page + 1)}>Next</button></div></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Employees with missing balance records</h3><p className="text-xs text-muted-foreground">FY {balanceYear}. Shows missing records for active leave types eligible for each employee&apos;s recorded gender, matching balance generation. Review policy eligibility before using a balance.</p></div><div className="flex gap-2 text-xs"><button type="button" disabled={missingPage <= 1 || missingLoading} onClick={() => setMissingPage((page) => page - 1)}>Previous</button><span>Page {missingPage}</span><button type="button" disabled={missingLoading || (missingTotalPages !== null ? missingPage >= missingTotalPages : missingBalances.length < 20)} onClick={() => setMissingPage((page) => page + 1)}>Next</button></div></div>
             {!/^\d{4}$/.test(balanceYear) ? <p className="mt-2">Enter a four-digit fiscal year.</p> : missingLoading ? <p className="mt-2">Loading...</p> : missingError ? <p role="alert" className="mt-2">{missingError}</p> : missingBalances.length ? <ul className="mt-2 space-y-1">{missingBalances.map((employee) => <li key={String(employee.id)}>{personName(employee, "Employee")} - {readString(employee, ["employee_number"])} - {readString(asRecord(employee.department) ?? {}, ["name"])} - Missing: {Array.isArray(employee.missing_leave_types) ? employee.missing_leave_types.map((type: unknown) => readString(asRecord(type) ?? {}, ["name", "code"])).join(", ") : "-"}</li>)}</ul> : <p className="mt-2">{ /^\d{4}$/.test(balanceYear) ? "No missing records for active employees and leave types." : "Enter a four-digit fiscal year." }</p>}
           </section>
           <LeaveHrOperationsPanel

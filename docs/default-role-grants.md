@@ -68,7 +68,7 @@ Read-only visibility into platform companies, roles, and permissions for governa
 
 Manages company setup, users, branches, departments, roles, and all settings within the company.
 
-500 assigned permissions.
+502 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
@@ -169,12 +169,14 @@ Manages company setup, users, branches, departments, roles, and all settings wit
 | payroll | `payroll:accounting`, `payroll:banking`, `payroll:config`, `payroll:config-read`, `payroll:final-settlements`, `payroll:inputs`, `payroll:inputs-read`, `payroll:payslips`, `payroll:payslips-read`, `payroll:payslips-self`, `payroll:periods`, `payroll:periods-read`, `payroll:profiles`, `payroll:profiles-read`, `payroll:recoveries-manage`, `payroll:reports`, `payroll:runs`, `payroll:runs-cancel`, `payroll:runs-process`, `payroll:runs-read` |
 | permissions | `permissions:read` |
 | positions | `positions:assign-department`, `positions:create`, `positions:delete`, `positions:read`, `positions:update` |
+| privacy_requests | `privacy_requests:assign-access` |
 | probation_cases | `probation_cases:create`, `probation_cases:delete`, `probation_cases:read`, `probation_cases:read-team`, `probation_cases:update` |
 | probation_letters | `probation_letters:generate` |
 | probation_objectives | `probation_objectives:create` |
 | probation_policies | `probation_policies:create`, `probation_policies:delete`, `probation_policies:read`, `probation_policies:update` |
 | probation_reviews | `probation_reviews:hr-decision`, `probation_reviews:manager-review`, `probation_reviews:manager-review-any`, `probation_reviews:self-assess` |
 | profile_change_request | `profile_change_request:approve`, `profile_change_request:reject`, `profile_change_request:request_correction`, `profile_change_request:review`, `profile_change_request:view_all`, `profile_change_request:view_audit`, `profile_change_request:view_pending_files` |
+| recruitment | `recruitment:manage` |
 | roles | `roles:assign-permission`, `roles:create`, `roles:delete`, `roles:read`, `roles:revoke-permission`, `roles:update` |
 | scheduled_reports | `scheduled_reports:create`, `scheduled_reports:delete`, `scheduled_reports:download`, `scheduled_reports:manage_smtp`, `scheduled_reports:read`, `scheduled_reports:run`, `scheduled_reports:test_smtp`, `scheduled_reports:update`, `scheduled_reports:view_history` |
 | security_events | `security_events:read` |
@@ -206,7 +208,7 @@ Manages company setup, users, branches, departments, roles, and all settings wit
 
 Manages HR operations: employees, leave, attendance, onboarding, offboarding, shifts, and reports.
 
-340 assigned permissions.
+342 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
@@ -246,6 +248,7 @@ Manages HR operations: employees, leave, attendance, onboarding, offboarding, sh
 | field_visits | `field_visits:config`, `field_visits:hr-read`, `field_visits:manager-read`, `field_visits:manager-review`, `field_visits:self-service-read`, `field_visits:self-service-update` |
 | forms_feedback | `forms_feedback:manage` |
 | holidays | `holidays:create`, `holidays:delete`, `holidays:read`, `holidays:update` |
+| hr_notifications | `hr_notifications:receive` |
 | hrms_launch_readiness | `hrms_launch_readiness:read` |
 | identity_audit | `identity_audit:read` |
 | kpi | `kpi:administer`, `kpi:manage`, `kpi:read` |
@@ -290,6 +293,7 @@ Manages HR operations: employees, leave, attendance, onboarding, offboarding, sh
 | probation_policies | `probation_policies:create`, `probation_policies:read`, `probation_policies:update` |
 | probation_reviews | `probation_reviews:hr-decision` |
 | profile_change_request | `profile_change_request:approve`, `profile_change_request:reject`, `profile_change_request:request_correction`, `profile_change_request:review`, `profile_change_request:view_all`, `profile_change_request:view_audit`, `profile_change_request:view_pending_files` |
+| recruitment | `recruitment:manage` |
 | self_service_requests | `self_service_requests:approve`, `self_service_requests:final_approve` |
 | shift_assignments | `shift_assignments:create`, `shift_assignments:delete`, `shift_assignments:read`, `shift_assignments:update` |
 | shift_attendance_rules | `shift_attendance_rules:create`, `shift_attendance_rules:delete`, `shift_attendance_rules:read`, `shift_attendance_rules:update` |
@@ -318,7 +322,7 @@ Manages HR operations: employees, leave, attendance, onboarding, offboarding, sh
 
 Handles daily HR activities: employee records, documents, leave review, attendance, and onboarding tasks.
 
-124 assigned permissions.
+126 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
@@ -348,6 +352,7 @@ Handles daily HR activities: employee records, documents, leave review, attendan
 | field_visits | `field_visits:hr-read`, `field_visits:self-service-read`, `field_visits:self-service-update` |
 | forms_feedback | `forms_feedback:manage` |
 | holidays | `holidays:read` |
+| hr_notifications | `hr_notifications:receive` |
 | hrms_launch_readiness | `hrms_launch_readiness:read` |
 | leave_balance_recalculation | `leave_balance_recalculation:employee`, `leave_balance_recalculation:history`, `leave_balance_recalculation:preview` |
 | leave_balances | `leave_balances:adjust`, `leave_balances:export`, `leave_balances:import`, `leave_balances:list`, `leave_balances:manage`, `leave_balances:read`, `leave_balances:read-import-history`, `leave_balances:read-own` |
@@ -377,6 +382,7 @@ Handles daily HR activities: employee records, documents, leave review, attendan
 | probation_policies | `probation_policies:read` |
 | probation_reviews | `probation_reviews:hr-decision`, `probation_reviews:manager-review-any` |
 | profile_change_request | `profile_change_request:approve`, `profile_change_request:reject`, `profile_change_request:request_correction`, `profile_change_request:review`, `profile_change_request:view_all`, `profile_change_request:view_audit`, `profile_change_request:view_pending_files` |
+| recruitment | `recruitment:manage` |
 | self_service_requests | `self_service_requests:approve`, `self_service_requests:final_approve` |
 | shift_assignments | `shift_assignments:read` |
 | shift_change_requests | `shift_change_requests:create`, `shift_change_requests:read`, `shift_change_requests:update` |
@@ -389,10 +395,11 @@ Handles daily HR activities: employee records, documents, leave review, attendan
 
 Approves and oversees their team: leave, attendance corrections, shift changes, workflow steps and staff loan reviews. Reach is set per assignment (team, department or branch). No HR lifecycle powers.
 
-83 assigned permissions.
+88 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
+| attendance_business_trips | `attendance_business_trips:approve`, `attendance_business_trips:create`, `attendance_business_trips:read`, `attendance_business_trips:update` |
 | attendance_holiday_groups | `attendance_holiday_groups:read` |
 | attendance_holidays | `attendance_holidays:read` |
 | attendance_mobile_punches | `attendance_mobile_punches:create`, `attendance_mobile_punches:read` |
@@ -435,6 +442,7 @@ Approves and oversees their team: leave, attendance corrections, shift changes, 
 | positions | `positions:read` |
 | probation_cases | `probation_cases:read-team` |
 | probation_reviews | `probation_reviews:manager-review` |
+| recruitment | `recruitment:request` |
 | self_service_requests | `self_service_requests:manager_review` |
 | shift_assignments | `shift_assignments:read` |
 | shift_change_requests | `shift_change_requests:create`, `shift_change_requests:delete`, `shift_change_requests:read`, `shift_change_requests:update` |
@@ -448,10 +456,11 @@ Approves and oversees their team: leave, attendance corrections, shift changes, 
 
 Self-service role. Can view profile, attendance, leave balance, and submit requests. Data is scoped to own records.
 
-38 assigned permissions.
+41 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
+| attendance_business_trips | `attendance_business_trips:create`, `attendance_business_trips:read`, `attendance_business_trips:update` |
 | attendance_holiday_groups | `attendance_holiday_groups:read` |
 | attendance_holidays | `attendance_holidays:read` |
 | attendance_mobile_punches | `attendance_mobile_punches:create` |
@@ -480,10 +489,11 @@ Self-service role. Can view profile, attendance, leave balance, and submit reque
 
 Prepares payroll: salary structures, inputs, runs, payslips, bank files and staff loan transactions. Cannot approve, lock or release payroll.
 
-74 assigned permissions.
+77 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
+| attendance_business_trips | `attendance_business_trips:create`, `attendance_business_trips:read`, `attendance_business_trips:update` |
 | attendance_holiday_groups | `attendance_holiday_groups:read` |
 | attendance_holidays | `attendance_holidays:read` |
 | attendance_mobile_punches | `attendance_mobile_punches:create` |
@@ -517,10 +527,11 @@ Prepares payroll: salary structures, inputs, runs, payslips, bank files and staf
 
 Reviews and approves payroll runs, salaries, bank payments and staff loan transactions. Cannot prepare or edit payroll data.
 
-67 assigned permissions.
+70 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
+| attendance_business_trips | `attendance_business_trips:create`, `attendance_business_trips:read`, `attendance_business_trips:update` |
 | attendance_holiday_groups | `attendance_holiday_groups:read` |
 | attendance_holidays | `attendance_holidays:read` |
 | attendance_mobile_punches | `attendance_mobile_punches:create` |
@@ -633,12 +644,13 @@ Runs attendance and leave: shifts, timetables, devices, attendance processing an
 
 Reviews access to personal and sensitive data, identity and security audit trails, and location privacy. No HR or payroll transactions.
 
-56 assigned permissions.
+60 assigned permissions.
 
 | Module | Assigned permissions |
 | --- | --- |
 | access_review | `access_review:read` |
 | analytics | `analytics:audit-read`, `analytics:sensitive` |
+| attendance_business_trips | `attendance_business_trips:create`, `attendance_business_trips:read`, `attendance_business_trips:update` |
 | attendance_holiday_groups | `attendance_holiday_groups:read` |
 | attendance_holidays | `attendance_holidays:read` |
 | attendance_mobile_punches | `attendance_mobile_punches:create` |
@@ -671,6 +683,7 @@ Reviews access to personal and sensitive data, identity and security audit trail
 | payroll | `payroll:payslips-self` |
 | permissions | `permissions:read` |
 | positions | `positions:read` |
+| privacy_requests | `privacy_requests:manage` |
 | roles | `roles:read` |
 | security_events | `security_events:read` |
 | shift_change_requests | `shift_change_requests:create`, `shift_change_requests:read` |

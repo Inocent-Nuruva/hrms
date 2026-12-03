@@ -725,8 +725,9 @@ export default function AdminDashboardView({
     }
 
     const api = await loadAdminApi();
-    await api.createResource(resource, accessToken, payload);
+    const created = await api.createResource(resource, accessToken, payload);
     await loadData(accessToken);
+    return created;
   };
 
   const handlePatch = async (
@@ -876,8 +877,8 @@ export default function AdminDashboardView({
 
   const handleSyncUserRoles = async (
     userId: string | number,
-    addRoleIds: (string | number)[],
-    removeRoleIds: (string | number)[],
+    assignments: import("@/lib/admin-api").RoleAssignmentInput[],
+    removeRoleIds: number[],
   ) => {
     const accessToken = resolveStoredTokens().accessToken;
     if (!accessToken) {
@@ -885,14 +886,10 @@ export default function AdminDashboardView({
     }
 
     const api = await loadAdminApi();
-    for (const roleId of addRoleIds) {
-      await api.assignRoleToCurrentCompanyUser(accessToken, userId, roleId);
-    }
-    for (const roleId of removeRoleIds) {
-      await api.revokeRoleFromCurrentCompanyUser(accessToken, userId, roleId);
-    }
+    const result = await api.editCurrentCompanyRoleAssignments(accessToken, userId, assignments, removeRoleIds);
     await loadData(accessToken);
     requestDashboardAccessRefresh();
+    return result;
   };
 
   const [clientIdentity, setClientIdentity] = React.useState<{

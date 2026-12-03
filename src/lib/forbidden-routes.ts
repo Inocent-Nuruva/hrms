@@ -229,9 +229,11 @@ export function firstVisibleSiblingOrHome(
   for (const group of allDashboardSectionTabGroups()) {
     const inGroup = group.items.some((item) => isPathInSectionGroup(path, item.url))
     if (!inGroup) continue
+    const canSee = (item: (typeof group.items)[number]) =>
+      canSeeDashboardPage(item.url, permissionLabels, accessMode)
     const visible = group.items.find((item) =>
-      canSeeDashboardPage(item.url, permissionLabels, accessMode),
-    )
+      item.url.startsWith(`${path}/`) && canSee(item),
+    ) ?? group.items.find(canSee)
     if (visible) return visible.url
   }
   if (accessMode === "employee") {

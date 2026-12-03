@@ -270,6 +270,7 @@ export const selfLeaveSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "My Leave Requests", url: "/dashboard/me/leave/requests" },
       { title: "My Leave Balance", url: "/dashboard/me/leave/balances" },
+      { title: "Business Trips", url: "/dashboard/leave-management/business-trips" },
       { title: "Holiday Calendar", url: "/dashboard/me/leave/holidays" },
       { title: "Leave Policies", url: "/dashboard/me/leave/policies" },
     ],
