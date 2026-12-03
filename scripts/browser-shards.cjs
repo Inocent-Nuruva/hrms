@@ -11,6 +11,7 @@ const files = [
   "e2e/notification-routing.spec.ts",
   "e2e/organization-structure.spec.ts",
   "e2e/attendance-navigation.spec.ts",
+  "e2e/official-duty.spec.ts",
   "e2e/leave-calendar.spec.ts",
   "e2e/movement-workflow.spec.ts",
   "e2e/self-service-workspace.spec.ts",
@@ -20,6 +21,7 @@ const files = [
 // Total seconds per file from the most recent successful UAT browser run.
 const durations = {
   "attendance-navigation.spec.ts": 15,
+  "official-duty.spec.ts": 24,
   "auth-session-policy.spec.ts": 13.524,
   "company-directory.spec.ts": 16.1,
   "forms-feedback.spec.ts": 6.6,
