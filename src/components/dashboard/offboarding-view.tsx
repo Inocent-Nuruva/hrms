@@ -3743,11 +3743,12 @@ export function OffboardingView() {
                     Complete
                   </Button>
                 ) : null}
-                {canManage &&
+                {canPerformPermission(
+                  actor.permissionLabels,
+                  "offboarding_requests:finalize",
+                ) &&
                 !isRequestFinalized(selectedRequest) &&
-                ["completed"].includes(
-                  readString(selectedRequest, ["status"]).toLowerCase(),
-                ) ? (
+                readString(selectedRequest, ["status"]).toLowerCase() === "ready_for_finalization" ? (
                   <Button
                     type="button"
                     variant="outline"

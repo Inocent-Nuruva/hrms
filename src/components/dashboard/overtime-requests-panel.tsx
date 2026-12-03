@@ -35,6 +35,7 @@ import {
 } from "@/lib/admin-api"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { hasPermission } from "@/lib/dashboard-permissions"
+import { getServerSessionSnapshot, getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store"
 
 type Queue = "mine" | "manager" | "hr"
 
@@ -62,11 +63,16 @@ function statusLabel(status: unknown) {
   }
 }
 
-export function OvertimeRequestsPanel({ token }: { token: string | null }) {
+export function OvertimeRequestsPanel() {
   const actor = useDashboardActor()
-  // Mirrors the backend guard on GET/POST /overtime-requests/hr/* (leave_requests:approve).
-  const isHr = hasPermission(actor.permissionLabels, "leave_requests:approve")
-  const [queue, setQueue] = React.useState<Queue>("mine")
+  const session = React.useSyncExternalStore(subscribeSession, getSessionSnapshot, getServerSessionSnapshot)
+  const token = session.tokens?.accessToken
+  const employeeLinked = session.user?.employeeLinked ?? Boolean(session.user?.employeeId)
+  const isHr = hasPermission(actor.permissionLabels, "overtime_requests:hr-review")
+  const [selectedQueue, setQueue] = React.useState<Queue>("mine")
+  const queue = !employeeLinked || (selectedQueue === "hr" && !isHr)
+    ? isHr ? "hr" : "mine"
+    : selectedQueue
   const [mine, setMine] = React.useState<AdminRecord[]>([])
   const [manager, setManager] = React.useState<AdminRecord[]>([])
   const [hr, setHr] = React.useState<AdminRecord[]>([])
@@ -85,8 +91,8 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
     setError(null)
     try {
       const [myRows, managerRows, hrRows] = await Promise.all([
-        listMyOvertimeRequests(token),
-        listManagerOvertimeRequests(token),
+        employeeLinked ? listMyOvertimeRequests(token) : Promise.resolve([]),
+        employeeLinked ? listManagerOvertimeRequests(token) : Promise.resolve([]),
         isHr ? listHrOvertimeRequests(token) : Promise.resolve([]),
       ])
       setMine(myRows)
@@ -97,7 +103,7 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
     } finally {
       setLoading(false)
     }
-  }, [token, isHr])
+  }, [token, employeeLinked, isHr])
 
   React.useEffect(() => {
     if (actor.ready) void load()
@@ -105,7 +111,7 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!token) return
+    if (!token || !employeeLinked) return
     const count = Number(requestedMinutes)
     if (!workDate || !Number.isInteger(count) || count < 1 || count > 1440 || !reason.trim()) {
       setError("Enter a date, 1-1440 minutes, and a reason.")
@@ -148,7 +154,13 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
     }
   }
 
-  const isManager = hasPermission(actor.permissionLabels, "manager_team:read") || manager.length > 0 || queue === "manager"
+  const isManager = employeeLinked && (
+    hasPermission(actor.permissionLabels, "manager_team:read") || manager.length > 0 || queue === "manager"
+  )
+  if (!actor.ready) return null
+  if (!employeeLinked && !isHr) {
+    return <p className="text-sm text-muted-foreground">An employee account or overtime review permission is required.</p>
+  }
   const rows = queue === "mine" ? mine : queue === "manager" ? manager : hr
 
   return (
@@ -160,7 +172,7 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
 
       <TabList size="small" selectedValue={queue} onTabSelect={(_, data) => { setQueue(data.value as Queue); setReviewing(null); setComments(""); setError(null) }} aria-label="Overtime requests">
         {([
-          ["mine", "My requests"],
+          ...(employeeLinked ? [["mine", "My requests"]] : []),
           ...(isManager ? [["manager", `Manager approvals${manager.length ? ` (${manager.length})` : ""}`]] : []),
           ...(isHr ? [["hr", `HR approvals${hr.length ? ` (${hr.length})` : ""}`]] : []),
         ] as [Queue, string][]).map(([id, text]) => (
@@ -199,7 +211,15 @@ export function OvertimeRequestsPanel({ token }: { token: string | null }) {
                 <TableCell>{minutes(row, "actualMinutes", "actual_minutes")} min</TableCell>
                 <TableCell className="max-w-64 truncate" title={String(row.reason ?? "")}>{String(row.reason ?? "")}</TableCell>
                 <TableCell><Badge appearance="tint" color={String(row.status ?? "").includes("APPROVED") ? "success" : String(row.status ?? "").includes("REJECTED") ? "danger" : "warning"}>{statusLabel(row.status)}</Badge></TableCell>
-                {queue !== "mine" ? <TableCell><Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setError(null) }}>Review</Button></TableCell> : null}
+                {queue !== "mine" ? (
+                  <TableCell>
+                    {queue === "hr" && typeof row.hrReviewBlockedReason === "string" ? (
+                      <span className="text-xs text-muted-foreground">{row.hrReviewBlockedReason}</span>
+                    ) : (
+                      <Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setError(null) }}>Review</Button>
+                    )}
+                  </TableCell>
+                ) : null}
               </TableRow>
             ))}
           </TableBody>

@@ -80,6 +80,14 @@ function personPhoto(row: AdminRecord) {
 export function SalaryApprovalsView() {
   const actor = useDashboardActor()
   const canApprove = canPerformPermission(actor.permissionLabels, "payroll:salary-approve")
+  const canViewSalaryDetails = canPerformPermission(actor.permissionLabels, {
+    permissions: ["employee_salary:read", "payroll:profiles-read"],
+    mode: "any",
+  })
+  const canReadStructures = canPerformPermission(actor.permissionLabels, {
+    permissions: ["payroll:config-read", "employee_salary:read", "employee_salary:assign"],
+    mode: "any",
+  })
   const canAssignApprovers = canApprove || canPerformPermission(actor.permissionLabels, "company_users:update")
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [structures, setStructures] = React.useState<AdminRecord[]>([])
@@ -117,12 +125,12 @@ export function SalaryApprovalsView() {
 
   const refresh = React.useCallback(async () => {
     const token = readStoredSessionTokens().accessToken.trim()
-    if (!token) return
+    if (!token || !actor.ready) return
     setLoading(true)
     try {
       const [approvalRows, structureRows] = await Promise.all([
         listSalaryApprovals(token),
-        listPayrollSalaryStructures(token),
+        canReadStructures ? listPayrollSalaryStructures(token).catch(() => []) : Promise.resolve([]),
       ])
       setRows(approvalRows)
       setStructures(structureRows)
@@ -131,7 +139,7 @@ export function SalaryApprovalsView() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [actor.ready, canReadStructures])
 
   React.useEffect(() => {
     void refresh()
@@ -260,7 +268,7 @@ export function SalaryApprovalsView() {
                     </div>
                     <div><Badge appearance="tint" color={pending ? "warning" : "success"}>{pending ? "Pending approval" : "Approved"}</Badge></div>
                     <div className="flex items-center gap-2 sm:justify-end lg:w-[200px]">
-                      <Button className="flex-1 sm:flex-none" icon={<Eye20Regular />} onClick={() => setSelected(row)}>Review</Button>
+                      {canViewSalaryDetails ? <Button className="flex-1 sm:flex-none" icon={<Eye20Regular />} onClick={() => setSelected(row)}>Review</Button> : null}
                       {pending && canApprove ? <Button className="flex-1 sm:flex-none" appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={busyId === text(row, "id")} onClick={() => void approve(row)}>Approve</Button> : null}
                     </div>
                   </li>

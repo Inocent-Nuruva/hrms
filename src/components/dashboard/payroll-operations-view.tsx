@@ -110,7 +110,9 @@ import {
   listPayrollReportCatalog,
   listAllEmployees,
   listEmployeePayrollProfiles,
-  listOffboardingRequests,
+  getPayrollFinalSettlement,
+  listEligiblePayrollSettlementOffboarding,
+  listPayrollFinalSettlements,
   listPayrollAccountingMappings,
   listPayrollBonusSchemes,
   listPayrollCalendars,
@@ -2011,6 +2013,10 @@ export function PayrollOperationsView() {
     actor.accessMode,
   );
 
+  const canPrepareSettlement = canPerformPermission(actor.permissionLabels, "payroll:final-settlements");
+  const canDecideSettlement = canPerformPermission(actor.permissionLabels, "payroll:final-settlements-approve");
+  const canReadSettlements = canPrepareSettlement || canDecideSettlement;
+
   React.useEffect(() => {
     if (!actor.ready) {
       return;
@@ -2055,6 +2061,7 @@ export function PayrollOperationsView() {
   const [varianceExplanations, setVarianceExplanations] = React.useState<
     Record<string, string>
   >({});
+  const [settlements, setSettlements] = React.useState<AdminRecord[]>([]);
   const [settlementRequestId, setSettlementRequestId] = React.useState("");
   const [reportBusy, setReportBusy] = React.useState("");
   const [reportResult, setReportResult] = React.useState<AdminRecord | null>(
@@ -2379,15 +2386,19 @@ export function PayrollOperationsView() {
         }
 
         if (tab === "reports") {
-          const [runsResult, offboardingResult] = await Promise.allSettled([
+          const [runsResult, offboardingResult, settlementResult] = await Promise.allSettled([
             listPayrollRuns(token, { page: 1, limit: 20 }),
-            listOffboardingRequests(token, { page: 1, limit: 20 }),
+            canPrepareSettlement ? listEligiblePayrollSettlementOffboarding(token) : Promise.resolve([]),
+            canReadSettlements ? listPayrollFinalSettlements(token) : Promise.resolve([]),
           ]);
           if (requestIdRef.current !== requestId) return;
           if (runsResult.status === "fulfilled")
             setRecentRuns(runsResult.value.rows ?? []);
-          if (offboardingResult.status === "fulfilled")
-            setOffboardingRequests(offboardingResult.value.rows ?? []);
+          setOffboardingRequests(offboardingResult.status === "fulfilled" ? offboardingResult.value : []);
+          setSettlements(settlementResult.status === "fulfilled" ? settlementResult.value : []);
+          if (offboardingResult.status === "rejected" || settlementResult.status === "rejected") {
+            setError("Final settlements could not be loaded. Refresh to try again.");
+          }
           setRows([]);
           return;
         }
@@ -2511,6 +2522,8 @@ export function PayrollOperationsView() {
     [
       actor.ready,
       canAccessPayroll,
+      canPrepareSettlement,
+      canReadSettlements,
       configTab,
       fetchLookups,
       periodFilter,
@@ -4828,9 +4841,32 @@ export function PayrollOperationsView() {
     }
   }
 
+  function showSettlement(row: AdminRecord) {
+    setReportKind("settlement");
+    setReportResult(row);
+    setSettlements((current) => [
+      row,
+      ...current.filter((existing) => rowId(existing) !== rowId(row)),
+    ]);
+  }
+
+  async function onOpenSettlement(id: string) {
+    const token = readStoredToken();
+    if (!token || !id || !canReadSettlements) return;
+    setReportBusy("settlement-open");
+    try {
+      const row = await getPayrollFinalSettlement(token, id);
+      if (row) showSettlement(row);
+    } catch (errorObject) {
+      toast.error(errorObject instanceof Error ? errorObject.message : "Failed to open settlement.");
+    } finally {
+      setReportBusy("");
+    }
+  }
+
   async function onCalculateSettlement() {
     const token = readStoredToken();
-    if (!token || !settlementRequestId) {
+    if (!token || !settlementRequestId || !canPrepareSettlement) {
       return;
     }
     setReportBusy("settlement");
@@ -4839,8 +4875,8 @@ export function PayrollOperationsView() {
         token,
         settlementRequestId,
       );
-      setReportKind("settlement");
-      setReportResult((result as AdminRecord | null) ?? { status: "queued" });
+      const row = asRecord(result);
+      if (row) showSettlement(row);
       toast.success("Final settlement calculated.");
     } catch (errorObject) {
       toast.error(
@@ -4859,7 +4895,8 @@ export function PayrollOperationsView() {
   ) {
     const token = readStoredToken();
     const settlementId = readString(reportResult, ["id"], "");
-    if (!token || !settlementId) return;
+    const canAct = action === "decision" ? canDecideSettlement : canPrepareSettlement;
+    if (!token || !settlementId || !canAct) return;
     setReportBusy("settlement-action");
     try {
       const result = await payrollFinalSettlementAction(
@@ -4870,7 +4907,7 @@ export function PayrollOperationsView() {
       );
       const actionResult = asRecord(result);
       const normalized = asRecord(actionResult?.settlement) ?? actionResult;
-      setReportResult(normalized ?? { status: "updated", id: settlementId });
+      if (normalized) showSettlement(normalized);
       toast.success(
         `Final settlement ${action.replaceAll("-", " ")} completed.`,
       );
@@ -9154,12 +9191,12 @@ export function PayrollOperationsView() {
                   title: "2. Compare runs",
                   detail: "See what changed",
                 },
-                {
+                ...(canReadSettlements ? [{
                   href: "#payroll-final-settlement",
                   icon: <PersonMoney20Regular aria-hidden="true" />,
                   title: "3. Final pay",
                   detail: "Review an exit settlement",
-                },
+                }] : []),
                 {
                   href: "#payroll-bank-match",
                   icon: <BuildingBank20Regular aria-hidden="true" />,
@@ -9287,6 +9324,7 @@ export function PayrollOperationsView() {
               </div>
               <div
                 id="payroll-final-settlement"
+                hidden={!canReadSettlements}
                 className="scroll-mt-24 space-y-3 border-t border-border p-4 lg:border-t-0"
               >
                 <div>
@@ -9298,40 +9336,55 @@ export function PayrollOperationsView() {
                     Final settlement
                   </h2>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Calculate final pay for an employee leaving the company.
-                    Select the offboarding request to review its settlement
-                    details.
+                    {canPrepareSettlement
+                      ? "Open a settlement or select an offboarding request to calculate final pay."
+                      : "Open a submitted settlement to review and decide it."}
                   </p>
                 </div>
                 <FluentSelect
-                  ariaLabel="Offboarding request"
+                  ariaLabel="Existing final settlement"
                   className="w-full"
-                  value={settlementRequestId}
-                  placeholder="Select offboarding request"
-                  onChange={setSettlementRequestId}
+                  value={reportKind === "settlement" ? readString(reportResult, ["id"], "") : ""}
+                  placeholder="Select a settlement"
+                  disabled={Boolean(reportBusy)}
+                  onChange={(id) => void onOpenSettlement(id)}
                   options={[
-                    { value: "", label: "Offboarding request" },
-                    ...offboardingRequests.map((row) => ({
+                    { value: "", label: "Select a settlement" },
+                    ...settlements.map((row) => ({
                       value: rowId(row),
-                      label: `#${rowId(row)} ${readString(
-                        row,
-                        ["employeeName", "employee_name", "status"],
-                        "",
-                      )}`,
+                      label: `#${rowId(row)} · Employee #${readString(row, ["employeeId"], "-")} · ${prettify(readString(row, ["status"], ""))}`,
                     })),
                   ]}
                 />
-                <button
-                  type="button"
-                  className={primaryButtonClass}
-                  disabled={reportBusy === "settlement" || !settlementRequestId}
-                  onClick={() => void onCalculateSettlement()}
-                >
-                  {reportBusy === "settlement" ? (
-                    <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
-                  ) : null}
-                  Calculate final pay
-                </button>
+                {canPrepareSettlement ? (
+                  <>
+                    <FluentSelect
+                      ariaLabel="Offboarding request"
+                      className="w-full"
+                      value={settlementRequestId}
+                      placeholder="Select offboarding request"
+                      onChange={setSettlementRequestId}
+                      options={[
+                        { value: "", label: "Offboarding request" },
+                        ...offboardingRequests.map((row) => ({
+                          value: rowId(row),
+                          label: readString(row, ["label"], `#${rowId(row)}`),
+                        })),
+                      ]}
+                    />
+                    <button
+                      type="button"
+                      className={primaryButtonClass}
+                      disabled={Boolean(reportBusy) || !settlementRequestId}
+                      onClick={() => void onCalculateSettlement()}
+                    >
+                      {reportBusy === "settlement" ? (
+                        <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
+                      ) : null}
+                      Calculate final pay
+                    </button>
+                  </>
+                ) : null}
                 {reportKind === "settlement" &&
                 readString(reportResult, ["id"], "") ? (
                   <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
@@ -9366,10 +9419,8 @@ export function PayrollOperationsView() {
                       )}
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      {readString(reportResult, ["status"], "") ===
-                        "CALCULATED" ||
-                      readString(reportResult, ["status"], "") ===
-                        "REJECTED" ? (
+                      {canPrepareSettlement &&
+                      ["CALCULATED", "REJECTED"].includes(readString(reportResult, ["status"], "")) ? (
                         <button
                           type="button"
                           className={actionButtonClass}
@@ -9379,8 +9430,8 @@ export function PayrollOperationsView() {
                           Submit for approval
                         </button>
                       ) : null}
-                      {readString(reportResult, ["status"], "") ===
-                      "SUBMITTED" ? (
+                      {canDecideSettlement &&
+                      readString(reportResult, ["status"], "") === "SUBMITTED" ? (
                         <>
                           <button
                             type="button"
@@ -9408,7 +9459,7 @@ export function PayrollOperationsView() {
                           </button>
                         </>
                       ) : null}
-                      {readString(reportResult, ["status"], "") === "PAID" ? (
+                      {canPrepareSettlement && readString(reportResult, ["status"], "") === "PAID" ? (
                         <button
                           type="button"
                           className={actionButtonClass}
@@ -9420,8 +9471,7 @@ export function PayrollOperationsView() {
                           Reconcile payment
                         </button>
                       ) : null}
-                      {readString(reportResult, ["status"], "") ===
-                      "RECONCILED" ? (
+                      {canPrepareSettlement && readString(reportResult, ["status"], "") === "RECONCILED" ? (
                         <button
                           type="button"
                           className={actionButtonClass}

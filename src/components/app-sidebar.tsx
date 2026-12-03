@@ -214,10 +214,20 @@ const adminData: SidebarData = {
         "/dashboard/users",
         "/dashboard/roles",
         "/dashboard/permissions",
+        "/dashboard/access-review",
       ],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
-      items: sidebarWorkspacesFromSections(accessControlSectionTabGroups),
+      items: [
+        {
+          title: "Access Control workspace",
+          url: "/dashboard/access-control",
+          matchUrls: accessControlSectionTabGroups.flatMap((group) =>
+            group.items.map((item) => item.url).filter((url) => url !== "/dashboard/access-review"),
+          ),
+        },
+        { title: "Access review", url: "/dashboard/access-review" },
+      ],
     },
     {
       title: "Attendance",
@@ -226,6 +236,7 @@ const adminData: SidebarData = {
         "/dashboard/attendance/attendance-history",
         "/dashboard/attendance/punch-action",
         "/dashboard/attendance/schedule-preview",
+        "/dashboard/attendance/overtime",
         "/dashboard/attendance/corrections",
       ],
       icon: AttendanceIcon,
@@ -637,6 +648,7 @@ const adminSearchIndex = [
   { title: "Access Control / Roles", url: "/dashboard/roles", section: "Access Control", keywords: ["role", "access", "authorization"] },
   { title: "Access Control / Users", url: "/dashboard/users", section: "Access Control", keywords: ["users", "accounts", "members"] },
   { title: "Access Control / Permissions", url: "/dashboard/permissions", section: "Access Control", keywords: ["permission", "policy", "authorization"] },
+  { title: "Access Control / Access review", url: "/dashboard/access-review", section: "Access Control", keywords: ["access", "review", "conflicts", "who can"] },
   { title: "Settings", url: "/dashboard/settings", section: "General", keywords: ["preferences", "account"] },
   {
     title: "Settings / Default Avatars",
@@ -650,6 +662,7 @@ const employeeSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
   { title: "Employees / My employee workspace / My Employee Profile", url: "/dashboard/me/profile", section: "Employees", keywords: ["profile", "my info", "my profile", "account"] },
   { title: "My Promotion", url: "/dashboard/me/promotion", section: "Promotion", keywords: ["promotion", "career", "movement", "progression"] },
+  { title: "Attendance / Overtime requests", url: "/dashboard/attendance/overtime", section: "Attendance", keywords: ["overtime", "review", "approval"] },
   { title: "Attendance / My attendance / My Attendance History", url: "/dashboard/attendance/attendance-history", section: "Employee Attendance", keywords: ["attendance", "history", "today", "my attendance", "punch", "timesheet"] },
   { title: "Attendance / My attendance / My Schedule", url: "/dashboard/attendance/schedule-preview", section: "Employee Attendance", keywords: ["attendance", "schedule", "schedule preview"] },
   { title: "Attendance / My attendance / My Attendance Correction Requests", url: "/dashboard/attendance/corrections", section: "Employee Attendance", keywords: ["attendance", "correction", "request"] },
