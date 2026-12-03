@@ -34,8 +34,6 @@ import {
   DataBarVerticalAscending24Color,
   DataTrending24Regular,
   DataTrending24Color,
-  LocationRipple24Regular,
-  LocationRipple24Color,
   PeopleCommunity24Regular,
   PeopleCommunity24Color,
   PeopleTeam24Regular,
@@ -62,9 +60,9 @@ import {
   accessControlSectionTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
-  fieldSectionTabGroups,
   insightsSectionTabGroups,
   leaveManagementSectionTabGroups,
+  officialDutySectionTabGroups,
   movementSectionTabGroups,
   notificationSectionTabGroups,
   operationsReportSectionTabGroups,
@@ -98,6 +96,7 @@ type SidebarData = {
 
 function sidebarWorkspacesFromSections(
   groups: DashboardSectionTabGroup[],
+  includePageLinks = false,
 ): SidebarNavItem[] {
   return groups.flatMap((group) => {
     const firstItem = group.items[0]
@@ -107,6 +106,7 @@ function sidebarWorkspacesFromSections(
       title: group.title,
       url: firstItem.url,
       matchUrls: group.items.map((item) => item.url),
+      ...(includePageLinks ? { items: group.items } : {}),
     }]
   })
 }
@@ -143,8 +143,6 @@ const LeaveIcon = CalendarClock24Regular
 const ActiveLeaveIcon = CalendarClock24Color
 const ProbationIcon = Trophy24Regular
 const ActiveProbationIcon = Trophy24Color
-const FieldIcon = LocationRipple24Regular
-const ActiveFieldIcon = LocationRipple24Color
 const FinanceIcon = CoinMultiple24Regular
 const ActiveFinanceIcon = CoinMultiple24Color
 const MovementsIcon = ArrowMove24Regular
@@ -160,17 +158,6 @@ const ActiveInsightsIcon = DataBarVerticalAscending24Color
 
 const adminData: SidebarData = {
   navMain: [
-    {
-      title: "Daily activities",
-      url: "/dashboard/me/activities/today",
-      matchUrls: ["/dashboard/me/activities/today", "/dashboard/activities/team"],
-      icon: AttendanceIcon,
-      activeIcon: ActiveAttendanceIcon,
-      items: [
-        { title: "My daily activities", url: "/dashboard/me/activities/today" },
-        { title: "Team daily reports", url: "/dashboard/activities/team" },
-      ],
-    },
     {
       title: "KPI & Performance",
       url: "/dashboard/me/kpi",
@@ -332,6 +319,14 @@ const adminData: SidebarData = {
       activeIcon: ActivePromotionIcon,
     },
     {
+      title: "Official Duty & Activities",
+      url: "/dashboard/official-duty",
+      matchUrls: officialDutySectionTabGroups.flatMap((group) => group.items.map((item) => item.url)),
+      icon: PositionsIcon,
+      activeIcon: ActivePositionsIcon,
+      items: sidebarWorkspacesFromSections(officialDutySectionTabGroups, true),
+    },
+    {
       title: "Leave Management",
       url: "/dashboard/leave-management",
       matchUrls: [
@@ -341,7 +336,6 @@ const adminData: SidebarData = {
         "/dashboard/leave-management/balances",
         "/dashboard/leave-management/balance-import",
         "/dashboard/leave-management/transactions",
-        "/dashboard/leave-management/business-trips",
         "/dashboard/leave-management/holidays",
         "/dashboard/leave-management/policies",
         "/dashboard/leave-management/workflows",
@@ -370,25 +364,6 @@ const adminData: SidebarData = {
       icon: ProbationIcon,
       activeIcon: ActiveProbationIcon,
       items: sidebarWorkspacesFromSections(probationSectionTabGroups),
-    },
-    {
-      title: "Field",
-      url: "/dashboard/field",
-      matchUrls: [
-        "/dashboard/field",
-        "/dashboard/field/overview",
-        "/dashboard/field/visits",
-        "/dashboard/field/map",
-        "/dashboard/field/parties",
-        "/dashboard/field/setup",
-        "/dashboard/me/field",
-        "/dashboard/me/field/visits",
-        "/dashboard/me/field/plans",
-        "/dashboard/me/field/follow-ups",
-      ],
-      icon: FieldIcon,
-      activeIcon: ActiveFieldIcon,
-      items: sidebarWorkspacesFromSections(fieldSectionTabGroups),
     },
     {
       title: "Finance",
@@ -628,7 +603,7 @@ const adminSearchIndex = [
   { title: "Leave Management / Leave Requests", url: "/dashboard/leave-management/requests", section: "Leave", keywords: ["leave", "request", "approval"] },
   { title: "Leave Management / Leave Balances", url: "/dashboard/leave-management/balances", section: "Leave", keywords: ["leave", "balance", "quota"] },
   { title: "Leave Management / Balance Import", url: "/dashboard/leave-management/balance-import", section: "Leave", keywords: ["leave", "balance", "bulk", "import", "excel", "adjustment"] },
-  { title: "Leave Management / Business Trips", url: "/dashboard/leave-management/business-trips", section: "Leave", keywords: ["leave", "business trip", "travel", "client visit"] },
+  { title: "Official Duty & Activities / Activity Requests", url: "/dashboard/official-duty/activities", section: "Official Duty", keywords: ["official duty", "business trip", "field visit", "training", "conference", "travel", "activity requests"] },
   { title: "Leave Management / Holidays", url: "/dashboard/leave-management/holidays", section: "Leave", keywords: ["leave", "holiday", "calendar"] },
   { title: "Leave Management / Policies", url: "/dashboard/leave-management/policies", section: "Leave", keywords: ["leave", "policy", "quota"] },
   { title: "Leave Management / Workflows", url: "/dashboard/leave-management/workflows", section: "Leave", keywords: ["leave", "workflow", "approval"] },
@@ -639,9 +614,9 @@ const adminSearchIndex = [
   { title: "Probation / Cases", url: "/dashboard/probation/cases", section: "Probation", keywords: ["probation", "case", "confirmation"] },
   { title: "Probation / Letter templates", url: "/dashboard/probation/letter-templates", section: "Probation", keywords: ["confirmation", "extension", "letterhead", "signatory"] },
   { title: "Probation / My team", url: "/dashboard/probation/team", section: "Probation", keywords: ["probation", "team", "manager"] },
-  { title: "Field / Overview", url: "/dashboard/field/overview", section: "Field", keywords: ["field", "visit", "map"] },
-  { title: "Field / Visits", url: "/dashboard/field/visits", section: "Field", keywords: ["field", "visit"] },
-  { title: "Field / Parties", url: "/dashboard/field/parties", section: "Field", keywords: ["field", "customer", "party"] },
+  { title: "Official Duty & Activities / Field Management / Overview", url: "/dashboard/official-duty/field/overview", section: "Official Duty", keywords: ["field", "visit", "map"] },
+  { title: "Official Duty & Activities / Field Management / Field Visits", url: "/dashboard/official-duty/field/visits", section: "Official Duty", keywords: ["field", "trip", "visit"] },
+  { title: "Official Duty & Activities / Field Management / Parties", url: "/dashboard/official-duty/field/parties", section: "Official Duty", keywords: ["field", "customer", "party"] },
   { title: "Finance / Overview", url: "/dashboard/finance/overview", section: "Finance", keywords: ["finance", "loan", "advance"] },
   { title: "Finance / Products", url: "/dashboard/finance/products", section: "Finance", keywords: ["loan", "advance", "product"] },
   { title: "Finance / Applications", url: "/dashboard/finance/applications", section: "Finance", keywords: ["loan", "advance", "application"] },
@@ -702,7 +677,10 @@ const employeeSearchIndex = [
   { title: "Leave Management / My leave / Leave Policies", url: "/dashboard/me/leave/policies", section: "Leave", keywords: ["leave", "policy"] },
   { title: "Finance / My finance / My Payroll", url: "/dashboard/me/finance/payroll", section: "Finance", keywords: ["my payroll", "payroll", "payslips", "salary", "earnings", "deductions"] },
   { title: "Probation / My probation", url: "/dashboard/me/probation", section: "Probation", keywords: ["my probation", "probation", "confirmation", "self assessment"] },
-  { title: "Field / My field work / My Field Visits", url: "/dashboard/me/field/visits", section: "Field", keywords: ["my field", "field", "visit", "check in", "plan"] },
+  { title: "Official Duty & Activities / My field work / My Field Visits", url: "/dashboard/official-duty/my-field/visits", section: "Official Duty", keywords: ["my field", "field", "trip", "visit", "check in", "plan"] },
+  { title: "Official Duty & Activities / Daily activities / My daily activities", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
+  { title: "Official Duty & Activities / Daily activities / Team daily reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
+  { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/work-from-home", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
   { title: "Finance / My finance / My Loans & Advances", url: "/dashboard/me/finance/applications", section: "Finance", keywords: ["my finance", "loan", "advance", "application", "finance"] },
   { title: "Movements / My movements", url: "/dashboard/me/movements", section: "Movements", keywords: ["my movements", "movement", "transfer", "acknowledge"] },
   { title: "Employees / My team / My Team Overview", url: "/dashboard/me/team/overview", section: "Team", keywords: ["my team", "team", "manager", "direct reports", "action items"] },
@@ -714,7 +692,6 @@ const employeeSearchIndex = [
   { title: "Structure", url: "/dashboard/structure/cost-centers", section: "Structure", keywords: ["cost center", "grade"] },
   { title: "Insights", url: "/dashboard/insights/hr", section: "Insights", keywords: ["dashboard", "hr"] },
   { title: "Notifications / SMS configuration", url: "/dashboard/sms/overview", section: "Notifications", keywords: ["sms", "text"] },
-  { title: "Field", url: "/dashboard/field/overview", section: "Field", keywords: ["field", "visit"] },
   { title: "Finance", url: "/dashboard/finance/overview", section: "Finance", keywords: ["finance", "loan", "advance"] },
   { title: "Movements", url: "/dashboard/movements/overview", section: "Movements", keywords: ["movement", "transfer"] },
   { title: "Employees / My employee workspace / My Onboarding", url: "/dashboard/me/onboarding", section: "Employees", keywords: ["employee", "onboarding", "acknowledge"] },

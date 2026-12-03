@@ -8,6 +8,7 @@ import {
   findFirstAccessibleSectionUrl,
   notificationSectionTabGroups,
   managementKpiSectionTabGroups,
+  officialDutySectionTabGroups,
   operationsReportSectionTabGroups,
   resolveAttendanceSectionTabGroups,
 } from "@/lib/dashboard-sections"
@@ -51,12 +52,13 @@ describe("attendance section selection", () => {
 })
 
 describe("activity section navigation", () => {
-  it("keeps my activities and team activities on one tab row", () => {
-    expect(activitySectionTabGroups).toHaveLength(1)
-    expect(activitySectionTabGroups[0]?.title).toBeUndefined()
+  it("keeps daily reports together with field visits and duty requests", () => {
+    expect(officialDutySectionTabGroups.map((group) => group.title)).toEqual([
+      "Duty requests", "My field work", "Field management", "Daily activities",
+    ])
     expect(activitySectionTabGroups[0]?.items).toEqual([
-      { title: "My Activities", url: "/dashboard/me/activities/today" },
-      { title: "Team work", url: "/dashboard/activities/team" },
+      { title: "My daily activities", url: "/dashboard/official-duty/daily-activities" },
+      { title: "Team daily reports", url: "/dashboard/official-duty/team-activities" },
     ])
   })
 })

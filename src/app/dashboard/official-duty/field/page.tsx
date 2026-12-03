@@ -5,7 +5,7 @@ export default function FieldIndexPage() {
   return (
     <DashboardSectionRootRedirect
       groups={fieldSectionTabGroups}
-      fallbackHref="/dashboard"
+      fallbackHref="/dashboard/official-duty"
     />
   )
 }

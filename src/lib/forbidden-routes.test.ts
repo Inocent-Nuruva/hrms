@@ -161,14 +161,14 @@ describe("forbidden route memory", () => {
     expect(canSeeDashboardPage("/dashboard/companies", ["employees:read"], "employee")).toBe(false)
   })
 
-  it("opens granted Business Trips instead of falling back to My Leave", () => {
+  it("opens Business Trips from the Official Duty section with a trip permission", () => {
     expect(
       firstVisibleSiblingOrHome(
-        "/dashboard/leave-management",
+        "/dashboard/official-duty",
         ["attendance_business_trips:approve"],
         "employee",
       ),
-    ).toBe("/dashboard/leave-management/business-trips")
+    ).toBe("/dashboard/official-duty/activities")
   })
 
   it("redirects restricted self-service manager routes to a safe fallback", () => {

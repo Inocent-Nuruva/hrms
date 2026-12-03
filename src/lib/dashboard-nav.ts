@@ -74,6 +74,14 @@ export function isSelfServiceDashboardRoute(url: string) {
   if (path === "/dashboard/to-do" || path === "/dashboard/me" || path.startsWith("/dashboard/me/")) {
     return true
   }
+  if (
+    path === "/dashboard/official-duty/daily-activities" ||
+    path === "/dashboard/official-duty/work-from-home" ||
+    path === "/dashboard/official-duty/my-field" ||
+    path.startsWith("/dashboard/official-duty/my-field/")
+  ) {
+    return true
+  }
   return PERSONAL_ATTENDANCE_ROUTES.has(path)
 }
 
@@ -92,14 +100,16 @@ export function selfServiceHomeFor(url: string): string | null {
   if (path.startsWith("/dashboard/me/probation") || path.startsWith("/dashboard/probation")) {
     return "/dashboard/me/probation"
   }
-  if (path.startsWith("/dashboard/me/field") || path.startsWith("/dashboard/field")) {
-    return "/dashboard/me/field/visits"
+  if (path.startsWith("/dashboard/me/field") || path.startsWith("/dashboard/field") ||
+      path.startsWith("/dashboard/official-duty/field") || path.startsWith("/dashboard/official-duty/my-field")) {
+    return "/dashboard/official-duty/my-field/visits"
   }
   if (path.startsWith("/dashboard/me/finance") || path.startsWith("/dashboard/finance")) {
     return "/dashboard/me/finance/payroll"
   }
-  if (path.startsWith("/dashboard/me/activities") || path.startsWith("/dashboard/activities")) {
-    return "/dashboard/me/activities/today"
+  if (path.startsWith("/dashboard/me/activities") || path.startsWith("/dashboard/activities") ||
+      path === "/dashboard/official-duty/team-activities") {
+    return "/dashboard/official-duty/daily-activities"
   }
   if (path.startsWith("/dashboard/me/movements") || path.startsWith("/dashboard/movements")) {
     return "/dashboard/me/movements"

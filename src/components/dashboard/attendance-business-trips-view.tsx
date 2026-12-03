@@ -2,6 +2,8 @@
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
+import Link from "next/link"
+import { Input } from "@/components/ui/input"
 import { AccessSkeleton } from "@/components/ui/access-skeleton"
 import { Check, Pencil } from "lucide-react";
 import { Airplane20Regular, AirplaneTakeOff20Regular, CheckmarkCircle20Regular } from "@fluentui/react-icons"
@@ -16,6 +18,7 @@ import {
   createAttendanceBusinessTrip,
   listAllAttendanceBusinessTrips,
   listAllEmployees,
+  getCurrentEmployee,
   rejectAttendanceBusinessTrip,
   submitAttendanceBusinessTrip,
   updateAttendanceBusinessTrip,
@@ -37,7 +40,36 @@ type EmployeeOption = {
   label: string
 }
 
+export const OFFICIAL_DUTY_TYPES = [
+  { value: "BUSINESS_TRIP", label: "Business Trip" },
+  { value: "FIELD_VISIT", label: "Field Visit" },
+  { value: "TRAINING", label: "Training" },
+  { value: "CONFERENCE", label: "Conference" },
+] as const
+
+type ActivityType = (typeof OFFICIAL_DUTY_TYPES)[number]["value"]
+
+function activityType(value: unknown): ActivityType {
+  return OFFICIAL_DUTY_TYPES.find((type) => type.value === value)?.value ?? "BUSINESS_TRIP"
+}
+
+function activityLabel(value: unknown) {
+  return OFFICIAL_DUTY_TYPES.find((type) => type.value === activityType(value))?.label
+}
+
+function localTime(value: unknown) {
+  if (typeof value !== "string") return ""
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":")
+}
+
 type TripFormState = {
+  activityType: ActivityType
+  location: string
+  organizer: string
+  fieldStart: string
+  fieldEnd: string
   employeeId: number | null
   startDate: string
   endDate: string
@@ -56,6 +88,11 @@ const TRIP_WIZARD_STEPS: Array<{ key: TripWizardStep; number: string; label: str
 ]
 
 const EMPTY_FORM: TripFormState = {
+  activityType: "BUSINESS_TRIP",
+  location: "",
+  organizer: "",
+  fieldStart: "",
+  fieldEnd: "",
   employeeId: null,
   startDate: "",
   endDate: "",
@@ -227,7 +264,13 @@ function tripDateRange(row: AdminRecord) {
   return start === end ? start : `${start} – ${end}`
 }
 
-export function AttendanceBusinessTripsView() {
+export function AttendanceBusinessTripsView({
+  initialType,
+  createInitially = false,
+}: {
+  initialType?: string
+  createInitially?: boolean
+}) {
   const actor = useDashboardActor()
   const [trips, setTrips] = React.useState<AdminRecord[]>([])
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
@@ -235,6 +278,8 @@ export function AttendanceBusinessTripsView() {
   const [detailsOpen, setDetailsOpen] = React.useState(false)
 
   const [statusFilter, setStatusFilter] = React.useState("all")
+  const [typeFilter, setTypeFilter] = React.useState(initialType ? activityType(initialType) as string : "all")
+  const [ownEmployeeId, setOwnEmployeeId] = React.useState<number | null>(null)
   const [dateFrom, setDateFrom] = React.useState("")
   const [dateTo, setDateTo] = React.useState("")
   const [searchInput, setSearchInput] = React.useState("")
@@ -244,10 +289,10 @@ export function AttendanceBusinessTripsView() {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [dialogOpen, setDialogOpen] = React.useState(createInitially)
   const [dialogStep, setDialogStep] = React.useState<TripWizardStep>("who")
   const [editingTripId, setEditingTripId] = React.useState<string | null>(null)
-  const [form, setForm] = React.useState<TripFormState>(EMPTY_FORM)
+  const [form, setForm] = React.useState<TripFormState>({ ...EMPTY_FORM, activityType: activityType(initialType) })
   const [actionDialogOpen, setActionDialogOpen] = React.useState(false)
   const [pendingAction, setPendingAction] = React.useState<TripActionKind | null>(null)
   const [actionTrip, setActionTrip] = React.useState<AdminRecord | null>(null)
@@ -295,6 +340,7 @@ export function AttendanceBusinessTripsView() {
     const query = searchInput.trim().toLowerCase()
     return trips.filter((row) => {
       const status = getTripStatus(row)
+      if (typeFilter !== "all" && activityType(row.activity_type) !== typeFilter) return false
       if (statusFilter !== "all" && status !== statusFilter) return false
       if (employeeFilterId != null) {
         const nestedEmployee = asRecord(row.employee)
@@ -310,6 +356,8 @@ export function AttendanceBusinessTripsView() {
       if (!query) return true
       return [
         getEmployeeLabel(row),
+        activityLabel(row.activity_type),
+        readString(row, ["location", "organizer"], ""),
         readString(row, ["reason", "notes", "description"], ""),
         status,
         tripDateRange(row),
@@ -318,11 +366,16 @@ export function AttendanceBusinessTripsView() {
         .toLowerCase()
         .includes(query)
     })
-  }, [dateFrom, dateTo, employeeFilterId, searchInput, statusFilter, trips])
+  }, [dateFrom, dateTo, employeeFilterId, searchInput, statusFilter, trips, typeFilter])
 
   const dialogStepIndex = TRIP_WIZARD_STEPS.findIndex((item) => item.key === dialogStep)
   const canContinueWho = form.employeeId != null
-  const canContinueWhen = Boolean(form.startDate && form.endDate && form.endDate >= form.startDate)
+  const fieldVisit = form.activityType === "FIELD_VISIT"
+  const organizerRequired = form.activityType !== "BUSINESS_TRIP"
+  const canContinueWhen = Boolean(form.startDate && form.endDate && form.endDate >= form.startDate &&
+    (!fieldVisit || (form.startDate === form.endDate && form.fieldStart && form.fieldEnd > form.fieldStart)))
+  const selfOnly = actor.permissionLabels.includes("data_scope:self") &&
+    !actor.permissionLabels.some((label) => ["data_scope:company", "data_scope:team", "data_scope:department", "data_scope:branch"].includes(label))
   const selectedEmployeeLabel =
     employeeOptions.find((option) => option.id === form.employeeId)?.label || "Not selected"
 
@@ -342,7 +395,8 @@ export function AttendanceBusinessTripsView() {
       const result = await listAllAttendanceBusinessTrips(token, {
         page: 1,
         limit: 100,
-      })
+        activity_type: typeFilter === "all" ? undefined : typeFilter,
+      }, { unified: true })
       setTrips(result.rows)
       setSelectedTrip((current) => {
         if (!current) {
@@ -352,13 +406,13 @@ export function AttendanceBusinessTripsView() {
       })
     } catch (errorObject) {
       const message =
-        errorObject instanceof Error ? errorObject.message : "Failed to load business trips."
+        errorObject instanceof Error ? errorObject.message : "Failed to load activity requests."
       setError(message)
       showErrorAlert(message)
     } finally {
       setLoading(false)
     }
-  }, [canRead])
+  }, [canRead, typeFilter])
 
   React.useEffect(() => {
     if (!canView) {
@@ -377,26 +431,31 @@ export function AttendanceBusinessTripsView() {
     }
 
     let cancelled = false
-    void listAllEmployees(token, {})
-      .then((rows) => {
-        if (!cancelled) {
-          setEmployees(rows)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setEmployees([])
-        }
-      })
+    const self = getCurrentEmployee(token).catch(() => null)
+    void self.then((employee) => {
+      if (cancelled || !employee) return
+      const id = readNumber(employee, ["id", "employee_id"])
+      setOwnEmployeeId(id)
+      if (id) setForm((current) => current.employeeId == null ? { ...current, employeeId: id } : current)
+    })
+    const scoped = selfOnly ? Promise.resolve<AdminRecord[]>([]) :
+      listAllEmployees(token, {}).catch(() => [])
+    void Promise.all([scoped, self]).then(([rows, employee]) => {
+      if (cancelled) return
+      const id = readNumber(employee, ["id", "employee_id"])
+      setEmployees(employee && id && !rows.some((row) => readNumber(row, ["id", "employee_id"]) === id)
+        ? [...rows, employee]
+        : rows)
+    })
 
     return () => {
       cancelled = true
     }
-  }, [canView])
+  }, [canView, selfOnly])
 
   function openCreateDialog() {
     setEditingTripId(null)
-    setForm({ ...EMPTY_FORM, employeeId: employeeOptions.length === 1 ? employeeOptions[0].id : null })
+    setForm({ ...EMPTY_FORM, activityType: activityType(typeFilter), employeeId: ownEmployeeId ?? (employeeOptions.length === 1 ? employeeOptions[0].id : null) })
     setDialogStep("who")
     setDialogOpen(true)
   }
@@ -413,6 +472,11 @@ export function AttendanceBusinessTripsView() {
     setEditingTripId(id)
     setForm({
       employeeId,
+      activityType: activityType(row.activity_type),
+      location: readString(row, ["location"], ""),
+      organizer: readString(row, ["organizer"], ""),
+      fieldStart: localTime(row.field_start_at),
+      fieldEnd: localTime(row.field_end_at),
       startDate: readString(row, ["start_date", "startDate", "from_date"], "").slice(0, 10),
       endDate: readString(row, ["end_date", "endDate", "to_date"], "").slice(0, 10),
       reason: readString(row, ["reason", "notes", "description"], ""),
@@ -435,7 +499,7 @@ export function AttendanceBusinessTripsView() {
       return
     }
     if (!form.employeeId) {
-      showErrorAlert("Select who is travelling.")
+      showErrorAlert("Select who is assigned.")
       return
     }
     if (!form.startDate || !form.endDate) {
@@ -447,9 +511,21 @@ export function AttendanceBusinessTripsView() {
       return
     }
 
+    if (!form.location.trim() || !form.reason.trim() || (organizerRequired && !form.organizer.trim()) ||
+        (fieldVisit && (!form.organizer.trim() || !canContinueWhen))) {
+      showErrorAlert(fieldVisit ? "Enter the client, location, purpose, and visit times." : organizerRequired ? "Enter the organizer, location, and purpose." : "Enter the location and purpose.")
+      return
+    }
     setSaving(true)
     try {
       const payload = {
+        activity_type: form.activityType,
+        location: form.location.trim(),
+        organizer: form.organizer.trim(),
+        ...(fieldVisit ? {
+          field_start_at: new Date(`${form.startDate}T${form.fieldStart}`).toISOString(),
+          field_end_at: new Date(`${form.startDate}T${form.fieldEnd}`).toISOString(),
+        } : {}),
         employee_id: form.employeeId,
         start_date: form.startDate,
         end_date: form.endDate,
@@ -457,11 +533,11 @@ export function AttendanceBusinessTripsView() {
         submit: form.submit,
       }
       if (editingTripId) {
-        await updateAttendanceBusinessTrip(token, editingTripId, payload)
-        showSuccessAlert("Business trip updated.")
+        await updateAttendanceBusinessTrip(token, editingTripId, payload, true)
+        showSuccessAlert("Activity updated.")
       } else {
-        await createAttendanceBusinessTrip(token, payload)
-        showSuccessAlert(form.submit ? "Trip sent for approval." : "Draft trip saved.")
+        await createAttendanceBusinessTrip(token, payload, true)
+        showSuccessAlert(form.submit ? "Activity sent for approval." : "Draft saved.")
       }
       setDialogOpen(false)
       setForm(EMPTY_FORM)
@@ -473,8 +549,8 @@ export function AttendanceBusinessTripsView() {
         errorObject instanceof Error
           ? errorObject.message
           : editingTripId
-            ? "Failed to update business trip."
-            : "Failed to create business trip."
+            ? "Failed to update activity request."
+            : "Failed to create activity request."
       )
     } finally {
       setSaving(false)
@@ -502,17 +578,17 @@ export function AttendanceBusinessTripsView() {
     setSaving(true)
     try {
       if (pendingAction === "submit") {
-        await submitAttendanceBusinessTrip(token, tripId)
-        showSuccessAlert("Trip submitted for approval.")
+        await submitAttendanceBusinessTrip(token, tripId, true)
+        showSuccessAlert("Activity submitted for approval.")
       } else if (pendingAction === "approve") {
-        await approveAttendanceBusinessTrip(token, tripId, actionNote)
-        showSuccessAlert("Trip approved.")
+        await approveAttendanceBusinessTrip(token, tripId, actionNote, true)
+        showSuccessAlert("Activity approved.")
       } else if (pendingAction === "reject") {
-        await rejectAttendanceBusinessTrip(token, tripId, actionNote)
-        showSuccessAlert("Trip rejected.")
+        await rejectAttendanceBusinessTrip(token, tripId, actionNote, true)
+        showSuccessAlert("Activity rejected.")
       } else {
-        await cancelAttendanceBusinessTrip(token, tripId, actionNote)
-        showSuccessAlert("Trip cancelled.")
+        await cancelAttendanceBusinessTrip(token, tripId, actionNote, true)
+        showSuccessAlert("Activity cancelled.")
       }
       setActionDialogOpen(false)
       setPendingAction(null)
@@ -521,7 +597,7 @@ export function AttendanceBusinessTripsView() {
       setDetailsOpen(false)
       await loadTrips()
     } catch (errorObject) {
-      showErrorAlert(errorObject instanceof Error ? errorObject.message : "Failed to update the trip.")
+      showErrorAlert(errorObject instanceof Error ? errorObject.message : "Failed to update the activity.")
     } finally {
       setSaving(false)
     }
@@ -539,21 +615,22 @@ export function AttendanceBusinessTripsView() {
       {error ? <p className="text-sm text-rose-600">{error}</p> : null}
 
       <LeaveCatalogFrame
-        title="Business trips"
-        subtitle={`${trips.length} ${trips.length === 1 ? "trip" : "trips"}${
+        title="Activity requests"
+        subtitle={`${trips.length} ${trips.length === 1 ? "request" : "requests"}${
           trips.length
             ? ` · ${statusCounts.submitted} awaiting · ${statusCounts.approved} approved`
             : ""
         }`}
         search={searchInput}
         onSearchChange={setSearchInput}
-        searchPlaceholder="Search trips"
-        searchAriaLabel="Search business trips"
-        filterAriaLabel="Filter business trips"
+        searchPlaceholder="Search activity requests"
+        searchAriaLabel="Search activity requests"
+        filterAriaLabel="Filter activity requests"
         filtersActive={
-          statusFilter !== "all" || employeeFilterId != null || Boolean(dateFrom) || Boolean(dateTo)
+          typeFilter !== "all" || statusFilter !== "all" || employeeFilterId != null || Boolean(dateFrom) || Boolean(dateTo)
         }
         filterGroups={[
+          { key: "type", label: "Activity type", value: typeFilter, options: [{ value: "all", label: "All types" }, ...OFFICIAL_DUTY_TYPES] },
           {
             key: "status",
             label: "Status",
@@ -568,7 +645,7 @@ export function AttendanceBusinessTripsView() {
             ],
           },
         ]}
-        onFilterChange={(_, value) => setStatusFilter(value)}
+        onFilterChange={(key, value) => key === "type" ? setTypeFilter(value) : setStatusFilter(value)}
         filterExtra={
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -595,12 +672,12 @@ export function AttendanceBusinessTripsView() {
         }
         onRefresh={() => void loadTrips()}
         loading={loading}
-        createLabel="New trip"
+        createLabel="New activity"
         onCreate={openCreateDialog}
         canCreate={canCreate}
-        emptyTitle="No business trips"
+        emptyTitle="No activity requests"
         emptyDescription={
-          trips.length === 0 ? "Create a trip for official travel." : "Nothing matches these filters."
+          trips.length === 0 ? "Create an official duty request." : "Nothing matches these filters."
         }
         isEmpty={visibleTrips.length === 0}
         showSkeleton={loading && trips.length === 0}
@@ -609,7 +686,7 @@ export function AttendanceBusinessTripsView() {
           {visibleTrips.map((row) => {
             const status = getTripStatus(row)
             const meta = getStatusMeta(status || row.status)
-            const editable = canUpdate && (status === "draft" || status === "submitted")
+            const editable = !row.field_managed && canUpdate && (status === "draft" || status === "submitted" || status === "rejected")
             return (
               <li key={getTripId(row) || getEmployeeLabel(row)}>
                 <div className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-muted/40">
@@ -621,7 +698,7 @@ export function AttendanceBusinessTripsView() {
                       <span className={cn("shrink-0 text-[11px] font-semibold", meta.className)}>{meta.label}</span>
                     </span>
                     <span className="mt-0.5 block truncate text-[11px] text-slate-500">
-                      {[tripDateRange(row), readString(row, ["reason", "notes", "description"], "") || "No purpose"]
+                      {[activityLabel(row.activity_type), tripDateRange(row), readString(row, ["reason", "notes", "description"], "") || "No purpose"]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -631,7 +708,7 @@ export function AttendanceBusinessTripsView() {
                       type="button"
                       className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white hover:text-slate-700"
                       onClick={() => openEditDialog(row)}
-                      aria-label={`Edit trip for ${getEmployeeLabel(row)}`}
+                      aria-label={`Edit activity for ${getEmployeeLabel(row)}`}
                     >
                       <Pencil className="size-3.5" />
                     </button>
@@ -653,10 +730,10 @@ export function AttendanceBusinessTripsView() {
         }}
         size="md"
         icon={<Airplane20Regular />}
-        title={selectedTrip ? getEmployeeLabel(selectedTrip) : "Business trip"}
+        title={selectedTrip ? activityLabel(selectedTrip.activity_type) : "Activity request"}
         description={selectedTrip
             ? `${selectedMeta.label} · ${tripDateRange(selectedTrip)}`
-            : "Trip details"}
+            : "Activity details"}
         footer={
           <>
             <button
@@ -666,7 +743,7 @@ export function AttendanceBusinessTripsView() {
             >
               Close
             </button>
-            {selectedTrip && canUpdate && (selectedStatus === "draft" || selectedStatus === "submitted") ? (
+            {selectedTrip && !selectedTrip.field_managed && canUpdate && (selectedStatus === "draft" || selectedStatus === "submitted") ? (
               <button
                 type="button"
                 className="inline-flex h-8 items-center justify-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700"
@@ -675,7 +752,7 @@ export function AttendanceBusinessTripsView() {
                 Edit
               </button>
             ) : null}
-            {selectedTrip && canUpdate && selectedStatus === "draft" ? (
+            {selectedTrip && !selectedTrip.field_managed && canUpdate && ["draft", "rejected"].includes(selectedStatus) ? (
               <button
                 type="button"
                 className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium !text-white"
@@ -685,7 +762,7 @@ export function AttendanceBusinessTripsView() {
                 Send for approval
               </button>
             ) : null}
-            {selectedTrip && canApprove && selectedStatus === "submitted" ? (
+            {selectedTrip && !selectedTrip.field_managed && canApprove && selectedStatus === "submitted" ? (
               <>
                 <button
                   type="button"
@@ -705,14 +782,14 @@ export function AttendanceBusinessTripsView() {
                 </button>
               </>
             ) : null}
-            {selectedTrip && canCancel && ["draft", "submitted", "approved", "rejected"].includes(selectedStatus) ? (
+            {selectedTrip && !selectedTrip.field_managed && canCancel && ["draft", "submitted", "approved", "rejected"].includes(selectedStatus) ? (
               <button
                 type="button"
                 className="inline-flex h-8 items-center justify-center rounded-md border border-rose-300 px-3 text-xs font-medium text-rose-700"
                 disabled={saving}
                 onClick={() => openActionDialog(selectedTrip, "cancel")}
               >
-                Cancel trip
+                Cancel request
               </button>
             ) : null}
           
@@ -724,6 +801,12 @@ export function AttendanceBusinessTripsView() {
             <div className="space-y-3">
               <p className="rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-sm text-slate-700">
                 {readString(selectedTrip, ["reason", "notes", "description"], "No purpose recorded.")}
+                {selectedTrip?.location ? <span className="mt-1 block">Location: {String(selectedTrip.location)}</span> : null}
+                {selectedTrip?.organizer ? <span className="block">Organizer or client: {String(selectedTrip.organizer)}</span> : null}
+                {selectedTrip?.field_plan_status ? <span className="block">Visit progress: {String(selectedTrip.field_plan_status).toLowerCase().replaceAll("_", " ")}</span> : null}
+                {Boolean(selectedTrip?.field_plan_id) ? <Link className="mt-2 block text-primary underline" href={readNumber(selectedTrip, ["employee_id"]) === ownEmployeeId
+                  ? `/dashboard/official-duty/my-field/${["APPROVED", "IN_PROGRESS", "COMPLETED", "LOCKED"].includes(String(selectedTrip?.field_plan_status)) ? "visits" : "plans"}?plan=${selectedTrip?.field_plan_id}`
+                  : `/dashboard/official-duty/field/visits?plan=${selectedTrip?.field_plan_id}`}>Open field visit</Link> : null}
               </p>
               <dl className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-md border border-border/60 px-2.5 py-2">
@@ -745,7 +828,7 @@ export function AttendanceBusinessTripsView() {
       </AppDrawer>
 
       <AppDrawer
-        open={dialogOpen}
+        open={dialogOpen && canCreate || dialogOpen && Boolean(editingTripId)}
         onOpenChange={(open) => {
           setDialogOpen(open)
           if (!open) {
@@ -757,11 +840,11 @@ export function AttendanceBusinessTripsView() {
         size="lg"
         busy={saving}
         icon={<AirplaneTakeOff20Regular />}
-        title={editingTripId ? "Edit business trip" : "New business trip"}
+        title={editingTripId ? "Edit activity request" : "New activity request"}
         description={dialogStep === "who"
-            ? "Choose who is travelling."
+            ? "Choose who is assigned."
             : dialogStep === "when"
-              ? "Set the travel dates."
+              ? "Set the activity date and duration."
               : "Add the purpose, then send for approval or save a draft."}
         footer={
           <>
@@ -822,7 +905,7 @@ export function AttendanceBusinessTripsView() {
         }
       >
         <div className="grid gap-4">
-          <nav className="grid grid-cols-3 gap-2" aria-label="Business trip steps">
+          <nav className="grid grid-cols-3 gap-2" aria-label="Activity request steps">
             {TRIP_WIZARD_STEPS.map((item, index) => {
               const active = item.key === dialogStep
               const done = dialogStepIndex > index
@@ -864,9 +947,18 @@ export function AttendanceBusinessTripsView() {
           <div className="space-y-5">
             {dialogStep === "who" ? (
               <section className="space-y-3">
+                <label className="block space-y-1">
+                  <span className="text-sm font-semibold">Activity type</span>
+                  <select className="block w-full rounded-md border bg-background p-2" value={form.activityType} disabled={Boolean(editingTripId)} onChange={(event) => setForm((current) => ({
+                    ...current, activityType: activityType(event.target.value),
+                    endDate: event.target.value === "FIELD_VISIT" ? current.startDate : current.endDate,
+                  }))}>
+                    {OFFICIAL_DUTY_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                  </select>
+                </label>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Who is travelling?</h3>
-                  <p className="mt-0.5 text-xs text-slate-500">Official travel is recorded against this employee.</p>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Who is the activity for?</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Choose the activity type and employee.</p>
                 </div>
                 <div className="max-w-lg">
                   <p className="mb-1 text-sm font-semibold text-slate-800">Employee</p>
@@ -885,7 +977,7 @@ export function AttendanceBusinessTripsView() {
             {dialogStep === "when" ? (
               <section className="space-y-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">When is the trip?</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">When is the activity?</h3>
                   <p className="mt-0.5 text-xs text-slate-500">{selectedEmployeeLabel}</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -893,19 +985,23 @@ export function AttendanceBusinessTripsView() {
                     <p className="text-sm font-semibold text-slate-800">Start date</p>
                     <DatePickerPresets
                       value={form.startDate}
-                      onChange={(value) => setForm((prev) => ({ ...prev, startDate: value }))}
+                      onChange={(value) => setForm((prev) => ({ ...prev, startDate: value, ...(fieldVisit ? { endDate: value } : {}) }))}
                       placeholder="Start date"
                     />
                   </div>
-                  <div className="space-y-1">
+                  {fieldVisit ? null : <div className="space-y-1">
                     <p className="text-sm font-semibold text-slate-800">End date</p>
                     <DatePickerPresets
                       value={form.endDate}
                       onChange={(value) => setForm((prev) => ({ ...prev, endDate: value }))}
                       placeholder="End date"
                     />
-                  </div>
+                  </div>}
                 </div>
+                {fieldVisit ? <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-sm">Visit start time<Input type="time" aria-label="Visit start time" value={form.fieldStart} onChange={(e) => setForm((prev) => ({ ...prev, fieldStart: e.target.value }))} /></label>
+                  <label className="space-y-1 text-sm">Visit end time<Input type="time" aria-label="Visit end time" value={form.fieldEnd} onChange={(e) => setForm((prev) => ({ ...prev, fieldEnd: e.target.value }))} /></label>
+                </div> : null}
                 {form.startDate && form.endDate && form.endDate < form.startDate ? (
                   <p className="text-xs text-rose-600">End date must be on or after the start date.</p>
                 ) : null}
@@ -937,9 +1033,17 @@ export function AttendanceBusinessTripsView() {
                     </div>
                   ))}
                 </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-sm">Location<Input required maxLength={250} value={form.location} onChange={(e) => setForm((prev) => ({ ...prev, location: e.target.value }))} /></label>
+                  <label className="space-y-1 text-sm">{fieldVisit ? "Client or contact" : form.activityType === "TRAINING" ? "Training provider" : "Organizer"}<Input required={organizerRequired} maxLength={200} value={form.organizer} onChange={(e) => setForm((prev) => ({ ...prev, organizer: e.target.value }))} /></label>
+                </div>
+                <p className="text-sm text-muted-foreground">{fieldVisit
+                  ? "Approval makes the visit available for field check-in and checkout."
+                  : "Approval covers scheduled working days in this date range."}</p>
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-slate-800">Purpose</p>
                   <Textarea
+                    aria-label="Purpose"
                     className="min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm"
                     placeholder="e.g. Client visit in Arusha"
                     value={form.reason}
@@ -960,7 +1064,7 @@ export function AttendanceBusinessTripsView() {
                           Send for approval
                         </span>
                         <span className={cn("mt-0.5 block text-xs", form.submit ? "text-white/80" : "text-slate-500")}>
-                          Move the trip into the approval path.
+                          Submit the request for review.
                         </span>
                       </WorkflowChoiceCard>
                       <WorkflowChoiceCard
@@ -992,11 +1096,11 @@ export function AttendanceBusinessTripsView() {
         title={pendingAction === "submit"
             ? "Send for approval"
             : pendingAction === "approve"
-              ? "Approve trip"
+              ? "Approve activity"
               : pendingAction === "reject"
-                ? "Reject trip"
-                : "Cancel trip"}
-        description={actionTrip ? getEmployeeLabel(actionTrip) : "Business trip"}
+                ? "Reject activity"
+                : "Cancel request"}
+        description={actionTrip ? getEmployeeLabel(actionTrip) : "Activity request"}
         footer={
           <>
             <button
@@ -1020,14 +1124,14 @@ export function AttendanceBusinessTripsView() {
                   ? "Approve"
                   : pendingAction === "reject"
                     ? "Reject"
-                    : "Cancel trip"}
+                    : "Cancel request"}
             </button>
           
           </>
         }
       >
           {pendingAction === "submit" ? (
-            <p className="text-sm text-slate-600">This trip will move to awaiting approval.</p>
+            <p className="text-sm text-slate-600">This activity will move to awaiting approval.</p>
           ) : (
             <label className="grid gap-1">
               <span className="text-xs text-slate-500">

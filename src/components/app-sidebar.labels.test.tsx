@@ -51,9 +51,9 @@ afterEach(async () => {
 const CANONICAL_MODULE_NAMES = [
   "Bank directory",
   "KPI & Performance", "Forms & Feedback", "To do", "Access Control", "Attendance", "Branches",
-  "Companies", "Departments", "Employees", "My Promotion", "Leave Management", "Probation", "Field",
+  "Companies", "Departments", "Employees", "My Promotion", "Leave Management", "Probation",
   "Finance", "Movements", "Positions", "Structure", "Reports & Analytics", "Notifications", "Insights",
-  "Daily activities", "Data protection",
+  "Data protection", "Official Duty & Activities",
 ]
 
 async function topLevelTitles(role: string, permissions: string[], accessMode: "admin" | "employee") {
@@ -115,6 +115,15 @@ describe("sidebar module names are role-independent", () => {
     const titles = await topLevelTitles("EMPLOYEE", ["data_scope:self"], "employee")
     expect(titles).toContain("Attendance")
     expect(titles).toContain("Employees")
+  })
+
+  it("shows Official Duty to employees with Business Trips access", async () => {
+    const titles = await topLevelTitles(
+      "EMPLOYEE",
+      ["data_scope:self", "attendance_business_trips:read"],
+      "employee",
+    )
+    expect(titles).toContain("Official Duty & Activities")
   })
 })
 

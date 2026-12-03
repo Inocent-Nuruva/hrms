@@ -114,7 +114,7 @@ test("web visits direct employees to mobile for offline syncing", async ({ page 
     await route.fulfill({ json: data });
   });
 
-  await page.goto("/dashboard/me/field/visits", { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.goto("/dashboard/official-duty/my-field/visits", { waitUntil: "domcontentloaded", timeout: 90_000 });
   await expect(page.getByRole("heading", { name: "My Field Visits" })).toBeVisible({
     timeout: 90_000,
   });

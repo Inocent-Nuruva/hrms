@@ -209,10 +209,6 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         title: "My Attendance Correction Requests",
         url: "/dashboard/attendance/corrections",
       },
-      {
-        title: "My Work-from-Home Requests",
-        url: "/dashboard/attendance/work-from-home-requests",
-      },
     ],
   },
   {
@@ -270,7 +266,6 @@ export const selfLeaveSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "My Leave Requests", url: "/dashboard/me/leave/requests" },
       { title: "My Leave Balance", url: "/dashboard/me/leave/balances" },
-      { title: "Business Trips", url: "/dashboard/leave-management/business-trips" },
       { title: "Holiday Calendar", url: "/dashboard/me/leave/holidays" },
       { title: "Leave Policies", url: "/dashboard/me/leave/policies" },
     ],
@@ -360,11 +355,11 @@ const fieldOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "Field management",
     items: [
-      { title: "Overview", url: "/dashboard/field/overview" },
-      { title: "Visits", url: "/dashboard/field/visits" },
-      { title: "Map", url: "/dashboard/field/map" },
-      { title: "Parties", url: "/dashboard/field/parties" },
-      { title: "Setup", url: "/dashboard/field/setup" },
+      { title: "Overview", url: "/dashboard/official-duty/field/overview" },
+      { title: "Field Visits", url: "/dashboard/official-duty/field/visits" },
+      { title: "Map", url: "/dashboard/official-duty/field/map" },
+      { title: "Parties", url: "/dashboard/official-duty/field/parties" },
+      { title: "Setup", url: "/dashboard/official-duty/field/setup" },
     ],
   },
 ];
@@ -373,9 +368,9 @@ export const selfFieldSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My field work",
     items: [
-      { title: "My Field Visits", url: "/dashboard/me/field/visits" },
-      { title: "My Field Plans", url: "/dashboard/me/field/plans" },
-      { title: "My Field Follow-ups", url: "/dashboard/me/field/follow-ups" },
+      { title: "My Field Visits", url: "/dashboard/official-duty/my-field/visits" },
+      { title: "My Field Plans", url: "/dashboard/official-duty/my-field/plans" },
+      { title: "My Field Follow-ups", url: "/dashboard/official-duty/my-field/follow-ups" },
     ],
   },
 ];
@@ -444,17 +439,12 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
   ...financeOperationsSectionTabGroups,
 ];
 
-export const selfActivitySectionTabGroups: DashboardSectionTabGroup[] = [
-  {
-    items: [{ title: "My Activities", url: "/dashboard/me/activities/today" }],
-  },
-];
-
 export const activitySectionTabGroups: DashboardSectionTabGroup[] = [
   {
+    title: "Daily activities",
     items: [
-      { title: "My Activities", url: "/dashboard/me/activities/today" },
-      { title: "Team work", url: "/dashboard/activities/team" },
+      { title: "My daily activities", url: "/dashboard/official-duty/daily-activities" },
+      { title: "Team daily reports", url: "/dashboard/official-duty/team-activities" },
     ],
   },
 ];
@@ -575,10 +565,6 @@ const leaveOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/leave-management/transactions",
       },
       { title: "Leave Reports", url: "/dashboard/leave-management/reports" },
-      {
-        title: "Business Trips",
-        url: "/dashboard/leave-management/business-trips",
-      },
       { title: "Holidays", url: "/dashboard/leave-management/holidays" },
       { title: "Policies", url: "/dashboard/leave-management/policies" },
       { title: "Workflows", url: "/dashboard/leave-management/workflows" },
@@ -632,6 +618,18 @@ export const accessControlSectionTabGroups: DashboardSectionTabGroup[] = [
   { items: [...ACCESS_CONTROL_DEVICE_TABS, ...ACCESS_GOVERNANCE_TABS, { title: "Users", url: "/dashboard/users" }] },
 ];
 
+export const officialDutySectionTabGroups: DashboardSectionTabGroup[] = [
+  {
+    title: "Duty requests",
+    items: [
+      { title: "Activity Requests", url: "/dashboard/official-duty/activities" },
+      { title: "Work from Home", url: "/dashboard/official-duty/work-from-home" },
+    ],
+  },
+  ...fieldSectionTabGroups,
+  ...activitySectionTabGroups,
+];
+
 export function allDashboardSectionTabGroups(): DashboardSectionTabGroup[] {
   return [
     employeeSectionTabGroups,
@@ -641,18 +639,15 @@ export function allDashboardSectionTabGroups(): DashboardSectionTabGroup[] {
     selfLeaveSectionTabGroups,
     positionsSectionTabGroups,
     probationSectionTabGroups,
-    fieldSectionTabGroups,
-    selfFieldSectionTabGroups,
     financeSectionTabGroups,
     selfFinanceSectionTabGroups,
-    activitySectionTabGroups,
-    selfActivitySectionTabGroups,
     movementSectionTabGroups,
     smsSectionTabGroups,
     operationsReportSectionTabGroups,
     selfTeamSectionTabGroups,
     structureSectionTabGroups,
     leaveManagementSectionTabGroups,
+    officialDutySectionTabGroups,
     accessControlSectionTabGroups,
     insightsSectionTabGroups,
   ].flat();

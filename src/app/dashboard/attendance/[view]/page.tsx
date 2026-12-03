@@ -4,7 +4,6 @@ import { AttendanceActivityClient } from "@/components/dashboard/attendance-acti
 import { AttendanceManagementClient } from "@/components/dashboard/attendance-management-client"
 import { HrAttendanceCorrectionApprovalsView } from "@/components/dashboard/hr-attendance-correction-approvals-view"
 import { ScheduleManagementClient } from "@/components/dashboard/schedule-management-client"
-import { AttendanceWorkFromHomeClient } from "@/components/dashboard/attendance-work-from-home-client"
 import { AccessControlActivityClient } from "@/components/dashboard/access-control-activity-client"
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
 import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
@@ -110,7 +109,7 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
 
   // Business trips live under Leave Management now.
   if (normalized === "business-trips") {
-    redirect("/dashboard/leave-management/business-trips")
+    redirect("/dashboard/official-duty/business-trips")
   }
 
   // Punch history is covered by attendance history.
@@ -141,7 +140,7 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   }
 
   if (normalized === "work-from-home-requests") {
-    return <AttendanceWorkFromHomeClient />
+    redirect("/dashboard/official-duty/work-from-home")
   }
 
   if (normalized === "exemptions") {

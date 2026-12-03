@@ -54,7 +54,7 @@ function rewriteLegacyManagerUrl(url: string) {
   const destinations: Record<string, string> = {
     attendance: "/dashboard/me/team/attendance",
     team: "/dashboard/me/team/members",
-    activities: "/dashboard/activities/team",
+    activities: "/dashboard/official-duty/team-activities",
   }
   return `${destinations[section] ?? "/dashboard/me/team/overview"}${suffix}`
 }
@@ -110,7 +110,7 @@ export function resolveNotificationUrl(row: AdminRecord) {
 
   if (direct.startsWith("/")) {
     if (/^\/(?:dashboard\/)?me\/daily-activities(?:\/|\?|$)/i.test(direct)) {
-      return "/dashboard/me/activities/today"
+      return "/dashboard/official-duty/daily-activities"
     }
     return appendRequestHighlight(direct, requestId)
   }
@@ -118,7 +118,7 @@ export function resolveNotificationUrl(row: AdminRecord) {
   const nested = rewriteLegacyManagerUrl(normalizeInternalActionUrl(readString(metadata, ["action_url", "actionUrl", "url", "link"])))
   if (nested.startsWith("/")) {
     if (/^\/(?:dashboard\/)?me\/daily-activities(?:\/|\?|$)/i.test(nested)) {
-      return "/dashboard/me/activities/today"
+      return "/dashboard/official-duty/daily-activities"
     }
     return appendRequestHighlight(nested, requestId)
   }
@@ -140,9 +140,9 @@ export function resolveNotificationUrl(row: AdminRecord) {
     onboarding_task_assigned: "/dashboard/me/requests/actions",
     offboarding_request: "/dashboard/employees/offboarding",
     offboarding_request_submitted: "/dashboard/employees/offboarding",
-    daily_activity_report: "/dashboard/me/activities/today",
-    daily_activity_not_submitted: "/dashboard/me/activities/today",
-    daily_activity_not_submitted_employee: "/dashboard/me/activities/today",
+    daily_activity_report: "/dashboard/official-duty/daily-activities",
+    daily_activity_not_submitted: "/dashboard/official-duty/daily-activities",
+    daily_activity_not_submitted_employee: "/dashboard/official-duty/daily-activities",
   }
 
   if (destinationByType[entityType]) {
@@ -157,7 +157,7 @@ export function resolveNotificationUrl(row: AdminRecord) {
     readString(metadata, ["template_code", "templateCode"]),
   ].join(" ").toLowerCase().replace(/[_-]+/g, " ")
   if (/daily activity|activity report/.test(notificationHints)) {
-    return "/dashboard/me/activities/today"
+    return "/dashboard/official-duty/daily-activities"
   }
 
   return appendRequestHighlight("/dashboard", requestId)

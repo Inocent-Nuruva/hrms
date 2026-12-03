@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 
-import { AttendanceBusinessTripsView } from "@/components/dashboard/attendance-business-trips-view";
 import { LeaveBalanceImportView } from "@/components/dashboard/leave-balance-import-view";
 import { LeaveManagementView } from "@/components/dashboard/leave-management-view";
 import { LeavePayrollIntegrationView } from "@/components/leave/leave-payroll-integration-view";
@@ -54,7 +53,7 @@ export default async function LeaveManagementViewPage({
   }
 
   if (normalized === "business-trips") {
-    return <AttendanceBusinessTripsView />;
+    redirect("/dashboard/official-duty/business-trips");
   }
 
   if (normalized === "balance-import") {

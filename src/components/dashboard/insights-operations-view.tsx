@@ -1473,13 +1473,13 @@ function DashboardMetricPanels({
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
                 className={secondaryButtonClass}
-                href="/dashboard/field/visits"
+                href="/dashboard/official-duty/field/visits"
               >
                 Open visits
               </Link>
               <Link
                 className={secondaryButtonClass}
-                href="/dashboard/field/map"
+                href="/dashboard/official-duty/field/map"
               >
                 Open visit map
               </Link>
@@ -1657,7 +1657,7 @@ function ManagerDashboardPanels({
       record: asRecord(
         capabilities?.activity_review ?? capabilities?.activityReview,
       ),
-      href: "/dashboard/activities/team",
+      href: "/dashboard/official-duty/team-activities",
       linkLabel: "Open activity reviews",
       stats: [
         {
