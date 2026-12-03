@@ -161,6 +161,17 @@ const ActiveInsightsIcon = DataBarVerticalAscending24Color
 const adminData: SidebarData = {
   navMain: [
     {
+      title: "Daily activities",
+      url: "/dashboard/me/activities/today",
+      matchUrls: ["/dashboard/me/activities/today", "/dashboard/activities/team"],
+      icon: AttendanceIcon,
+      activeIcon: ActiveAttendanceIcon,
+      items: [
+        { title: "My daily activities", url: "/dashboard/me/activities/today" },
+        { title: "Team daily reports", url: "/dashboard/activities/team" },
+      ],
+    },
+    {
       title: "KPI & Performance",
       url: "/dashboard/me/kpi",
       matchUrls: [
@@ -303,6 +314,16 @@ const adminData: SidebarData = {
       icon: EmployeesIcon,
       activeIcon: ActiveEmployeesIcon,
       items: sidebarWorkspacesFromSections(employeeSectionTabGroups),
+    },
+    {
+      title: "Data protection",
+      url: "/dashboard/me/data-requests",
+      icon: AccessControlIcon,
+      activeIcon: ActiveAccessControlIcon,
+      items: [
+        { title: "My data requests", url: "/dashboard/me/data-requests" },
+        { title: "Data protection requests", url: "/dashboard/data-protection" },
+      ],
     },
     {
       title: "My Promotion",
@@ -515,6 +536,12 @@ const platformData: SidebarData = {
       activeIcon: ActiveCompaniesIcon,
     },
     {
+      title: "Public policies",
+      url: "/dashboard/settings/public-policies",
+      icon: AccessControlIcon,
+      activeIcon: ActiveAccessControlIcon,
+    },
+    {
       title: "Access Governance",
       url: "/dashboard/roles",
       matchUrls: ["/dashboard/roles", "/dashboard/permissions", "/dashboard/access-review"],
@@ -540,6 +567,7 @@ const platformData: SidebarData = {
 const platformSearchIndex: SearchItem[] = [
   { title: "Dashboard", url: "/dashboard", section: "Platform", keywords: ["platform", "overview"] },
   { title: "Companies", url: "/dashboard/companies", section: "Platform", keywords: ["tenants", "organizations"] },
+  { title: "Public policies", url: "/dashboard/settings/public-policies", section: "Platform", keywords: ["privacy policy", "terms", "publish"] },
   { title: "Access Governance / Roles", url: "/dashboard/roles", section: "Governance", keywords: ["access", "roles"] },
   { title: "Access Governance / Permissions", url: "/dashboard/permissions", section: "Governance", keywords: ["access", "permissions"] },
   { title: "Access Governance / Access review", url: "/dashboard/access-review", section: "Governance", keywords: ["access", "review", "segregation", "conflicts", "who can"] },
@@ -550,6 +578,8 @@ const platformSearchIndex: SearchItem[] = [
 
 const adminSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
+  { title: "Data protection / My data requests", url: "/dashboard/me/data-requests", section: "Data protection", keywords: ["personal", "access", "correction", "erasure"] },
+  { title: "Data protection / Data protection requests", url: "/dashboard/data-protection", section: "Data protection", keywords: ["privacy", "case", "deadline"] },
   { title: "Employees / All Employees", url: "/dashboard/employees/all", section: "Employees", keywords: ["employee", "directory", "staff"] },
   { title: "Employees / Inactive Employees", url: "/dashboard/employees/inactive", section: "Employees", keywords: ["employee", "inactive", "archived", "removed"] },
   { title: "Employees / Profile Updates", url: "/dashboard/employees/profile-update-approvals", section: "Employees", keywords: ["employee", "profile", "changes", "approval"] },

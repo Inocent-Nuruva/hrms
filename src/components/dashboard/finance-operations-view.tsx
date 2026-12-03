@@ -93,6 +93,7 @@ import {
 } from "@/hooks/use-forbidden-route-guard";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 
 export type FinanceOpsTab =
@@ -3410,15 +3411,26 @@ export function FinanceOperationsView({
             {createMode === "defer" ? (
               <>
                 <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium">Installment ID</span>
-                  <Input
+                  <span className="font-medium">Installment</span>
+                  <SearchableSelect
+                    ariaLabel="Installment"
                     value={form.installment_id ?? ""}
-                    onChange={(event) =>
+                    onChange={(value) =>
                       setForm((current) => ({
                         ...current,
-                        installment_id: event.target.value,
+                        installment_id: value,
                       }))
                     }
+                    options={accountInstallments.filter((row) =>
+                      !["PAID", "WAIVED", "CANCELLED"].includes(readString(row, ["status"], "").toUpperCase())
+                    ).map((row) => ({
+                      value: rowId(row),
+                      label: [
+                        `Installment ${readString(row, ["installmentNumber", "installment_number"], rowId(row))}`,
+                        readString(row, ["dueDate", "due_date"], "").slice(0, 10),
+                        prettify(readString(row, ["status"], "")),
+                      ].filter(Boolean).join(" · "),
+                    }))}
                   />
                 </label>
                 <label className="grid gap-1.5 text-sm">

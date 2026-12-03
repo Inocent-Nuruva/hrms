@@ -396,7 +396,7 @@ export function AttendanceBusinessTripsView() {
 
   function openCreateDialog() {
     setEditingTripId(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM, employeeId: employeeOptions.length === 1 ? employeeOptions[0].id : null })
     setDialogStep("who")
     setDialogOpen(true)
   }

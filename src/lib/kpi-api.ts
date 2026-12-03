@@ -9,6 +9,12 @@ export type KpiVersion = { id: number; version: number; name: string; descriptio
 export type KpiTemplate = KpiDefinitionForm & { id: number; status: string; departmentClassification: string | null }
 export type KpiPeriod = { id: number; label: string; frequency: string; startDate: string; endDate: string; timezone: string | null }
 export type KpiAssignment = { id: number; periodId: number; subjectType: string; subjectId: number; organizationSnapshot?: { departmentId?: number | null; branchId?: number | null; managerEmployeeId?: number | null }; status: string; managerEmployeeId: number | null; createdBy?: number; createdAt?: string; creatorName?: string; definitionVersion: KpiVersion; period: KpiPeriod; currentTarget: { revision: number; target: Record<string, unknown> } | null; targetHistory?: { revision: number; target: Record<string, unknown>; reason: string; changedAt: string }[] }
+export type KpiProposal = KpiAssignment & {
+  proposalRevision: number
+  definitionCode?: string
+  rejectionReason?: string
+}
+type ProposalInput = KpiDefinitionForm & { periodId: number; target: Record<string, unknown> }
 const root = "/api/hr/kpi"
 export const kpiApi = {
   definitions: (token: string, search = "", scope: "library" | "assignment" = "library") => adminRequest<KpiDefinition[]>(`${root}/definitions?search=${encodeURIComponent(search)}&scope=${scope}`, { token }),
@@ -29,13 +35,19 @@ export const kpiApi = {
   setPeriodTimezone: (token: string, id: number, timezone: string) => adminRequest<KpiPeriod>(`${root}/periods/${id}/timezone`, { token, method: "PATCH", body: { timezone } }),
   assignments: (token: string) => adminRequest<KpiAssignment[]>(`${root}/assignments`, { token }),
   createAssignment: (token: string, body: { definitionId: number; periodId: number; subjectType: string; subjectId: number; managerEmployeeId?: number; target: Record<string, unknown> }) => adminRequest<KpiAssignment>(`${root}/assignments`, { token, method: "POST", body }),
-  createMyProposal: (token: string, body: KpiDefinitionForm & { periodId: number; target: Record<string, unknown> }) => adminRequest<KpiAssignment>(`${root}/me/proposals`, { token, method: "POST", body }),
-  proposals: (token: string) => adminRequest<(KpiAssignment & { employeeName: string })[]>(`${root}/proposals`, { token }),
-  approveProposal: (token: string, id: number) => adminRequest<KpiAssignment>(`${root}/proposals/${id}/approve`, { token, method: "POST" }),
-  rejectProposal: (token: string, id: number) => adminRequest<KpiAssignment>(`${root}/proposals/${id}/reject`, { token, method: "POST" }),
+  createMyProposal: (token: string, body: ProposalInput) => adminRequest<KpiProposal>(`${root}/me/proposals`, { token, method: "POST", body }),
+  reviseMyProposal: (token: string, id: number, resubmit: boolean, body: ProposalInput & { expectedRevision: number }) =>
+    adminRequest<KpiProposal>(`${root}/me/proposals/${id}${resubmit ? "/resubmit" : ""}`, { token, method: resubmit ? "POST" : "PATCH", body }),
+  withdrawMyProposal: (token: string, id: number, expectedRevision: number) =>
+    adminRequest<{ id: number; status: string }>(`${root}/me/proposals/${id}/withdraw`, { token, method: "POST", body: { expectedRevision } }),
+  proposals: (token: string) => adminRequest<(KpiProposal & { employeeName: string })[]>(`${root}/proposals`, { token }),
+  approveProposal: (token: string, id: number, expectedRevision: number) =>
+    adminRequest<KpiProposal>(`${root}/proposals/${id}/approve`, { token, method: "POST", body: { expectedRevision } }),
+  rejectProposal: (token: string, id: number, expectedRevision: number, reason: string) =>
+    adminRequest<KpiProposal>(`${root}/proposals/${id}/reject`, { token, method: "POST", body: { expectedRevision, reason } }),
   assignment: (token: string, id: number) => adminRequest<KpiAssignment>(`${root}/assignments/${id}`, { token }),
   dailyWorkSummary: (token: string, id: number) => adminRequest<{ assignmentId: number; total: number; byReportStatus: Record<string, number>; recent: Array<{ id: number; title: string; reportId: number; activityDate: string; reportStatus: string }> }>(`${root}/assignments/${id}/daily-work-summary`, { token }),
   updateAssignment: (token: string, id: number, body: { status?: string; managerEmployeeId?: number }) => adminRequest<KpiAssignment>(`${root}/assignments/${id}`, { token, method: "PATCH", body }),
   reviseTarget: (token: string, id: number, target: Record<string, unknown>, reason: string) => adminRequest<KpiAssignment>(`${root}/assignments/${id}/targets`, { token, method: "POST", body: { target, reason } }),
-  mine: (token: string) => adminRequest<KpiAssignment[]>(`${root}/me/assignments`, { token }),
+  mine: (token: string) => adminRequest<(KpiAssignment & Partial<KpiProposal>)[]>(`${root}/me/assignments`, { token }),
 }

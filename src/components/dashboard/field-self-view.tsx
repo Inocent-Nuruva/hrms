@@ -616,7 +616,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
       title={activeTab === "visits" ? "My Field Visits" : activeTab === "plans" ? "My Field Plans" : "My Field Follow-ups"}
       description={
         activeTab === "visits"
-          ? "Your scheduled and unplanned field visits."
+          ? "Your scheduled and unplanned field visits. Web visits require a connection; use the mobile app for offline field work and syncing."
           : activeTab === "plans"
             ? "Plan upcoming site visits and submit your plan for review."
             : "Keep track of actions due after your visits and record them as complete."

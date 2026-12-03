@@ -53,6 +53,7 @@ const CANONICAL_MODULE_NAMES = [
   "KPI & Performance", "Forms & Feedback", "To do", "Access Control", "Attendance", "Branches",
   "Companies", "Departments", "Employees", "My Promotion", "Leave Management", "Probation", "Field",
   "Finance", "Movements", "Positions", "Structure", "Reports & Analytics", "Notifications", "Insights",
+  "Daily activities", "Data protection",
 ]
 
 async function topLevelTitles(role: string, permissions: string[], accessMode: "admin" | "employee") {
@@ -119,7 +120,6 @@ describe("sidebar module names are role-independent", () => {
 
 describe("search labels follow the sidebar's Module / Group / Page path", () => {
   const GENERAL = ["Dashboard", "Settings", "Help"]
-  const allowed = [...CANONICAL_MODULE_NAMES, ...GENERAL, "Access Governance"]
   const cases: Array<[string, "admin" | "employee", string[], ("company" | "platform")?]> = [
     ["platform admin", "admin", ["data_scope:company", ...allPermissions], "platform"],
     ["employee", "employee", ["data_scope:self"]],
@@ -128,6 +128,7 @@ describe("search labels follow the sidebar's Module / Group / Page path", () => 
     ["fully permitted employee shell", "employee", ["data_scope:company", ...allPermissions]],
   ]
   it.each(cases)("every %s search label starts with a sidebar module name", (_label, accessMode, permissionLabels, scope = "company") => {
+    const allowed = [...CANONICAL_MODULE_NAMES, ...GENERAL, ...(scope === "platform" ? ["Access Governance", "Public policies"] : [])]
     const items = resolveDashboardSearchItems({ scope, permissionLabels, accessMode })
     expect(items.length).toBeGreaterThan(0)
     const offenders = items.map((item) => item.title).filter((title) => !allowed.includes(title.split(" / ")[0]))

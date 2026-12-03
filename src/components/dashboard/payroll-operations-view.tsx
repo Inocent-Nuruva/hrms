@@ -100,6 +100,8 @@ import {
   getPayrollIntegrationCatalog,
   getPayrollInternalLedger,
   getPayrollPaymentHistory,
+  listPayrollEmployeeBankOptions,
+  listPayrollJournalBatches,
   getPayrollNotificationCatalog,
   getPayrollReadiness,
   getPayrollRun,
@@ -156,6 +158,9 @@ import {
 } from "@/components/dashboard/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { FluentSelect } from "@/components/ui/fluent-select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { PayrollRecordSelect, payrollRunOption } from "./payroll-record-select";
+import { useRoleScopeOptions } from "./role-scope-fields";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { PayrollEmployeeSalaryDialog } from "@/components/dashboard/payroll-employee-salary-dialog";
 import {
@@ -171,6 +176,7 @@ import {
 import type { PayrollContractWarnings } from "@/lib/contracts-api";
 
 import { PayrollRemittanceForm } from "./payroll-remittance-form";
+import { SettlementPaymentEvidence, settlementHasVerifiedEvidence } from "./settlement-payment-evidence";
 import { PayrollSetupWizard } from "./payroll-setup-wizard";
 
 type PayrollTab =
@@ -757,6 +763,20 @@ function readPeriodLabel(row: AdminRecord | null | undefined) {
       .join(" / ") ||
     `Period #${readNumber(row, ["id"]) ?? "—"}`
   );
+}
+
+function bankAccountOptionLabel(row: AdminRecord) {
+  const digits = readString(row, ["account_number_masked", "account_number", "accountNumber"], "").replace(/\D/g, "");
+  const bank = readString(row, ["bank_name", "bankName", "mobile_money_provider"], "Bank account");
+  return digits ? `${bank} ending ${digits.slice(-4)}` : bank;
+}
+
+function bankBatchOptionLabel(row: AdminRecord) {
+  return [readString(row, ["batchNo", "batch_no", "fileName", "file_name"], `Batch ${rowId(row)}`), prettify(readString(row, ["status"], ""))].filter(Boolean).join(" · ");
+}
+
+function journalBatchOptionLabel(row: AdminRecord) {
+  return [readString(row, ["journalNo", "journal_no", "journalCode", "journal_code"], `Journal ${rowId(row)}`), prettify(readString(row, ["status"], "")), readString(row, ["createdAt", "created_at"], "").slice(0, 10)].filter(Boolean).join(" · ");
 }
 
 function readEmployeeLabel(
@@ -2807,6 +2827,45 @@ export function PayrollOperationsView() {
     permissions: ["payroll:accounting", "manage_payroll"],
     mode: "any",
   });
+  const scopeOptions = useRoleScopeOptions(readStoredToken(), createOpen);
+  const [eligibleOffboarding, setEligibleOffboarding] = React.useState<AdminRecord[]>([]);
+  const [profileBankAccounts, setProfileBankAccounts] = React.useState<AdminRecord[]>([]);
+  const [bankBatches, setBankBatches] = React.useState<AdminRecord[]>([]);
+  const [journalBatches, setJournalBatches] = React.useState<AdminRecord[]>([]);
+  const [journalLookupRevision, setJournalLookupRevision] = React.useState(0);
+  const [lookupError, setLookupError] = React.useState("");
+  React.useEffect(() => {
+    if (!createOpen || createMode !== "run") return;
+    let active = true;
+    listEligiblePayrollSettlementOffboarding(readStoredToken())
+      .then((data) => { if (active) setEligibleOffboarding(data); })
+      .catch(() => { if (active) setEligibleOffboarding([]); });
+    return () => { active = false; };
+  }, [createMode, createOpen]);
+  React.useEffect(() => {
+    if (!createOpen || createMode !== "profile" || !profileForm.employeeId) return;
+    let active = true;
+    listPayrollEmployeeBankOptions(readStoredToken(), profileForm.employeeId)
+      .then((data) => { if (active) setProfileBankAccounts(data); })
+      .catch(() => { if (active) setProfileBankAccounts([]); });
+    return () => { active = false; };
+  }, [createMode, createOpen, profileForm.employeeId]);
+  React.useEffect(() => {
+    if (!advancedForm.bankImportRunId || tab !== "reports") return;
+    let active = true;
+    getPayrollPaymentHistory(readStoredToken(), advancedForm.bankImportRunId)
+      .then((data) => { if (active) setBankBatches(asRecordArray(asRecord(data)?.batches)); })
+      .catch(() => { if (active) setBankBatches([]); });
+    return () => { active = false; };
+  }, [advancedForm.bankImportRunId, tab]);
+  React.useEffect(() => {
+    if (!canPostAccounting || tab !== "reports") return;
+    let active = true;
+    listPayrollJournalBatches(readStoredToken())
+      .then((data) => { if (active) { setJournalBatches(data); setLookupError(""); } })
+      .catch(() => { if (active) setLookupError("Journal batches could not be loaded. Refresh the page and try again."); });
+    return () => { active = false; };
+  }, [canPostAccounting, journalLookupRevision, tab]);
   const canRetryPayments = canPerformPermission(actor.permissionLabels, {
     permissions: ["payroll:banking", "manage_payroll"],
     mode: "any",
@@ -5047,6 +5106,7 @@ export function PayrollOperationsView() {
     try {
       await generatePayrollAccountingJournals(token, id);
       toast.success("Accounting journals generated.");
+      setJournalLookupRevision((value) => value + 1);
       await loadRows({ refreshLookups: true });
     } catch (errorObject) {
       toast.error(
@@ -5175,7 +5235,7 @@ export function PayrollOperationsView() {
   async function onExportJournal() {
     const token = readStoredToken();
     if (!token || !advancedForm.journalBatchId) {
-      toast.error("Enter a journal batch ID.");
+      toast.error("Select a journal batch.");
       return;
     }
     setReportBusy("journal-export");
@@ -5248,7 +5308,7 @@ export function PayrollOperationsView() {
   async function onPostJournal() {
     const token = readStoredToken();
     if (!token || !advancedForm.journalBatchId) {
-      toast.error("Enter a journal batch ID.");
+      toast.error("Select a journal batch.");
       return;
     }
     setReportBusy("journal-post");
@@ -5266,6 +5326,7 @@ export function PayrollOperationsView() {
       setReportKind("report");
       setReportResult((result as AdminRecord | null) ?? { status: "posted" });
       toast.success("Journal marked as posted.");
+      setJournalLookupRevision((value) => value + 1);
       await loadRows({ refreshLookups: true });
     } catch (errorObject) {
       toast.error(
@@ -5281,7 +5342,7 @@ export function PayrollOperationsView() {
   async function onReverseJournal() {
     const token = readStoredToken();
     if (!token || !advancedForm.journalBatchId) {
-      toast.error("Enter a journal batch ID.");
+      toast.error("Select a journal batch.");
       return;
     }
     setReportBusy("journal-reverse");
@@ -5298,6 +5359,7 @@ export function PayrollOperationsView() {
       setReportKind("report");
       setReportResult((result as AdminRecord | null) ?? { status: "reversed" });
       toast.success("Journal reversed.");
+      setJournalLookupRevision((value) => value + 1);
       await loadRows({ refreshLookups: true });
     } catch (errorObject) {
       toast.error(
@@ -5486,7 +5548,7 @@ export function PayrollOperationsView() {
           !profileForm.effectiveFrom
         ) {
           throw new Error(
-            "Employee ID, payroll number, and effective from date are required.",
+            "Employee, payroll number, and effective from date are required.",
           );
         }
         await upsertEmployeePayrollProfile(token, {
@@ -5769,7 +5831,7 @@ export function PayrollOperationsView() {
           !advancedForm.effectiveFrom
         ) {
           throw new Error(
-            "Payroll group, employee ID, and effective from are required.",
+            "Payroll group, employee, and effective from are required.",
           );
         }
         await createPayrollGroupAssignment(token, {
@@ -5850,7 +5912,7 @@ export function PayrollOperationsView() {
           !advancedForm.amount.trim()
         ) {
           throw new Error(
-            "Payroll period, employee ID, component code, and amount are required.",
+            "Payroll period, employee, component code, and amount are required.",
           );
         }
         await createPayrollAdjustment(token, {
@@ -6191,29 +6253,11 @@ export function PayrollOperationsView() {
               ]}
             />
           </Field>
-          <Field label="Parent run ID">
-            <Input
-              value={runForm.parentRunId}
-              onChange={(event) =>
-                setRunForm((current) => ({
-                  ...current,
-                  parentRunId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Parent payroll run">
+            <PayrollRecordSelect kind="run" label="Parent payroll run" getToken={readStoredToken} value={runForm.parentRunId} onChange={(value) => setRunForm((current) => ({ ...current, parentRunId: value }))} />
           </Field>
-          <Field label="Offboarding request ID">
-            <Input
-              value={runForm.offboardingRequestId}
-              onChange={(event) =>
-                setRunForm((current) => ({
-                  ...current,
-                  offboardingRequestId: event.target.value,
-                }))
-              }
-              placeholder="Optional final settlement link"
-            />
+          <Field label="Offboarding request">
+            <SearchableSelect ariaLabel="Offboarding request" value={runForm.offboardingRequestId} onChange={(value) => setRunForm((current) => ({ ...current, offboardingRequestId: value }))} options={eligibleOffboarding.map((row) => ({ value: rowId(row), label: readString(row, ["label"], "Offboarding request") }))} />
           </Field>
         </div>
       );
@@ -6244,17 +6288,8 @@ export function PayrollOperationsView() {
               ]}
             />
           </Field>
-          <Field label="Employee ID">
-            <Input
-              value={inputForm.employeeId}
-              onChange={(event) =>
-                setInputForm((current) => ({
-                  ...current,
-                  employeeId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Employee">
+            <PayrollRecordSelect kind="employee" label="Employee" getToken={readStoredToken} value={inputForm.employeeId} onChange={(value) => setInputForm((current) => ({ ...current, employeeId: value }))} />
           </Field>
           <Field label="Component code">
             <Input
@@ -6425,17 +6460,8 @@ export function PayrollOperationsView() {
               )}
             />
           </Field>
-          <Field label="Employee ID">
-            <Input
-              value={advancedForm.employeeId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  employeeId: event.target.value,
-                }))
-              }
-              placeholder="Optional for company-wide input"
-            />
+          <Field label="Employee">
+            <PayrollRecordSelect kind="employee" label="Employee" getToken={readStoredToken} value={advancedForm.employeeId} onChange={(value) => setAdvancedForm((current) => ({ ...current, employeeId: value }))} />
           </Field>
           <Field label="Component code">
             <Input
@@ -6696,17 +6722,8 @@ export function PayrollOperationsView() {
               ]}
             />
           </FluentField>
-          <FluentField label="Employee ID">
-            <FluentInput
-              className="w-full"
-              value={advancedForm.employeeId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  employeeId: event.target.value,
-                }))
-              }
-            />
+          <FluentField label="Employee">
+            <PayrollRecordSelect kind="employee" label="Employee" getToken={readStoredToken} value={advancedForm.employeeId} onChange={(value) => setAdvancedForm((current) => ({ ...current, employeeId: value }))} />
           </FluentField>
           <FluentField label="Component code">
             <FluentInput
@@ -6768,18 +6785,8 @@ export function PayrollOperationsView() {
               placeholder="Optional"
             />
           </FluentField>
-          <FluentField label="Corrects paid run ID">
-            <FluentInput
-              className="w-full"
-              value={advancedForm.correctionOfRunId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  correctionOfRunId: event.target.value,
-                }))
-              }
-              placeholder="Only for corrections of paid payroll"
-            />
+          <FluentField label="Paid run to correct">
+            <PayrollRecordSelect kind="run" label="Paid run to correct" getToken={readStoredToken} paidOnly value={advancedForm.correctionOfRunId} onChange={(value) => setAdvancedForm((current) => ({ ...current, correctionOfRunId: value }))} />
           </FluentField>
           {advancedForm.correctionOfRunId && (
             <FluentField label="Correction tax treatment">
@@ -6883,29 +6890,11 @@ export function PayrollOperationsView() {
               ]}
             />
           </Field>
-          <Field label="Branch ID">
-            <Input
-              value={advancedForm.branchId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  branchId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Branch">
+            <SearchableSelect ariaLabel="Branch" value={advancedForm.branchId} onChange={(value) => setAdvancedForm((current) => ({ ...current, branchId: value }))} options={scopeOptions.branches.map((item) => ({ value: String(item.id), label: item.label }))} />
           </Field>
-          <Field label="Department ID">
-            <Input
-              value={advancedForm.departmentId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  departmentId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Department">
+            <SearchableSelect ariaLabel="Department" value={advancedForm.departmentId} onChange={(value) => setAdvancedForm((current) => ({ ...current, departmentId: value }))} options={scopeOptions.departments.map((item) => ({ value: String(item.id), label: item.label }))} />
           </Field>
           <Field label="Employee category">
             <Input
@@ -7184,17 +7173,9 @@ export function PayrollOperationsView() {
       return (
         <div className="space-y-5">
           <FormSection title="Employee">
-            <Field label="Employee ID">
-              <Input
-                value={profileForm.employeeId}
-                onChange={(event) =>
-                  setProfileForm((current) => ({
-                    ...current,
-                    employeeId: event.target.value,
-                  }))
-                }
-              />
-            </Field>
+            <Field label="Employee">
+            <PayrollRecordSelect kind="employee" label="Employee" getToken={readStoredToken} value={profileForm.employeeId} onChange={(value) => { setProfileBankAccounts([]); setProfileForm((current) => ({ ...current, employeeId: value, primaryBankAccountId: "" })); }} />
+          </Field>
             <Field label="Payroll number">
               <Input
                 value={profileForm.payrollNumber}
@@ -7251,17 +7232,9 @@ export function PayrollOperationsView() {
                 ]}
               />
             </Field>
-            <Field label="Primary bank account ID">
-              <Input
-                value={profileForm.primaryBankAccountId}
-                onChange={(event) =>
-                  setProfileForm((current) => ({
-                    ...current,
-                    primaryBankAccountId: event.target.value,
-                  }))
-                }
-              />
-            </Field>
+            <Field label="Primary bank account">
+            <SearchableSelect ariaLabel="Primary bank account" value={profileForm.primaryBankAccountId} onChange={(value) => setProfileForm((current) => ({ ...current, primaryBankAccountId: value }))} options={profileBankAccounts.map((row) => ({ value: rowId(row), label: bankAccountOptionLabel(row) }))} />
+          </Field>
             <Field label="Currency">
               <Input
                 value={profileForm.currency}
@@ -7592,12 +7565,17 @@ export function PayrollOperationsView() {
             {([
               ["baseComponent","Percentage basis component code","text"],
               ["minimumAmount","Minimum monthly amount","number"], ["maximumAmount","Maximum monthly amount","number"],
-              ["employmentType","Eligible employment type","text"], ["departmentId","Eligible department ID","number"],
+              ["employmentType","Eligible employment type","text"],
               ["effectiveFrom","Rule effective from","date"], ["effectiveTo","Rule effective to","date"],
             ] as const).map(([key,label,type]) => <Field key={key} label={label}>
               <Input type={type} value={componentForm[key]}
                 onChange={event => setComponentForm(current => ({ ...current, [key]: event.target.value }))}/>
             </Field>)}
+            <Field label="Eligible department">
+              <SearchableSelect ariaLabel="Eligible department" value={componentForm.departmentId}
+                onChange={(value) => setComponentForm((current) => ({ ...current, departmentId: value }))}
+                options={scopeOptions.departments.map((item) => ({ value: String(item.id), label: item.label }))} />
+            </Field>
           </fieldset>}
           {[
             ["pensionable", "Pensionable"],
@@ -8089,29 +8067,11 @@ export function PayrollOperationsView() {
               ]}
             />
           </Field>
-          <Field label="Branch ID">
-            <Input
-              value={advancedForm.branchId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  branchId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Branch">
+            <SearchableSelect ariaLabel="Branch" value={advancedForm.branchId} onChange={(value) => setAdvancedForm((current) => ({ ...current, branchId: value }))} options={scopeOptions.branches.map((item) => ({ value: String(item.id), label: item.label }))} />
           </Field>
-          <Field label="Department ID">
-            <Input
-              value={advancedForm.departmentId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  departmentId: event.target.value,
-                }))
-              }
-              placeholder="Optional"
-            />
+          <Field label="Department">
+            <SearchableSelect ariaLabel="Department" value={advancedForm.departmentId} onChange={(value) => setAdvancedForm((current) => ({ ...current, departmentId: value }))} options={scopeOptions.departments.map((item) => ({ value: String(item.id), label: item.label }))} />
           </Field>
           <Field label="Employee category">
             <Input
@@ -8177,16 +8137,8 @@ export function PayrollOperationsView() {
               ]}
             />
           </Field>
-          <Field label="Employee ID">
-            <Input
-              value={advancedForm.employeeId}
-              onChange={(event) =>
-                setAdvancedForm((current) => ({
-                  ...current,
-                  employeeId: event.target.value,
-                }))
-              }
-            />
+          <Field label="Employee">
+            <PayrollRecordSelect kind="employee" label="Employee" getToken={readStoredToken} value={advancedForm.employeeId} onChange={(value) => setAdvancedForm((current) => ({ ...current, employeeId: value }))} />
           </Field>
           <Field label="Effective from">
             <DateInput
@@ -9459,7 +9411,7 @@ export function PayrollOperationsView() {
                           </button>
                         </>
                       ) : null}
-                      {canPrepareSettlement && readString(reportResult, ["status"], "") === "PAID" ? (
+                      {canPrepareSettlement && settlementHasVerifiedEvidence(reportResult) && readString(reportResult, ["status"], "") === "PAID" ? (
                         <button
                           type="button"
                           className={actionButtonClass}
@@ -9471,7 +9423,7 @@ export function PayrollOperationsView() {
                           Reconcile payment
                         </button>
                       ) : null}
-                      {canPrepareSettlement && readString(reportResult, ["status"], "") === "RECONCILED" ? (
+                      {canPrepareSettlement && settlementHasVerifiedEvidence(reportResult) && readString(reportResult, ["status"], "") === "RECONCILED" ? (
                         <button
                           type="button"
                           className={actionButtonClass}
@@ -9481,7 +9433,7 @@ export function PayrollOperationsView() {
                           Close settlement
                         </button>
                       ) : null}
-                      {["APPROVED", "PAID", "RECONCILED", "CLOSED"].includes(
+                      {["APPROVED", "PAYMENT_REVIEW", "PAID", "RECONCILED", "CLOSED"].includes(
                         readString(reportResult, ["status"], ""),
                       ) ? (
                         <button
@@ -9493,6 +9445,14 @@ export function PayrollOperationsView() {
                         </button>
                       ) : null}
                     </div>
+                    {reportResult ? <SettlementPaymentEvidence
+                      key={rowId(reportResult)}
+                      settlement={reportResult}
+                      canRecord={canPrepareSettlement}
+                      canReview={canDecideSettlement}
+                      getToken={readStoredToken}
+                      onChanged={showSettlement}
+                    /> : null}
                     <p className="text-[11px] text-muted-foreground">
                       Finance approval requires a
                       different user from the preparer.
@@ -9782,27 +9742,19 @@ export function PayrollOperationsView() {
               <div className="space-y-4">
                 <div className="grid gap-3 md:grid-cols-2">
                   <Field label="Step 1 · Payroll run to match">
-                    <FluentSelect
-                      ariaLabel="Payroll run to match"
-                      className="w-full"
+                    <PayrollRecordSelect
+                      kind="run"
+                      label="Payroll run to match"
+                      getToken={readStoredToken}
                       value={advancedForm.bankImportRunId}
-                      placeholder="Choose a payroll run"
-                      onChange={(value) =>
+                      onChange={(value) => {
+                        setBankBatches([]);
                         setAdvancedForm((current) => ({
                           ...current,
                           bankImportRunId: value,
-                        }))
-                      }
-                      options={[
-                        { value: "", label: "Choose a payroll run" },
-                        ...recentRuns.map((row) => ({
-                          value: rowId(row),
-                          label:
-                            readPeriodLabel(row) !== "-"
-                              ? readPeriodLabel(row)
-                              : `Run #${rowId(row)}`,
-                        })),
-                      ]}
+                          bankBatchId: "",
+                        }));
+                      }}
                     />
                   </Field>
                   <p className="self-end pb-2 text-xs text-muted-foreground">
@@ -10070,18 +10022,9 @@ export function PayrollOperationsView() {
                     Optional batch details
                   </summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-3">
-                    <Field label="Bank batch ID">
-                      <Input
-                        value={advancedForm.bankBatchId}
-                        onChange={(event) =>
-                          setAdvancedForm((current) => ({
-                            ...current,
-                            bankBatchId: event.target.value,
-                          }))
-                        }
-                        placeholder="Optional"
-                      />
-                    </Field>
+                    <Field label="Bank batch">
+            <SearchableSelect ariaLabel="Bank batch" value={advancedForm.bankBatchId} onChange={(value) => setAdvancedForm((current) => ({ ...current, bankBatchId: value }))} options={bankBatches.map((row) => ({ value: rowId(row), label: bankBatchOptionLabel(row) }))} />
+          </Field>
                     <Field label="Payment reference">
                       <Input
                         value={advancedForm.paymentReference}
@@ -10153,29 +10096,13 @@ export function PayrollOperationsView() {
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Journal batch ID">
-                  <Input
-                    value={advancedForm.journalBatchId}
-                    onChange={(event) =>
-                      setAdvancedForm((current) => ({
-                        ...current,
-                        journalBatchId: event.target.value,
-                      }))
-                    }
-                  />
-                </Field>
-                <Field label="Ledger run ID (optional)">
-                  <Input
-                    value={advancedForm.journalRunId}
-                    onChange={(event) =>
-                      setAdvancedForm((current) => ({
-                        ...current,
-                        journalRunId: event.target.value,
-                      }))
-                    }
-                    placeholder="All posted payroll journals"
-                  />
-                </Field>
+                <Field label="Journal batch">
+            <SearchableSelect ariaLabel="Journal batch" value={advancedForm.journalBatchId} onChange={(value) => setAdvancedForm((current) => ({ ...current, journalBatchId: value }))} options={journalBatches.map((row) => ({ value: rowId(row), label: journalBatchOptionLabel(row) }))} />
+                  {lookupError && <p role="alert" className="text-sm text-destructive">{lookupError}</p>}
+          </Field>
+                <Field label="Ledger payroll run">
+            <PayrollRecordSelect kind="run" label="Ledger payroll run" getToken={readStoredToken} value={advancedForm.journalRunId} onChange={(value) => setAdvancedForm((current) => ({ ...current, journalRunId: value }))} />
+          </Field>
                 <Field label="Optional ERP provider">
                   <Input
                     value={advancedForm.providerKey}
@@ -10688,7 +10615,10 @@ export function PayrollOperationsView() {
                     {reportRows && reportRows.length > 0 ? (
                       <div className="space-y-2">
                         {reportKind === "report" && reportResult.code === "statutory-liabilities" && canPostAccounting &&
-                          <PayrollRemittanceForm rows={reportRows} getToken={readStoredToken} refresh={() => onRunCatalogReport("statutory-liabilities")}/>}
+                          <PayrollRemittanceForm rows={reportRows.map((row) => {
+                            const run = recentRuns.find((run) => rowId(run) === String(row.payroll_run_id));
+                            return run ? { ...row, run_label: payrollRunOption(run).label } : row;
+                          })} getToken={readStoredToken} refresh={() => onRunCatalogReport("statutory-liabilities")}/>}
                         <div className="flex items-center justify-between gap-3">
                           {(() => {
                             const pagination = asRecord(

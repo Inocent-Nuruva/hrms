@@ -285,7 +285,7 @@ export function SupportChatWidget() {
             <div>
               <p className="text-sm font-semibold">Help and IT support</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                This part is under development. Ask where a page is or how to use it. Escalate emails IT.
+                Ask for help finding a page or using HRMS. Escalation emails your note and chat to IT support.
               </p>
             </div>
             <button

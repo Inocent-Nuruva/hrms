@@ -10984,6 +10984,12 @@ export async function createLeaveHoliday(token: string, data: AdminRecord) {
   });
 }
 
+export function importReviewedLeaveHolidays(
+  token: string,
+  body: { country: string; year: number; approval_reference: string; holidays: { name: string; holiday_date: string }[] },
+) {
+  return adminRequest<{ added: number; skipped: number }>("/api/leave/holidays/reviewed-import", { token, method: "POST", body, dedupe: false });
+}
 export async function patchLeaveHoliday(
   token: string,
   id: string | number,
@@ -11528,6 +11534,18 @@ export async function createOnboardingRequest(
     method: "POST",
     token,
     body: data,
+  });
+}
+
+export async function listOnboardingEmployeeRoleAssignments(token: string, employeeId: number) {
+  const data = await adminRequest<unknown>(`/api/onboarding/employees/${employeeId}/role-assignments`, { token });
+  return normalizeList(data) as RoleAssignmentInput[];
+}
+
+export function previewOnboardingRoleAssignments(token: string, employeeId: number, provisioning: OnboardingProvisioning) {
+  return adminRequest<{ conflicts: RoleConflictRow["conflicts"] }>(`/api/onboarding/employees/${employeeId}/role-assignments/preview`, {
+    token, method: "POST", dedupe: false,
+    body: { role_ids: provisioning.role_ids, role_scopes: provisioning.role_scopes },
   });
 }
 
@@ -16094,6 +16112,32 @@ export type RoleAssignmentScopeInput = {
   reason?: string | null
 }
 
+export type RoleAssignmentInput = RoleAssignmentScopeInput & { role_id: number }
+
+export async function listCurrentCompanyRoleAssignments(token: string, userId: string | number) {
+  const result = await adminRequest<unknown>(`/api/companies/current/users/${userId}/roles`, { token });
+  return normalizeList(result) as RoleAssignmentInput[];
+}
+
+export function editCurrentCompanyRoleAssignments(
+  token: string,
+  userId: string | number,
+  assignments: RoleAssignmentInput[],
+  removeRoleIds: number[] = [],
+  preview = false,
+) {
+  return adminRequest<{ conflicts: RoleConflictRow["conflicts"] }>(`/api/companies/current/users/${userId}/roles`, {
+    token, method: "PATCH", dedupe: false,
+    body: { assignments, remove_role_ids: removeRoleIds, preview },
+  });
+}
+
+export function previewNewCompanyRoleAssignments(token: string, assignments: RoleAssignmentInput[]) {
+  return adminRequest<{ conflicts: RoleConflictRow["conflicts"] }>("/api/companies/current/roles/preview", {
+    token, method: "POST", dedupe: false, body: { assignments },
+  });
+}
+
 /** One role assignment's permissions and reach, as returned with the session. */
 export type AccessGrant = {
   role: string | null
@@ -17991,12 +18035,20 @@ export async function calculatePayrollFinalSettlement(
 export async function payrollFinalSettlementAction(
   token: string,
   settlementId: string | number,
-  action: "submit" | "decision" | "reconcile" | "close",
+  action: "submit" | "decision" | "reconcile" | "close" | "payment-evidence" | "payment-evidence/decision",
   body?: Record<string, unknown>,
 ) {
   return adminRequest<unknown>(
     `/api/payroll/reports/final-settlements/${settlementId}/${action}`,
     { method: "POST", token, body },
+  );
+}
+
+export function downloadPayrollFinalSettlementEvidence(token: string, settlementId: number, documentId: number) {
+  return downloadAdminBlob(
+    `/api/payroll/reports/final-settlements/${settlementId}/payment-evidence/${documentId}`,
+    token,
+    "settlement-payment-evidence",
   );
 }
 
@@ -19121,6 +19173,20 @@ export async function getPayrollReadiness(token: string) {
 
 export function recordPayrollRemittance(token: string, runId: number, data: AdminRecord) {
   return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, {token, method:"POST", body:data});
+}
+
+export async function listPayrollRemittances(token: string, runId: number) {
+  const payload = await adminRequest<unknown>(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, { token, dedupe: false });
+  return normalizeList(payload);
+}
+
+export async function listPayrollJournalBatches(token: string) {
+  const payload = await adminRequest<unknown>("/api/payroll/accounting/journals", { token, dedupe: false });
+  return normalizeList(payload);
+}
+
+export function reversePayrollRemittance(token: string, runId: number, receiptId: number, reason: string) {
+  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances/${receiptId}/reverse`, { token, method: "POST", body: { reason }, dedupe: false });
 }
 
 export function downloadPayrollReport(token: string, code: string, format: "xlsx" | "pdf", params: PayrollListParams & { payroll_run_id?: number; year?: number }) {
@@ -20893,6 +20959,11 @@ export async function listEmployeeFinanceDelegations(token: string) {
   );
 }
 
+export async function searchEmployeeFinanceDelegates(token: string, search: string) {
+  const query = new URLSearchParams({ search });
+  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/delegations/options?${query}`, { token }));
+}
+
 export async function createEmployeeFinanceDelegation(
   token: string,
   data: AdminRecord,
@@ -21097,6 +21168,20 @@ export async function getEmployeeFinancePayrollPreview(
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
+}
+
+export async function searchEmployeeFinancePayrollOptions(token: string, kind: "periods" | "runs", search: string) {
+  const query = new URLSearchParams({ search });
+  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/payroll/${kind}/options?${query}`, { token }));
+}
+
+export async function searchPayrollEmployees(token: string, search: string) {
+  const query = new URLSearchParams({ search });
+  return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/options?${query}`, { token }));
+}
+
+export async function listPayrollEmployeeBankOptions(token: string, employeeId: string) {
+  return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/${employeeId}/bank-account-options`, { token }));
 }
 
 export async function getEmployeeFinancePayrollRunDeductions(

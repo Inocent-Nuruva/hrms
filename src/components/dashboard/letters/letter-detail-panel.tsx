@@ -135,7 +135,7 @@ export function LetterDetailPanel({
 
   const confirmPending = () => {
     if (!letter || !pending) return
-    if (pending === "issue") return void run(() => issueLetter(token, letter.id, sendEmail), `Letter ${letter.reference_no} issued`)
+    if (pending === "issue") return void run(() => issueLetter(token, letter.id, letter.recipient_kind === "employee" && sendEmail), `Letter ${letter.reference_no} issued`)
     if (!reason.trim()) {
       setReasonError("Give a reason.")
       return
@@ -207,11 +207,13 @@ export function LetterDetailPanel({
             <section aria-label="Confirm action" className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-4">
               {pending === "issue" ? (
                 <>
-                  <p className="text-sm text-foreground">Issue {letter.reference_no}? The final PDF with its verification QR is generated and the recipient is notified.</p>
-                  <label className="flex items-center gap-2 text-sm">
+                  <p className="text-sm text-foreground">{letter.recipient_kind === "candidate"
+                    ? "This will attach the signed PDF to the draft offer. Send the letter from Recruitment after Finance approval."
+                    : `Issue ${letter.reference_no}? The final PDF with its verification QR is generated and the employee is notified.`}</p>
+                  {letter.recipient_kind === "employee" && <label className="flex items-center gap-2 text-sm">
                     <Checkbox checked={sendEmail} onCheckedChange={(checked) => setSendEmail(Boolean(checked))} />
                     Email the PDF to the recipient
-                  </label>
+                  </label>}
                 </>
               ) : (
                 <FormField label={pending === "reject" ? "Reason for rejecting" : "Reason for cancelling"} required error={reasonError}>

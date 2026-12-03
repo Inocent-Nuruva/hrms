@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises"
 import { cache } from "react"
+import { resolveBackendOrigin } from "./backend-origin"
 
-// Deployment mounts approved, versioned plain text. Drafts stay outside public/.
+// Use the active publication, then the existing installation file if configured.
 export const publicDocuments = {
   privacy: {
     title: "Privacy policy",
@@ -18,6 +19,18 @@ export const publicDocuments = {
 export type PublicDocument = keyof typeof publicDocuments
 
 export const approvedText = cache(async (key: PublicDocument) => {
+  try {
+    const response = await fetch(new URL(`/api/public-policies/published/${key}`, resolveBackendOrigin()), {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000),
+    });
+    if (response.ok) {
+      const result = await response.json();
+      const text = result?.text ?? result?.data?.text;
+      if (typeof text === "string" && text.trim()) return text;
+    }
+  } catch {
+    // Fall back to approved text supplied by the installation.
+  }
   const file = process.env[publicDocuments[key].fileVariable]
   if (!file) return null
   try {

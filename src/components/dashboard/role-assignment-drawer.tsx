@@ -7,16 +7,17 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { DateInput } from "@/components/ui/date-input"
 import {
-  assignRoleToCurrentCompanyUser,
+  editCurrentCompanyRoleAssignments,
   listBranches,
   listDepartments,
-  listRoleUsers,
+  listCurrentCompanyRoleAssignments,
   type RoleAssignmentScopeInput,
 } from "@/lib/admin-api"
 import {
   readRoleConflicts,
+  confirmRoleWarnings,
+  listRoleScopeOptions,
   SCOPE_OPTIONS,
-  toScopeOptions,
   type RoleConflict,
   type ScopeChoice,
   type ScopeOption,
@@ -33,7 +34,6 @@ import { requestDashboardAccessRefresh } from "@/lib/dashboard-permissions"
 type Option = ScopeOption
 type Conflict = RoleConflict
 const readConflicts = readRoleConflicts
-const toOptions = toScopeOptions
 
 export type RoleAssignmentDrawerProps = {
   open: boolean
@@ -69,6 +69,7 @@ export function RoleAssignmentDrawer({
   const [branches, setBranches] = React.useState<Option[]>([])
   const [departments, setDepartments] = React.useState<Option[]>([])
   const [dirty, setDirty] = React.useState(false)
+  const [original, setOriginal] = React.useState<RoleAssignmentScopeInput>()
 
   React.useEffect(() => {
     if (!open) return
@@ -77,23 +78,24 @@ export function RoleAssignmentDrawer({
     setError(null)
     setConflicts([])
     setDirty(false)
+    setOriginal(undefined)
     Promise.all([
-      listRoleUsers(token, roleId, { page: 1, limit: 100 }),
-      listBranches(token, { page: 1, limit: 200 }).catch(() => ({ rows: [] })),
-      listDepartments(token, { page: 1, limit: 200 }).catch(() => ({ rows: [] })),
+      listCurrentCompanyRoleAssignments(token, userId),
+      listRoleScopeOptions(token, listBranches).catch(() => []),
+      listRoleScopeOptions(token, listDepartments).catch(() => []),
     ])
-      .then(([roleUsers, branchRows, departmentRows]) => {
+      .then(([assignments, branchRows, departmentRows]) => {
         if (cancelled) return
-        const current = (roleUsers.rows as Array<Record<string, unknown>>).find(
-          (row) => Number(row.user_id) === userId,
-        )
+        const current = assignments.find((row) => row.role_id === roleId)
+        if (!current) throw new Error("This role is no longer assigned to this person.")
+        setOriginal(current)
         setScopeType(((current?.scope_type as ScopeChoice | null) ?? "") as ScopeChoice)
         setScopeIds(Array.isArray(current?.scope_ids) ? (current!.scope_ids as number[]) : [])
         setValidFrom(String(current?.valid_from ?? ""))
         setValidTo(String(current?.valid_to ?? ""))
         setReason(String(current?.reason ?? ""))
-        setBranches(toOptions(branchRows.rows as Array<Record<string, unknown>>))
-        setDepartments(toOptions(departmentRows.rows as Array<Record<string, unknown>>))
+        setBranches(branchRows)
+        setDepartments(departmentRows)
       })
       .catch((loadError: unknown) => {
         if (!cancelled)
@@ -116,18 +118,36 @@ export function RoleAssignmentDrawer({
   }
 
   const save = async () => {
+    if (!original) return
     setSaving(true)
     setError(null)
     setConflicts([])
-    const scope: RoleAssignmentScopeInput = {
+    const proposed: RoleAssignmentScopeInput = {
       scope_type: scopeType || null,
-      scope_ids: idOptions.length && scopeIds.length ? scopeIds : null,
+      scope_ids: (scopeType === "branch" || scopeType === "department") && scopeIds.length ? scopeIds : null,
       valid_from: validFrom || null,
       valid_to: validTo || null,
       reason: reason.trim() || null,
     }
+    const scope: RoleAssignmentScopeInput = {}
+    if (proposed.scope_type !== original.scope_type ||
+      JSON.stringify(proposed.scope_ids ?? []) !== JSON.stringify(original.scope_ids ?? [])) {
+      scope.scope_type = proposed.scope_type
+      scope.scope_ids = proposed.scope_ids
+    }
+    if (proposed.valid_from !== original.valid_from) scope.valid_from = proposed.valid_from
+    if (proposed.valid_to !== original.valid_to) scope.valid_to = proposed.valid_to
+    if (proposed.reason !== original.reason) scope.reason = proposed.reason
     try {
-      await assignRoleToCurrentCompanyUser(token, userId, roleId, scope)
+      const assignments = [{ role_id: roleId, ...scope }]
+      const result = await editCurrentCompanyRoleAssignments(token, userId, assignments, [], true)
+      setConflicts(result.conflicts)
+      if (result.conflicts.some((conflict) => conflict.severity === "blocking")) {
+        setError("Role assignment breaks segregation of duties.")
+        return
+      }
+      if (!(await confirmRoleWarnings(result.conflicts))) return
+      await editCurrentCompanyRoleAssignments(token, userId, assignments)
       requestDashboardAccessRefresh()
       setDirty(false)
       onSaved?.()
@@ -155,7 +175,7 @@ export function RoleAssignmentDrawer({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving || loading || datesInvalid}>
+          <Button onClick={save} disabled={saving || loading || !original || !dirty || datesInvalid}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </div>

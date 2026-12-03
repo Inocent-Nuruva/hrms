@@ -25,7 +25,16 @@ import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
 import { AppDrawer } from "@/components/ui/app-drawer";
-import { RoleAssignmentDrawer } from "@/components/dashboard/role-assignment-drawer";
+import {
+  buildRoleScopesPayload,
+  confirmRoleWarnings,
+  readRoleConflicts,
+  roleScopeDatesInvalid,
+  roleScopeFromAssignment,
+  RoleScopeInline,
+  useRoleScopeOptions,
+  type RoleScopeValue,
+} from "@/components/dashboard/role-scope-fields";
 import { IconBadge } from "@/components/ui/icon-badge";
 import {
   PageShell,
@@ -46,25 +55,27 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   activateCompany,
   assignPermissionToCurrentCompanyUser,
-  assignRoleToCurrentCompanyUser,
   createCompany,
   createCurrentCompanyUser,
   deleteCompany,
   deleteCurrentCompanyUser,
+  editCurrentCompanyRoleAssignments,
   getCompanyById,
   getCompanyModules,
   getCurrentCompanyOnboardingStatus,
   getMyCompany,
+  listCurrentCompanyRoleAssignments,
   listCurrentCompanyUsers,
   listResource,
   listUsers,
   probePlatformCompaniesList,
+  previewNewCompanyRoleAssignments,
   revokePermissionFromCurrentCompanyUser,
-  revokeRoleFromCurrentCompanyUser,
   suspendCompany,
   updateCompanyById,
   updateCompanyModules,
   type AdminRecord,
+  type RoleAssignmentInput,
   type UsersQueryParams,
 } from "@/lib/admin-api";
 import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
@@ -652,11 +663,9 @@ export function CompaniesView() {
     null,
   );
   const [grantSearch, setGrantSearch] = React.useState("");
-  const [scopeTarget, setScopeTarget] = React.useState<{
-    userId: number;
-    roleId: number;
-    roleLabel: string;
-  } | null>(null);
+  const [seedRoleScopes, setSeedRoleScopes] = React.useState<Record<number, RoleScopeValue>>({});
+  const [memberRoleScopes, setMemberRoleScopes] = React.useState<Record<number, RoleScopeValue>>({});
+  const [savedAssignments, setSavedAssignments] = React.useState<RoleAssignmentInput[] | null>(null);
   const [editingMemberRoleIds, setEditingMemberRoleIds] = React.useState<
     string[]
   >([]);
@@ -685,6 +694,29 @@ export function CompaniesView() {
     (canPerformPermission(actorPermissions, "company_users:update") ||
       canPerformPermission(actorPermissions, "permissions:update") ||
       canPerformPermission(actorPermissions, "users:update"));
+  const canEditMemberRoles = canPerformPermission(actorPermissions, "company_users:update");
+  const scopeOptions = useRoleScopeOptions(readStoredToken(), Boolean(memberForm.roleIds.length || editingMember));
+
+  React.useEffect(() => {
+    if (!editingMember || !canEditMemberRoles) return;
+    const userId = currentCompanyUserId(editingMember);
+    const token = readStoredToken();
+    if (userId === null || !token) return;
+    let current = true;
+    setSavedAssignments(null);
+    setMemberRoleScopes({});
+    listCurrentCompanyRoleAssignments(token, userId)
+      .then((assignments) => {
+        if (!current) return;
+        setSavedAssignments(assignments);
+        setEditingMemberRoleIds(assignments.map(({ role_id }) => String(role_id)));
+        setMemberRoleScopes(Object.fromEntries(assignments.map((assignment) => [assignment.role_id, roleScopeFromAssignment(assignment)])));
+      })
+      .catch((cause: unknown) => {
+        if (current) setMembersError(cause instanceof Error ? cause.message : "Could not load role assignments.");
+      });
+    return () => { current = false; };
+  }, [canEditMemberRoles, editingMember]);
 
   const loadData = React.useCallback(async () => {
     if (!permissionsReady) {
@@ -1434,15 +1466,26 @@ export function CompaniesView() {
     setSaving(true);
     setMembersError(null);
     try {
+      const roleIds = memberForm.roleIds.map(Number);
+      const roleScopes = buildRoleScopesPayload(roleIds, seedRoleScopes);
+      if (roleIds.length) {
+        const preview = await previewNewCompanyRoleAssignments(token, roleIds.map((role_id) =>
+          roleScopes?.find((scope) => scope.role_id === role_id) ?? { role_id },
+        ));
+        if (!(await confirmRoleWarnings(preview.conflicts))) return;
+      }
       await createCurrentCompanyUser(token, {
         user_id: userId,
-        role_ids: memberForm.roleIds.map(Number),
+        role_ids: roleIds,
+        role_scopes: roleScopes,
       });
       setMemberForm({ userId: "", roleIds: [] });
+      setSeedRoleScopes({});
       await loadData();
     } catch (errorObject) {
+      const conflicts = readRoleConflicts(errorObject);
       setMembersError(
-        errorObject instanceof Error
+        conflicts.length ? conflicts.map((conflict) => conflict.message).join(" ") : errorObject instanceof Error
           ? errorObject.message
           : "Failed to add the user to the current company.",
       );
@@ -1458,14 +1501,16 @@ export function CompaniesView() {
       return;
     }
 
-    const previousRoleIds = new Set(memberRoleIds(editingMember));
-    const nextRoleIds = new Set(editingMemberRoleIds);
-    const addRoleIds = Array.from(nextRoleIds).filter(
-      (id) => !previousRoleIds.has(id),
-    );
-    const removeRoleIds = Array.from(previousRoleIds).filter(
-      (id) => !nextRoleIds.has(id),
-    );
+    if (canEditMemberRoles && !savedAssignments) return;
+    const previousRoleIds = (savedAssignments ?? []).map(({ role_id }) => role_id);
+    const nextRoleIds = editingMemberRoleIds.map(Number);
+    const changedScopeIds = nextRoleIds.filter((id) => memberRoleScopes[id]?.changed?.length);
+    const changedScopes = buildRoleScopesPayload(changedScopeIds, memberRoleScopes) ?? [];
+    const assignments = canEditMemberRoles ? nextRoleIds.flatMap((role_id) => {
+      const scope = changedScopes.find((entry) => entry.role_id === role_id);
+      return scope ? [scope] : previousRoleIds.includes(role_id) ? [] : [{ role_id }];
+    }) : [];
+    const removeRoleIds = canEditMemberRoles ? previousRoleIds.filter((id) => !nextRoleIds.includes(id)) : [];
 
     const previousPermissionIds = new Set(memberPermissionIds(editingMember));
     const nextPermissionIds = new Set(
@@ -1480,16 +1525,15 @@ export function CompaniesView() {
       (id) => !nextPermissionIds.has(id),
     );
 
-    const changes = addRoleIds.length + removeRoleIds.length + addPermissionIds.length + removePermissionIds.length;
+    const changes = assignments.length + removeRoleIds.length + addPermissionIds.length + removePermissionIds.length;
     if (changes && !(await fluentConfirm(`Apply ${changes} access change(s) to ${currentCompanyUserLabel(editingMember)} in this company? Role and data-scope changes affect the records this member can access.`))) return;
     setSaving(true);
     setMembersError(null);
     try {
-      for (const roleId of addRoleIds) {
-        await assignRoleToCurrentCompanyUser(token, userId, roleId);
-      }
-      for (const roleId of removeRoleIds) {
-        await revokeRoleFromCurrentCompanyUser(token, userId, roleId);
+      if (assignments.length || removeRoleIds.length) {
+        const preview = await editCurrentCompanyRoleAssignments(token, userId, assignments, removeRoleIds, true);
+        if (!(await confirmRoleWarnings(preview.conflicts))) return;
+        await editCurrentCompanyRoleAssignments(token, userId, assignments, removeRoleIds);
       }
       for (const permissionId of addPermissionIds) {
         await assignPermissionToCurrentCompanyUser(token, userId, permissionId);
@@ -1505,8 +1549,9 @@ export function CompaniesView() {
       await loadData();
       requestDashboardAccessRefresh();
     } catch (errorObject) {
+      const conflicts = readRoleConflicts(errorObject);
       setMembersError(
-        errorObject instanceof Error
+        conflicts.length ? conflicts.map((conflict) => conflict.message).join(" ") : errorObject instanceof Error
           ? errorObject.message
           : "Failed to update current company user access.",
       );
@@ -1676,8 +1721,8 @@ export function CompaniesView() {
                     const value = String(id);
                     const active = memberForm.roleIds.includes(value);
                     return (
-                      <button
-                        key={id}
+                      <div key={id}>
+                        <button
                         type="button"
                         className={`rounded-md border px-2 py-1 text-xs ${
                           active
@@ -1695,7 +1740,16 @@ export function CompaniesView() {
                         }
                       >
                         {readString(role, ["display_name", "name"])}
-                      </button>
+                        </button>
+                        {active ? (
+                          <RoleScopeInline
+                            {...scopeOptions}
+                            idPrefix={`seed-role-${id}`}
+                            value={seedRoleScopes[id]}
+                            onChange={(scope) => setSeedRoleScopes((current) => ({ ...current, [id]: scope }))}
+                          />
+                        ) : null}
+                      </div>
                     );
                   })}
                 </div>
@@ -1704,7 +1758,7 @@ export function CompaniesView() {
                 <button
                   type="button"
                   className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold !text-white transition hover:brightness-95 disabled:opacity-60"
-                  disabled={saving || !canManageCompanyUsers}
+                  disabled={saving || !canManageCompanyUsers || memberForm.roleIds.some((id) => roleScopeDatesInvalid(seedRoleScopes[Number(id)]))}
                   onClick={() => void addCurrentCompanyUser()}
                 >
                   <Plus className="size-3.5" />
@@ -2051,7 +2105,7 @@ export function CompaniesView() {
               <button
                 type="button"
                 className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60"
-                disabled={saving}
+                disabled={saving || (canEditMemberRoles && !savedAssignments) || editingMemberRoleIds.some((id) => roleScopeDatesInvalid(memberRoleScopes[Number(id)]))}
                 onClick={() => void saveMemberAccess()}
               >
                 {saving ? "Saving..." : "Save Access"}
@@ -2080,54 +2134,37 @@ export function CompaniesView() {
                       const id = readNumber(role, ["id"]);
                       if (id === null) return null;
                       const value = String(id);
-                      const savedRoleIds = editingMember
-                        ? memberRoleIds(editingMember)
-                        : [];
-                      const saved = savedRoleIds.includes(value);
+                      const saved = savedAssignments?.some((assignment) => assignment.role_id === id) ?? memberRoleIds(editingMember).includes(value);
                       // Retired roles stay visible only while someone still holds them.
                       if (isDeprecatedRole(role) && !saved) return null;
-                      const editingUserId = currentCompanyUserId(
-                        editingMember ?? {},
-                      );
                       return (
-                        <label
+                        <div
                           key={id}
-                          className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-slate-50"
+                          className="rounded px-2 py-1.5 text-sm hover:bg-slate-50"
                         >
-                          <Checkbox
-                            checked={editingMemberRoleIds.includes(value)}
-                            onCheckedChange={(checked) =>
-                              setEditingMemberRoleIds((previous) =>
-                                checked
-                                  ? Array.from(new Set([...previous, value]))
-                                  : previous.filter((entry) => entry !== value),
-                              )
-                            }
-                          />
-                          <span className="flex-1">
+                          <label className="flex items-center gap-2">
+                            <Checkbox
+                              disabled={!canEditMemberRoles || !savedAssignments}
+                              checked={editingMemberRoleIds.includes(value)}
+                              onCheckedChange={(checked) =>
+                                setEditingMemberRoleIds((previous) =>
+                                  checked
+                                    ? Array.from(new Set([...previous, value]))
+                                    : previous.filter((entry) => entry !== value),
+                                )
+                              }
+                            />
                             {readString(role, ["display_name", "name"])}
-                          </span>
-                          {saved && editingUserId !== null ? (
-                            <button
-                              type="button"
-                              className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                              title="Set who this role applies to and for how long"
-                              onClick={(event) => {
-                                event.preventDefault();
-                                setScopeTarget({
-                                  userId: editingUserId,
-                                  roleId: id,
-                                  roleLabel: readString(role, [
-                                    "display_name",
-                                    "name",
-                                  ]),
-                                });
-                              }}
-                            >
-                              Reach &amp; dates
-                            </button>
+                          </label>
+                          {canEditMemberRoles && savedAssignments && editingMemberRoleIds.includes(value) ? (
+                            <RoleScopeInline
+                              {...scopeOptions}
+                              idPrefix={`member-role-${id}`}
+                              value={memberRoleScopes[id]}
+                              onChange={(scope) => setMemberRoleScopes((current) => ({ ...current, [id]: scope }))}
+                            />
                           ) : null}
-                        </label>
+                        </div>
                       );
                     })}
                   </div>
@@ -2243,20 +2280,6 @@ export function CompaniesView() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {scopeTarget && editingMember ? (
-        <RoleAssignmentDrawer
-          open
-          onOpenChange={(open) => {
-            if (!open) setScopeTarget(null);
-          }}
-          token={readStoredToken() ?? ""}
-          userId={scopeTarget.userId}
-          roleId={scopeTarget.roleId}
-          roleLabel={scopeTarget.roleLabel}
-          memberLabel={currentCompanyUserLabel(editingMember)}
-          onSaved={() => void loadData()}
-        />
-      ) : null}
     </>
   );
 }

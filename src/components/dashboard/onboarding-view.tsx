@@ -89,6 +89,8 @@ import {
   completeOnboardingTask,
   cloneOnboardingWorkflow,
   createOnboardingRequest,
+  listOnboardingEmployeeRoleAssignments,
+  previewOnboardingRoleAssignments,
   createOnboardingTask,
   ensureDraftOnboardingRequest,
   createOnboardingWorkflow,
@@ -194,10 +196,13 @@ import {
   type OnboardingTimetableAssignmentDraft,
 } from "@/lib/onboarding-provisioning";
 import {
+  confirmRoleWarnings,
   readRoleConflicts,
+  roleScopeFromAssignment,
   RoleScopeInline,
   summarizeRoleScope,
   toScopeOptions,
+  type RoleScopeValue,
 } from "@/components/dashboard/role-scope-fields";
 
 /** Appends segregation-of-duties conflicts (409) to an error message. */
@@ -1956,6 +1961,23 @@ export function OnboardingView() {
       timetableAssignment: { ...EMPTY_ONBOARDING_TIMETABLE_ASSIGNMENT },
       deviceAssignment: { ...EMPTY_ONBOARDING_DEVICE_ASSIGNMENT },
     });
+  const [currentOnboardingRoles, setCurrentOnboardingRoles] = React.useState<{
+    employeeId: string;
+    scopes: Record<number, RoleScopeValue>;
+  }>();
+
+  React.useEffect(() => {
+    const token = readStoredToken();
+    const employeeId = requestForm.employee_id;
+    if (!requestProvisioningEnabled || !employeeId || !token) return;
+    let active = true;
+    listOnboardingEmployeeRoleAssignments(token, Number(employeeId)).then((assignments) => {
+      if (active) setCurrentOnboardingRoles({ employeeId, scopes: Object.fromEntries(assignments.map((assignment) => [assignment.role_id, roleScopeFromAssignment(assignment)])) });
+    }).catch(() => {
+      if (active) setCurrentOnboardingRoles(undefined);
+    });
+    return () => { active = false; };
+  }, [requestForm.employee_id, requestProvisioningEnabled]);
 
   const [workflowBranchId, setWorkflowBranchId] = React.useState("");
   const [workflowForm, setWorkflowForm] = React.useState({
@@ -4204,6 +4226,12 @@ export function OnboardingView() {
       if (provisioningResult.error) {
         throw new Error(provisioningResult.error);
       }
+      if (provisioningResult.provisioning?.role_ids?.length) {
+        const preview = await previewOnboardingRoleAssignments(token, Number(requestForm.employee_id), provisioningResult.provisioning);
+        const blocked = preview.conflicts.filter((entry) => entry.severity === "blocking");
+        if (blocked.length) throw new Error(blocked.map((entry) => entry.message).join(" "));
+        if (!(await confirmRoleWarnings(preview.conflicts))) return;
+      }
 
       const createdRequest = await createOnboardingRequest(token, {
         employee_id: Number(requestForm.employee_id),
@@ -4388,6 +4416,15 @@ export function OnboardingView() {
           reason: cancelReason,
         });
       } else if (action === "complete") {
+        const request = toRecord(await getOnboardingRequest(token, requestId));
+        const provisioning = extractProvisioning(request);
+        const employeeId = readNumber(request ?? {}, ["employee_id"]);
+        if (employeeId && provisioning?.role_ids?.length) {
+          const preview = await previewOnboardingRoleAssignments(token, employeeId, provisioning);
+          const blocked = preview.conflicts.filter((entry) => entry.severity === "blocking");
+          if (blocked.length) throw new Error(blocked.map((entry) => entry.message).join(" "));
+          if (!(await confirmRoleWarnings(preview.conflicts))) return;
+        }
         await completeOnboardingRequest(token, requestId);
       } else if (action === "reopen") {
         await reopenOnboardingRequest(
@@ -7090,12 +7127,13 @@ export function OnboardingView() {
                           Employee
                           <Select
                             value={requestForm.employee_id}
-                            onValueChange={(value) =>
+                            onValueChange={(value) => {
                               setRequestForm((prev) => ({
                                 ...prev,
                                 employee_id: value ?? "",
-                              }))
-                            }
+                              }));
+                              setRequestProvisioning((previous) => ({ ...previous, roleScopes: {} }));
+                            }}
                           >
                             <SelectTrigger className="h-9 w-full bg-white text-slate-900">
                               <SelectValue placeholder="Select employee">
@@ -7483,7 +7521,10 @@ export function OnboardingView() {
                                       <RoleScopeInline
                                         idPrefix={`onboarding-role-${roleId}`}
                                         value={
-                                          requestProvisioning.roleScopes?.[roleId]
+                                          requestProvisioning.roleScopes?.[roleId] ??
+                                          (currentOnboardingRoles?.employeeId === requestForm.employee_id
+                                            ? currentOnboardingRoles.scopes[roleId]
+                                            : undefined)
                                         }
                                         branches={roleScopeBranchOptions}
                                         departments={roleScopeDepartmentOptions}

@@ -59,6 +59,11 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.clearAllMocks() })
 
 describe("field planner", () => {
+  it("explains web connectivity and does not offer an empty sync action", async () => {
+    await act(async () => { root.render(<FieldSelfView activeTab="visits" />) })
+    expect(container.textContent).toContain("Web visits require a connection")
+    expect([...container.querySelectorAll("button")].some((item) => item.textContent?.trim() === "Sync")).toBe(false)
+  })
   it("saves multiple named visits with their own scheduled times", async () => {
     await act(async () => { button("New plan").click() })
     const firstName = container.querySelector('input[placeholder="e.g. Renewal meeting with ABC Company"]') as HTMLInputElement

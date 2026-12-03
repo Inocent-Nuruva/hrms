@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 import { listBranches, listDepartments, listEmployees, type AdminRecord } from "@/lib/admin-api"
-import { kpiApi, type KpiAssignment, type KpiDefinition, type KpiDefinitionForm, type KpiPeriod, type KpiTemplate } from "@/lib/kpi-api"
+import { kpiApi, type KpiAssignment, type KpiDefinition, type KpiDefinitionForm, type KpiPeriod, type KpiProposal, type KpiTemplate } from "@/lib/kpi-api"
 import { kpiEnabled, readKpiToken } from "@/lib/kpi-session"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect as FluentDropdownSelect } from "@/components/ui/fluent-select"
@@ -153,7 +153,9 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
   const [templates, setTemplates] = React.useState<KpiTemplate[]>([])
   const [periods, setPeriods] = React.useState<KpiPeriod[]>([])
   const [assignments, setAssignments] = React.useState<KpiAssignment[]>([])
-  const [proposals, setProposals] = React.useState<(KpiAssignment & { employeeName: string })[]>([])
+  const [proposals, setProposals] = React.useState<(KpiProposal & { employeeName: string })[]>([])
+  const [reviewProposal, setReviewProposal] = React.useState<(KpiProposal & { employeeName: string }) | null>(null)
+  const [proposalReason, setProposalReason] = React.useState("")
   const [workflowGuidance, setWorkflowGuidance] = React.useState<KpiWorkflowGuidance | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -388,7 +390,57 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     {view === "templates" && <AppDrawer open={viewTemplateId !== null} onOpenChange={(open) => { if (!open) setViewTemplateId(null) }} icon={<DocumentCopy20Regular />} title={templates.find((row) => row.id === viewTemplateId)?.name ?? "KPI template details"} footer={<Button appearance="secondary" onClick={() => setViewTemplateId(null)}>Close</Button>}><div className="flex min-w-0 flex-col gap-4">{(() => { const template = templates.find((row) => row.id === viewTemplateId); if (!template) return null; return <><p className="text-sm text-muted-foreground">Review the reusable KPI settings below.</p><div className="overflow-x-auto"><Table aria-label="KPI template details" className="w-full text-left text-sm"><TableHeader><TableRow><TableHeaderCell className="w-1/3">Setting</TableHeaderCell><TableHeaderCell>Value</TableHeaderCell></TableRow></TableHeader><TableBody>{[["Template code", template.code], ["Category", template.category], ["Measurement", `${template.measurementType.replaceAll("_", " ")}${template.measurementUnit ? ` · ${template.measurementUnit}` : ""}`], ["Direction", template.direction.replaceAll("_", " ")], ["Frequency", template.frequency], ["Department", template.departmentClassification || "Not set"], ["Description", template.description || "No description provided."], ["Strategic objective", template.strategicObjective || "Not set"]].map(([label, value]) => <TableRow key={label}><TableCell className="font-medium">{label}</TableCell><TableCell>{value}</TableCell></TableRow>)}</TableBody></Table></div></> })()}</div></AppDrawer>}
     {view === "templates" && <AppDrawer open={useTemplateId !== null} onOpenChange={(open) => { if (!open) { setUseTemplateId(null); setNewKpiCode(""); setNewTemplatePeriodId(""); setError("") } }} busy={busy} icon={<DocumentCopy20Regular />} title="Review KPI from template" footer={<><Button appearance="subtle" disabled={busy} onClick={() => { setUseTemplateId(null); setNewKpiCode(""); setNewTemplatePeriodId(""); setError("") }}>Cancel</Button><Button appearance="secondary" disabled={busy} onClick={() => void createKpiFromTemplate(false)}>{busy ? "Saving…" : "Save as draft"}</Button>{newTemplatePeriodId && <Button appearance="primary" disabled={busy} onClick={() => void createKpiFromTemplate(true)}>{busy ? "Saving…" : "Publish KPI"}</Button>}</>}><div className="flex min-w-0 flex-col gap-4">{(() => { const template = templates.find((row) => row.id === useTemplateId); if (!template) return null; return <><div><h2 className="font-semibold">Check the copied KPI details</h2><p className="text-sm text-muted-foreground">Review what will be copied, then save it for later or publish it for use.</p></div><dl className="grid gap-3 rounded-lg border border-border p-4 text-sm sm:grid-cols-2">{[["Template", `${template.name} · ${template.code}`], ["Category", template.category], ["Measurement", `${template.measurementType.replaceAll("_", " ")}${template.measurementUnit ? ` · ${template.measurementUnit}` : ""}`], ["Direction", template.direction.replaceAll("_", " ")], ["Frequency", template.frequency], ["Department", template.departmentClassification || "Not set"], ["Description", template.description || "No description provided."], ["Strategic objective", template.strategicObjective || "Not set"]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}</dl><Field label="New KPI identifier" value={newKpiCode} onChange={setNewKpiCode} required /><FluentDropdownSelect label="Reporting period" value={newTemplatePeriodId} onChange={setNewTemplatePeriodId} options={[{ value: "", label: "Choose a period" }, ...periods.filter((period) => period.frequency === template.frequency).map((period) => ({ value: String(period.id), label: period.label }))]} />{error && <KpiFeedback intent="error">{error}</KpiFeedback>}</> })()}</div></AppDrawer>}
     {view === "periods" && canDefine && <ReportingPeriodsWorkspace periods={periods} loading={loading} error={error} token={token} onUpdated={(updated) => setPeriods((rows) => rows.map((item) => item.id === updated.id ? updated : item))} />}
-    {view === "assignments" && canAssign && proposals.length > 0 && <section className="space-y-3 border border-border p-4" aria-label="Employee KPI proposals"><h2 className="font-semibold">Employee KPI proposals awaiting approval</h2><div className="overflow-x-auto"><Table aria-label="Employee KPI proposals" size="small" className="min-w-[40rem] w-full"><TableHeader><TableRow><TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Employee</TableHeaderCell><TableHeaderCell>Period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Review</TableHeaderCell></TableRow></TableHeader><TableBody>{proposals.map((proposal) => <TableRow key={proposal.id}><TableCell>{proposal.definitionVersion?.name ?? "—"}</TableCell><TableCell>{proposal.employeeName}</TableCell><TableCell>{proposal.period?.label ?? "—"}</TableCell><TableCell>{targetText(proposal.currentTarget?.target)}</TableCell><TableCell><div className="flex gap-2"><Button size="small" appearance="primary" disabled={busy} onClick={() => void action(() => kpiApi.approveProposal(token, proposal.id), "Employee KPI approved and activated")}>Approve</Button><Button size="small" appearance="secondary" disabled={busy} onClick={() => void fluentConfirm("Reject this employee KPI proposal?").then((confirmed) => { if (confirmed) void action(() => kpiApi.rejectProposal(token, proposal.id), "Employee KPI proposal rejected") })}>Reject</Button></div></TableCell></TableRow>)}</TableBody></Table></div></section>}
+    {view === "assignments" && canAssign && proposals.length > 0 && (
+      <section className="space-y-3 border border-border p-4" aria-label="Employee KPI proposals">
+        <h2 className="font-semibold">Employee KPI proposals awaiting approval</h2>
+        <div className="overflow-x-auto">
+          <Table aria-label="Employee KPI proposals" size="small" className="min-w-[40rem] w-full">
+            <TableHeader><TableRow>
+              <TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Employee</TableHeaderCell>
+              <TableHeaderCell>Period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Review</TableHeaderCell>
+            </TableRow></TableHeader>
+            <TableBody>{proposals.map((proposal) => <TableRow key={proposal.id}>
+              <TableCell>{proposal.definitionVersion?.name ?? "?"}</TableCell>
+              <TableCell>{proposal.employeeName}</TableCell>
+              <TableCell>{proposal.period?.label ?? "?"}</TableCell>
+              <TableCell>{targetText(proposal.currentTarget?.target)}</TableCell>
+              <TableCell><Button size="small" disabled={busy} onClick={() => {
+                setProposalReason(""); setError(""); setReviewProposal(proposal);
+              }}>Review proposal</Button></TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
+        </div>
+      </section>
+    )}
+    {reviewProposal && <AppDrawer
+      open
+      onOpenChange={(open) => { if (!open) setReviewProposal(null) }}
+      busy={busy}
+      title={reviewProposal.definitionVersion?.name ?? "Review KPI proposal"}
+      description={reviewProposal.employeeName}
+      footer={<>
+        <Button disabled={busy} onClick={() => setReviewProposal(null)}>Cancel</Button>
+        <Button disabled={busy || !proposalReason.trim()} onClick={() => void action(
+          () => kpiApi.rejectProposal(token, reviewProposal.id, reviewProposal.proposalRevision, proposalReason.trim()),
+          "Employee KPI proposal rejected",
+        ).then((saved) => { if (saved) setReviewProposal(null) })}>Reject proposal</Button>
+        <Button disabled={busy} appearance="primary" onClick={() => void action(
+          () => kpiApi.approveProposal(token, reviewProposal.id, reviewProposal.proposalRevision),
+          "Employee KPI approved and activated",
+        ).then((saved) => { if (saved) setReviewProposal(null) })}>Approve proposal</Button>
+      </>}
+    >
+      <div className="space-y-4">
+        <p><strong>Reporting period:</strong> {reviewProposal.period?.label ?? "?"}</p>
+        <p><strong>Target:</strong> {targetText(reviewProposal.currentTarget?.target)}</p>
+        {reviewProposal.definitionVersion?.description && <p className="whitespace-pre-wrap">{reviewProposal.definitionVersion.description}</p>}
+        <FormField label="Rejection reason" hint="Required to reject. The employee can read this reason.">
+          <Textarea formatting={false} maxLength={2000} rows={4} value={proposalReason} onChange={(event) => setProposalReason(event.target.value)} />
+        </FormField>
+        {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
+      </div>
+    </AppDrawer>}
+
     {view === "assignments" && canRead && !loading && assignments.length > 0 && <div className="flex flex-wrap items-end gap-3" aria-label="Filter KPI assignments">
       <FluentSearchBox aria-label="Search KPI assignments" placeholder="Search KPI, employee, period or assigner" value={assignmentSearch} onChange={(_, value) => setAssignmentSearch(value.value)} className="w-full sm:max-w-sm" />
       <Dropdown aria-label="Filter assignment status" value={assignmentStatus === "all" ? "All statuses" : assignmentStatus === "active" ? "Active" : "Inactive"} selectedOptions={[assignmentStatus]} onOptionSelect={(_, value) => setAssignmentStatus(value.optionValue ?? "all")} className="w-full sm:!w-44"><Option value="all">All statuses</Option><Option value="active">Active</Option><Option value="inactive">Inactive</Option></Dropdown>
