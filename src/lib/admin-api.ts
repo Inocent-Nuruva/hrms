@@ -6278,7 +6278,7 @@ export async function updateAttendanceProcessingException(
   });
 }
 
-function buildAttendanceBusinessTripsQuery(params: AttendanceQueryParams) {
+function buildAttendanceBusinessTripsQuery(params: AttendanceQueryParams & { activity_type?: string }) {
   const searchParams = new URLSearchParams();
   if (typeof params.page === "number" && params.page > 0) {
     searchParams.set("page", String(params.page));
@@ -6307,19 +6307,21 @@ function buildAttendanceBusinessTripsQuery(params: AttendanceQueryParams) {
   if (params.to_date && params.to_date.trim()) {
     searchParams.set("to_date", params.to_date.trim());
   }
+  if (params.activity_type) searchParams.set("activity_type", params.activity_type);
   const query = searchParams.toString();
   return query ? `?${query}` : "";
 }
 
 export async function listAttendanceBusinessTrips(
   token: string,
-  params: AttendanceQueryParams = {},
+  params: AttendanceQueryParams & { activity_type?: string } = {},
+  unified = false,
 ): Promise<PaginatedUsersResult> {
   const fallbackPage = params.page && params.page > 0 ? params.page : 1;
   const fallbackLimit = params.limit && params.limit > 0 ? params.limit : 20;
   const query = buildAttendanceBusinessTripsQuery(params);
   const payload = await adminRequest<unknown>(
-    `/api/attendance/business-trips${query}`,
+    `${officialDutyApiPath(unified)}${query}`,
     {
       token,
     },
@@ -6335,8 +6337,8 @@ export async function listAttendanceBusinessTrips(
 
 export async function listAllAttendanceBusinessTrips(
   token: string,
-  params: AttendanceQueryParams = {},
-  options: ListRequestOptions & { pageSize?: number; maxPages?: number } = {},
+  params: AttendanceQueryParams & { activity_type?: string } = {},
+  options: ListRequestOptions & { pageSize?: number; maxPages?: number; unified?: boolean } = {},
 ): Promise<PaginatedUsersResult> {
   const pageSize = Math.min(
     Math.max(1, options.pageSize ?? 100),
@@ -6351,7 +6353,7 @@ export async function listAllAttendanceBusinessTrips(
       ...params,
       page,
       limit: pageSize,
-    });
+    }, options.unified);
     collected.push(...result.rows);
     if (total === null && result.total !== null) {
       total = result.total;
@@ -6375,39 +6377,47 @@ export async function listAllAttendanceBusinessTrips(
   };
 }
 
-export function buildAttendanceBusinessTripPayload(data: {
+type OfficialDutyRequestPayload = {
   employee_id: number;
   start_date: string;
   end_date: string;
   reason?: string;
   submit?: boolean;
-}) {
-  const body: {
-    employee_id: number;
-    start_date: string;
-    end_date: string;
-    reason?: string;
-    submit?: boolean;
-  } = {
-    employee_id: data.employee_id,
-    start_date: data.start_date,
-    end_date: data.end_date,
+  activity_type?: string;
+  location?: string;
+  organizer?: string;
+  field_start_at?: string;
+  field_end_at?: string;
+};
+
+function officialDutyApiPath(unified: boolean) {
+  return unified ? "/api/official-duty/activities" : "/api/official-duty/business-trips";
+}
+
+export function buildAttendanceBusinessTripPayload(data: OfficialDutyRequestPayload) {
+  const { employee_id, start_date, end_date, reason, submit, activity_type,
+    location, organizer, field_start_at, field_end_at } = data;
+  return {
+    employee_id,
+    start_date,
+    end_date,
+    ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    ...(typeof submit === "boolean" ? { submit } : {}),
+    ...(activity_type !== undefined ? { activity_type } : {}),
+    ...(location !== undefined ? { location } : {}),
+    ...(organizer !== undefined ? { organizer } : {}),
+    ...(field_start_at !== undefined ? { field_start_at } : {}),
+    ...(field_end_at !== undefined ? { field_end_at } : {}),
   };
-  if (data.reason?.trim()) {
-    body.reason = data.reason.trim();
-  }
-  if (typeof data.submit === "boolean") {
-    body.submit = data.submit;
-  }
-  return body;
 }
 
 export async function getAttendanceBusinessTrip(
   token: string,
   id: string | number,
+  unified = false,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/attendance/business-trips/${id}`,
+    `${officialDutyApiPath(unified)}/${id}`,
     {
       token,
     },
@@ -6417,15 +6427,10 @@ export async function getAttendanceBusinessTrip(
 
 export async function createAttendanceBusinessTrip(
   token: string,
-  data: {
-    employee_id: number;
-    start_date: string;
-    end_date: string;
-    reason?: string;
-    submit?: boolean;
-  },
+  data: OfficialDutyRequestPayload,
+  unified = false,
 ) {
-  return adminRequest<unknown>("/api/attendance/business-trips", {
+  return adminRequest<unknown>(officialDutyApiPath(unified), {
     method: "POST",
     token,
     body: buildAttendanceBusinessTripPayload(data),
@@ -6435,15 +6440,10 @@ export async function createAttendanceBusinessTrip(
 export async function updateAttendanceBusinessTrip(
   token: string,
   id: string | number,
-  data: {
-    employee_id: number;
-    start_date: string;
-    end_date: string;
-    reason?: string;
-    submit?: boolean;
-  },
+  data: OfficialDutyRequestPayload,
+  unified = false,
 ) {
-  return adminRequest<unknown>(`/api/attendance/business-trips/${id}`, {
+  return adminRequest<unknown>(`${officialDutyApiPath(unified)}/${id}`, {
     method: "PATCH",
     token,
     body: buildAttendanceBusinessTripPayload(data),
@@ -6453,8 +6453,9 @@ export async function updateAttendanceBusinessTrip(
 export async function submitAttendanceBusinessTrip(
   token: string,
   id: string | number,
+  unified = false,
 ) {
-  return adminRequest<unknown>(`/api/attendance/business-trips/${id}/submit`, {
+  return adminRequest<unknown>(`${officialDutyApiPath(unified)}/${id}/submit`, {
     method: "POST",
     token,
   });
@@ -6464,8 +6465,9 @@ export async function approveAttendanceBusinessTrip(
   token: string,
   id: string | number,
   note?: string,
+  unified = false,
 ) {
-  return adminRequest<unknown>(`/api/attendance/business-trips/${id}/approve`, {
+  return adminRequest<unknown>(`${officialDutyApiPath(unified)}/${id}/approve`, {
     method: "POST",
     token,
     body: note?.trim() ? { note: note.trim() } : {},
@@ -6476,8 +6478,9 @@ export async function rejectAttendanceBusinessTrip(
   token: string,
   id: string | number,
   note?: string,
+  unified = false,
 ) {
-  return adminRequest<unknown>(`/api/attendance/business-trips/${id}/reject`, {
+  return adminRequest<unknown>(`${officialDutyApiPath(unified)}/${id}/reject`, {
     method: "POST",
     token,
     body: note?.trim() ? { note: note.trim() } : {},
@@ -6488,8 +6491,9 @@ export async function cancelAttendanceBusinessTrip(
   token: string,
   id: string | number,
   reason?: string,
+  unified = false,
 ) {
-  return adminRequest<unknown>(`/api/attendance/business-trips/${id}/cancel`, {
+  return adminRequest<unknown>(`${officialDutyApiPath(unified)}/${id}/cancel`, {
     method: "POST",
     token,
     body: reason?.trim() ? { reason: reason.trim() } : {},

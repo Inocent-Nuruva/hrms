@@ -96,9 +96,9 @@ test("cancelling statutory verification preserves the decision and rejection req
   expect(decisions).toEqual([{ verified: false, notes: "Fixture review requires a new source." }])
 })
 
-test("shows policy approval, default-workflow save and shared Business Trips controls", async ({ page }) => {
+test("shows policy approval and default-workflow save controls", async ({ page }) => {
   const user = await installDashboardFixture(page, "company", ["leave_policies:read", "leave_policies:update", "leave_policies:approve",
-    "leave_workflows:read", "leave_workflows:create", "leave_workflows:update", "attendance_business_trips:read", "attendance_business_trips:create"])
+    "leave_workflows:read", "leave_workflows:create", "leave_workflows:update"])
   const workflow = { id: 7, name: "Fallback review", status: "active", is_default: true, leave_type_id: null }
   const steps = [
     { id: 81, approval_level: 1, action_type: "recommend", approver_type: "role", role_id: 101, role_name: "DEPARTMENT_MANAGER", is_required: true },
@@ -132,12 +132,6 @@ test("shows policy approval, default-workflow save and shared Business Trips con
   await page.getByRole("button", { name: /Default Fallback/ }).click()
   await page.getByRole("button", { name: "Next", exact: true }).click()
   await expect(page.getByRole("button", { name: "Create workflow", exact: true })).toBeVisible()
-  for (const path of ["/dashboard/leave-management/business-trips", "/dashboard/attendance/business-trips"]) {
-    await page.goto(path)
-    await expect(page).toHaveURL(/\/dashboard\/leave-management\/business-trips$/)
-    await expect(page.getByRole("heading", { name: "Business trips", exact: true }).first()).toBeVisible()
-    await expect(page.getByRole("button", { name: "New trip" })).toBeVisible()
-  }
 })
 
 test("offers Request in the employee's own Encash leave panel", async ({ page }) => {

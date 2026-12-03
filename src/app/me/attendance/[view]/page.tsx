@@ -13,7 +13,7 @@ const destinationByView: Record<string, string> = {
   punches: "/dashboard/attendance/attendance-history",
   schedule: "/dashboard/attendance/schedule-preview",
   today: "/dashboard/attendance/attendance-history",
-  "work-from-home": "/dashboard/attendance/work-from-home-requests",
+  "work-from-home": "/dashboard/official-duty/work-from-home",
 }
 
 export default async function LegacyAttendanceViewPage({ params }: LegacyAttendanceViewPageProps) {

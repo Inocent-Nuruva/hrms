@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { PhoneInput } from "@/components/ui/phone-input"
 import * as React from "react"
 import dynamic from "next/dynamic"
+import Link from "next/link"
 import { HistoryIcon, MapPinIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
@@ -129,13 +130,14 @@ function downloadOperationsCsv(report: AdminRecord) {
   const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "field-operations-report.csv"; link.click(); URL.revokeObjectURL(url)
 }
 
-export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
+export function FieldOperationsView({ activeTab, planFilter }: { activeTab: FieldOpsTab; planFilter?: string }) {
   const actor = useDashboardActor()
   const canReview = hasPermission(actor.permissionLabels, "field_visits:manager-review")
+  const canRequestDuty = hasPermission(actor.permissionLabels, "attendance_business_trips:create")
   const canConfigure = hasPermission(actor.permissionLabels, "work_activities:config")
   const canAccess =
     actor.ready &&
-    canAccessDashboardRoute("/dashboard/field/overview", actor.permissionLabels, actor.accessMode)
+    canAccessDashboardRoute("/dashboard/official-duty/field/overview", actor.permissionLabels, actor.accessMode)
   const leaveIfForbidden = useLeaveIfForbidden()
   useForbiddenRouteGuard(canAccess)
 
@@ -241,7 +243,9 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
 
   const visitRows = visits.length > 0 ? visits : managerVisits
   const visible = (activeTab === "parties" ? parties : activeTab === "setup" ? (setupKind === "categories" ? categories : setupKind === "policies" ? policies : logs) : visitRows)
+    .filter((row) => activeTab !== "visits" || !planFilter || String(row.visitPlanId ?? row.visit_plan_id) === planFilter)
     .filter((row) => !search || JSON.stringify(row).toLowerCase().includes(search.toLowerCase()))
+  const visiblePlans = plans.filter((plan) => !planFilter || String(rowId(plan)) === planFilter)
 
   const points = asRecordArray(mapRecord?.items ?? mapRecord?.points ?? mapRecord?.visits)
   const mapMarkers = points.map((point) => { const lat = point.latitude ?? point.lat ?? point.event_latitude; const lng = point.longitude ?? point.lng ?? point.lon ?? point.event_longitude; return { latitude: lat == null || lat === "" ? NaN : Number(lat), longitude: lng == null || lng === "" ? NaN : Number(lng), label: readString(point, ["event_event_type", "eventType", "event_type"], "Field visit") } }).filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude) && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180)
@@ -433,7 +437,9 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
               <PlusIcon className="size-4" /> New party
             </button>
           ) : null}
-          {activeTab === "visits" && canReview ? <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</button> : null}
+          {activeTab === "visits" && canRequestDuty
+            ? <Link className={primaryButtonClass} href="/dashboard/official-duty/activities?type=FIELD_VISIT&new=1"><PlusIcon className="size-4" />New field visit request</Link>
+            : activeTab === "visits" && canReview ? <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</button> : null}
           {activeTab === "setup" ? (
             <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode(setupKind === "policies" ? "policy" : "category"); setForm({}); setCreateOpen(true) }}>
               <PlusIcon className="size-4" /> New
@@ -496,6 +502,7 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
       ) : activeTab !== "overview" ? (
         <div className="space-y-3">
           <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
+          {planFilter ? <Link className="text-sm text-primary underline" href="/dashboard/official-duty/field/visits">Show all field visits</Link> : null}
           {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
           <ResizableTable
             title="Field records"
@@ -507,8 +514,8 @@ export function FieldOperationsView({ activeTab }: { activeTab: FieldOpsTab }) {
             storageKey={`field-${activeTab}-${setupKind}`}
             onRowSelect={(_, row) => row && setDetail(row)}
           />
-          {activeTab === "visits" && plans.length > 0 ? (
-            <ResizableTable title="Team visit plans" data={plans} columns={[
+          {activeTab === "visits" && visiblePlans.length > 0 ? (
+            <ResizableTable title="Team visit plans" data={visiblePlans} columns={[
               { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
               { key: "date", label: "Date", render: (row) => formatDate(row.visitDate ?? row.visit_date) },
               { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "DRAFT")} /> },

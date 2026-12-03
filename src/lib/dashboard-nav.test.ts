@@ -84,7 +84,8 @@ describe("mixed employee helper navigation", () => {
       "/dashboard/me/leave/requests",
     )
     expect(selfServiceHomeFor("/dashboard/operations/payroll")).toBe("/dashboard/me/finance/payroll")
-    expect(selfServiceHomeFor("/dashboard/field/visits")).toBe("/dashboard/me/field/visits")
+    expect(selfServiceHomeFor("/dashboard/field/visits")).toBe("/dashboard/official-duty/my-field/visits")
+    expect(selfServiceHomeFor("/dashboard/official-duty/team-activities")).toBe("/dashboard/official-duty/daily-activities")
     expect(selfServiceHomeFor("/dashboard/attendance/policies")).toBe("/dashboard/attendance/attendance-history")
     expect(selfServiceHomeFor("/dashboard/me/insights")).toBe("/dashboard/me/insights")
     expect(selfServiceHomeFor("/dashboard/to-do")).toBe("/dashboard/to-do")

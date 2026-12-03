@@ -43,7 +43,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/dashboard/activities/reviews", destination: "/dashboard/activities/team", permanent: false },
+      { source: "/dashboard/field/:view*", destination: "/dashboard/official-duty/field/:view*", permanent: false },
+      { source: "/dashboard/me/field/:view*", destination: "/dashboard/official-duty/my-field/:view*", permanent: false },
+      { source: "/dashboard/activities/:view(team|reviews)", destination: "/dashboard/official-duty/team-activities", permanent: false },
+      { source: "/dashboard/me/activities/:view(today|reports)?", destination: "/dashboard/official-duty/daily-activities", permanent: false },
+      { source: "/dashboard/attendance/work-from-home-requests", destination: "/dashboard/official-duty/work-from-home", permanent: false },
       { source: "/probation/cases/:id(\\d+)", destination: "/dashboard/probation/team?case=:id", permanent: false },
       { source: "/me/probation", destination: "/dashboard/me/probation", permanent: false },
     ];

@@ -28,7 +28,7 @@ describe("notification attention routing", () => {
       entity_type: "DAILY_ACTIVITY_REPORT",
       action_url: "/me/daily-activities",
       title: "Daily Activity Not Submitted",
-    })).toBe("/dashboard/me/activities/today")
+    })).toBe("/dashboard/official-duty/daily-activities")
   })
 
   it("keeps absolute evidence links on the employee request page", () => {

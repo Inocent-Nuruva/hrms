@@ -15,6 +15,17 @@ const COMPANY_ADMIN_PERMISSIONS = [
 ]
 
 describe("field and finance route access", () => {
+  it("keeps Field management and team reviews behind their grants in Official Duty", () => {
+    const root = "/dashboard/official-duty"
+    const employee = ["data_scope:self", "field_visits:self-service-read"]
+    expect(canAccessDashboardRoute(`${root}/my-field/visits`, employee, "employee")).toBe(true)
+    expect(canAccessDashboardRoute(`${root}/field/visits`, employee, "employee")).toBe(false)
+    expect(canAccessDashboardRoute(`${root}/team-activities`, employee, "employee")).toBe(false)
+    expect(canAccessDashboardRoute(`${root}/field/visits`, ["field_visits:hr-read"], "admin")).toBe(true)
+    expect(canAccessDashboardRoute(`${root}/field/parties`, ["field_visits:hr-read"], "admin")).toBe(false)
+    expect(canAccessDashboardRoute(`${root}/team-activities`, ["work_activities:manager-review"], "admin")).toBe(true)
+  })
+
   it("hides field operations without a field permission", () => {
     expect(
       canAccessDashboardRoute("/dashboard/field/overview", COMPANY_ADMIN_PERMISSIONS, "admin"),

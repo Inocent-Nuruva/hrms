@@ -11,13 +11,14 @@ interface SelfFieldViewPageProps {
   params: Promise<{
     view: string
   }>
+  searchParams: Promise<{ plan?: string }>
 }
 
-export default async function SelfFieldViewPage({ params }: SelfFieldViewPageProps) {
-  const { view } = await params
+export default async function SelfFieldViewPage({ params, searchParams }: SelfFieldViewPageProps) {
+  const [{ view }, { plan }] = await Promise.all([params, searchParams])
   const normalized = view?.toLowerCase() as FieldSelfTab
   if (!ALLOWED_VIEWS.has(normalized)) {
-    redirect("/dashboard/me/field/visits")
+    redirect("/dashboard/official-duty/my-field/visits")
   }
-  return <FieldSelfView activeTab={normalized} />
+  return <FieldSelfView activeTab={normalized} planFilter={/^\d+$/.test(plan ?? "") ? plan : undefined} />
 }

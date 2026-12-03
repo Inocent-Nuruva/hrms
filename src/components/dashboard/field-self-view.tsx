@@ -73,6 +73,8 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { useLeaveIfForbidden } from "@/hooks/use-forbidden-route-guard"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
@@ -139,7 +141,9 @@ async function currentPosition() {
   })
 }
 
-export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
+export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfTab; planFilter?: string }) {
+  const actor = useDashboardActor()
+  const canRequestDuty = canPerformPermission(actor.permissionLabels, "attendance_business_trips:create")
   const leaveIfForbidden = useLeaveIfForbidden()
   const [visits, setVisits] = React.useState<AdminRecord[]>([])
   const [plans, setPlans] = React.useState<AdminRecord[]>([])
@@ -393,7 +397,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
   const weekEndDate = new Date(`${today}T12:00:00`)
   weekEndDate.setDate(weekEndDate.getDate() + 6)
   const weekEnd = `${weekEndDate.getFullYear()}-${String(weekEndDate.getMonth() + 1).padStart(2, "0")}-${String(weekEndDate.getDate()).padStart(2, "0")}`
-  const rows = activeTab === "plans" ? plans : activeTab === "follow-ups" ? followUps.filter((row) => {
+  const rows = activeTab === "plans" ? plans.filter((row) => !planFilter || String(rowId(row)) === planFilter) : activeTab === "follow-ups" ? followUps.filter((row) => {
     const date = String(row.dueDate ?? row.due_date ?? "").slice(0, 10)
     const status = readString(row, ["status"], "OPEN").toUpperCase()
     if (followFilter === "all") return true
@@ -404,6 +408,7 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
     if (followFilter === "upcoming") return date > today
     return true
   }) : visits.filter((row) => {
+    if (planFilter) return String(row.visitPlanId ?? row.visit_plan_id) === planFilter
     const date = String(row.visitDate ?? row.visit_date ?? "").slice(0, 10)
     return range === "all" || (range === "today" ? date === today : date >= today && date <= weekEnd)
   })
@@ -644,6 +649,8 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
           >
             Unplanned visit
           </FluentButton>
+        ) : activeTab === "plans" && canRequestDuty ? (
+          <Link className={primaryButtonClass} href="/dashboard/official-duty/activities?type=FIELD_VISIT&new=1">New field visit request</Link>
         ) : activeTab === "plans" ? (
           <FluentButton
             appearance="primary"
@@ -689,7 +696,8 @@ export function FieldSelfView({ activeTab }: { activeTab: FieldSelfTab }) {
       <div className="flex min-w-0 flex-col gap-4">
       {notice ? <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800 dark:bg-amber-950/20">{notice}</div> : null}
       {activeTab === "visits" && attendanceToday ? <div className="rounded-lg border bg-card px-3 py-2 text-sm"><strong>Attendance today:</strong> {(() => { const flags = (attendanceToday.action_flags ?? attendanceToday.actionFlags) as AdminRecord | undefined; if (flags?.can_check_out === true || flags?.canCheckOut === true) return "A check-in is recorded or awaiting review."; if (flags?.can_check_in === true || flags?.canCheckIn === true) return "No attendance check-in recorded yet."; return readString(attendanceToday, ["attendance_status", "attendanceStatus", "status"], "See attendance for details.") })()} <Link className="text-primary underline" href="/dashboard/attendance/attendance-history">Open attendance</Link></div> : null}
-      {activeTab === "visits" ? <div className="flex flex-wrap gap-2" aria-label="Visit date range">{(["today", "week", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setRange(item)} className={range === item ? primaryButtonClass : secondaryButtonClass}>{item === "week" ? "Next 7 days" : prettify(item)}</button>)}</div> : null}
+      {planFilter ? <Link className="text-sm text-primary underline" href={`/dashboard/official-duty/my-field/${activeTab}`}>Show all {activeTab}</Link> : null}
+      {activeTab === "visits" && !planFilter ? <div className="flex flex-wrap gap-2" aria-label="Visit date range">{(["today", "week", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setRange(item)} className={range === item ? primaryButtonClass : secondaryButtonClass}>{item === "week" ? "Next 7 days" : prettify(item)}</button>)}</div> : null}
       {activeTab === "follow-ups" ? <div className="flex flex-wrap gap-2" aria-label="Follow-up filter">{(["active", "overdue", "today", "upcoming", "completed", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setFollowFilter(item)} className={followFilter === item ? primaryButtonClass : secondaryButtonClass}>{prettify(item)}</button>)}</div> : null}
       {activeTab === "plans" ? <section className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{weekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visits.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
 

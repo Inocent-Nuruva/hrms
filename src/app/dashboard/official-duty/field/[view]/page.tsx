@@ -17,13 +17,14 @@ interface FieldViewPageProps {
   params: Promise<{
     view: string
   }>
+  searchParams: Promise<{ plan?: string }>
 }
 
-export default async function FieldViewPage({ params }: FieldViewPageProps) {
-  const { view } = await params
+export default async function FieldViewPage({ params, searchParams }: FieldViewPageProps) {
+  const [{ view }, { plan }] = await Promise.all([params, searchParams])
   const normalized = view?.toLowerCase() as FieldOpsTab
   if (!ALLOWED_VIEWS.has(normalized)) {
-    redirect("/dashboard/field/overview")
+    redirect("/dashboard/official-duty/field")
   }
-  return <FieldOperationsView activeTab={normalized} />
+  return <FieldOperationsView activeTab={normalized} planFilter={/^\d+$/.test(plan ?? "") ? plan : undefined} />
 }

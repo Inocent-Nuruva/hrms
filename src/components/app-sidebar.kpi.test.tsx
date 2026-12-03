@@ -100,15 +100,20 @@ describe("existing sidebar KPI integration", () => {
 describe("employee-only sidebar", () => {
   it("shows personal daily work to employees and team reports to authorized managers", async () => {
     await renderFor("EMPLOYEE", ["data_scope:self"], "employee")
-    expect(capture.items.find((item) => item.title === "Daily activities")?.items?.map((item) => item.url)).toEqual(["/dashboard/me/activities/today"])
+    const officialDutyLinks = () => capture.items
+      .find((item) => item.title === "Official Duty & Activities")?.items
+      ?.flatMap((group) => group.items?.map((item) => item.url) ?? [])
+    expect(officialDutyLinks()).toContain("/dashboard/official-duty/daily-activities")
+    expect(officialDutyLinks()).toContain("/dashboard/official-duty/my-field/visits")
+    expect(officialDutyLinks()).not.toContain("/dashboard/official-duty/field/overview")
     await act(async () => root?.unmount())
     root = undefined
     await renderFor("MANAGER", ["work_activities:manager-review"], "admin")
-    expect(capture.items.find((item) => item.title === "Daily activities")?.items?.map((item) => item.url)).toContain("/dashboard/activities/team")
+    expect(officialDutyLinks()).toContain("/dashboard/official-duty/team-activities")
     await act(async () => root?.unmount())
     root = undefined
     await renderFor("MANAGER", ["data_scope:company"], "admin")
-    expect(capture.items.find((item) => item.title === "Daily activities")?.items?.map((item) => item.url)).not.toContain("/dashboard/activities/team")
+    expect(officialDutyLinks() ?? []).not.toContain("/dashboard/official-duty/team-activities")
   })
   it("keeps personal navigation and hides employee, leave and attendance administration", async () => {
     await renderFor("EMPLOYEE", ["data_scope:self", "employees:read", "leave_requests:read", "leave_balances:read", "leave_types:read", "attendance_summaries:read", "attendance_policies:read", "offboarding_requests:read"], "employee")

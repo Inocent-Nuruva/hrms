@@ -149,7 +149,7 @@ describe("tightened dashboard permissions", () => {
       "attendance_business_trips:read",
       "attendance_business_trips:update",
     ]
-    for (const route of ["/dashboard/leave-management/business-trips", "/dashboard/attendance/business-trips"]) {
+    for (const route of ["/dashboard/leave-management/business-trips", "/dashboard/attendance/business-trips", "/dashboard/official-duty/business-trips"]) {
       for (const permission of trips) {
         expect(canAccessDashboardRoute(route, [permission], "employee")).toBe(true)
       }

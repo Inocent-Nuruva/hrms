@@ -5,7 +5,7 @@ export default function SelfFieldIndexPage() {
   return (
     <DashboardSectionRootRedirect
       groups={selfFieldSectionTabGroups}
-      fallbackHref="/dashboard/me/field/visits"
+      fallbackHref="/dashboard/official-duty/my-field/visits"
     />
   )
 }
