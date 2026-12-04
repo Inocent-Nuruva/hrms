@@ -1020,6 +1020,83 @@ function resolveVisibleColumns(section: AttendanceSectionKey, rows: AdminRecord[
   return [...ordered, ...extras].slice(0, Math.max(ordered.length, 6))
 }
 
+export function DeviceConfigurationDrawer({
+  device, deviceId, onClose, onSaved,
+}: {
+  device: AdminRecord
+  deviceId: string
+  onClose: () => void
+  onSaved: (message: string) => void
+}) {
+  const fields = SECTION_FIELDS.devices
+  const [values, setValues] = React.useState(() => buildEditState(fields, device))
+  const [branches, setBranches] = React.useState<AdminRecord[]>([])
+  const [branchesLoading, setBranchesLoading] = React.useState(true)
+  const [saving, setSaving] = React.useState(false)
+  const [error, setError] = React.useState("")
+  React.useEffect(() => {
+    let current = true
+    const token = readStoredToken()
+    if (!token) return
+    void listBranches(token, { page: 1, limit: 100 })
+      .then((result) => { if (current) setBranches(result.rows) })
+      .catch(() => { if (current) setError("Could not load branches. The current branch can still be kept.") })
+      .finally(() => { if (current) setBranchesLoading(false) })
+    return () => { current = false }
+  }, [])
+
+  async function save() {
+    const token = readStoredToken()
+    if (!token) { setError("Please sign in again."); return }
+    setSaving(true)
+    setError("")
+    try {
+      const original = buildEditState(fields, device)
+      const changed = fields.filter((field) => values[field.key] !== original[field.key])
+      if (changed.length === 0) { onClose(); return }
+      const payload = toPayload(changed, values, true)
+      for (const key of ["device_name", "device_code", "device_serial_number", "device_model", "location_description"]) {
+        if (changed.some((field) => field.key === key) && !values[key].trim()) payload[key] = ""
+      }
+      const result = await updateAttendanceResourceById(token, "devices", deviceId, payload) as AdminRecord | null
+      onSaved(["OFFLINE", "AUTHENTICATION_FAILED"].includes(String(result?.connection_health))
+        ? "Settings saved. The device connection could not be verified."
+        : "Device settings saved.")
+    } catch (errorObject) {
+      setError(errorObject instanceof Error ? errorObject.message : "Could not save device settings.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <AppDrawer
+      open
+      onOpenChange={(open) => { if (!open && !saving) onClose() }}
+      title="Edit device settings"
+      description="Update this device’s identity, network and communication settings."
+      busy={saving}
+      footer={<><Button appearance="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button appearance="primary" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save settings"}</Button></>}
+    >
+      {error ? <p role="alert" className="mb-4 text-sm text-destructive">{error}</p> : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {fields.map((field) => (
+          <Field key={field.key} label={field.label} hint={field.type === "password" ? "Leave blank to keep the current password." : field.description}>
+            <FieldInput
+              field={field}
+              value={values[field.key]}
+              branches={branches}
+              branchesLoading={branchesLoading}
+              disabled={saving}
+              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
+            />
+          </Field>
+        ))}
+      </div>
+    </AppDrawer>
+  )
+}
+
 function getAttendanceDeviceLink(row: AdminRecord) {
   const deviceId = readNumberFromRecord(row, ["device_id", "deviceId", "attendance_device_id", "id"])
   if (deviceId === null) {
@@ -2423,7 +2500,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     setCurrentCompanyName(readStoredCompanyName())
   }, [])
 
-  const supportsEditDelete = !isReadOnlySection && canMutateSection
+  const supportsEditDelete = activeSection !== "devices" && !isReadOnlySection && canMutateSection
   const supportsCreate = !isReadOnlySection && canMutateSection
 
   const fetchRows = React.useCallback(async () => {
@@ -2866,11 +2943,8 @@ export function AttendanceManagementView({ section }: { section: string }) {
     try {
       const payload = toPayload(fields, editValues, true)
       validateAttendancePayload(activeSection, payload)
-      const updated = await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload)
-      const updatedRecord = updated && typeof updated === "object" ? updated as AdminRecord : null
-      setMessage(activeSection === "devices" && ["OFFLINE", "AUTHENTICATION_FAILED"].includes(String(updatedRecord?.connection_health))
-        ? "Device settings saved, but the connection could not be verified. Open the device details to review the error."
-        : "Updated successfully.")
+      await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload)
+      setMessage("Updated successfully.")
       setError(null)
       setFormError(null)
       setEditOpen(false)

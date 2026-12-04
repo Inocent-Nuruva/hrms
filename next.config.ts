@@ -43,6 +43,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...["/dashboard/official-duty/business-trips", "/dashboard/attendance/business-trips", "/dashboard/leave-management/business-trips"].map((source) => ({
+        source,
+        destination: "/dashboard/official-duty/activities?type=BUSINESS_TRIP",
+        permanent: false,
+      })),
       { source: "/dashboard/field/:view*", destination: "/dashboard/official-duty/field/:view*", permanent: false },
       { source: "/dashboard/me/field/:view*", destination: "/dashboard/official-duty/my-field/:view*", permanent: false },
       { source: "/dashboard/activities/:view(team|reviews)", destination: "/dashboard/official-duty/team-activities", permanent: false },

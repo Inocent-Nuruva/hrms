@@ -41,10 +41,17 @@ for (const [layout, width, height] of [["desktop", 1366, 900], ["mobile", 390, 8
     await page.goto("/dashboard/attendance/today")
     await expect(page).toHaveURL(/\/dashboard\/attendance\/attendance-history(?:[?#]|$)/)
     await page.goto("/dashboard/attendance/work-from-home-requests")
-    await expect(page.getByText("Test remote work", { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/official-duty\/activities\?type=WORK_FROM_HOME&view=team$/)
+    await expect(page.getByRole("button", { name: /Test remote work/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.getByRole("tablist", { name: "Official Duty & Activities" }).getByRole("tab", { name: "Approvals" }).click()
+    await expect(page.getByRole("heading", { name: "Awaiting approval", exact: true })).toBeVisible()
+    await page.getByRole("button", { name: /Test remote work/ }).click()
+    await page.getByRole("dialog", { name: "Work from Home" }).getByRole("button", { name: "Approve", exact: true }).click()
     const review = page.waitForRequest(r => r.method() === "PATCH" && r.url().endsWith("/42/review"))
-    await page.getByRole("button", { name: "Approve", exact: true }).click()
+    await page.getByRole("dialog", { name: "Approve activity" }).getByRole("button", { name: "Approve", exact: true }).click()
     expect((await review).postDataJSON()).toMatchObject({ decision: "APPROVE" })
+    await expect(page.getByText("No requests awaiting approval").filter({ visible: true })).toBeVisible()
     await page.goto("/dashboard/attendance/processing-exceptions")
     await page.getByText("Example employee", { exact: true }).first().click()
     const detail = page.getByRole("dialog")
@@ -59,7 +66,9 @@ for (const [layout, width, height] of [["desktop", 1366, 900], ["mobile", 390, 8
 test("attendance readers can inspect company requests and exceptions", async ({ page }) => {
   await attendanceWorkspace(page, false)
   await page.goto("/dashboard/attendance/work-from-home-requests")
-  await expect(page.getByText("Test remote work", { exact: true })).toBeVisible()
+  await expect(page.getByRole("tablist", { name: "Official Duty & Activities" }).getByRole("tab", { name: "Approvals" })).toHaveCount(0)
+  await page.getByRole("button", { name: /Test remote work/ }).click()
+  await expect(page.getByRole("dialog", { name: "Work from Home" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0)
   await page.goto("/dashboard/attendance/processing-exceptions")
   await page.getByText("Example employee", { exact: true }).first().click()
@@ -67,18 +76,40 @@ test("attendance readers can inspect company requests and exceptions", async ({ 
   await expect(page.getByRole("button", { name: "Save exception status" })).toHaveCount(0)
 })
 
-test("a linked employee with older session data sees the withdrawal action for their own remote-work request", async ({ page }) => {
+test("an employee with older session data can view and create their remote-work requests", async ({ page }) => {
   const user = await installDashboardFixture(page, "employee", [])
   const own = { id: 45, employee_id: 781, start_date: "2031-05-12", end_date: "2031-05-12", reason: "Own remote-work request", status: "PENDING" }
+  const requests = [own]
   await page.route("**/api/**", async route => {
-    const path = new URL(route.request().url()).pathname
+    const request = route.request()
+    const path = new URL(request.url()).pathname
     let json: unknown = { data: [] }
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) json = { ...user, data: user }
-    if (path.endsWith("/work-from-home/requests/mine")) json = [own]
+    if (path.endsWith("/work-from-home/requests/mine")) json = requests
+    if (path.endsWith("/work-from-home/requests") && request.method() === "POST") {
+      const created = { ...own, ...request.postDataJSON(), id: 46 }
+      requests.push(created)
+      json = created
+    }
     await route.fulfill({ json })
   })
   await page.goto("/dashboard/attendance/work-from-home-requests")
-  await expect(page.getByText(own.reason, { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: new RegExp(own.reason) }).click()
   await expect(page.getByRole("button", { name: "Withdraw request" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0)
+  await page.getByRole("dialog", { name: "Work from Home" }).getByRole("button", { name: "Close", exact: true }).last().click()
+  await page.getByRole("button", { name: "New request" }).click()
+  const form = page.getByRole("dialog", { name: "New activity request" })
+  await form.getByRole("combobox", { name: "Activity type" }).click()
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["Work from Home"])
+  await page.getByRole("option", { name: "Work from Home" }).click()
+  for (const name of ["Start date", "End date"]) {
+    await form.getByLabel(name, { exact: true }).click()
+    await page.locator('[aria-current="date"]').getByRole("button").click()
+  }
+  await form.getByRole("textbox", { name: "Reason" }).fill("Prepare a report from home")
+  const submission = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/work-from-home/requests"))
+  await form.getByRole("button", { name: "Submit request" }).click()
+  expect((await submission).postDataJSON()).toMatchObject({ reason: "Prepare a report from home" })
+  await expect(page.getByRole("button", { name: /Prepare a report from home/ })).toBeVisible()
 })

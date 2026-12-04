@@ -6942,8 +6942,9 @@ export async function commandAccessControlDoor(
   token: string,
   id: string | number,
   command: AccessDoorLiveCommand,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`/api/access-control/doors/${id}/${command}`, {
+  return adminRequest<unknown>(`/api/access-control/doors/${id}/${command}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "POST",
     token,
   });
@@ -6952,9 +6953,10 @@ export async function commandAccessControlDoor(
 export async function getAccessControlDoorDeviceConfig(
   token: string,
   id: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/access-control/doors/${id}/device-config`,
+    `/api/access-control/doors/${id}/device-config${buildRecordQuery({ device_id: deviceId })}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -6963,9 +6965,10 @@ export async function getAccessControlDoorDeviceConfig(
 export async function syncAccessControlDoorToDevice(
   token: string,
   id: string | number,
+  deviceId?: string | number,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/doors/${id}/sync-to-device`,
+    `/api/access-control/doors/${id}/sync-to-device${buildRecordQuery({ device_id: deviceId })}`,
     {
       method: "POST",
       token,
@@ -7398,11 +7401,19 @@ export async function listHikvisionDeviceAttendanceLogs(
   deviceId: string | number,
   params: Record<string, string | number | undefined> = {},
 ) {
+  return (await listHikvisionDeviceAttendanceLogsPage(token, deviceId, params)).rows;
+}
+
+export async function listHikvisionDeviceAttendanceLogsPage(
+  token: string,
+  deviceId: string | number,
+  params: Record<string, string | number | undefined> = {},
+) {
   const payload = await adminRequest<unknown>(
     `/api/hikvision/devices/${deviceId}/attendance/logs${buildRecordQuery(params)}`,
     { token },
   );
-  return normalizeList(payload);
+  return { rows: normalizeList(payload), ...extractUsersPagination(payload, Number(params.page ?? 1), Number(params.limit ?? 20)) };
 }
 
 export async function getHikvisionAttendanceCapabilities(
@@ -7432,11 +7443,19 @@ export async function listHikvisionAttendanceSyncHistory(
   deviceId: string | number,
   params: Record<string, string | number | undefined> = {},
 ) {
+  return (await listHikvisionAttendanceSyncHistoryPage(token, deviceId, params)).rows;
+}
+
+export async function listHikvisionAttendanceSyncHistoryPage(
+  token: string,
+  deviceId: string | number,
+  params: Record<string, string | number | undefined> = {},
+) {
   const payload = await adminRequest<unknown>(
     `/api/hikvision/devices/${deviceId}/attendance/sync-history${buildRecordQuery(params)}`,
     { token },
   );
-  return normalizeList(payload);
+  return { rows: normalizeList(payload), ...extractUsersPagination(payload, Number(params.page ?? 1), Number(params.limit ?? 20)) };
 }
 
 export async function syncHikvisionAttendance(
@@ -7529,9 +7548,10 @@ export async function manageHikvisionDevice(
 export async function getHikvisionSyncJob(
   token: string,
   jobId: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/hikvision/sync-jobs/${jobId}`,
+    `/api/hikvision/sync-jobs/${jobId}${buildRecordQuery({ device_id: deviceId })}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -8374,8 +8394,16 @@ export async function deleteTimetableResourceById(
 export async function listAccessControlResources(
   token: string,
   resource: AccessControlResourceKey,
-  params: UsersQueryParams = {},
+  params: UsersQueryParams & { device_id?: number } = {},
 ) {
+  if (params.device_id !== undefined) {
+    const query = buildUsersQuery(params);
+    const payload = await adminRequest<unknown>(
+      `${accessControlResourcePath(resource)}${query}${query ? "&" : "?"}device_id=${params.device_id}`,
+      { token },
+    );
+    return { rows: normalizeList(payload), ...extractUsersPagination(payload, params.page ?? 1, params.limit ?? 20) };
+  }
   return listGenericCollection(
     accessControlResourcePath(resource),
     token,
@@ -8414,8 +8442,9 @@ export async function updateAccessControlResourceById(
   resource: AccessControlResourceKey,
   id: string | number,
   data: AdminRecord,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}`, {
+  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "PATCH",
     token,
     body: data,
@@ -8426,8 +8455,9 @@ export async function deleteAccessControlResourceById(
   token: string,
   resource: AccessControlResourceKey,
   id: string | number,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}`, {
+  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "DELETE",
     token,
   });
@@ -8436,9 +8466,10 @@ export async function deleteAccessControlResourceById(
 export async function listAccessGroupDoors(
   token: string,
   groupId: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/access-control/groups/${groupId}/doors`,
+    `/api/access-control/groups/${groupId}/doors${buildRecordQuery({ device_id: deviceId })}`,
     {
       token,
     },
@@ -8510,9 +8541,18 @@ export async function previewAccessGroup(token: string, groupId: string | number
   return adminRequest<AccessGroupPreview>(`/api/access-control/groups/${groupId}/preview`, { token });
 }
 
-export type AccessReconciliationOperation = { id: number; employee_id: number | null; unresolved_employee_no: string | null; effective_date: string | null; device_id: number; reason: string; status: string; created_at: string; last_error: string | null };
-export async function listAccessReconciliationOperations(token: string) {
-  return adminRequest<{ data: Array<AccessReconciliationOperation & { group_id: number | null }>; warning: string }>("/api/access-control/reconciliation-operations", { token });
+export type AccessReconciliationOperation = { id: number; employee_id: number | null; unresolved_employee_no: string | null; effective_date: string | null; device_id: number; reason: string; status: string; created_at: string; last_error: string | null; next_attempt_at?: string | null };
+export async function listAccessReconciliationOperations(token: string, deviceId?: string | number, page?: number, limit?: number) {
+  return adminRequest<{ data: Array<AccessReconciliationOperation & { group_id: number | null }>; warning: string }>(
+    `/api/access-control/reconciliation-operations${buildRecordQuery({ device_id: deviceId, page, limit })}`,
+    { token },
+  );
+}
+export async function retryDeviceReconciliationOperation(token: string, deviceId: string, operationId: number) {
+  return adminRequest<{ queued: boolean }>(
+    `/api/access-control/reconciliation-devices/${deviceId}/operations/${operationId}/retry`,
+    { method: "POST", token },
+  );
 }
 export async function listGroupReconciliationOperations(token: string, groupId: string | number) {
   return adminRequest<{ group_id: number; data: AccessReconciliationOperation[]; warning: string }>(`/api/access-control/groups/${groupId}/reconciliation-operations`, { token });
@@ -8525,8 +8565,8 @@ export type AccessReconciliationInspection = {
   warning: string;
 };
 
-export async function inspectAccessReconciliationDevice(token: string, operationId: number) {
-  return adminRequest<AccessReconciliationInspection>(`/api/access-control/reconciliation-operations/${operationId}/inspect-device`, { token });
+export async function inspectAccessReconciliationDevice(token: string, operationId: number, deviceId?: string | number) {
+  return adminRequest<AccessReconciliationInspection>(`/api/access-control/reconciliation-operations/${operationId}/inspect-device${buildRecordQuery({ device_id: deviceId })}`, { token });
 }
 
 export type EffectiveDeviceAccess = {
@@ -8618,9 +8658,10 @@ export async function removeAccessGroupDoor(
   token: string,
   groupId: string | number,
   doorId: string | number,
+  deviceId?: string | number,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/groups/${groupId}/doors/${doorId}`,
+    `/api/access-control/groups/${groupId}/doors/${doorId}${buildRecordQuery({ device_id: deviceId })}`,
     {
       method: "DELETE",
       token,
@@ -8892,6 +8933,17 @@ export async function updateEmployeeDevicePassword(
   );
 }
 
+export async function deleteEmployeeDevicePassword(
+  token: string,
+  employeeId: string | number,
+  deviceId: string | number,
+) {
+  return adminRequest<unknown>(
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/password`,
+    { method: "DELETE", token, body: {} },
+  );
+}
+
 export async function captureEmployeeDeviceFingerprint(
   token: string,
   employeeId: string | number,
@@ -9051,9 +9103,10 @@ export async function deleteEmployeeDeviceCard(
   employeeId: string | number,
   deviceId: string | number,
   cardId: string | number,
+  deviceOnly = false,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/cards/${cardId}`,
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/cards/${cardId}${buildRecordQuery({ device_only: deviceOnly ? "true" : undefined })}`,
     { method: "DELETE", token },
   );
 }
@@ -19954,9 +20007,9 @@ export async function reviewManagerFieldVisit(
   });
 }
 
-export async function listManagerFieldVisitPlans(token: string) {
+export async function listManagerFieldVisitPlans(token: string, status?: string) {
   const payload = await adminRequest<unknown>(
-    "/api/manager/field-visits/plans",
+    `/api/manager/field-visits/plans${buildRecordQuery({ status })}`,
     {
       token,
     },

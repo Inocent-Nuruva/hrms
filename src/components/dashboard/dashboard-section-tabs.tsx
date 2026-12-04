@@ -16,6 +16,8 @@ type DashboardSectionTabsProps = {
   className?: string
   showGroupNavigation?: boolean
   hideOnPaths?: string[]
+  activePath?: string
+  ariaLabel?: string
 }
 
 export function DashboardSectionTabs({
@@ -23,6 +25,8 @@ export function DashboardSectionTabs({
   className,
   showGroupNavigation = false,
   hideOnPaths = [],
+  activePath,
+  ariaLabel,
 }: DashboardSectionTabsProps) {
   const pathname = usePathname()
   const currentPath = pathname ?? ""
@@ -100,7 +104,8 @@ export function DashboardSectionTabs({
   return (
     <Tabs2
       groups={tabGroups}
-      currentPath={currentPath}
+      currentPath={activePath ?? currentPath}
+      ariaLabel={ariaLabel}
       showGroupNavigation={showGroupNavigation}
       className={cn(stickyClassName, className)}
     />

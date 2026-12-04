@@ -7,5 +7,5 @@ export default async function AccessControlDeviceDetailPage({
 }) {
   const { id } = await params
 
-  return <AttendanceDeviceDetailView deviceId={id} />
+  return <AttendanceDeviceDetailView key={id} deviceId={id} />
 }

@@ -62,7 +62,6 @@ import {
   employeeSectionTabGroups,
   insightsSectionTabGroups,
   leaveManagementSectionTabGroups,
-  officialDutySectionTabGroups,
   movementSectionTabGroups,
   notificationSectionTabGroups,
   operationsReportSectionTabGroups,
@@ -96,7 +95,6 @@ type SidebarData = {
 
 function sidebarWorkspacesFromSections(
   groups: DashboardSectionTabGroup[],
-  includePageLinks = false,
 ): SidebarNavItem[] {
   return groups.flatMap((group) => {
     const firstItem = group.items[0]
@@ -106,7 +104,6 @@ function sidebarWorkspacesFromSections(
       title: group.title,
       url: firstItem.url,
       matchUrls: group.items.map((item) => item.url),
-      ...(includePageLinks ? { items: group.items } : {}),
     }]
   })
 }
@@ -321,10 +318,8 @@ const adminData: SidebarData = {
     {
       title: "Official Duty & Activities",
       url: "/dashboard/official-duty",
-      matchUrls: officialDutySectionTabGroups.flatMap((group) => group.items.map((item) => item.url)),
       icon: PositionsIcon,
       activeIcon: ActivePositionsIcon,
-      items: sidebarWorkspacesFromSections(officialDutySectionTabGroups, true),
     },
     {
       title: "Leave Management",
@@ -603,7 +598,8 @@ const adminSearchIndex = [
   { title: "Leave Management / Leave Requests", url: "/dashboard/leave-management/requests", section: "Leave", keywords: ["leave", "request", "approval"] },
   { title: "Leave Management / Leave Balances", url: "/dashboard/leave-management/balances", section: "Leave", keywords: ["leave", "balance", "quota"] },
   { title: "Leave Management / Balance Import", url: "/dashboard/leave-management/balance-import", section: "Leave", keywords: ["leave", "balance", "bulk", "import", "excel", "adjustment"] },
-  { title: "Official Duty & Activities / Activity Requests", url: "/dashboard/official-duty/activities", section: "Official Duty", keywords: ["official duty", "business trip", "field visit", "training", "conference", "travel", "activity requests"] },
+  { title: "Official Duty & Activities / Requests", url: "/dashboard/official-duty/activities", section: "Official Duty", keywords: ["official duty", "business trip", "field visit", "training", "conference", "travel", "activity requests"] },
+  { title: "Official Duty & Activities / Approvals", url: "/dashboard/official-duty/approvals", section: "Official Duty", keywords: ["official duty", "activity approvals", "pending requests", "review"] },
   { title: "Leave Management / Holidays", url: "/dashboard/leave-management/holidays", section: "Leave", keywords: ["leave", "holiday", "calendar"] },
   { title: "Leave Management / Policies", url: "/dashboard/leave-management/policies", section: "Leave", keywords: ["leave", "policy", "quota"] },
   { title: "Leave Management / Workflows", url: "/dashboard/leave-management/workflows", section: "Leave", keywords: ["leave", "workflow", "approval"] },
@@ -678,9 +674,9 @@ const employeeSearchIndex = [
   { title: "Finance / My finance / My Payroll", url: "/dashboard/me/finance/payroll", section: "Finance", keywords: ["my payroll", "payroll", "payslips", "salary", "earnings", "deductions"] },
   { title: "Probation / My probation", url: "/dashboard/me/probation", section: "Probation", keywords: ["my probation", "probation", "confirmation", "self assessment"] },
   { title: "Official Duty & Activities / My field work / My Field Visits", url: "/dashboard/official-duty/my-field/visits", section: "Official Duty", keywords: ["my field", "field", "trip", "visit", "check in", "plan"] },
-  { title: "Official Duty & Activities / Daily activities / My daily activities", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
-  { title: "Official Duty & Activities / Daily activities / Team daily reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
-  { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/work-from-home", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
+  { title: "Official Duty & Activities / Daily Reports / My Reports", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
+  { title: "Official Duty & Activities / Daily Reports / Team Reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
+  { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/activities?type=WORK_FROM_HOME", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
   { title: "Finance / My finance / My Loans & Advances", url: "/dashboard/me/finance/applications", section: "Finance", keywords: ["my finance", "loan", "advance", "application", "finance"] },
   { title: "Movements / My movements", url: "/dashboard/me/movements", section: "Movements", keywords: ["my movements", "movement", "transfer", "acknowledge"] },
   { title: "Employees / My team / My Team Overview", url: "/dashboard/me/team/overview", section: "Team", keywords: ["my team", "team", "manager", "direct reports", "action items"] },

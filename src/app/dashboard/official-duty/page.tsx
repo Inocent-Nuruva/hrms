@@ -1,6 +1,5 @@
-import { DashboardSectionRootRedirect } from "@/components/dashboard/dashboard-section-root-redirect"
-import { officialDutySectionTabGroups } from "@/lib/dashboard-sections"
+import { redirect } from "next/navigation"
 
 export default function OfficialDutyPage() {
-  return <DashboardSectionRootRedirect groups={officialDutySectionTabGroups} />
+  redirect("/dashboard/official-duty/activities")
 }

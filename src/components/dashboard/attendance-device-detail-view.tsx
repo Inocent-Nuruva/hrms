@@ -8,6 +8,12 @@ import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-
 import * as React from "react";
 import { Switch } from "@/components/ui/switch";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { DeviceConfigurationDrawer } from "./attendance-management-view";
+import { DeviceCredentialInventory, EmployeeDeviceCards } from "./device-credentials";
+import { DeviceAccessSettings } from "./device-access-settings";
+import { DeviceActivity, DeviceAttendanceRecords, DeviceReconciliationOperations } from "./device-activity";
 import {
   ArrowLeftIcon,
   CircleHelpIcon,
@@ -59,7 +65,8 @@ import {
   deleteEmployeeDeviceFingerprint,
   disableEmployeeDeviceFingerprint,
   enableEmployeeDeviceFingerprint,
-  getAccessControlAttendanceDeviceSyncStatus,
+  getHikvisionAttendanceSyncStatus,
+  deleteAttendanceResourceById,
   getAttendanceDeviceSyncStatus,
   reviewAttendanceDeviceIdentities,
   correctAttendanceDeviceUserName,
@@ -71,10 +78,7 @@ import {
   listAttendanceDeviceAssignmentMatches,
   listAttendanceDeviceEmployees,
   listEmployeeDeviceFingerprints,
-  listAccessDeviceAuditLogs,
-  listAccessDeviceScopedCommandLogs,
   listAccessEmployeeAuditLogs,
-  listHikvisionDeviceAttendanceLogs,
   listEmployees,
   manageHikvisionDevice,
   previewDeviceSetup,
@@ -82,10 +86,12 @@ import {
   registerEmployeeDeviceUser,
   resyncEmployeeDeviceFingerprint,
   resyncEmployeeDeviceUser,
+  removeEmployeeDeviceAssignment,
   syncAccessControlDeviceDoors,
   syncAccessControlDeviceTemplates,
   syncAccessControlDeviceWeekPlans,
   syncHikvisionAttendanceByDate,
+  syncHikvisionAttendance,
   syncHikvisionDeviceFingerprints,
   syncHikvisionDeviceUsers,
   syncEmployeeDeviceFingerprint,
@@ -95,10 +101,6 @@ import {
   updateEmployeeDevicePassword,
   type AdminRecord,
 } from "@/lib/admin-api";
-import {
-  EmployeeAccessRemovalDialog,
-  type EmployeeAccessRemovalTarget,
-} from "@/components/dashboard/employee-access-removal-dialog";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { canSeeDashboardPage } from "@/lib/forbidden-routes";
 import { canPerformPermission } from "@/lib/dashboard-permissions";
@@ -111,11 +113,13 @@ import { env } from "@/lib/env";
 import { formatDeviceSyncFailure, formatDeviceSyncJob } from "@/lib/device-sync-feedback";
 import { deviceAssignmentEmployeeId } from "@/lib/device-employee-link";
 import { getDeviceUserFingerprints, type DeviceUserFingerprints } from "@/lib/device-user-fingerprints-api";
+import { getSessionSnapshot } from "@/lib/auth-session-store";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { canCaptureFingerprint } from "@/lib/fingerprint-capture-form";
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken";
 
-type DeviceTabKey = "details" | "employees" | "sync" | "logs";
+type DeviceTabKey = "details" | "settings" | "access" | "employees" | "attendance" | "sync" | "logs";
 
 function readJobId(payload: unknown) {
   if (!payload || typeof payload !== "object") return null;
@@ -130,7 +134,7 @@ function readJobId(payload: unknown) {
   return text || null;
 }
 type DeviceSyncStepKey =
-  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints";
+  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints" | "cards";
 type DeviceSyncStepState = "idle" | "running" | "queued" | "success" | "error";
 type CredentialTypeValue =
   "CARD" | "FINGERPRINT" | "FACE" | "PASSWORD" | "QR" | "PIN";
@@ -277,6 +281,7 @@ function buildInitialDeviceSyncStatus(): DeviceSyncStatus {
     "week-plans": { state: "idle", message: "Not started." },
     users: { state: "idle", message: "Not started." },
     fingerprints: { state: "idle", message: "Not started." },
+    cards: { state: "idle", message: "Not started." },
   };
 }
 
@@ -951,6 +956,13 @@ function CredentialTypePicker({
 
 export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const actor = useDashboardActor();
+  const router = useRouter();
+  const allows = (permission: string) => actor.ready && canPerformPermission(actor.permissionLabels, permission);
+  const [editingDevice, setEditingDevice] = React.useState(false);
+  const [deletingDevice, setDeletingDevice] = React.useState(false);
+  const [attendanceSyncing, setAttendanceSyncing] = React.useState(false);
+  const [restartSupported, setRestartSupported] = React.useState<boolean | null>(null);
+  const [restartBusy, setRestartBusy] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<DeviceTabKey>("details");
   const [device, setDevice] = React.useState<AdminRecord | null>(null);
   const [identityReview, setIdentityReview] = React.useState<AttendanceDeviceIdentityReview | null>(null);
@@ -1020,6 +1032,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = React.useState("");
   const [selectedAccessGroupId, setSelectedAccessGroupId] = React.useState("");
   const [assignEmployeeSearch, setAssignEmployeeSearch] = React.useState("");
+  const employeePickerQuery = useDebouncedValue(assignEmployeeSearch.trim(), 250);
+  const canReadEmployees = allows("employees:read");
+  const canReadGroups = allows("access_groups:read");
   const [assignEmployeeError, setAssignEmployeeError] = React.useState<
     string | null
   >(null);
@@ -1069,9 +1084,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     React.useState<FingerprintCaptureDialogState | null>(null);
   const [credentialAlertState, setCredentialAlertState] =
     React.useState<CredentialAlertState | null>(null);
-  const [removalTarget, setRemovalTarget] =
-    React.useState<EmployeeAccessRemovalTarget | null>(null);
-  const [removalOpen, setRemovalOpen] = React.useState(false);
+  const [removingEmployeeId, setRemovingEmployeeId] = React.useState<number | null>(null);
+  const [resyncingEmployeeId, setResyncingEmployeeId] = React.useState<number | null>(null);
+  const [showCredentialInventory, setShowCredentialInventory] = React.useState(false);
 
   const [syncingId, setSyncingId] = React.useState("");
   const [syncingResourceKey, setSyncingResourceKey] = React.useState("");
@@ -1093,23 +1108,30 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const canViewDeviceFingerprints = actor.ready && ["employee_device_assignments:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission));
   const canManageDeviceCredentials = actor.ready && canPerformPermission(actor.permissionLabels, "employee_device_assignments:update");
   const [managingDevice, setManagingDevice] = React.useState(false);
-  const [deviceAuditLogs, setDeviceAuditLogs] = React.useState<AdminRecord[]>(
-    [],
-  );
-  const [deviceCommandLogs, setDeviceCommandLogs] = React.useState<
-    AdminRecord[]
-  >([]);
-  const [deviceLogsLoading, setDeviceLogsLoading] = React.useState(false);
+  const canSync = allows("access_control_sync:execute");
+  const canUpdateDevice = allows("attendance_devices:update");
+  const isHikvision = String(device?.integration_type ?? "").toLowerCase() === "hikvision"
+    || String(device?.vendor_name ?? "").toLowerCase().includes("hikvision");
+  const isActive = String(device?.status ?? "").toUpperCase() === "ACTIVE";
+  const supportsLiveOperations = isHikvision && isActive;
+  const canViewAttendance = isHikvision && canSync;
+  const canViewAccess = ["access_doors:read", "access_groups:read", "access_organizations:read", "access_schedule_templates:read", "access_week_plans:read"].some(allows);
+  const canReadReconciliation = allows("access_groups:read") && allows("data_scope:company");
+  const canConfigureReconciliation = ["access_control_sync:execute", "access_groups:update", "employee_device_assignments:update", "data_scope:company"].every(allows);
+  const canAssignEmployees = supportsLiveOperations && canReadEmployees && allows("employee_device_assignments:create");
+  const canRemoveEmployee = supportsLiveOperations && allows("employee_device_assignments:delete");
+  const fetchVersion = React.useRef(0);
   const [employeeLogsOpen, setEmployeeLogsOpen] = React.useState(false);
   const [employeeLogs, setEmployeeLogs] = React.useState<AdminRecord[]>([]);
   const [employeeLogsLabel, setEmployeeLogsLabel] = React.useState("");
   const [employeeLogsLoading, setEmployeeLogsLoading] = React.useState(false);
   const [attendanceSyncSnapshot, setAttendanceSyncSnapshot] =
     React.useState<AdminRecord | null>(null);
-  const [accessSyncSnapshot, setAccessSyncSnapshot] =
+  const [attendanceJob, setAttendanceJob] =
     React.useState<AdminRecord | null>(null);
 
   const fetchDeviceData = React.useCallback(async () => {
+    const version = ++fetchVersion.current;
     const token = readStoredToken();
     if (!token) {
       setError("Authentication required. Please log in again.");
@@ -1127,14 +1149,15 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         "devices",
         deviceId,
       );
+      if (version !== fetchVersion.current) return;
       setDevice(deviceRecord);
+      if (!deviceRecord) throw new Error("Device not found.");
 
       const [
         assignedEmployeesResult,
-        employeesResult,
         accessGroupsResult,
         attendanceSyncResult,
-        accessSyncResult,
+        attendanceJobResult,
       ] = await Promise.allSettled([
         listAttendanceDeviceEmployees(token, deviceId, {
           page: 1,
@@ -1142,22 +1165,20 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           sortBy: "created_at",
           sortOrder: "DESC",
         }),
-        listEmployees(token, {
+        canReadGroups ? listAccessControlResources(token, "groups", {
           page: 1,
           limit: 100,
           sortBy: "created_at",
           sortOrder: "DESC",
-        }),
-        listAccessControlResources(token, "groups", {
-          page: 1,
-          limit: 100,
-          sortBy: "created_at",
-          sortOrder: "DESC",
-        }),
+          device_id: Number(deviceId),
+        }) : Promise.resolve({ rows: [] }),
         getAttendanceDeviceSyncStatus(token, deviceId),
-        getAccessControlAttendanceDeviceSyncStatus(token, deviceId),
+        canSync && (String(deviceRecord.integration_type ?? "").toLowerCase() === "hikvision" ||
+          String(deviceRecord.vendor_name ?? "").toLowerCase().includes("hikvision"))
+          ? getHikvisionAttendanceSyncStatus(token, deviceId) : Promise.resolve(null),
       ]);
 
+      if (version !== fetchVersion.current) return;
       if (assignedEmployeesResult.status === "fulfilled") {
         setAssignedEmployees(
           assignedEmployeesResult.value.rows.map((employee) => ({
@@ -1188,16 +1209,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         );
       }
 
-      if (employeesResult.status === "fulfilled") {
-        setAllEmployees(employeesResult.value.rows);
-      } else {
-        setAllEmployees([]);
-        setEmployeesError(
-          (currentError) =>
-            currentError ?? formatDeviceEmployeesError(employeesResult.reason),
-        );
-      }
-
       if (accessGroupsResult.status === "fulfilled") {
         setAccessGroups(accessGroupsResult.value.rows);
       } else {
@@ -1209,25 +1220,46 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           ? asRecord(attendanceSyncResult.value)
           : null,
       );
-      setAccessSyncSnapshot(
-        accessSyncResult.status === "fulfilled"
-          ? asRecord(accessSyncResult.value)
+      setAttendanceJob(
+        attendanceJobResult.status === "fulfilled"
+          ? asRecord(attendanceJobResult.value)
           : null,
       );
     } catch (errorObject) {
+      if (version !== fetchVersion.current) return;
+      setDevice(null);
       setError(
         errorObject instanceof Error
           ? errorObject.message
           : "Failed to load device details.",
       );
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
-  }, [deviceId]);
+  }, [canReadGroups, canSync, deviceId]);
 
   React.useEffect(() => {
     void fetchDeviceData();
   }, [fetchDeviceData]);
+
+  React.useEffect(() => {
+    if (!assignEmployeeOpen || !assignEmployeePickerOpen || !canReadEmployees) return;
+    const token = readStoredToken();
+    if (!token) return;
+    let current = true;
+    void listEmployees(token, { page: 1, limit: 100, search: employeePickerQuery || undefined })
+      .then((result) => {
+        if (!current) return;
+        setAllEmployees((previous) => {
+          const selected = previous.find((row) => String(row.id) === selectedEmployeeId);
+          return selected && !result.rows.some((row) => row.id === selected.id) ? [selected, ...result.rows] : result.rows;
+        });
+      })
+      .catch((cause: unknown) => {
+        if (current) setAssignEmployeeError(cause instanceof Error ? cause.message : "Could not load employees.");
+      });
+    return () => { current = false; };
+  }, [assignEmployeeOpen, assignEmployeePickerOpen, canReadEmployees, employeePickerQuery, selectedEmployeeId]);
 
   const deviceName = React.useMemo(
     () =>
@@ -1623,6 +1655,25 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     [assignedEmployees],
   );
 
+  const jobStorageKey = React.useMemo(() => {
+    if (!canSync) return null;
+    const user = getSessionSnapshot().user;
+    return user?.id && user.companyId ? `hrms.device-sync.${user.companyId}.${user.id}.${deviceId}` : null;
+  }, [canSync, deviceId]);
+
+  React.useEffect(() => {
+    if (!jobStorageKey) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Partial<Record<DeviceSyncStepKey, string>>;
+      for (const step of ["users", "fingerprints"] as const) {
+        const jobId = stored[step];
+        if (typeof jobId === "string" && /^\d+$/.test(jobId)) {
+          setDeviceSyncStatus((current) => ({ ...current, [step]: { state: "queued", jobId, message: `Check the status of import job ${jobId}.` } }));
+        }
+      }
+    } catch { /* Job tracking is optional when session storage is unavailable. */ }
+  }, [jobStorageKey]);
+
   const setSyncStepStatus = React.useCallback(
     (
       step: DeviceSyncStepKey,
@@ -1752,7 +1803,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       const payload = await manageHikvisionDevice(token, deviceId, { action: "SYNC_ALL" });
       const jobId = readJobId(payload);
       if (jobId) {
-        const job = await getHikvisionSyncJob(token, jobId);
+        const job = await getHikvisionSyncJob(token, jobId, deviceId);
         const status =
           readDisplayField(job, ["status", "state", "jobStatus"]) || "queued";
         showSuccessAlert(`Hikvision manage job ${jobId} is ${status}.`);
@@ -1779,36 +1830,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
   };
 
-  const loadDeviceLogs = React.useCallback(async () => {
-    const token = readStoredToken();
-    if (!token) return;
-    setDeviceLogsLoading(true);
-    try {
-      const [audit, commands] = await Promise.all([
-        listAccessDeviceAuditLogs(token, deviceId, { page: 1, limit: 20 }),
-        listAccessDeviceScopedCommandLogs(token, deviceId, {
-          page: 1,
-          limit: 20,
-        }),
-      ]);
-      setDeviceAuditLogs(audit.rows);
-      setDeviceCommandLogs(commands.rows);
-    } catch (errorObject) {
-      setError(
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Could not load device logs.",
-      );
-    } finally {
-      setDeviceLogsLoading(false);
-    }
-  }, [deviceId]);
-
-  React.useEffect(() => {
-    if (activeTab !== "logs") return;
-    void loadDeviceLogs();
-  }, [activeTab, loadDeviceLogs]);
-
   const openEmployeeAuditLogs = async (employee: AdminRecord) => {
     const token = readStoredToken();
     const employeeId = deviceAssignmentEmployeeId(employee);
@@ -1826,6 +1847,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     setEmployeeLogsLoading(true);
     try {
       const result = await listAccessEmployeeAuditLogs(token, employeeId, {
+        deviceId: Number(deviceId),
         page: 1,
         limit: 20,
       });
@@ -1874,7 +1896,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       return;
     }
 
-    if (!readyForResourceSync) {
+    if (!readyForResourceSync && !device?.last_sync_at && canUpdateDevice) {
       setError("Sync the device first before syncing linked resources.");
       return;
     }
@@ -1892,8 +1914,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   await syncAccessControlDeviceWeekPlans(token, deviceId)
               : resource === "users"
                 ? async () => await syncHikvisionDeviceUsers(token, deviceId)
-                : async () =>
-                    await syncHikvisionDeviceFingerprints(token, deviceId);
+                : resource === "cards"
+                  ? async () => await manageHikvisionDevice(token, deviceId, { action: "SYNC_CARDS" })
+                  : async () => await syncHikvisionDeviceFingerprints(token, deviceId);
 
       const label =
         resource === "week-plans"
@@ -1909,6 +1932,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         const payload = await withTimeout(action(), env.NEXT_PUBLIC_DEVICE_BULK_ACTION_TIMEOUT_MS, `${label} import request timed out.`);
         const jobId = readJobId(payload);
         if (!jobId) throw new Error(`${label} import did not return a job ID.`);
+        if (jobStorageKey) {
+          try {
+            const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
+            sessionStorage.setItem(jobStorageKey, JSON.stringify({ ...stored, [resource]: jobId }));
+          } catch { /* The current page can still check job status. */ }
+        }
         setSyncStepStatus(resource, "queued", `Import job ${jobId} was queued. Select Check status to see its result.`, jobId);
         setMessage(`${label} import queued. Completion has not yet been confirmed.`);
         setError(null);
@@ -1940,7 +1969,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
     setSyncingResourceKey(resource);
     try {
-      const job = await getHikvisionSyncJob(token, jobId);
+      const job = await getHikvisionSyncJob(token, jobId, deviceId);
       const feedback = formatDeviceSyncJob(job, jobId);
       setSyncStepStatus(resource, feedback.state, feedback.message, jobId);
       if (feedback.state === "success") {
@@ -1948,7 +1977,19 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       }
     } catch (errorObject) {
       const reason = errorObject instanceof Error ? errorObject.message : "Unknown error";
-      setSyncStepStatus(resource, "queued", `Could not check job ${jobId}: ${reason}`, jobId);
+      const status = (errorObject as { status?: number } | null)?.status;
+      if (status === 404) {
+        if (jobStorageKey) {
+          try {
+            const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
+            delete stored[resource];
+            sessionStorage.setItem(jobStorageKey, JSON.stringify(stored));
+          } catch { /* Job tracking is optional when session storage is unavailable. */ }
+        }
+        setSyncStepStatus(resource, "error", "The job is no longer available. Check synchronization history or start another import.");
+      } else {
+        setSyncStepStatus(resource, "queued", `Could not check job ${jobId}: ${reason}`, jobId);
+      }
     } finally {
       setSyncingResourceKey("");
     }
@@ -2629,32 +2670,33 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
   };
 
-  const requestRemoveEmployee = (employee: AdminRecord) => {
-    const employeeId = readNumberFromRecord(employee, [
-      "resolved_employee_id",
-      "id",
-      "employee_id",
-      "employeeId",
-    ]);
-    if (employeeId === null) {
-      showErrorAlert("This employee does not have a valid id.");
-      return;
-    }
-    setRemovalTarget({
-      employeeId,
-      employeeName: employeeDisplayName(employee),
-      employeeNo:
-        readStringFromRecord(employee, [
-          "resolved_employee_no",
-          "employee_no",
-          "employee_number",
-          "user_no",
-        ]) ?? null,
-      preferredDeviceId: deviceId,
-      preferredDeviceLabel: deviceName,
-    });
-    setRemovalOpen(true);
-  };
+  async function requestRemoveEmployee(employee: AdminRecord) {
+    const employeeId = deviceAssignmentEmployeeId(employee);
+    const token = readStoredToken();
+    if (!token || employeeId === null) return;
+    if (!await fluentConfirm(`Remove ${employeeDisplayName(employee)} from ${deviceName}?`, { title: "Remove from this device", confirmLabel: "Remove employee" })) return;
+    setRemovingEmployeeId(employeeId);
+    try {
+      await removeEmployeeDeviceAssignment(token, employeeId, deviceId);
+      setMessage("Employee removed from this device.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not remove the employee.");
+    } finally { setRemovingEmployeeId(null); }
+  }
+
+  async function resyncEmployee(employeeId: number) {
+    const token = readStoredToken();
+    if (!token) return;
+    setResyncingEmployeeId(employeeId);
+    try {
+      await resyncEmployeeDeviceUser(token, employeeId, deviceId);
+      setMessage("Employee synchronized.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not synchronize the employee.");
+    } finally { setResyncingEmployeeId(null); }
+  }
 
   const deviceSummaryRows: Array<{
     label: string;
@@ -2764,7 +2806,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         "—",
     },
     {
-      label: "Assigned Employees",
+      label: "Device users",
       value: String(assignedEmployees.length),
       emphasize: true,
     },
@@ -2796,61 +2838,116 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       label: "Connection Detail",
       value: stringifyValue(deviceHealth?.message),
     },
-    {
-      label: "Sync Status",
-      value: formatStatusLabel(
-        stringifyValue(
-          attendanceSyncSnapshot?.status ??
-            attendanceSyncSnapshot?.sync_status ??
-            attendanceSyncSnapshot?.syncStatus,
-        ),
-      ),
-    },
-    {
-      label: "Heartbeat",
-      value: stringifyValue(
-        attendanceSyncSnapshot?.last_heartbeat_at ??
-          attendanceSyncSnapshot?.heartbeat_at ??
-          attendanceSyncSnapshot?.lastHeartbeatAt,
-      ),
-    },
-    {
-      label: "Last Error",
-      value: stringifyValue(
-        attendanceSyncSnapshot?.last_error ??
-          attendanceSyncSnapshot?.error_message ??
-          attendanceSyncSnapshot?.lastError,
-      ),
-    },
+    { label: "Heartbeat", value: stringifyValue(asRecord(attendanceSyncSnapshot?.connection)?.last_heartbeat_at ?? device?.last_heartbeat_at) },
   ];
+  const deviceSync = asRecord(attendanceSyncSnapshot?.sync);
+  const deviceSyncResult = asRecord(deviceSync?.last_sync_result);
   const accessSyncRows = [
-    {
-      label: "Sync Status",
-      value: formatStatusLabel(
-        stringifyValue(
-          accessSyncSnapshot?.status ??
-            accessSyncSnapshot?.sync_status ??
-            accessSyncSnapshot?.syncStatus,
-        ),
-      ),
-    },
-    {
-      label: "Last Sync",
-      value: stringifyValue(
-        accessSyncSnapshot?.last_synced_at ??
-          accessSyncSnapshot?.updated_at ??
-          accessSyncSnapshot?.lastSyncedAt,
-      ),
-    },
-    {
-      label: "Last Error",
-      value: stringifyValue(
-        accessSyncSnapshot?.last_error ??
-          accessSyncSnapshot?.error_message ??
-          accessSyncSnapshot?.lastError,
-      ),
-    },
+    { label: "Last device sync", value: stringifyValue(deviceSync?.last_sync_at ?? device?.last_sync_at) },
+    { label: "Result", value: readDisplayField(deviceSyncResult, ["message"]) ?? "—" },
+    { label: "Latest attendance job", value: formatStatusLabel(readDisplayField(attendanceJob, ["status"])) },
+    { label: "Attendance job result", value: formatStatusLabel(readDisplayField(attendanceJob, ["result_status"])) },
+    { label: "Attendance records saved", value: stringifyValue(attendanceJob?.total_records_saved) },
+    { label: "Attendance sync error", value: stringifyValue(attendanceJob?.error_message) },
   ];
+  async function pullAttendance() {
+    const token = readStoredToken();
+    if (!token) return;
+    const timeZone = readStringFromRecord(device ?? {}, ["timezone"]) ?? "Africa/Dar_es_Salaam";
+    const options = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+    let dateParts: Intl.DateTimeFormatPart[];
+    try {
+      dateParts = new Intl.DateTimeFormat("en-CA", { ...options, timeZone }).formatToParts();
+    } catch {
+      dateParts = new Intl.DateTimeFormat("en-CA", options).formatToParts();
+    }
+    const dateValue = ["year", "month", "day"].map((part) => dateParts.find((entry) => entry.type === part)?.value).join("-");
+    const result = await fluentForm(
+      [{ name: "date", label: "Attendance date", type: "date", required: true, defaultValue: dateValue }],
+      { title: "Pull attendance records", confirmLabel: "Queue sync" },
+    );
+    if (!result?.date) return;
+    setAttendanceSyncing(true);
+    try {
+      const queued = asRecord(await syncHikvisionAttendanceByDate(token, deviceId, { date: result.date }));
+      setMessage(readDisplayField(queued, ["message"]) ?? "Attendance sync queued.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Attendance sync failed.");
+    } finally { setAttendanceSyncing(false); }
+  }
+
+  async function retryAttendance() {
+    const token = readStoredToken();
+    const startTime = readDisplayField(attendanceJob, ["sync_start_time"]);
+    const endTime = readDisplayField(attendanceJob, ["sync_end_time"]);
+    if (!token || !startTime || !endTime) return;
+    setAttendanceSyncing(true);
+    try {
+      const request = {
+        startTime,
+        endTime,
+        employeeNo: readDisplayField(attendanceJob, ["employee_no"]) ?? undefined,
+        maxResults: readNumberFromRecord(attendanceJob ?? {}, ["max_results"]) ?? undefined,
+      };
+      const queued = asRecord(await syncHikvisionAttendance(token, deviceId, request));
+      setMessage(readDisplayField(queued, ["message"]) ?? "Attendance sync queued.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Attendance retry failed.");
+    } finally { setAttendanceSyncing(false); }
+  }
+
+  async function manageRestart(restart: boolean) {
+    const token = readStoredToken();
+    if (!token) return;
+    if (restart && !await fluentConfirm(
+      `Restart ${deviceName}? The device may be briefly unavailable while it starts up.`,
+      { title: "Restart device", confirmLabel: "Restart device" },
+    )) return;
+    setRestartBusy(true);
+    try {
+      const result = asRecord(await manageHikvisionDevice(token, deviceId, { action: restart ? "RESTART" : "CHECK_RESTART" }));
+      if (restart) {
+        if (result?.accepted !== true) throw new Error("The device did not confirm the restart request.");
+        setMessage("Device accepted the restart command. Test the connection after it comes back online.");
+      } else {
+        setRestartSupported(result?.supported === true);
+      }
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not complete device maintenance.");
+    } finally { setRestartBusy(false); }
+  }
+
+  async function removeDevice() {
+    const token = readStoredToken();
+    if (!token) return;
+    const typed = await fluentPrompt(`Type ${deviceName} to confirm removal.`, "", { title: "Delete device", confirmLabel: "Delete device" });
+    if (typed?.trim().toLowerCase() !== deviceName.trim().toLowerCase()) return;
+    setDeletingDevice(true);
+    try {
+      await deleteAttendanceResourceById(token, "devices", deviceId);
+      router.push("/dashboard/access-control/devices");
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not delete the device.");
+    } finally { setDeletingDevice(false); }
+  }
+
+  const syncSteps: { id: DeviceSyncStepKey; label: string; visible: boolean }[] = [
+    { id: "core", label: "Device information", visible: isHikvision && canUpdateDevice },
+    { id: "doors", label: "Doors", visible: supportsLiveOperations && allows("access_doors:update") },
+    { id: "templates", label: "Schedule templates", visible: supportsLiveOperations && allows("access_schedule_templates:update") },
+    { id: "week-plans", label: "Week plans", visible: supportsLiveOperations && allows("access_week_plans:update") },
+    { id: "users", label: "Device users", visible: supportsLiveOperations && canSync },
+    { id: "fingerprints", label: "Fingerprints", visible: supportsLiveOperations && canSync },
+    { id: "cards", label: "Access cards", visible: supportsLiveOperations && canSync },
+  ];
+  const visibleSyncSteps = syncSteps.filter((step) => step.visible);
+  const allowResourceSync = readyForResourceSync || Boolean(device?.last_sync_at) || !canUpdateDevice;
+  const attendanceJobState = readDisplayField(attendanceJob, ["status"])?.toLowerCase();
+  const attendanceResult = readDisplayField(attendanceJob, ["result_status"])?.toLowerCase();
+  const canRetryAttendance = (attendanceJobState === "failed" || attendanceResult === "partial" || attendanceResult === "failed")
+    && Boolean(attendanceJob?.sync_start_time && attendanceJob?.sync_end_time);
 
   const deviceMetaLine = [
     readDisplayField(device, ["device_code", "deviceCode", "code"]),
@@ -2902,22 +2999,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             ) : null}
             <button
               type="button"
-              onClick={() => void onTestConnection()}
-              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-              disabled={testingConnection}
-            >
-              {testingConnection ? "Testing…" : "Test connection"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onManageHikvisionDevice()}
-              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-              disabled={managingDevice}
-            >
-              {managingDevice ? "Managing…" : "Manage device"}
-            </button>
-            <button
-              type="button"
               onClick={() => void fetchDeviceData()}
               className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.06)]"
               disabled={loading}
@@ -2931,29 +3012,31 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </>
         }
       />
-      <PageShellTabs
+      {device && <PageShellTabs
         ariaLabel="Device sections"
         idPrefix="attendance-device"
         active={activeTab}
         onChange={setActiveTab}
         tabs={[
-          { id: "details", label: "Details" },
-          { id: "employees", label: "Employees", count: assignedEmployees.length },
-          { id: "sync", label: "Sync" },
-          { id: "logs", label: "Logs" },
+          { id: "details", label: "Overview" },
+          { id: "settings", label: "Settings & operations" },
+          ...(canViewAccess ? [{ id: "access" as const, label: "Access control" }] : []),
+          { id: "employees", label: "Employees & credentials", count: assignedEmployees.length },
+          ...(canViewAttendance ? [{ id: "attendance" as const, label: "Attendance" }] : []),
+          ...(visibleSyncSteps.length || canReadReconciliation ? [{ id: "sync" as const, label: "Synchronization" }] : []),
+          ...(canSync ? [{ id: "logs" as const, label: "Logs & history" }] : []),
         ]}
-      />
+      />}
       {error ? (
         <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
-      <PageShellBody idPrefix="attendance-device" tabId={activeTab}>
+      {!device && loading && <PageShellBody><p role="status" className="text-sm text-muted-foreground">Loading device…</p></PageShellBody>}
+      {device && <PageShellBody idPrefix="attendance-device" tabId={activeTab}>
         {activeTab === "details" ? (
           <div className="space-y-6">
-            {actor.ready && ["access_control_sync:execute","access_groups:update","employee_device_assignments:update","data_scope:company"].every(key=>canPerformPermission(actor.permissionLabels,key)) && <DeviceReconciliationSettings deviceId={deviceId} />}
-            {canPreviewSetup ? <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Device setup overview"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">Device setup overview</h3><p className="text-xs text-slate-500">Review linked groups and readiness before making configuration changes.</p></div><button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50" onClick={() => void onPreviewSetup()} disabled={setupPreviewLoading}>{setupPreviewLoading ? "Loading…" : "Review setup"}</button></div>{setupPreviewError ? <p className="text-sm text-red-700">{setupPreviewError}</p> : null}{setupPreview && String(setupPreview.device.id) === String(deviceId) ? <><p className="text-sm">Connection: {setupPreview.device.health.status} · Groups: {setupPreview.groups.length} · Employees included: {setupPreview.included_employee_count}</p>{setupPreview.groups.length ? <ul className="space-y-1">{setupPreview.groups.map((group) => <li key={group.id} className="text-sm"><Link className="text-primary underline" href={`/dashboard/access-control/groups/${group.id}`}>{group.name}</Link> — {group.ready ? "ready for group sync" : "needs review"} ({group.included_employee_count} employees){!group.ready ? <ul className="list-disc pl-5 text-xs text-red-700">{group.issues.filter((issue) => issue.severity === "error").map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}</ul> : null}</li>)}</ul> : <p className="text-sm text-slate-500">No access groups are linked to this device.</p>}<ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">{setupPreview.notes.map((note) => <li key={note}>{note}</li>)}</ul></> : null}</section> : null}
             {/* Properties as a clean 2-col definition list */}
             <dl className="grid gap-x-8 gap-y-0 border-t border-slate-100 sm:grid-cols-2">
               {deviceSummaryRows
@@ -2992,7 +3075,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               <div className="mt-3 grid gap-6 md:grid-cols-2">
                 <div>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Attendance
+                    Connection health
                   </p>
                   <dl className="space-y-0">
                     {attendanceSyncRows.map((row) => {
@@ -3040,7 +3123,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 </div>
                 <div>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Access control
+                    Synchronization summary
                   </p>
                   <dl className="space-y-0">
                     {accessSyncRows.map((row) => {
@@ -3091,9 +3174,50 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </div>
         ) : null}
 
+        {activeTab === "settings" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Network and communication</h2>
+              {canUpdateDevice && <Button variant="outline" onClick={() => setEditingDevice(true)}>Edit settings</Button>}
+            </div>
+            <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+              {[
+                ["IP address", "ip_address"], ["Port", "port"], ["Protocol", "protocol"],
+                ["API authentication", "auth_type"], ["API username", "api_username"],
+                ["Sync mode", "sync_mode"], ["Location", "location_description"],
+                ["Firmware", "firmware_version"], ["MAC address", "mac_address"], ["Device type", "device_type"],
+              ].map(([label, key]) => <div key={key} className="flex justify-between gap-3 border-b border-border pb-2">
+                <dt className="text-muted-foreground">{label}</dt><dd className="break-all text-right">{readDisplayField(device, [key]) ?? "—"}</dd>
+              </div>)}
+            </dl>
+            <section className="space-y-2 border-t border-border pt-4">
+              <h2 className="text-sm font-semibold">Device operations</h2>
+              <div className="flex flex-wrap gap-2">
+                {canUpdateDevice && <Button variant="outline" disabled={testingConnection} onClick={() => void onTestConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>}
+                {supportsLiveOperations && canUpdateDevice && canSync && (
+                  <Button variant="outline" disabled={restartBusy} onClick={() => void manageRestart(restartSupported === true)}>
+                    {restartSupported === true ? "Restart device" : "Check restart support"}
+                  </Button>
+                )}
+                {allows("attendance_devices:delete") && <Button variant="outline" disabled={deletingDevice} onClick={() => void removeDevice()}>Delete device</Button>}
+              </div>
+              {restartSupported === false && <p role="status" className="text-sm text-muted-foreground">This device did not advertise remote restart support.</p>}
+            </section>
+            {canConfigureReconciliation && isHikvision && <DeviceReconciliationSettings deviceId={deviceId} />}
+          </div>
+        )}
+        {activeTab === "access" && canViewAccess && (
+          <div className="space-y-5">
+            <DeviceAccessSettings deviceId={deviceId} allows={allows} hikvision={isHikvision} active={isActive}
+              onChanged={() => { setSetupPreview(null); void fetchDeviceData() }} />
+            {canPreviewSetup ? <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Device setup overview"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">Device setup overview</h3><p className="text-xs text-slate-500">Review linked groups and readiness before making configuration changes.</p></div><button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50" onClick={() => void onPreviewSetup()} disabled={setupPreviewLoading}>{setupPreviewLoading ? "Loading…" : "Review setup"}</button></div>{setupPreviewError ? <p className="text-sm text-red-700">{setupPreviewError}</p> : null}{setupPreview && String(setupPreview.device.id) === String(deviceId) ? <><p className="text-sm">Connection: {setupPreview.device.health.status} · Groups: {setupPreview.groups.length} · Employees included: {setupPreview.included_employee_count}</p>{setupPreview.groups.length ? <ul className="space-y-1">{setupPreview.groups.map((group) => <li key={group.id} className="text-sm"><Link className="text-primary underline" href={`/dashboard/access-control/groups/${group.id}`}>{group.name}</Link> — {group.ready ? "ready for group sync" : "needs review"} ({group.included_employee_count} employees){!group.ready ? <ul className="list-disc pl-5 text-xs text-red-700">{group.issues.filter((issue) => issue.severity === "error").map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}</ul> : null}</li>)}</ul> : <p className="text-sm text-slate-500">No access groups are linked to this device.</p>}<ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">{setupPreview.notes.map((note) => <li key={note}>{note}</li>)}</ul></> : null}</section> : null}
+          </div>
+        )}
+
         {activeTab === "employees" ? (
           <div className="space-y-3">
-            {actor.ready && canPerformPermission(actor.permissionLabels, "access_control_sync:execute") && (
+            {allows("employee_access_credentials:read") && <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>Credential inventory</Button>}
+            {canSync && isHikvision && (
               <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-3">
                   <button type="button" className="rounded border border-amber-600 px-3 py-1 font-medium disabled:opacity-50" disabled={identityReviewLoading} onClick={async () => {
@@ -3137,6 +3261,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 type="button"
                 className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium !text-white hover:brightness-95 disabled:opacity-50"
                 onClick={() => setAssignEmployeeOpen(true)}
+                disabled={!canAssignEmployees}
               >
                 <PlusIcon className="h-4 w-4" />
                 Assign
@@ -3165,7 +3290,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                     ? "Assign someone to start capturing credentials and access."
                     : "Try a different name, employee number, or HR link filter."}
                 </p>
-                {assignedEmployees.length === 0 ? (
+                {assignedEmployees.length === 0 && canAssignEmployees ? (
                   <button
                     type="button"
                     className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -3184,7 +3309,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                       <StandardTableHead className="py-2.5 pr-3 font-semibold">Employee</StandardTableHead>
                       <StandardTableHead className="px-3 py-2.5 font-semibold">No.</StandardTableHead>
                       <StandardTableHead className="px-3 py-2.5 font-semibold">HR link</StandardTableHead>
-                      <StandardTableHead className="px-3 py-2.5 font-semibold">Status</StandardTableHead>
+                      <StandardTableHead className="px-3 py-2.5 font-semibold">Synchronization</StandardTableHead>
                       <StandardTableHead className="px-3 py-2.5 font-semibold">Assigned</StandardTableHead>
                       <StandardTableHead className="py-2.5 pl-3 text-right font-semibold">
                         Actions
@@ -3207,6 +3332,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                         ]) ?? "—";
                       const statusRaw =
                         readDisplayField(emp, [
+                          "sync_status",
                           "status",
                           "employment_status",
                           "employmentStatus",
@@ -3215,7 +3341,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                           "device_user_status",
                         ]) ?? "";
                       const statusLabel = formatStatusLabel(
-                        statusRaw || "active",
+                        statusRaw || "unknown",
                       );
                       const assignedAt = stringifyValue(
                         emp.created_at ?? emp.assigned_at ?? emp.updated_at,
@@ -3267,7 +3393,10 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   <span>Fingerprints</span>
                                 </button>
                               )}
-                              {canManageDeviceCredentials && <><button
+                              {supportsLiveOperations && canManageDeviceCredentials && linkedEmployeeId !== null && <Button variant="ghost" size="sm" disabled={resyncingEmployeeId !== null} onClick={() => void resyncEmployee(linkedEmployeeId)}>
+                                {resyncingEmployeeId === linkedEmployeeId ? "Syncing…" : "Sync user"}
+                              </Button>}
+                              {supportsLiveOperations && canManageDeviceCredentials && <><button
                                 type="button"
                                 className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.08)] disabled:cursor-not-allowed disabled:opacity-40"
                                 disabled={!linked}
@@ -3279,46 +3408,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   Credentials
                                 </span>
                               </button>
-                              <button
-                                type="button"
-                                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.08)] disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={async () => {
-                                  const token = readStoredToken();
-                                  const employeeId = deviceAssignmentEmployeeId(emp);
-                                  const cardNo =
-                                    await fluentPrompt("Card number");
-                                  if (!token || employeeId === null || !cardNo)
-                                    return;
-                                  void createEmployeeDeviceCard(
-                                    token,
-                                    employeeId,
-                                    deviceId,
-                                    {
-                                      card_no: cardNo,
-                                      sync_to_device: true,
-                                    },
-                                  )
-                                    .then(() =>
-                                      showSuccessAlert("Card created."),
-                                    )
-                                    .catch((errorObject) =>
-                                      showErrorAlert(
-                                        errorObject instanceof Error
-                                          ? errorObject.message
-                                          : "Card create failed.",
-                                      ),
-                                    );
-                                }}
-                                title={linked ? "Add card" : "Link this device user to an HR employee first"}
-                              >
-                                <CreditCardIcon className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Card</span>
-                              </button></>}
+                              </>}
+
                               <button
                                 type="button"
                                 className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
+                                disabled={!linked || !canSync}
                                 onClick={() => void openEmployeeAuditLogs(emp)}
                                 title={linked ? "Access history" : "Link this device user to an HR employee first"}
                               >
@@ -3327,8 +3422,8 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                               <button
                                 type="button"
                                 className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={() => requestRemoveEmployee(emp)}
+                                disabled={!linked || !canRemoveEmployee || removingEmployeeId !== null}
+                                onClick={() => void requestRemoveEmployee(emp)}
                                 title={linked ? "Remove" : "Link this device user to an HR employee first"}
                               >
                                 <Trash2Icon className="h-3.5 w-3.5" />
@@ -3346,32 +3441,16 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </div>
         ) : null}
 
+        {activeTab === "attendance" && canViewAttendance && <DeviceAttendanceRecords deviceId={deviceId} />}
+
         {activeTab === "sync" ? (
-          <div className="divide-y divide-slate-100 border-t border-slate-100">
-            {(
-              [
-                "core",
-                "doors",
-                "templates",
-                "week-plans",
-                "users",
-                "fingerprints",
-              ] as DeviceSyncStepKey[]
-            ).map((step) => {
+          <div className="space-y-5">
+            <div className="divide-y divide-border">
+            {visibleSyncSteps.map(({ id: step, label }) => {
               const status = deviceSyncStatus[step] ?? {
                 state: "idle" as DeviceSyncStepState,
                 message: "Not started.",
               };
-              const label =
-                step === "core"
-                  ? "Device"
-                  : step === "week-plans"
-                    ? "Week plans"
-                    : step === "users"
-                      ? "Users"
-                      : step === "fingerprints"
-                        ? "Fingerprints"
-                        : step.charAt(0).toUpperCase() + step.slice(1);
               const tone =
                 status.state === "success"
                   ? "text-emerald-600"
@@ -3420,10 +3499,10 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                         <button
                           type="button"
                           className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                          disabled={!readyForResourceSync || syncingResourceKey === step || syncingId.length > 0}
+                          disabled={!allowResourceSync || Boolean(syncingResourceKey) || syncingId.length > 0}
                           onClick={() => void onSyncDeviceResource(step)}
                         >
-                          Sync again
+                          {status.state === "error" ? "Retry" : "Import again"}
                         </button>
                       )}
                     </div>
@@ -3432,191 +3511,48 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                       type="button"
                       className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       disabled={
-                        !readyForResourceSync ||
-                        syncingResourceKey === step ||
+                        !allowResourceSync ||
+                        Boolean(syncingResourceKey) ||
                         syncingId.length > 0
                       }
                       onClick={() => void onSyncDeviceResource(step)}
                     >
-                      Sync
+                      {status.state === "error" ? "Retry" : "Import"}
                     </button>
                   )}
                 </div>
               );
             })}
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900">
-                  Hikvision attendance
-                </p>
-                <p className="text-xs text-slate-500">
-                  Pull device attendance logs for a date, then list the latest
-                  page.
-                </p>
+            {supportsLiveOperations && canSync && <>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div><p className="text-sm font-medium">Users and credentials</p><p className="text-xs text-muted-foreground">Import device users, fingerprints, and cards together.</p></div>
+                <Button variant="outline" size="sm" disabled={managingDevice || Boolean(syncingResourceKey)} onClick={() => void onManageHikvisionDevice()}>{managingDevice ? "Importing…" : "Import all"}</Button>
               </div>
-              <button
-                type="button"
-                className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                onClick={async () => {
-                  const token = readStoredToken();
-                  const result = await fluentForm(
-                    [{ name: "date", label: "Attendance date", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) }],
-                    { title: "Pull attendance logs", confirmLabel: "Pull logs" },
-                  );
-                  const date = result?.date;
-                  if (!token || !date) return;
-                  void syncHikvisionAttendanceByDate(token, deviceId, { date })
-                    .then(() =>
-                      listHikvisionDeviceAttendanceLogs(token, deviceId, {
-                        page: 1,
-                        limit: 20,
-                      }),
-                    )
-                    .then((rows) =>
-                      showSuccessAlert(
-                        `Attendance sync started. ${rows.length} log rows on this page.`,
-                      ),
-                    )
-                    .catch((errorObject) =>
-                      showErrorAlert(
-                        errorObject instanceof Error
-                          ? errorObject.message
-                          : "Attendance sync failed.",
-                      ),
-                    );
-                }}
-              >
-                Sync attendance
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">Attendance</p>
+                  <p className="text-xs text-muted-foreground">
+                    {attendanceJobState ? `Latest job: ${formatStatusLabel(attendanceJobState)}` : "Pull records for a selected date."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {canRetryAttendance && <Button variant="outline" size="sm" disabled={attendanceSyncing} onClick={() => void retryAttendance()}>Retry attendance sync</Button>}
+                  <Button variant="outline" size="sm" disabled={attendanceSyncing} onClick={() => void pullAttendance()}>{attendanceSyncing ? "Queueing…" : "Pull attendance"}</Button>
+                </div>
+              </div>
+            </>}
             </div>
+            {canReadReconciliation && <DeviceReconciliationOperations deviceId={deviceId} canInspect={canSync}
+              canRetry={canConfigureReconciliation} canRetryCredential={allows("employee_access_credentials:update")} />}
           </div>
         ) : null}
-
-        {activeTab === "logs" ? (
-          <div className="space-y-6">
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-900">
-                  Device audit
-                </p>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline"
-                  onClick={() => void loadDeviceLogs()}
-                  disabled={deviceLogsLoading}
-                >
-                  {deviceLogsLoading ? "Refreshing…" : "Refresh"}
-                </button>
-              </div>
-              {deviceAuditLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  {deviceLogsLoading
-                    ? "Loading audit logs…"
-                    : "No audit events for this device yet."}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <StandardTable className="min-w-full text-sm">
-                    <StandardTableHeader>
-                      <StandardTableRow className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <StandardTableHead className="py-2 pr-3">Action</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Status</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Employee</StandardTableHead>
-                        <StandardTableHead className="py-2">When</StandardTableHead>
-                      </StandardTableRow>
-                    </StandardTableHeader>
-                    <StandardTableBody>
-                      {deviceAuditLogs.map((row, index) => (
-                        <StandardTableRow
-                          key={`audit-${readNumberFromRecord(row, ["id"]) ?? index}`}
-                          className="border-b border-slate-100"
-                        >
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["action", "event"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["status"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, [
-                              "employee_name",
-                              "employeeName",
-                              "employee_no",
-                              "employeeNo",
-                            ]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2">
-                            {readDisplayField(row, [
-                              "created_at",
-                              "createdAt",
-                              "updated_at",
-                              "updatedAt",
-                            ]) || "—"}
-                          </StandardTableCell>
-                        </StandardTableRow>
-                      ))}
-                    </StandardTableBody>
-                  </StandardTable>
-                </div>
-              )}
-            </div>
-            <div>
-              <p className="mb-2 text-sm font-semibold text-slate-900">
-                Device commands
-              </p>
-              {deviceCommandLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  {deviceLogsLoading
-                    ? "Loading command logs…"
-                    : "No command logs for this device yet."}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <StandardTable className="min-w-full text-sm">
-                    <StandardTableHeader>
-                      <StandardTableRow className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <StandardTableHead className="py-2 pr-3">Command</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Status</StandardTableHead>
-                        <StandardTableHead className="py-2">When</StandardTableHead>
-                      </StandardTableRow>
-                    </StandardTableHeader>
-                    <StandardTableBody>
-                      {deviceCommandLogs.map((row, index) => (
-                        <StandardTableRow
-                          key={`cmd-${readNumberFromRecord(row, ["id"]) ?? index}`}
-                          className="border-b border-slate-100"
-                        >
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, [
-                              "commandType",
-                              "command_type",
-                              "command",
-                            ]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["status"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2">
-                            {readDisplayField(row, [
-                              "created_at",
-                              "createdAt",
-                              "updated_at",
-                              "updatedAt",
-                            ]) || "—"}
-                          </StandardTableCell>
-                        </StandardTableRow>
-                      ))}
-                    </StandardTableBody>
-                  </StandardTable>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </PageShellBody>
+        {activeTab === "logs" && canSync && <DeviceActivity deviceId={deviceId} hikvision={isHikvision} />}
+      </PageShellBody>}
+      {device && editingDevice && canUpdateDevice && <DeviceConfigurationDrawer device={device} deviceId={deviceId}
+        onClose={() => setEditingDevice(false)} onSaved={(notice) => { setEditingDevice(false); setRestartSupported(null); setMessage(notice); void fetchDeviceData() }} />}
 
       <AppDrawer
-        open={assignEmployeeOpen}
+        open={assignEmployeeOpen && Boolean(device) && canAssignEmployees}
         onOpenChange={(open) => {
           setAssignEmployeeOpen(open);
           if (!open) {
@@ -4118,8 +4054,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </div>
       </AppDrawer>
 
+      {device && showCredentialInventory && allows("employee_access_credentials:read") && <AppDrawer open onOpenChange={setShowCredentialInventory} title="Device credentials">
+        <DeviceCredentialInventory deviceId={deviceId} />
+      </AppDrawer>}
+
       <AppDrawer
-        open={manageCredentialsOpen}
+        open={manageCredentialsOpen && Boolean(device) && supportsLiveOperations && canManageDeviceCredentials}
         onOpenChange={(open) => {
           setManageCredentialsOpen(open);
           if (!open) {
@@ -4427,6 +4367,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 </div>
               ) : null}
             </div>
+            {manageCredentialsOpen && credentialEmployee && allows("employee_device_assignments:read") && (() => {
+              const employeeId = deviceAssignmentEmployeeId(credentialEmployee);
+              return employeeId !== null && <EmployeeDeviceCards key={employeeId} employeeId={employeeId} deviceId={deviceId}
+                canUpdate={canManageDeviceCredentials} canDelete={canRemoveEmployee}
+                canRemovePassword={canManageDeviceCredentials && Boolean(manageAllowedCredentialTypes?.has("PIN") || manageAllowedCredentialTypes?.has("PASSWORD"))} />;
+            })()}
           </div>
       </AppDrawer>
 
@@ -4511,18 +4457,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <EmployeeAccessRemovalDialog
-        open={removalOpen}
-        target={removalTarget}
-        onOpenChange={(open) => {
-          setRemovalOpen(open);
-          if (!open) setRemovalTarget(null);
-        }}
-        onCompleted={() => {
-          void fetchDeviceData();
-        }}
-      />
 
       <AppDrawer
         open={deviceFingerprintsOpen}

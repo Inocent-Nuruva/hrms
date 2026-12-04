@@ -1,15 +1,10 @@
-import { DashboardSectionTabs } from "@/components/dashboard/dashboard-section-tabs"
-import { officialDutySectionTabGroups } from "@/lib/dashboard-sections"
+import { OfficialDutyNavigation } from "@/components/dashboard/official-duty-navigation"
 
 export default function OfficialDutyLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-0">
-      <DashboardSectionTabs
-        groups={officialDutySectionTabGroups}
-        showGroupNavigation
-        hideOnPaths={["/dashboard/official-duty"]}
-      />
-      <div className="min-w-0">{children}</div>
+    <div className="flex min-w-0 max-w-full flex-col">
+      <OfficialDutyNavigation />
+      <div className="min-w-0 max-w-full">{children}</div>
     </div>
   )
 }

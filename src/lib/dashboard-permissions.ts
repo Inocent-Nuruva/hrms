@@ -585,6 +585,33 @@ export const ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION = {
   mode: "any",
 } satisfies PermissionRequirement
 
+export const WORK_FROM_HOME_TEAM_PERMISSION = {
+  permissions: ["manager_self_service:read", "manager:read", "manager_team:read"],
+  mode: "any",
+} satisfies PermissionRequirement
+
+export function canReviewDutyRequests(labels: string[]) {
+  return hasPermission(labels, {
+    permissions: ["attendance_business_trips:read", "attendance_business_trips:approve"],
+    mode: "all",
+  })
+}
+
+export function canReviewWorkFromHomeRequests(labels: string[]) {
+  return hasPermission(labels, WORK_FROM_HOME_TEAM_PERMISSION) ||
+    hasPermission(labels, {
+      permissions: ["attendance_processing:read", "attendance_processing:execute"],
+      mode: "all",
+    })
+}
+
+export function canReviewFieldVisitPlans(labels: string[]) {
+  return hasPermission(labels, {
+    permissions: ["field_visits:manager-read", "field_visits:manager-review"],
+    mode: "all",
+  })
+}
+
 const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/branches",
   "/dashboard/departments",
@@ -841,7 +868,16 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
   "/dashboard/official-duty": null,
   "/dashboard/official-duty/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
-  "/dashboard/official-duty/activities": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
+  "/dashboard/official-duty/activities": null,
+  "/dashboard/official-duty/approvals": {
+    permissions: [
+      "attendance_business_trips:approve",
+      "attendance_processing:execute",
+      ...WORK_FROM_HOME_TEAM_PERMISSION.permissions,
+      "field_visits:manager-review",
+    ],
+    mode: "any",
+  },
   "/dashboard/official-duty/work-from-home": null,
   "/dashboard/official-duty/my-field": null,
   "/dashboard/official-duty/field": FIELD_ROUTE_PERMISSION,
@@ -1604,6 +1640,12 @@ export function canAccessDashboardRoute(
 
   if (path === "/dashboard") {
     return true
+  }
+
+  if (path === "/dashboard/official-duty/approvals") {
+    return canReviewDutyRequests(permissionLabels) ||
+      canReviewWorkFromHomeRequests(permissionLabels) ||
+      canReviewFieldVisitPlans(permissionLabels)
   }
 
   // Broad legacy read permissions also support personal screens. They must not

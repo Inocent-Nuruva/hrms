@@ -424,7 +424,7 @@ export default function AdminDashboardView({
     currentPath === "/dashboard/roles" ||
     currentPath === "/dashboard/permissions" ||
     currentPath === "/dashboard/access-control" ||
-    currentPath.startsWith("/dashboard/access-control/");
+    (currentPath.startsWith("/dashboard/access-control/") && !/^\/dashboard\/access-control\/devices\/[^/]+/.test(currentPath));
   const accessControlTabGroups =
     actorSnapshot.scope === "platform"
       ? accessGovernanceSectionTabGroups
@@ -1425,7 +1425,7 @@ export default function AdminDashboardView({
                 className={`flex min-w-0 max-w-full flex-col pt-0 ${currentPath === "/dashboard/me/requests/actions" ? "px-0 pb-0" : `pb-3 md:pb-4 ${currentPath === "/dashboard/employees/onboarding" ? "px-1 sm:px-2" : "px-3 sm:px-4 md:px-4"}`} ${showAccessControlTabs ? "gap-2 md:gap-3" : "gap-3 md:gap-4"}`}
               >
                 {navigationReady && showAccessControlTabs ? (
-                  <DashboardSectionTabs groups={accessControlTabGroups} />
+                  <DashboardSectionTabs groups={accessControlTabGroups} showGroupNavigation ariaLabel="Access Control pages" />
                 ) : null}
                 <div className="min-w-0">
                   {accessIdentityReady ? (

@@ -52,10 +52,13 @@ describe("attendance section selection", () => {
 })
 
 describe("activity section navigation", () => {
-  it("keeps daily reports together with field visits and duty requests", () => {
-    expect(officialDutySectionTabGroups.map((group) => group.title)).toEqual([
-      "Duty requests", "My field work", "Field management", "Daily activities",
+  it("groups the three workspace tabs and opens requests by default", () => {
+    expect(officialDutySectionTabGroups.flatMap((group) => group.items)).toEqual([
+      { title: "Requests", url: "/dashboard/official-duty/activities" },
+      { title: "Approvals", url: "/dashboard/official-duty/approvals" },
+      { title: "Daily Reports", url: "/dashboard/official-duty/daily-activities" },
     ])
+    expect(findFirstAccessibleSectionUrl(officialDutySectionTabGroups, [], "employee")).toBe("/dashboard/official-duty/activities")
     expect(activitySectionTabGroups[0]?.items).toEqual([
       { title: "My daily activities", url: "/dashboard/official-duty/daily-activities" },
       { title: "Team daily reports", url: "/dashboard/official-duty/team-activities" },

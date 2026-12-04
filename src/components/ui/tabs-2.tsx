@@ -76,6 +76,8 @@ const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/me/team/members": [PeopleTeam20Regular, ""],
   "/dashboard/me/team/attendance": [CalendarLtr20Regular, ""],
   "/dashboard/me/team/actions": [ClipboardTask20Regular, ""],
+  "/dashboard/official-duty/activities": [Document20Regular, ""],
+  "/dashboard/official-duty/approvals": [DocumentEdit20Regular, ""],
   "/dashboard/official-duty/daily-activities": [ClipboardTask20Regular, ""],
   "/dashboard/official-duty/team-activities": [PeopleTeam20Regular, ""],
   "/dashboard/activities/overview": [ChartMultiple20Regular, ""],
@@ -90,6 +92,7 @@ type Tabs2Props = {
   currentPath: string
   className?: string
   showGroupNavigation?: boolean
+  ariaLabel?: string
 }
 
 function isActivePath(currentPath: string, url: string) {
@@ -119,7 +122,7 @@ const useStyles = makeStyles({
   },
 })
 
-export function Tabs2({ groups, currentPath, className, showGroupNavigation = false }: Tabs2Props) {
+export function Tabs2({ groups, currentPath, className, showGroupNavigation = false, ariaLabel = "Section pages" }: Tabs2Props) {
   const router = useRouter()
   const styles = useStyles()
   const attentionUrls = useNotificationAttentionRoutes()
@@ -156,7 +159,7 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
           })}
         </TabList> : null}
         {(!showGroupNavigation || groups.length <= 1 || tabs.length > 1) && <TabList
-          aria-label="Section pages"
+          aria-label={ariaLabel}
           size="small"
           selectedValue={selectedValue}
           className={styles.tabList}

@@ -98,22 +98,18 @@ describe("existing sidebar KPI integration", () => {
 
 
 describe("employee-only sidebar", () => {
-  it("shows personal daily work to employees and team reports to authorized managers", async () => {
+  it("shows one Official Duty workspace link to employees and managers", async () => {
     await renderFor("EMPLOYEE", ["data_scope:self"], "employee")
-    const officialDutyLinks = () => capture.items
-      .find((item) => item.title === "Official Duty & Activities")?.items
-      ?.flatMap((group) => group.items?.map((item) => item.url) ?? [])
-    expect(officialDutyLinks()).toContain("/dashboard/official-duty/daily-activities")
-    expect(officialDutyLinks()).toContain("/dashboard/official-duty/my-field/visits")
-    expect(officialDutyLinks()).not.toContain("/dashboard/official-duty/field/overview")
+    const officialDutyLinks = () => capture.items.filter((item) => item.title === "Official Duty & Activities")
+    expect(officialDutyLinks()).toHaveLength(1)
+    expect(officialDutyLinks()[0]?.url).toBe("/dashboard/official-duty")
+    expect(officialDutyLinks()[0]?.items ?? []).toHaveLength(0)
     await act(async () => root?.unmount())
     root = undefined
     await renderFor("MANAGER", ["work_activities:manager-review"], "admin")
-    expect(officialDutyLinks()).toContain("/dashboard/official-duty/team-activities")
-    await act(async () => root?.unmount())
-    root = undefined
-    await renderFor("MANAGER", ["data_scope:company"], "admin")
-    expect(officialDutyLinks() ?? []).not.toContain("/dashboard/official-duty/team-activities")
+    expect(officialDutyLinks()).toHaveLength(1)
+    expect(officialDutyLinks()[0]?.url).toBe("/dashboard/official-duty")
+    expect(officialDutyLinks()[0]?.items ?? []).toHaveLength(0)
   })
   it("keeps personal navigation and hides employee, leave and attendance administration", async () => {
     await renderFor("EMPLOYEE", ["data_scope:self", "employees:read", "leave_requests:read", "leave_balances:read", "leave_types:read", "attendance_summaries:read", "attendance_policies:read", "offboarding_requests:read"], "employee")

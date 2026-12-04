@@ -584,20 +584,23 @@ export const leaveManagementSectionTabGroups: DashboardSectionTabGroup[] = [
   ...leaveOperationsSectionTabGroups,
 ];
 
-const ACCESS_CONTROL_DEVICE_TABS: DashboardSectionTab[] = [
-  { title: "Devices", url: "/dashboard/access-control/devices" },
-  { title: "Doors", url: "/dashboard/access-control/doors" },
-  { title: "Templates", url: "/dashboard/access-control/templates" },
-  { title: "Week Plans", url: "/dashboard/access-control/week-plans" },
-  { title: "Organization", url: "/dashboard/access-control/organizations" },
-  { title: "Groups", url: "/dashboard/access-control/groups" },
-  { title: "Credentials", url: "/dashboard/access-control/access-credentials" },
-  { title: "Audit Logs", url: "/dashboard/access-control/audit-logs" },
-  {
-    title: "Command Logs",
-    url: "/dashboard/access-control/device-command-logs",
-  },
-  { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs" },
+const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
+  { title: "Inventory", items: [
+    { title: "Devices", url: "/dashboard/access-control/devices" },
+    { title: "Door inventory", url: "/dashboard/access-control/doors" },
+  ] },
+  { title: "Shared configuration", items: [
+    { title: "Groups", url: "/dashboard/access-control/groups" },
+    { title: "Organizations", url: "/dashboard/access-control/organizations" },
+    { title: "Templates", url: "/dashboard/access-control/templates" },
+    { title: "Week Plans", url: "/dashboard/access-control/week-plans" },
+  ] },
+  { title: "Monitoring", items: [
+    { title: "Audit Logs", url: "/dashboard/access-control/audit-logs" },
+    { title: "Command Logs", url: "/dashboard/access-control/device-command-logs" },
+    { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs" },
+    { title: "Credential inventory", url: "/dashboard/access-control/access-credentials" },
+  ] },
 ];
 
 const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
@@ -607,7 +610,7 @@ const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
 ];
 
 export const accessControlDeviceSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: ACCESS_CONTROL_DEVICE_TABS },
+  ...ACCESS_CONTROL_OPERATIONS,
 ];
 
 export const accessGovernanceSectionTabGroups: DashboardSectionTabGroup[] = [
@@ -615,19 +618,18 @@ export const accessGovernanceSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 export const accessControlSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: [...ACCESS_CONTROL_DEVICE_TABS, ...ACCESS_GOVERNANCE_TABS, { title: "Users", url: "/dashboard/users" }] },
+  ...ACCESS_CONTROL_OPERATIONS,
+  { title: "Governance", items: [...ACCESS_GOVERNANCE_TABS, { title: "Users", url: "/dashboard/users" }] },
 ];
 
 export const officialDutySectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "Duty requests",
     items: [
-      { title: "Activity Requests", url: "/dashboard/official-duty/activities" },
-      { title: "Work from Home", url: "/dashboard/official-duty/work-from-home" },
+      { title: "Requests", url: "/dashboard/official-duty/activities" },
+      { title: "Approvals", url: "/dashboard/official-duty/approvals" },
+      { title: "Daily Reports", url: "/dashboard/official-duty/daily-activities" },
     ],
   },
-  ...fieldSectionTabGroups,
-  ...activitySectionTabGroups,
 ];
 
 export function allDashboardSectionTabGroups(): DashboardSectionTabGroup[] {

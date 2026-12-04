@@ -12,6 +12,7 @@ const files = [
   "e2e/organization-structure.spec.ts",
   "e2e/attendance-navigation.spec.ts",
   "e2e/official-duty.spec.ts",
+  "e2e/device-workspace.spec.ts",
   "e2e/leave-calendar.spec.ts",
   "e2e/movement-workflow.spec.ts",
   "e2e/self-service-workspace.spec.ts",

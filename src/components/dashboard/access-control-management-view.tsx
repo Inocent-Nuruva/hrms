@@ -394,6 +394,54 @@ function toPayload(fields: FieldConfig[], values: Record<string, string>) {
   return payload
 }
 
+export function DeviceDoorEditor({ deviceId, door, onClose, onSaved }: {
+  deviceId: string
+  door?: AdminRecord
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const fields = SECTION_FIELDS.doors
+  const [values, setValues] = React.useState(() => ({
+    ...(door ? buildEditState(fields, door, {}) : buildInitialState(fields)),
+    device_id: deviceId,
+  } as Record<string, string>))
+  const [error, setError] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+
+  async function save() {
+    const token = readStoredToken()
+    if (!token) { setError("Please sign in again."); return }
+    setBusy(true)
+    setError("")
+    try {
+      const original = door && buildEditState(fields, door, {})
+      const edited = fields.filter((field) => !original || values[field.key] !== original[field.key])
+      if (edited.length === 0) { onClose(); return }
+      const payload = toPayload(edited, values)
+      if (door) await updateAccessControlResourceById(token, "doors", String(door.id), payload, deviceId)
+      else await createAccessControlResource(token, "doors", payload)
+      onSaved()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save the door.")
+    } finally { setBusy(false) }
+  }
+
+  return <AppDrawer open busy={busy} onOpenChange={(open) => { if (!open && !busy) onClose() }}
+    title={door ? "Edit door" : "Add door"} footer={
+      <><FluentButton onClick={onClose} disabled={busy}>Cancel</FluentButton><FluentButton appearance="primary" disabled={busy} onClick={() => void save()}>Save door</FluentButton></>
+    }>
+    {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
+    <div className="grid gap-4 sm:grid-cols-2">
+      {fields.filter((field) => !["device_id", "branch_id", "sync_status"].includes(field.key)).map((field) =>
+        <label key={field.key} className="grid gap-1 text-sm">
+          {field.label}
+          <FieldInput field={field} value={values[field.key]} onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))} />
+        </label>
+      )}
+    </div>
+  </AppDrawer>
+}
+
 function prettifyLabel(value: string): string {
   return value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")

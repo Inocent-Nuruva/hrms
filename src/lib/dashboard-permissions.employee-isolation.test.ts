@@ -30,6 +30,16 @@ describe("employee-only management isolation", () => {
   it("retains management access for scoped HR users", () => {
     expect(canAccessDashboardRoute("/dashboard/employees/all", [...employee, "data_scope:company"], "admin")).toBe(true)
   })
+  it("gates unified activity approvals on the grants used by each review workflow", () => {
+    const approvals = "/dashboard/official-duty/approvals"
+    for (const read of ["attendance_business_trips:read", "attendance_processing:read", "field_visits:manager-read"]) {
+      expect(canAccessDashboardRoute(approvals, [read], "employee")).toBe(false)
+    }
+    expect(canAccessDashboardRoute(approvals, ["attendance_business_trips:read", "attendance_business_trips:approve"], "employee")).toBe(true)
+    expect(canAccessDashboardRoute(approvals, ["attendance_processing:read", "attendance_processing:execute"], "admin")).toBe(true)
+    expect(canAccessDashboardRoute(approvals, ["manager_team:read"], "employee")).toBe(true)
+    expect(canAccessDashboardRoute(approvals, ["field_visits:manager-read", "field_visits:manager-review"], "employee")).toBe(true)
+  })
 })
 
 
@@ -39,6 +49,7 @@ describe("seeded employee route catalog", () => {
     const common = new Set(["/dashboard/to-do", "/dashboard/forms-feedback", "/dashboard/attendance", "/dashboard/attendance/today", "/dashboard/attendance/punch-action", "/dashboard/attendance/attendance-history", "/dashboard/attendance/schedule-preview", "/dashboard/attendance/corrections", "/dashboard/attendance/work-from-home-requests", "/dashboard/operations/reports", "/dashboard/help", "/dashboard/settings"])
     const visible = Object.keys(DASHBOARD_ROUTE_PERMISSIONS).filter((route) => canAccessDashboardRoute(route, permissions, "employee"))
     common.add("/dashboard/official-duty")
+    common.add("/dashboard/official-duty/activities")
     expect(visible.filter((route) => !isSelfServiceDashboardRoute(route) && !common.has(route))).toEqual([])
     expect(canAccessDashboardRoute("/dashboard/operations/reports", permissions, "employee")).toBe(true)
     expect(canAccessDashboardRoute("/dashboard/operations/payroll", permissions, "employee")).toBe(false)

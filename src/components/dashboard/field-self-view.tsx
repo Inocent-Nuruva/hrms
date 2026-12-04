@@ -39,6 +39,8 @@ import {
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { DutyFieldTools } from "@/components/dashboard/official-duty-menus"
+import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/dashboard/employee-profile/profile-record-views"
 import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
 import {
   uploadMyFieldAttachment,
@@ -155,6 +157,7 @@ export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfT
   const [notice, setNotice] = React.useState<string | null>(null)
   const [detail, setDetail] = React.useState<AdminRecord | null>(null)
   const [route, setRoute] = React.useState<AdminRecord | null>(null)
+  const [recordView, setRecordView] = React.useState<ProfileRecordView>("list")
   const [range, setRange] = React.useState<"today" | "week" | "all">("today")
   const [weekOffset, setWeekOffset] = React.useState(0)
   const [followFilter, setFollowFilter] = React.useState<"active" | "overdue" | "today" | "upcoming" | "completed" | "all">("active")
@@ -615,7 +618,6 @@ export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfT
 
   return (
     <SelfServicePage
-      surface="plain"
       icon={Location20Regular}
       idPrefix="me-field"
       title={activeTab === "visits" ? "My Field Visits" : activeTab === "plans" ? "My Field Plans" : "My Field Follow-ups"}
@@ -637,6 +639,7 @@ export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfT
       }
       actions={
         <>
+        <DutyFieldTools showRequests />
         {activeTab === "visits" ? (
           <FluentButton
             appearance="primary"
@@ -695,11 +698,9 @@ export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfT
     >
       <div className="flex min-w-0 flex-col gap-4">
       {notice ? <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800 dark:bg-amber-950/20">{notice}</div> : null}
-      {activeTab === "visits" && attendanceToday ? <div className="rounded-lg border bg-card px-3 py-2 text-sm"><strong>Attendance today:</strong> {(() => { const flags = (attendanceToday.action_flags ?? attendanceToday.actionFlags) as AdminRecord | undefined; if (flags?.can_check_out === true || flags?.canCheckOut === true) return "A check-in is recorded or awaiting review."; if (flags?.can_check_in === true || flags?.canCheckIn === true) return "No attendance check-in recorded yet."; return readString(attendanceToday, ["attendance_status", "attendanceStatus", "status"], "See attendance for details.") })()} <Link className="text-primary underline" href="/dashboard/attendance/attendance-history">Open attendance</Link></div> : null}
+      {activeTab === "visits" && attendanceToday ? <div className="border-b border-border pb-3 text-sm"><strong>Attendance today:</strong> {(() => { const flags = (attendanceToday.action_flags ?? attendanceToday.actionFlags) as AdminRecord | undefined; if (flags?.can_check_out === true || flags?.canCheckOut === true) return "A check-in is recorded or awaiting review."; if (flags?.can_check_in === true || flags?.canCheckIn === true) return "No attendance check-in recorded yet."; return readString(attendanceToday, ["attendance_status", "attendanceStatus", "status"], "See attendance for details.") })()} <Link className="text-primary underline" href="/dashboard/attendance/attendance-history">Open attendance</Link></div> : null}
       {planFilter ? <Link className="text-sm text-primary underline" href={`/dashboard/official-duty/my-field/${activeTab}`}>Show all {activeTab}</Link> : null}
-      {activeTab === "visits" && !planFilter ? <div className="flex flex-wrap gap-2" aria-label="Visit date range">{(["today", "week", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setRange(item)} className={range === item ? primaryButtonClass : secondaryButtonClass}>{item === "week" ? "Next 7 days" : prettify(item)}</button>)}</div> : null}
-      {activeTab === "follow-ups" ? <div className="flex flex-wrap gap-2" aria-label="Follow-up filter">{(["active", "overdue", "today", "upcoming", "completed", "all"] as const).map((item) => <button key={item} type="button" onClick={() => setFollowFilter(item)} className={followFilter === item ? primaryButtonClass : secondaryButtonClass}>{prettify(item)}</button>)}</div> : null}
-      {activeTab === "plans" ? <section className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{weekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visits.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
+      {activeTab === "plans" ? <section className="min-w-0 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{weekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visits.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
 
       {error ? (
         <div role="alert" className="flex flex-col gap-3 rounded-lg border border-amber-300/70 bg-amber-50/70 px-3 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/20 sm:flex-row sm:items-center sm:justify-between">
@@ -721,8 +722,18 @@ export function FieldSelfView({ activeTab, planFilter }: { activeTab: FieldSelfT
           itemsPerPage={20}
           showExport={false}
           fluent
+          modern
+          compact
           sortIconOnly
-          frameClassName="!border-0 !bg-transparent !shadow-none"
+          layout={recordView === "cards" ? "cards" : "auto"}
+          toolbarActions={<ProfileRecordViewToggle view={recordView} onChange={setRecordView} label="Field records" />}
+          toolbarStart={activeTab === "visits" && !planFilter ? <FluentSelect ariaLabel="Visit date range" size="small"
+            className="sm:!w-40" value={range} onChange={(value) => setRange(value as typeof range)}
+            options={[{ value: "today", label: "Today" }, { value: "week", label: "Next 7 days" }, { value: "all", label: "All dates" }]} />
+            : activeTab === "follow-ups" ? <FluentSelect ariaLabel="Follow-up filter" size="small" className="sm:!w-40" value={followFilter}
+              onChange={(value) => setFollowFilter(value as typeof followFilter)}
+              options={["active", "overdue", "today", "upcoming", "completed", "all"].map((value) => ({ value, label: prettify(value) }))} /> : undefined}
+          frameClassName="rounded-none border-0 shadow-none"
           storageKey={`me-field-${activeTab}`}
         />
       </div>

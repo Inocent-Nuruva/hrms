@@ -13,10 +13,11 @@ import Link from "next/link"
 import { HistoryIcon, MapPinIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
-import { SearchToggleField } from "@/components/common/search-toggle-field"
+import { Button } from "@/components/ui/button"
+import { DutyFieldTools, DutyManageMenu } from "@/components/dashboard/official-duty-menus"
+import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/dashboard/employee-profile/profile-record-views"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
-  MetricTile,
   StatusChip,
   StatusStack,
   actionButtonClass,
@@ -30,7 +31,6 @@ import {
   readNumber,
   readString,
   rowId,
-  secondaryButtonClass,
   statusChartItems,
   textareaClass,
 } from "@/components/dashboard/talent-visuals"
@@ -39,7 +39,6 @@ import {
   PageShell,
   PageShellBody,
   PageShellHeader,
-  PageShellTabs,
 } from "@/components/dashboard/page-shell"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
@@ -171,6 +170,8 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
   const [form, setForm] = React.useState<Record<string, string>>({})
   const [saving, setSaving] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
+  const [recordView, setRecordView] = React.useState<ProfileRecordView>("list")
+  const [visitSection, setVisitSection] = React.useState("visits")
   const [setupKind, setSetupKind] = React.useState<"categories" | "policies" | "logs">("categories")
 
   const load = React.useCallback(async () => {
@@ -241,11 +242,12 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
     void load()
   }, [canAccess, load])
 
+  const matchesSearch = (row: AdminRecord) => !search || JSON.stringify(row).toLowerCase().includes(search.toLowerCase())
   const visitRows = visits.length > 0 ? visits : managerVisits
   const visible = (activeTab === "parties" ? parties : activeTab === "setup" ? (setupKind === "categories" ? categories : setupKind === "policies" ? policies : logs) : visitRows)
     .filter((row) => activeTab !== "visits" || !planFilter || String(row.visitPlanId ?? row.visit_plan_id) === planFilter)
-    .filter((row) => !search || JSON.stringify(row).toLowerCase().includes(search.toLowerCase()))
-  const visiblePlans = plans.filter((plan) => !planFilter || String(rowId(plan)) === planFilter)
+    .filter(matchesSearch)
+  const visiblePlans = plans.filter((plan) => !planFilter || String(rowId(plan)) === planFilter).filter(matchesSearch)
 
   const points = asRecordArray(mapRecord?.items ?? mapRecord?.points ?? mapRecord?.visits)
   const mapMarkers = points.map((point) => { const lat = point.latitude ?? point.lat ?? point.event_latitude; const lng = point.longitude ?? point.lng ?? point.lon ?? point.event_longitude; return { latitude: lat == null || lat === "" ? NaN : Number(lat), longitude: lng == null || lng === "" ? NaN : Number(lng), label: readString(point, ["event_event_type", "eventType", "event_type"], "Field visit") } }).filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude) && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180)
@@ -403,10 +405,37 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
 
   if (!canAccess) return null
 
+  const showsFieldTable = activeTab === "parties" || activeTab === "setup" ||
+    (activeTab === "visits" && !["calendar", "commercial"].includes(visitSection))
+  const fieldRecordsToolbar = (
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+      {activeTab === "setup" ? <FluentSelect ariaLabel="Configuration" className="sm:!w-48" size="small" value={setupKind}
+              onChange={(value) => { setSetupKind(value as typeof setupKind); setSearch("") }}
+              options={[{ value: "categories", label: "Categories" }, { value: "policies", label: "Policies" }, { value: "logs", label: "Location access logs" }]} />
+              : activeTab === "visits" ? <FluentSelect ariaLabel="Field records" className="sm:!w-48" size="small" value={visitSection}
+                onChange={(value) => { setVisitSection(value); setSearch("") }} options={[
+                  { value: "visits", label: "Visits" }, { value: "calendar", label: "Weekly calendar" },
+                  { value: "plans", label: "Visit plans" }, { value: "follow-ups", label: "Follow-ups" },
+                  { value: "corrections", label: "Checkout corrections" }, { value: "comparison", label: "Planned vs actual" },
+                  ...(commercialSummary ? [{ value: "commercial", label: "Commercial values" }] : []),
+                 ]} /> : null}
+      {showsFieldTable ? <Input aria-label="Search field records" placeholder="Search field records" className="w-full sm:w-48"
+        value={search} onChange={(event) => setSearch(event.target.value)} /> : null}
+    </div>
+  )
+  const fieldTableProps = {
+    fluent: true,
+    modern: true,
+    compact: true,
+    frameClassName: "rounded-none border-0 shadow-none",
+    toolbarStart: fieldRecordsToolbar,
+    toolbarActions: <ProfileRecordViewToggle view={recordView} onChange={setRecordView} label="Field records" />,
+    layout: recordView === "cards" ? "cards" as const : "auto" as const,
+  }
+
   return (
-    <PageShell surface="plain" className="overflow-hidden">
+    <PageShell className="overflow-hidden">
       <PageShellHeader
-        withTabs={activeTab === "setup"}
         icon={MapPinIcon}
         title={activeTab === "overview" ? "Visit operations" : activeTab === "visits" ? "Field visits" : activeTab === "map" ? "Visit map" : activeTab === "parties" ? "Field parties" : "Field setup"}
         description={
@@ -414,7 +443,7 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
             ? "Open visits, exceptions, and the parties your team is covering."
             : activeTab === "parties"
               ? "Customers, prospects, and other places visits attach to."
-              : "Review and operate on field activity you are allowed to see."
+              : undefined
         }
         stats={
           activeTab === "overview"
@@ -428,65 +457,60 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
         }
         actions={
           <>
-          <button type="button" className={secondaryButtonClass} onClick={() => void load()} disabled={loading}>
-            {loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />}
-            Refresh
-          </button>
+          <DutyFieldTools team showRequests />
+          <DutyManageMenu />
+          <Button variant="outline" size="sm" icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <RefreshCwIcon className="size-4" />} onClick={() => void load()} disabled={loading}>Refresh</Button>
           {activeTab === "parties" ? (
-            <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("party"); setForm({ party_type: "CUSTOMER" }); setCreateOpen(true) }}>
+            <Button onClick={() => { setCreateMode("party"); setForm({ party_type: "CUSTOMER" }); setCreateOpen(true) }}>
               <PlusIcon className="size-4" /> New party
-            </button>
+            </Button>
           ) : null}
           {activeTab === "visits" && canRequestDuty
-            ? <Link className={primaryButtonClass} href="/dashboard/official-duty/activities?type=FIELD_VISIT&new=1"><PlusIcon className="size-4" />New field visit request</Link>
-            : activeTab === "visits" && canReview ? <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</button> : null}
-          {activeTab === "setup" ? (
-            <button type="button" className={primaryButtonClass} onClick={() => { setCreateMode(setupKind === "policies" ? "policy" : "category"); setForm({}); setCreateOpen(true) }}>
+            ? <Link className={primaryButtonClass} href="/dashboard/official-duty/activities?type=FIELD_VISIT&view=team&new=1"><PlusIcon className="size-4" />New field visit request</Link>
+            : activeTab === "visits" && canReview ? <Button onClick={() => { setCreateMode("assign-visit"); setForm({ visit_type: "CUSTOMER_VISIT", request_id: globalThis.crypto?.randomUUID?.() ?? "" }); setFormError(null); setCreateOpen(true) }}><PlusIcon className="size-4" />Assign visit</Button> : null}
+          {activeTab === "setup" && setupKind !== "logs" ? (
+            <Button onClick={() => { setCreateMode(setupKind === "policies" ? "policy" : "category"); setForm({}); setCreateOpen(true) }}>
               <PlusIcon className="size-4" /> New
-            </button>
+            </Button>
           ) : null}
-          {activeTab === "setup" ? <button type="button" className={secondaryButtonClass} onClick={() => { setCreateMode("commercial-policy"); setForm({ default_currency: readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS"), supported_currencies: Array.isArray(commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) ? ((commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) as string[]).join(", ") : "TZS", allow_employee_opportunity_values: String(commercialPolicy?.allowEmployeeOpportunityValues ?? commercialPolicy?.allow_employee_opportunity_values ?? true) }); setCreateOpen(true) }}>Commercial policy</button> : null}
+          {activeTab === "setup" ? <Button variant="outline" size="sm" onClick={() => { setCreateMode("commercial-policy"); setForm({ default_currency: readString(commercialPolicy ?? {}, ["defaultCurrency", "default_currency"], "TZS"), supported_currencies: Array.isArray(commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) ? ((commercialPolicy?.supportedCurrencies ?? commercialPolicy?.supported_currencies) as string[]).join(", ") : "TZS", allow_employee_opportunity_values: String(commercialPolicy?.allowEmployeeOpportunityValues ?? commercialPolicy?.allow_employee_opportunity_values ?? true) }); setCreateOpen(true) }}>Commercial policy</Button> : null}
           </>
         }
       />
 
-      {activeTab === "setup" ? (
-        <PageShellTabs
-          tabs={(["categories", "policies", "logs"] as const).map((kind) => ({ id: kind, label: prettify(kind) }))}
-          active={setupKind}
-          onChange={setSetupKind}
-          ariaLabel="Field setup sections"
-          idPrefix="field-setup"
-        />
-      ) : null}
-
-      <PageShellBody className="space-y-4" idPrefix={activeTab === "setup" ? "field-setup" : undefined} tabId={activeTab === "setup" ? setupKind : undefined}>
+      <PageShellBody className="space-y-4">
+        {!showsFieldTable && activeTab === "visits" ? fieldRecordsToolbar : null}
       {activeTab === "overview" ? (
         <>
           {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
           <div className="flex flex-wrap items-end gap-3"><FormField label="From"><DateInput className={inputClass} value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></FormField><FormField label="To"><DateInput className={inputClass} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></FormField></div>
           {operationsReport ? <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricTile label="Planned visits" value={readNumber(operationsReport, ["planned"]) ?? 0} />
-              <MetricTile label="Unplanned visits" value={readNumber(operationsReport, ["unplanned"]) ?? 0} />
-              <MetricTile label="Overdue follow-ups" value={readNumber(operationsReport, ["overdue_follow_ups"]) ?? 0} />
-              <MetricTile label="Attendance issues" value={readNumber(operationsReport, ["attendance_failures"]) ?? 0} />
-            </div>
-            <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visit outcomes and coverage</h2><button type="button" className={secondaryButtonClass} onClick={() => downloadOperationsCsv(operationsReport)}>Download report</button></div><p className="text-sm">Average visit duration: {operationsReport.average_duration_minutes == null ? "-" : `${operationsReport.average_duration_minutes} min`}</p><p className="text-sm">{operationsReport.status_counts && typeof operationsReport.status_counts === "object" ? Object.entries(operationsReport.status_counts as Record<string, unknown>).map(([key, value]) => `${prettify(key)}: ${value}`).join(" · ") : "No visits in this period."}</p><p className="text-xs text-muted-foreground">Party coverage counts completed visits in the selected period, ordered by oldest visit; parties without a completed visit are excluded.</p>{asRecordArray(operationsReport.party_coverage).slice(0, 15).map((party) => <p key={rowId(party)} className="text-sm">{readString(party, ["name"], "Party")} — {readString(party, ["visits"], "0")} visits, last {formatDate(party.last_visit)}</p>)}</div>
+            <dl className="grid grid-cols-2 gap-4 border-b border-border py-4 lg:grid-cols-4">
+              {[
+                { label: "Planned visits", key: "planned" },
+                { label: "Unplanned visits", key: "unplanned" },
+                { label: "Overdue follow-ups", key: "overdue_follow_ups" },
+                { label: "Attendance issues", key: "attendance_failures" },
+              ].map(({ label, key }) => <div key={key}>
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{readNumber(operationsReport, [key]) ?? 0}</dd>
+              </div>)}
+            </dl>
+            <div className="grid gap-3 border-b border-border pb-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visit outcomes and coverage</h2><Button variant="outline" size="sm" onClick={() => downloadOperationsCsv(operationsReport)}>Download report</Button></div><p className="text-sm">Average visit duration: {operationsReport.average_duration_minutes == null ? "-" : `${operationsReport.average_duration_minutes} min`}</p><p className="text-sm">{operationsReport.status_counts && typeof operationsReport.status_counts === "object" ? Object.entries(operationsReport.status_counts as Record<string, unknown>).map(([key, value]) => `${prettify(key)}: ${value}`).join(" · ") : "No visits in this period."}</p><p className="text-xs text-muted-foreground">Party coverage counts completed visits in the selected period, ordered by oldest visit; parties without a completed visit are excluded.</p>{asRecordArray(operationsReport.party_coverage).slice(0, 15).map((party) => <p key={rowId(party)} className="text-sm">{readString(party, ["name"], "Party")} — {readString(party, ["visits"], "0")} visits, last {formatDate(party.last_visit)}</p>)}</div>
           </> : null}
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="border-b border-border pb-4">
             <h2 className="text-sm font-semibold">Visit mix</h2>
             <div className="mt-4"><StatusStack items={statusChartItems(visitRows)} /></div>
           </div>
         </>
       ) : null}
 
-      {activeTab === "visits" && commercialSummary ? <div className="grid gap-3 rounded-xl border border-border bg-card p-4"><h2 className="text-sm font-semibold">Commercial values by currency</h2><div className="grid gap-2 md:grid-cols-2">{[...asRecordArray(commercialSummary.sales_by_currency), ...asRecordArray(commercialSummary.premium_by_currency)].map((item, index) => <p key={`${readString(item, ["currency"], "")}-${index}`} className="text-xs">{readString(item, ["currency"], "TZS")}: {item.potential_value !== undefined ? `Potential ${readString(item, ["potential_value"], "0")} · validated actual ${readString(item, ["validated_actual_value"], "0")}` : `Premium ${readString(item, ["premium_value"], "0")}`}</p>)}</div><p className="text-xs text-muted-foreground">Stages: {asRecordArray(commercialSummary.opportunity_status_counts).map((item) => `${prettify(readString(item, ["status"], ""))} ${readString(item, ["opportunity_count"], "0")}`).join(" · ") || "No opportunities"}</p></div> : null}
+      {activeTab === "visits" && visitSection === "commercial" && commercialSummary ? <div className="grid gap-3 border-b border-border pb-4"><h2 className="text-sm font-semibold">Commercial values by currency</h2><div className="grid gap-2 md:grid-cols-2">{[...asRecordArray(commercialSummary.sales_by_currency), ...asRecordArray(commercialSummary.premium_by_currency)].map((item, index) => <p key={`${readString(item, ["currency"], "")}-${index}`} className="text-xs">{readString(item, ["currency"], "TZS")}: {item.potential_value !== undefined ? `Potential ${readString(item, ["potential_value"], "0")} · validated actual ${readString(item, ["validated_actual_value"], "0")}` : `Premium ${readString(item, ["premium_value"], "0")}`}</p>)}</div><p className="text-xs text-muted-foreground">Stages: {asRecordArray(commercialSummary.opportunity_status_counts).map((item) => `${prettify(readString(item, ["status"], ""))} ${readString(item, ["opportunity_count"], "0")}`).join(" · ") || "No opportunities"}</p></div> : null}
 
-      {activeTab === "visits" ? <section className="min-w-0 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Team weekly calendar</h2><div className="flex gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value - 1)}>Previous</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset(0)}>This week</button><button type="button" className={secondaryButtonClass} onClick={() => setWeekOffset((value) => value + 1)}>Next</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{fieldWeekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visitRows.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{employeeLabel(visit)} - {prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
+      {activeTab === "visits" && visitSection === "calendar" ? <section className="min-w-0 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Team weekly calendar</h2><div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => setWeekOffset((value) => value - 1)}>Previous</Button><Button variant="outline" size="sm" onClick={() => setWeekOffset(0)}>This week</Button><Button variant="outline" size="sm" onClick={() => setWeekOffset((value) => value + 1)}>Next</Button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{fieldWeekDates(weekOffset).map((day) => <div key={day.key} className="min-h-24 rounded-md border p-2"><p className="text-xs font-semibold">{day.label}</p>{visitRows.filter((visit) => String(visit.visitDate ?? visit.visit_date ?? "").slice(0, 10) === day.key).map((visit) => <button key={rowId(visit)} type="button" onClick={() => setDetail(visit)} className="mt-2 block w-full rounded bg-muted px-2 py-1 text-left text-xs"><span className="block font-medium">{readString(visit, ["visitName", "visit_name", "purpose"], "Visit")}</span><span>{employeeLabel(visit)} - {prettify(readString(visit, ["status"], ""))}</span></button>)}</div>)}</div></section> : null}
 
       {activeTab === "map" ? (
-        <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
+        <div className="grid gap-3 border-b border-border pb-4">
           {mapMarkers.length ? <AttendanceLocationMap center={mapMarkers[0]} markers={mapMarkers} height={380} /> : null}
           {points.length === 0 ? (
             <p className="text-sm text-muted-foreground">No mapped visits in the current window.</p>
@@ -501,11 +525,10 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
         </div>
       ) : activeTab !== "overview" ? (
         <div className="space-y-3">
-          <SearchToggleField value={search} onChange={setSearch} placeholder="Search" />
           {planFilter ? <Link className="text-sm text-primary underline" href="/dashboard/official-duty/field/visits">Show all field visits</Link> : null}
           {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-          <ResizableTable
-            title="Field records"
+          {activeTab !== "visits" || visitSection === "visits" ? <ResizableTable {...fieldTableProps}
+            title={activeTab === "parties" ? "Field parties" : activeTab === "setup" ? prettify(setupKind) : "Visits"}
             data={visible}
             columns={columns}
             loading={loading}
@@ -513,9 +536,9 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
             showExport={false}
             storageKey={`field-${activeTab}-${setupKind}`}
             onRowSelect={(_, row) => row && setDetail(row)}
-          />
-          {activeTab === "visits" && visiblePlans.length > 0 ? (
-            <ResizableTable title="Team visit plans" data={visiblePlans} columns={[
+          /> : null}
+          {activeTab === "visits" && visitSection === "plans" ? (
+            <ResizableTable {...fieldTableProps} title="Team visit plans" data={visiblePlans} columns={[
               { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
               { key: "date", label: "Date", render: (row) => formatDate(row.visitDate ?? row.visit_date) },
               { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "DRAFT")} /> },
@@ -523,8 +546,8 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
               { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "").toUpperCase() === "SUBMITTED" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("review"); setForm({ id: rowId(row), decision: "APPROVE", comments: "", kind: "plan" }); setCreateOpen(true) }}>Review</button> : null },
             ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-plans" onRowSelect={(_, row) => row && setDetail(row)} />
           ) : null}
-          {activeTab === "visits" ? (
-            <ResizableTable title="Team follow-ups" data={followUps} columns={[
+          {activeTab === "visits" && visitSection === "follow-ups" ? (
+            <ResizableTable {...fieldTableProps} title="Team follow-ups" data={followUps.filter(matchesSearch)} columns={[
               { key: "action", label: "Action", render: (row) => readString(row, ["action"], "-") },
               { key: "visit", label: "Visit", render: (row) => readString(row, ["visit_name", "visitName"], "-") },
               { key: "owner", label: "Owner", render: (row) => { const employee = employees.find((item) => rowId(item) === String(row.assignedToEmployeeId ?? row.assigned_to_employee_id)); return employee ? employeeLabel(employee) : readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], "-") } },
@@ -534,7 +557,7 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
               { key: "actions", label: "Actions", render: (row) => canReview && readString(row, ["status"], "") === "OPEN" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setForm({ id: rowId(row), employee_id: readString(row, ["assignedToEmployeeId", "assigned_to_employee_id"], ""), reason: "" }); setCreateMode("assign-follow-up"); setCreateOpen(true) }}>Assign</button> : null },
             ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-team-follow-ups" />
           ) : null}
-          {activeTab === "visits" && corrections.length ? <ResizableTable title="Checkout correction requests" data={corrections} columns={[
+          {activeTab === "visits" && visitSection === "corrections" ? <ResizableTable {...fieldTableProps} title="Checkout correction requests" data={corrections.filter(matchesSearch)} columns={[
             { key: "visit", label: "Visit", render: (row) => readString(row, ["fieldVisitId", "field_visit_id"], "-") },
             { key: "employee", label: "Employee", render: (row) => { const employee = employees.find((item) => rowId(item) === String(row.employeeId ?? row.employee_id)); return employee ? employeeLabel(employee) : readString(row, ["employeeId", "employee_id"], "-") } },
             { key: "time", label: "Requested checkout", render: (row) => row.requestedCheckoutAt || row.requested_checkout_at ? new Date(String(row.requestedCheckoutAt ?? row.requested_checkout_at)).toLocaleString() : "-" },
@@ -542,10 +565,10 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
             { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "PENDING")} /> },
             { key: "review", label: "Action", render: (row) => canReview && readString(row, ["status"], "") === "PENDING" ? <button type="button" className={actionButtonClass} onClick={(event) => { event.stopPropagation(); setCreateMode("correction-review"); setForm({ id: rowId(row), decision: "APPROVE", comments: "" }); setCreateOpen(true) }}>Review</button> : null },
           ]} loading={loading} itemsPerPage={20} showExport={false} storageKey="field-checkout-corrections" onRowSelect={(_, row) => row && setDetail(row)} /> : null}
-          {activeTab === "visits" && plannedVsActual.length > 0 ? (
-            <ResizableTable
+          {activeTab === "visits" && visitSection === "comparison" ? (
+            <ResizableTable {...fieldTableProps}
               title="Planned vs actual"
-              data={plannedVsActual}
+              data={plannedVsActual.filter(matchesSearch)}
               columns={[
                 { key: "employee", label: "Employee", render: (row) => employeeLabel(row) },
                 { key: "planned", label: "Planned", render: (row) => readString(row, ["planned", "plannedCount", "planned_count"], "—") },
@@ -577,8 +600,8 @@ export function FieldOperationsView({ activeTab, planFilter }: { activeTab: Fiel
         description="Save this field setup item."
         footer={
           <>
-            <button type="button" className={secondaryButtonClass} onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</button>
-            <button type="button" className={primaryButtonClass} onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</button>
+            <Button variant="outline" size="sm" onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={() => void onSave()} disabled={saving}>{saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : "Save"}</Button>
           </>
         }
       >
