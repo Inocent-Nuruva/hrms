@@ -1044,12 +1044,12 @@ export function AttendanceBusinessTripsView({
             ) : <Input id={`${requestFormId}-employee`} value={selectedEmployeeLabel} readOnly />}
           </FormField>
           <FormField label="Start date" htmlFor={`${requestFormId}-start-date`} required className={fieldVisit ? "sm:col-span-2" : undefined}>
-            <DateInput id={`${requestFormId}-start-date`} className="max-w-none" value={form.startDate} placeholder="Start date"
+            <DateInput id={`${requestFormId}-start-date`} aria-label="Start date" className="max-w-none" value={form.startDate} placeholder="Start date"
               onValueChange={(value) => setForm((current) => ({ ...current, startDate: value, ...(fieldVisit ? { endDate: value } : {}) }))} />
           </FormField>
           {!fieldVisit ? (
             <FormField label="End date" htmlFor={`${requestFormId}-end-date`} required error={form.startDate && form.endDate && form.endDate < form.startDate ? "End date must be on or after the start date." : undefined}>
-              <DateInput id={`${requestFormId}-end-date`} className="max-w-none" value={form.endDate} placeholder="End date" onValueChange={(value) => setForm((current) => ({ ...current, endDate: value }))} />
+              <DateInput id={`${requestFormId}-end-date`} aria-label="End date" className="max-w-none" value={form.endDate} placeholder="End date" onValueChange={(value) => setForm((current) => ({ ...current, endDate: value }))} />
             </FormField>
           ) : <>
             <FormField label="Visit start time" required>
