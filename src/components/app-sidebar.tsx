@@ -57,7 +57,6 @@ import {
 import { notificationAttentionIdsForRoute } from "@/lib/notification-attention"
 import { useNotifications } from "@/lib/notifications-store"
 import {
-  accessControlSectionTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
   insightsSectionTabGroups,
@@ -209,20 +208,9 @@ const adminData: SidebarData = {
         "/dashboard/users",
         "/dashboard/roles",
         "/dashboard/permissions",
-        "/dashboard/access-review",
       ],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
-      items: [
-        {
-          title: "Access Control workspace",
-          url: "/dashboard/access-control",
-          matchUrls: accessControlSectionTabGroups.flatMap((group) =>
-            group.items.map((item) => item.url).filter((url) => url !== "/dashboard/access-review"),
-          ),
-        },
-        { title: "Access review", url: "/dashboard/access-review" },
-      ],
     },
     {
       title: "Attendance",
@@ -514,13 +502,12 @@ const platformData: SidebarData = {
     {
       title: "Access Governance",
       url: "/dashboard/roles",
-      matchUrls: ["/dashboard/roles", "/dashboard/permissions", "/dashboard/access-review"],
+      matchUrls: ["/dashboard/roles", "/dashboard/permissions"],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
       items: [
         { title: "Roles", url: "/dashboard/roles" },
         { title: "Permissions", url: "/dashboard/permissions" },
-        { title: "Access review", url: "/dashboard/access-review" },
       ],
     },
     {
@@ -540,7 +527,6 @@ const platformSearchIndex: SearchItem[] = [
   { title: "Public policies", url: "/dashboard/settings/public-policies", section: "Platform", keywords: ["privacy policy", "terms", "publish"] },
   { title: "Access Governance / Roles", url: "/dashboard/roles", section: "Governance", keywords: ["access", "roles"] },
   { title: "Access Governance / Permissions", url: "/dashboard/permissions", section: "Governance", keywords: ["access", "permissions"] },
-  { title: "Access Governance / Access review", url: "/dashboard/access-review", section: "Governance", keywords: ["access", "review", "segregation", "conflicts", "who can"] },
   { title: "Notifications / Current notifications", url: "/dashboard/operations/notifications", section: "Notifications", keywords: ["inbox", "alerts", "read", "seen", "archive"] },
   { title: "Notifications / Mail / SMTP configuration", url: "/dashboard/smtp", section: "Notifications", keywords: ["smtp", "email", "mail"] },
   { title: "Notifications / SMS configuration", url: "/dashboard/sms", section: "Notifications", keywords: ["sms", "registry", "logs"] },
@@ -556,7 +542,6 @@ const adminSearchIndex = [
   { title: "Employees / Profile Changes", url: "/dashboard/employees/profile-change-requests", section: "Employees", keywords: ["employee", "profile", "change request"] },
   { title: "Employees / Offboarding", url: "/dashboard/employees/offboarding", section: "Employees", keywords: ["employee", "exit"] },
   { title: "Employees / Onboarding", url: "/dashboard/employees/onboarding", section: "Employees", keywords: ["employee", "workflow", "request", "approve"] },
-  { title: "Attendance / Biometric Access", url: "/dashboard/attendance/biometric-access", section: "Technical Access", keywords: ["employee", "device", "credential", "card", "fingerprint", "pin", "biometric"] },
   { title: "Attendance / Attendance Setup / Policies", url: "/dashboard/attendance/policies", section: "Attendance Setup", keywords: ["attendance", "policies"] },
   { title: "Attendance / Attendance Setup / Holiday Groups", url: "/dashboard/attendance/holiday-groups", section: "Attendance Setup", keywords: ["attendance", "holiday groups", "calendar"] },
   { title: "Attendance / Attendance Setup / Holidays", url: "/dashboard/attendance/holidays", section: "Attendance Setup", keywords: ["attendance", "holidays"] },
@@ -649,7 +634,6 @@ const adminSearchIndex = [
   { title: "Access Control / Roles", url: "/dashboard/roles", section: "Access Control", keywords: ["role", "access", "authorization"] },
   { title: "Access Control / Users", url: "/dashboard/users", section: "Access Control", keywords: ["users", "accounts", "members"] },
   { title: "Access Control / Permissions", url: "/dashboard/permissions", section: "Access Control", keywords: ["permission", "policy", "authorization"] },
-  { title: "Access Control / Access review", url: "/dashboard/access-review", section: "Access Control", keywords: ["access", "review", "conflicts", "who can"] },
   { title: "Settings", url: "/dashboard/settings", section: "General", keywords: ["preferences", "account"] },
   {
     title: "Settings / Default Avatars",

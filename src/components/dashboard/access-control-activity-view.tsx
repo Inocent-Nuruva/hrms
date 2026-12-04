@@ -56,6 +56,17 @@ type SectionConfig = {
 }
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
+const PAGE_SIZE = 20
+const DEVICE_CREDENTIAL_COLUMNS = [
+  "employee_no",
+  "employee_name",
+  "credential_type",
+  "card_no",
+  "fingerprint_id",
+  "credential_status",
+  "device_sync_status",
+  "last_synced_at",
+]
 
 const SECTION_ICONS: Record<AccessControlActivitySectionKey, React.ComponentType<{ className?: string }>> = {
   "access-credentials": KeyRoundIcon,
@@ -228,7 +239,8 @@ async function withCommandLogNames(rows: AdminRecord[], token: string) {
 }
 
 function resolveRowId(row: AdminRecord, fallbackIndex: number) {
-  return readStringFromRecord(row, ["id", "credential_id", "log_id"]) ?? String(fallbackIndex + 1)
+  const keys = ["id", "credential_id", "log_id"]
+  return readStringFromRecord(row, keys) ?? String(readNumberFromRecord(row, keys) ?? fallbackIndex + 1)
 }
 
 function formatDateTime(value: string) {
@@ -326,10 +338,12 @@ function AccessControlDetailContent({
   section,
   record,
   routes,
+  scoped,
 }: {
   section: AccessControlActivitySectionKey
   record: AdminRecord | null
   routes: AdminRecord | null
+  scoped: boolean
 }) {
   if (!record) {
     return <p className="text-sm text-muted-foreground">No details are available for this record.</p>
@@ -356,7 +370,11 @@ function AccessControlDetailContent({
                 Access credential
               </p>
               <p className="mt-1 text-xl font-semibold text-foreground">{employee}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{device}</p>
+              {scoped ? (
+                record.shared_across_devices === true && <p className="mt-1 text-sm text-muted-foreground">Shared credential</p>
+              ) : (
+                <p className="mt-1 text-sm text-muted-foreground">{device}</p>
+              )}
             </div>
             <div className="rounded-full border border-border bg-muted/40 px-3 py-1 text-sm font-medium text-foreground">
               {status}
@@ -368,8 +386,15 @@ function AccessControlDetailContent({
           <DetailField label="Employee no" value={stringifyValue(record.employee_no ?? record.employeeNo)} />
           <DetailField label="Card no" value={stringifyValue(record.card_no ?? record.cardNo)} />
           <DetailField label="Fingerprint id" value={stringifyValue(record.fingerprint_id ?? record.fingerprintId)} />
-          <DetailField label="Face template id" value={stringifyValue(record.face_template_id ?? record.faceTemplateId)} />
-          <DetailField label="Credential code" value={stringifyValue(record.credential_code ?? record.credentialCode)} />
+          <DetailField label="Face template id" value={stringifyValue(record.face_id ?? record.face_template_id ?? record.faceTemplateId)} />
+          {scoped ? (
+            <>
+              <DetailField label="Device sync status" value={stringifyValue(record.device_sync_status)} />
+              <DetailField label="Last synced" value={stringifyValue(record.last_synced_at)} />
+            </>
+          ) : (
+            <DetailField label="Credential code" value={stringifyValue(record.credential_code ?? record.credentialCode)} />
+          )}
           <DetailField label="Created" value={createdAt} />
           <DetailField label="Updated" value={updatedAt} />
         </div>
@@ -499,22 +524,28 @@ function AccessControlDetailContent({
 
 export function AccessControlActivityView({
   section,
+  deviceId,
 }: {
   section: string
+  deviceId?: number
   /** Kept for API compatibility; the section menu above the page names the module. */
   moduleTitle?: string
 }) {
   const actor = useDashboardActor()
   const leaveIfForbidden = useLeaveIfForbidden()
+  const scoped = deviceId !== undefined
   const activeSection = (
-    Object.keys(SECTION_CONFIG).includes(section) ? section : "access-credentials"
+    !scoped && Object.keys(SECTION_CONFIG).includes(section) ? section : "access-credentials"
   ) as AccessControlActivitySectionKey
   const config = SECTION_CONFIG[activeSection]
+  const title = scoped ? "Biometric Access" : config.title
   const sectionPath = `/dashboard/access-control/${activeSection}`
   const canAccess =
     actor.ready &&
-    canSeeDashboardPage(sectionPath, actor.permissionLabels, actor.accessMode)
-  useForbiddenRouteGuard(canAccess)
+    (scoped
+      ? canPerformPermission(actor.permissionLabels, "employee_access_credentials:read")
+      : canSeeDashboardPage(sectionPath, actor.permissionLabels, actor.accessMode))
+  useForbiddenRouteGuard(scoped || canAccess)
 
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(false)
@@ -526,6 +557,10 @@ export function AccessControlActivityView({
   const [statusFilter, setStatusFilter] = React.useState("")
   const [typeFilter, setTypeFilter] = React.useState("")
   const [directionFilter, setDirectionFilter] = React.useState("")
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState<number | null>(null)
+  const [totalPages, setTotalPages] = React.useState<number | null>(null)
+  const listRequest = React.useRef(0)
   const [detailOpen, setDetailOpen] = React.useState(false)
   const [detailLoading, setDetailLoading] = React.useState(false)
   const [detailError, setDetailError] = React.useState<string | null>(null)
@@ -542,8 +577,14 @@ export function AccessControlActivityView({
   const canManageCredentials =
     actor.ready &&
     canPerformPermission(actor.permissionLabels, "employee_access_credentials:update")
+  const canManageCredential = (row: AdminRecord) =>
+    canManageCredentials && (!scoped || (
+      readNumberFromRecord(row, ["device_id"]) === deviceId &&
+      row.shared_across_devices !== true
+    ))
 
   const loadRows = React.useCallback(async () => {
+    const request = ++listRequest.current
     const token = readStoredToken()
     if (!token) {
       setRows([])
@@ -553,18 +594,26 @@ export function AccessControlActivityView({
 
     setLoading(true)
     setError(null)
-    setMessage(null)
     try {
       if (activeSection === "access-credentials") {
         const result = await listAccessCredentials(token, {
-          page: 1,
-          limit: 100,
+          page: scoped ? page : 1,
+          limit: scoped ? PAGE_SIZE : 100,
+          device_id: deviceId,
           search: debouncedSearch.trim() || undefined,
           credential_status: statusFilter || undefined,
           credential_type: typeFilter || undefined,
           sort_order: "DESC",
         })
-        setRows(result.rows)
+        if (request !== listRequest.current) return
+        if (scoped) {
+          setTotal(result.total)
+          setTotalPages(result.totalPages)
+          setRows(result.rows.filter((row) => readNumberFromRecord(row, ["scoped_device_id", "device_id"]) === deviceId))
+          if (result.totalPages && page > result.totalPages) setPage(result.totalPages)
+        } else {
+          setRows(result.rows)
+        }
         return
       }
 
@@ -616,16 +665,15 @@ export function AccessControlActivityView({
       })
       setRows(await withCompanyNames(rowsWithDeviceNames, token))
     } catch (errorObject) {
-      if (leaveIfForbidden(errorObject)) {
-        setLoading(false)
-        return
-      }
+      if (request !== listRequest.current || (!scoped && leaveIfForbidden(errorObject))) return
       setRows([])
-      setError(errorObject instanceof Error ? errorObject.message : `Failed to load ${config.title.toLowerCase()}.`)
+      setTotal(null)
+      setTotalPages(null)
+      setError(errorObject instanceof Error ? errorObject.message : `Failed to load ${title.toLowerCase()}.`)
     } finally {
-      setLoading(false)
+      if (request === listRequest.current) setLoading(false)
     }
-  }, [activeSection, config.title, debouncedSearch, directionFilter, leaveIfForbidden, statusFilter, typeFilter])
+  }, [activeSection, debouncedSearch, deviceId, directionFilter, leaveIfForbidden, page, scoped, statusFilter, title, typeFilter])
 
   React.useEffect(() => {
     if (!canAccess) return
@@ -641,8 +689,8 @@ export function AccessControlActivityView({
   }, [activeSection, debouncedSearch, rows])
 
   const columns = React.useMemo(
-    () => resolveColumns(filteredRows, config.preferredColumns),
-    [config.preferredColumns, filteredRows]
+    () => scoped ? DEVICE_CREDENTIAL_COLUMNS : resolveColumns(filteredRows, config.preferredColumns),
+    [config.preferredColumns, filteredRows, scoped]
   )
 
   const openDetail = async (row: AdminRecord, index: number) => {
@@ -663,12 +711,15 @@ export function AccessControlActivityView({
     try {
       const detail =
         activeSection === "access-credentials"
-          ? await getAccessCredentialById(token, id)
+          ? await getAccessCredentialById(token, id, deviceId)
           : activeSection === "audit-logs"
             ? await getAccessAuditLogById(token, id)
             : activeSection === "device-command-logs"
               ? await getAccessDeviceCommandLogById(token, id)
               : await getHikvisionSyncLogById(token, id)
+      if (scoped && (!detail || readNumberFromRecord(detail, ["scoped_device_id", "device_id"]) !== deviceId)) {
+        throw new Error("This credential could not be loaded for the selected device.")
+      }
       const mergedDetail = detail ? { ...row, ...detail } : row
       const namedDetail = activeSection === "device-command-logs"
         ? (await withCommandLogNames([mergedDetail], token))[0]
@@ -678,7 +729,7 @@ export function AccessControlActivityView({
         : namedDetail
       setSelectedRecord(displayDetail)
 
-      if (activeSection === "access-credentials") {
+      if (activeSection === "access-credentials" && !scoped) {
         const routes = await getAccessCredentialDeviceActionRoutes(token, id)
         setSelectedRoutes(routes)
       }
@@ -718,6 +769,11 @@ export function AccessControlActivityView({
       return
     }
 
+    if (!canManageCredential(actionTarget)) {
+      setActionError("Manage this shared credential in the company credential inventory.")
+      return
+    }
+
     setActionLoading(true)
     setActionError(null)
     try {
@@ -727,7 +783,7 @@ export function AccessControlActivityView({
           source: "dashboard-access-control",
           note: "Backend lifecycle update only. Device sync remains explicit.",
         },
-      })
+      }, deviceId)
       setMessage(`${resolveCredentialActionLabel(actionKind)} completed.`)
       setActionOpen(false)
       await loadRows()
@@ -740,30 +796,32 @@ export function AccessControlActivityView({
 
   if (!canAccess) return null
 
-  return (
-    <PageShell className="overflow-hidden">
-      <PageShellHeader
-        title={config.title}
-        description={config.description}
-        icon={SECTION_ICONS[activeSection]}
-        stats={[
-          { label: "Records", value: rows.length },
-          ...(filteredRows.length !== rows.length ? [{ label: "Shown", value: filteredRows.length, tone: "info" as const }] : []),
-        ]}
-      />
+  const content = (
+    <>
+      {!scoped && (
+        <PageShellHeader
+          title={title}
+          description={config.description}
+          icon={SECTION_ICONS[activeSection]}
+          stats={[
+            { label: "Records", value: rows.length },
+            ...(filteredRows.length !== rows.length ? [{ label: "Shown", value: filteredRows.length, tone: "info" as const }] : []),
+          ]}
+        />
+      )}
       {error ? (
         <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-red-600 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25">{error}</p>
       ) : null}
 
       <ResizableTable
-        title={config.title}
+        title={scoped ? "Credential" : title}
         data={filteredRows}
         columns={[
           ...columns.map((column) => ({
             key: column,
             label: prettifyLabel(column),
             defaultWidth: 65,
-            sortable: true,
+            sortable: !scoped,
             render: (row: AdminRecord) => stringifyValue(row[column]),
           })),
           {
@@ -772,7 +830,7 @@ export function AccessControlActivityView({
             defaultWidth: activeSection === "access-credentials" && canManageCredentials ? 95 : 55,
             sortable: false,
             render: (row: AdminRecord) => (
-        <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+              <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
                 <button
                   type="button"
                   className="admin-table-icon-button"
@@ -781,7 +839,7 @@ export function AccessControlActivityView({
                 >
                   <Eye20Regular className="size-4 text-blue-600 dark:text-blue-400" />
                 </button>
-                {activeSection === "access-credentials" && canManageCredentials ? (
+                {activeSection === "access-credentials" && canManageCredential(row) ? (
                   <button
                     type="button"
                     className="admin-table-icon-button"
@@ -795,30 +853,41 @@ export function AccessControlActivityView({
             ),
           },
         ]}
-        itemsPerPage={20}
+        itemsPerPage={PAGE_SIZE}
+        showSort={!scoped}
+        page={scoped ? page : undefined}
+        totalPages={scoped ? totalPages : undefined}
+        totalItems={scoped ? total : undefined}
+        onPageChange={scoped ? setPage : undefined}
         loading={loading}
         showExport={false}
         enableColumnVisibility
         hiddenColumnKeys={activeSection === "hikvision-sync-logs" ? ["id", "company_id", "companyId"] : ["id"]}
-        storageKey={`access-control-${activeSection}`}
+        storageKey={scoped ? "device-biometric-access" : `access-control-${activeSection}`}
         className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
-        frameClassName="rounded-none border-0 shadow-none"
+        toolbarClassName={scoped ? undefined : "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"}
+        frameClassName={scoped ? "shadow-none" : "rounded-none border-0 shadow-none"}
         toolbarActions={
           <>
             <FluentSearchBox
               size="small"
               className="h-8 w-32 sm:w-44"
-              placeholder={`Search ${config.title.toLowerCase()}…`}
+              placeholder={scoped ? "Search credentials…" : `Search ${title.toLowerCase()}…`}
               value={search}
-              onChange={(_event, data) => setSearch(data.value)}
+              onChange={(_event, data) => {
+                setSearch(data.value)
+                setPage(1)
+              }}
             />
             {activeSection === "access-credentials" ? (
               <FluentSelect
                 ariaLabel="Filter credentials by type"
                 size="small"
                 value={typeFilter}
-                onChange={setTypeFilter}
+                onChange={(value) => {
+                  setTypeFilter(value)
+                  setPage(1)
+                }}
                 placeholder="All types"
                 options={[
                   { value: "", label: "All types" },
@@ -867,7 +936,10 @@ export function AccessControlActivityView({
               size={activeSection === "hikvision-sync-logs" ? "medium" : "small"}
               className={activeSection === "hikvision-sync-logs" ? "w-28 sm:w-32" : undefined}
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(value) => {
+                setStatusFilter(value)
+                setPage(1)
+              }}
               placeholder="All statuses"
               options={
                 activeSection === "access-credentials"
@@ -913,8 +985,8 @@ export function AccessControlActivityView({
         onOpenChange={setDetailOpen}
         size="lg"
         icon={<FileSearchIcon />}
-        title={`${config.title} details`}
-        description="Review the selected backend record in a readable field-by-field format."
+        title={scoped ? "Credential details" : `${title} details`}
+        description={scoped ? undefined : "Review the selected backend record in a readable field-by-field format."}
         footer={
           <button
             type="button"
@@ -936,6 +1008,7 @@ export function AccessControlActivityView({
             section={activeSection}
             record={selectedRecord}
             routes={selectedRoutes}
+            scoped={scoped}
           />
         )}
       </AppDrawer>
@@ -946,7 +1019,9 @@ export function AccessControlActivityView({
         size="sm"
         icon={<ShieldCheckmark20Regular />}
         title="Manage credential lifecycle"
-        description="Update the backend credential state first. Device enable, disable, or removal stays explicit in the device flows."
+        description={scoped
+          ? "Save the credential status and check the device synchronization result."
+          : "Update the backend credential state first. Device enable, disable, or removal stays explicit in the device flows."}
         busy={actionLoading}
         footer={
           <>
@@ -999,6 +1074,8 @@ export function AccessControlActivityView({
           </label>
         </div>
       </AppDrawer>
-    </PageShell>
+    </>
   )
+
+  return scoped ? content : <PageShell className="overflow-hidden">{content}</PageShell>
 }

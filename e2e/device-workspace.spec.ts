@@ -11,6 +11,7 @@ const permissions = [
   "access_groups:update",
   "employee_device_assignments:update",
   "employee_access_credentials:read",
+  "employee_access_credentials:update",
 ]
 
 async function installDeviceFixture(page: Page, grants: string[] = permissions) {
@@ -18,6 +19,25 @@ async function installDeviceFixture(page: Page, grants: string[] = permissions) 
   const requests: { path: string; method: string; query: URLSearchParams; body: unknown }[] = []
   let name = "Main Gate"
   let linked = false
+  const credential = {
+    id: 4,
+    device_id: 1,
+    employee_no: "100",
+    credential_type: "CARD",
+    credential_status: "ACTIVE",
+    card_no: "****0194",
+  }
+  const sharedCredential = {
+    id: 5,
+    device_id: null,
+    scoped_device_id: 1,
+    employee_no: "101",
+    credential_type: "FINGERPRINT",
+    credential_status: "ACTIVE",
+    fingerprint_id: "Slot 3",
+    shared_across_devices: true,
+    device_sync_status: "SYNCED",
+  }
   await page.route("**/api/**", async (route) => {
     const req = route.request()
     const url = new URL(req.url())
@@ -78,17 +98,24 @@ async function installDeviceFixture(page: Page, grants: string[] = permissions) 
           { id: 65, device_id: 2, door_id: 19, door_no: 99, hikvision_template_no: "10" },
         ],
       }
-    if (path === "/api/access-control/access-credentials" && url.searchParams.get("device_id") === "1") {
-      json = {
-        data: [
-          {
-            id: 4,
-            employee_no: "100",
-            credential_type: "CARD",
-            credential_status: "ACTIVE",
-            card_no: "****0194",
-          },
-        ],
+    if (url.searchParams.get("device_id") === "1") {
+      if (path === "/api/access-control/access-credentials") {
+        json = url.searchParams.get("page") === "2"
+          ? { data: [sharedCredential], meta: { total: 21, total_pages: 2 } }
+          : {
+              data: [
+                credential,
+                sharedCredential,
+                { ...credential, id: 99, device_id: 2, card_no: "****9999" },
+              ],
+              meta: { total: 21, total_pages: 2 },
+            }
+      }
+      if (path === "/api/access-control/access-credentials/4") json = { data: credential }
+      if (path === "/api/access-control/access-credentials/5") json = { data: sharedCredential }
+      if (path === "/api/access-control/access-credentials/4/disable" && method === "PATCH") {
+        credential.credential_status = "INACTIVE"
+        json = { data: credential }
       }
     }
     if (path === "/api/hikvision/devices/1/manage" && method === "POST") {
@@ -200,9 +227,10 @@ test("manages configuration, access, synchronization and history for one device"
 
   await page.getByRole("tab", { name: "Employees & credentials" }).click()
   await expect(page.getByText("Device Employee", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Credential inventory" }).click()
+  await page.getByRole("button", { name: "Biometric Access" }).click()
   await expect(page.getByText("****0194", { exact: true })).toBeVisible()
-  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Back to employees" }).click()
+  await expect(page.getByText("Device Employee", { exact: true })).toBeVisible()
   await page.getByRole("tab", { name: "Attendance", exact: true }).click()
   await expect(page.getByText("Attendance Employee", { exact: true })).toBeVisible()
   await page.getByRole("tab", { name: "Synchronization", exact: true }).click()
@@ -272,4 +300,41 @@ test("keeps a read-only device workspace usable on mobile", async ({ page }) => 
   await expect(page.getByRole("tab", { name: "Attendance", exact: true })).toHaveCount(0)
   expect(requests.some((request) => request.path.startsWith("/api/hikvision/"))).toBe(false)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test("moves legacy Biometric Access bookmarks into the device workspace", async ({ page }) => {
+  const requests = await installDeviceFixture(page)
+  await page.goto("/dashboard/attendance/biometric-access")
+  await expect(page).toHaveURL(/\/access-control\/devices$/)
+
+  await page.goto("/dashboard/attendance/biometric-access?device_id=1")
+  await expect(page).toHaveURL(/\/access-control\/devices\/1\?tab=biometric-access$/)
+  await expect(page.getByRole("heading", { name: "Biometric Access" })).toBeVisible()
+  await expect(page.getByText("****9999", { exact: true })).toHaveCount(0)
+  const card = page.getByRole("row").filter({ hasText: "****0194" })
+  const fingerprint = page.getByRole("row").filter({ hasText: "Slot 3" })
+  await expect(fingerprint).toBeVisible()
+  await expect(fingerprint.getByRole("button", { name: "Manage credential status" })).toHaveCount(0)
+
+  await fingerprint.getByRole("button", { name: "View details" }).click()
+  const details = page.getByRole("dialog", { name: "Credential details" })
+  await expect(details.getByText("Shared credential")).toBeVisible()
+  await expect(details.getByText("SYNCED", { exact: true })).toBeVisible()
+  expect(requests.find((request) => request.path.endsWith("/access-credentials/5"))?.query.get("device_id")).toBe("1")
+  await page.keyboard.press("Escape")
+
+  await card.getByRole("button", { name: "Manage credential status" }).click()
+  const action = page.getByRole("dialog", { name: "Manage credential lifecycle" })
+  await action.getByRole("button", { name: "Disable", exact: true }).click()
+  await expect(card.getByText("INACTIVE", { exact: true })).toBeVisible()
+  expect(requests.find((request) => request.method === "PATCH" && request.path.endsWith("/4/disable"))?.query.get("device_id")).toBe("1")
+
+  await page.getByRole("button", { name: "Next", exact: true }).click()
+  await expect(fingerprint).toBeVisible()
+  await expect(card).toHaveCount(0)
+  expect(requests.some((request) =>
+    request.path.endsWith("/access-credentials") &&
+    request.query.get("device_id") === "1" &&
+    request.query.get("page") === "2",
+  )).toBe(true)
 })

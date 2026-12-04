@@ -11,7 +11,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { DeviceConfigurationDrawer } from "./attendance-management-view";
-import { DeviceCredentialInventory, EmployeeDeviceCards } from "./device-credentials";
+import { AccessControlActivityView } from "./access-control-activity-view";
+import { EmployeeDeviceCards } from "./device-credentials";
 import { DeviceAccessSettings } from "./device-access-settings";
 import { DeviceActivity, DeviceAttendanceRecords, DeviceReconciliationOperations } from "./device-activity";
 import {
@@ -954,7 +955,13 @@ function CredentialTypePicker({
   );
 }
 
-export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
+export function AttendanceDeviceDetailView({
+  deviceId,
+  showBiometricAccess = false,
+}: {
+  deviceId: string;
+  showBiometricAccess?: boolean;
+}) {
   const actor = useDashboardActor();
   const router = useRouter();
   const allows = (permission: string) => actor.ready && canPerformPermission(actor.permissionLabels, permission);
@@ -963,7 +970,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const [attendanceSyncing, setAttendanceSyncing] = React.useState(false);
   const [restartSupported, setRestartSupported] = React.useState<boolean | null>(null);
   const [restartBusy, setRestartBusy] = React.useState(false);
-  const [activeTab, setActiveTab] = React.useState<DeviceTabKey>("details");
+  const [activeTab, setActiveTab] = React.useState<DeviceTabKey>(showBiometricAccess ? "employees" : "details");
   const [device, setDevice] = React.useState<AdminRecord | null>(null);
   const [identityReview, setIdentityReview] = React.useState<AttendanceDeviceIdentityReview | null>(null);
   const [identityReviewLoading, setIdentityReviewLoading] = React.useState(false);
@@ -1086,7 +1093,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     React.useState<CredentialAlertState | null>(null);
   const [removingEmployeeId, setRemovingEmployeeId] = React.useState<number | null>(null);
   const [resyncingEmployeeId, setResyncingEmployeeId] = React.useState<number | null>(null);
-  const [showCredentialInventory, setShowCredentialInventory] = React.useState(false);
+  const [showCredentialInventory, setShowCredentialInventory] = React.useState(showBiometricAccess);
 
   const [syncingId, setSyncingId] = React.useState("");
   const [syncingResourceKey, setSyncingResourceKey] = React.useState("");
@@ -3214,9 +3221,23 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           </div>
         )}
 
-        {activeTab === "employees" ? (
+        {activeTab === "employees" && showCredentialInventory && allows("employee_access_credentials:read") ? (
+          <div className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Biometric Access</h2>
+              <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(false)}>
+                Back to employees
+              </Button>
+            </div>
+            <AccessControlActivityView section="access-credentials" deviceId={Number(deviceId)} />
+          </div>
+        ) : activeTab === "employees" ? (
           <div className="space-y-3">
-            {allows("employee_access_credentials:read") && <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>Credential inventory</Button>}
+            {allows("employee_access_credentials:read") && (
+              <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>
+                Biometric Access
+              </Button>
+            )}
             {canSync && isHikvision && (
               <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-3">
@@ -4053,10 +4074,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             )}
           </div>
       </AppDrawer>
-
-      {device && showCredentialInventory && allows("employee_access_credentials:read") && <AppDrawer open onOpenChange={setShowCredentialInventory} title="Device credentials">
-        <DeviceCredentialInventory deviceId={deviceId} />
-      </AppDrawer>}
 
       <AppDrawer
         open={manageCredentialsOpen && Boolean(device) && supportsLiveOperations && canManageDeviceCredentials}

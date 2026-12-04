@@ -1,52 +1,17 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import {
   deleteEmployeeDeviceCard,
   deleteEmployeeDevicePassword,
-  listAccessCredentials,
   listEmployeeDeviceCards,
   syncEmployeeDeviceCard,
   type AdminRecord,
 } from "@/lib/admin-api"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { deviceRecordText } from "./device-activity"
-import { DEVICE_RECORD_PAGE_SIZE, DeviceRecordTable, useDeviceRecords } from "./device-record-table"
-
-export function DeviceCredentialInventory({ deviceId }: { deviceId: string }) {
-  const load = useCallback(
-    (token: string, page: number) =>
-      listAccessCredentials(token, {
-        page,
-        limit: DEVICE_RECORD_PAGE_SIZE,
-        device_id: Number(deviceId),
-      }),
-    [deviceId],
-  )
-  const records = useDeviceRecords(load)
-  return (
-    <DeviceRecordTable
-      label="Device credentials"
-      records={records}
-      rowKey={(row) => String(row.id)}
-      columns={[
-        { label: "Employee number", render: (row) => deviceRecordText(row, "employee_no") },
-        { label: "Type", render: (row) => deviceRecordText(row, "credential_type") },
-        {
-          label: "Card or fingerprint slot",
-          render: (row) => deviceRecordText(row, "card_no", "fingerprint_id"),
-        },
-        { label: "Status", render: (row) => deviceRecordText(row, "credential_status") },
-        {
-          label: "Synchronization",
-          render: (row) => deviceRecordText(row, "sync_status", "device_sync_status"),
-        },
-      ]}
-    />
-  )
-}
 
 export function EmployeeDeviceCards({
   deviceId,

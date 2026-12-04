@@ -91,15 +91,6 @@ export const toDoQueues: DashboardSectionTab[] = [
 
 export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "Biometric Access",
-    items: [
-      {
-        title: "Biometric Access",
-        url: "/dashboard/attendance/biometric-access",
-      },
-    ],
-  },
-  {
     title: "Attendance Operations",
     items: [
       {
@@ -606,7 +597,6 @@ const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
 const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
   { title: "Roles", url: "/dashboard/roles" },
   { title: "Permissions", url: "/dashboard/permissions" },
-  { title: "Access review", url: "/dashboard/access-review" },
 ];
 
 export const accessControlDeviceSectionTabGroups: DashboardSectionTabGroup[] = [

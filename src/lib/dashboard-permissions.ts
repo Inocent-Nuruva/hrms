@@ -649,7 +649,6 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/users",
   "/dashboard/roles",
   "/dashboard/permissions",
-  "/dashboard/access-review",
 ]
 
 const DASHBOARD_ROUTE_SHELLS: Record<string, DashboardAccessMode | null> = {
@@ -891,13 +890,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
     permissions: ["work_activities:manager-read", "work_activities:manager-review"],
     mode: "any",
   },
-  "/dashboard/attendance/biometric-access": {
-    permissions: [
-      "employee_access_credentials:read",
-      "attendance_devices:update",
-    ],
-    mode: "any",
-  },
   "/dashboard/attendance/settings": "attendance_policies:read",
   "/dashboard/attendance/policies": "attendance_policies:read",
   "/dashboard/attendance/devices": "attendance_devices:read",
@@ -1103,7 +1095,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/access-control/permissions": "permissions:read",
   "/dashboard/roles": "roles:read",
   "/dashboard/permissions": "permissions:read",
-  "/dashboard/access-review": "access_review:read",
   "/dashboard/settings": null,
   "/dashboard/settings/banks": "employees:update",
   "/dashboard/settings/public-policies": "companies:update",

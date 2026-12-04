@@ -7593,9 +7593,11 @@ export async function listAccessCredentials(
 export async function getAccessCredentialById(
   token: string,
   id: string | number,
+  deviceId?: number,
 ) {
+  const query = buildRecordQuery({ device_id: deviceId });
   const payload = await adminRequest<unknown>(
-    `/api/access-control/access-credentials/${id}`,
+    `/api/access-control/access-credentials/${id}${query}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -7619,9 +7621,11 @@ export async function updateAccessCredentialStatus(
   id: string | number,
   action: "block" | "disable" | "enable" | "lost" | "revoke",
   data: AdminRecord = {},
+  deviceId?: number,
 ) {
+  const query = buildRecordQuery({ device_id: deviceId });
   return adminRequest<unknown>(
-    `/api/access-control/access-credentials/${id}/${action}`,
+    `/api/access-control/access-credentials/${id}/${action}${query}`,
     {
       method: "PATCH",
       token,
@@ -16204,48 +16208,12 @@ export type AccessGrant = {
   departmentIds: number[] | null
 }
 
-export type AccessReviewRow = {
-  membership_id: number
-  user_id: number
-  name: string
-  email: string
-  employee_id: number | null
-  employee_no: string | null
-  via: "role" | "direct"
-  role: string | null
-  role_display_name: string | null
-  scope_type: RoleAssignmentScopeType | null
-  scope_ids: number[] | null
-  valid_from: string | null
-  valid_to: string | null
-  reaches_employee?: boolean
-}
-
 export type RoleConflictRow = {
   membership_id: number
   name: string
   email: string
   roles: string[]
   conflicts: Array<{ rule: string; severity: "blocking" | "warning"; roles: string[]; message: string }>
-}
-
-/** Who can perform `permission` (optionally on one employee), through which role and reach. */
-export async function getAccessReviewWhoCan(
-  token: string,
-  permission: string,
-  employeeId?: number | null,
-) {
-  const query = new URLSearchParams({ permission })
-  if (employeeId) query.set("employee_id", String(employeeId))
-  return adminRequest<{ permission: string; employee_id: number | null; rows: AccessReviewRow[] }>(
-    `/api/access-review/who-can?${query.toString()}`,
-    { token },
-  )
-}
-
-/** Members whose current roles break segregation of duties. */
-export async function getAccessReviewConflicts(token: string) {
-  return adminRequest<{ rows: RoleConflictRow[] }>(`/api/access-review/conflicts`, { token })
 }
 
 export async function assignRoleToCurrentCompanyUser(

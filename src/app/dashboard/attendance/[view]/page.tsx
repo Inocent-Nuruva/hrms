@@ -4,7 +4,6 @@ import { AttendanceActivityClient } from "@/components/dashboard/attendance-acti
 import { AttendanceManagementClient } from "@/components/dashboard/attendance-management-client"
 import { HrAttendanceCorrectionApprovalsView } from "@/components/dashboard/hr-attendance-correction-approvals-view"
 import { ScheduleManagementClient } from "@/components/dashboard/schedule-management-client"
-import { AccessControlActivityClient } from "@/components/dashboard/access-control-activity-client"
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
 import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
@@ -50,7 +49,6 @@ const ALLOWED_VIEWS = new Set([
   "timetable-rotation-rules",
   "employee-timetables",
   "work-from-home-requests",
-  "biometric-access",
   "exemptions",
 ])
 
@@ -95,7 +93,7 @@ interface AttendanceViewPageProps {
   params: Promise<{
     view: string
   }>
-  searchParams?: Promise<{ tab?: string }>
+  searchParams?: Promise<{ tab?: string; device_id?: string | string[] }>
 }
 
 export default async function AttendanceViewPage({ params, searchParams }: AttendanceViewPageProps) {
@@ -105,6 +103,16 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
 
   if (ACCESS_CONTROL_ATTENDANCE_VIEWS.has(normalized)) {
     redirect(`/dashboard/access-control/${normalized}`)
+  }
+
+  if (normalized === "biometric-access") {
+    const devicesPath = "/dashboard/access-control/devices"
+    const deviceId = sp.device_id
+    redirect(
+      typeof deviceId === "string" && /^[1-9]\d*$/.test(deviceId) && Number.isSafeInteger(Number(deviceId))
+        ? `${devicesPath}/${deviceId}?tab=biometric-access`
+        : devicesPath,
+    )
   }
 
   // Business trips live under Leave Management now.
@@ -145,10 +153,6 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
 
   if (normalized === "exemptions") {
     return <AttendanceExemptionsClient />
-  }
-
-  if (normalized === "biometric-access") {
-    return <AccessControlActivityClient section="access-credentials" moduleTitle="Technical Access" />
   }
 
   if (SCHEDULE_ATTENDANCE_VIEWS.has(normalized)) {
