@@ -13,10 +13,12 @@ import { ProfileRecordViewToggle, type ProfileRecordView } from "@/components/da
 import { DutyFieldTools, DutyManageMenu } from "@/components/dashboard/official-duty-menus"
 import { StatusChip } from "@/components/dashboard/talent-visuals"
 import { Button } from "@/components/ui/button"
+import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
   approveAttendanceBusinessTrip,
@@ -389,6 +391,7 @@ export function AttendanceBusinessTripsView({
   const defaultType = requestTypes.some((type) => type.value === form.activityType)
     ? form.activityType
     : requestTypes[0]?.value ?? "BUSINESS_TRIP"
+  const requestFormId = React.useId()
 
   const employeeOptions = React.useMemo(() => buildEmployeeOptions(employees), [employees])
   const employeeLabels = React.useMemo(() => new Map(employeeOptions.map(({ id, label }) => [id, label])), [employeeOptions])
@@ -999,29 +1002,54 @@ export function AttendanceBusinessTripsView({
             <Button variant="outline" onClick={() => void handleSave(false)} disabled={!canContinueWho || !canContinueWhen || saving}>Save draft</Button>
           ) : null}
           <Button onClick={() => void handleSave(editingTripId ? form.submit : true)} disabled={!canContinueWho || !canContinueWhen || saving}>
-            {saving ? "Saving?" : editingTripId ? "Save changes" : "Submit request"}
+            {saving ? "Saving…" : editingTripId ? "Save changes" : "Submit request"}
           </Button>
         </>}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FluentSelect label="Activity type" value={defaultType} disabled={Boolean(editingTripId) || saving}
-            options={requestTypes}
-            onChange={(next) => setForm((current) => ({
-              ...current, activityType: activityType(next),
-              endDate: next === "FIELD_VISIT" ? current.startDate : current.endDate,
-            }))} />
-          {canAssignDuty && !workFromHome ? (
-            <FluentSelect label="Employee" value={form.employeeId == null ? "" : String(form.employeeId)}
-              options={employeeSelectOptions} placeholder="Select employee" disabled={saving}
-              onChange={(next) => setForm((current) => ({ ...current, employeeId: next ? Number(next) : null }))} />
-          ) : <div className="space-y-1.5"><p className="text-xs font-medium">Employee</p><p className="text-sm">{selectedEmployeeLabel}</p></div>}
-          <FormField label="Start date" required>
-            <DatePickerPresets value={form.startDate} placeholder="Start date"
-              onChange={(value) => setForm((current) => ({ ...current, startDate: value, ...(fieldVisit ? { endDate: value } : {}) }))} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <FormField label="Activity type" htmlFor={`${requestFormId}-type`} required>
+            <Select
+              value={defaultType}
+              disabled={Boolean(editingTripId) || saving}
+              required
+              onValueChange={(next) => setForm((current) => ({
+                ...current,
+                activityType: activityType(next),
+                endDate: next === "FIELD_VISIT" ? current.startDate : current.endDate,
+              }))}
+            >
+              <SelectTrigger id={`${requestFormId}-type`} aria-label="Activity type" className="w-full" controlClassName="border border-solid">
+                <SelectValue placeholder="Select activity type" />
+              </SelectTrigger>
+              <SelectContent>
+                {requestTypes.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormField>
+          <FormField label="Employee" htmlFor={`${requestFormId}-employee`} required={canAssignDuty && !workFromHome}>
+            {canAssignDuty && !workFromHome ? (
+              <Select
+                value={form.employeeId == null ? "" : String(form.employeeId)}
+                disabled={saving}
+                required
+                onValueChange={(next) => setForm((current) => ({ ...current, employeeId: next ? Number(next) : null }))}
+              >
+                <SelectTrigger id={`${requestFormId}-employee`} aria-label="Employee" className="w-full" controlClassName="border border-solid">
+                  <SelectValue placeholder="Select employee" />
+                </SelectTrigger>
+                <SelectContent>
+                  {employeeSelectOptions.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            ) : <Input id={`${requestFormId}-employee`} value={selectedEmployeeLabel} readOnly />}
+          </FormField>
+          <FormField label="Start date" htmlFor={`${requestFormId}-start-date`} required className={fieldVisit ? "sm:col-span-2" : undefined}>
+            <DateInput id={`${requestFormId}-start-date`} className="max-w-none" value={form.startDate} placeholder="Start date"
+              onValueChange={(value) => setForm((current) => ({ ...current, startDate: value, ...(fieldVisit ? { endDate: value } : {}) }))} />
           </FormField>
           {!fieldVisit ? (
-            <FormField label="End date" required error={form.startDate && form.endDate && form.endDate < form.startDate ? "End date must be on or after the start date." : undefined}>
-              <DatePickerPresets value={form.endDate} placeholder="End date" onChange={(value) => setForm((current) => ({ ...current, endDate: value }))} />
+            <FormField label="End date" htmlFor={`${requestFormId}-end-date`} required error={form.startDate && form.endDate && form.endDate < form.startDate ? "End date must be on or after the start date." : undefined}>
+              <DateInput id={`${requestFormId}-end-date`} className="max-w-none" value={form.endDate} placeholder="End date" onValueChange={(value) => setForm((current) => ({ ...current, endDate: value }))} />
             </FormField>
           ) : <>
             <FormField label="Visit start time" required>
