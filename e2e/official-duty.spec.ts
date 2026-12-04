@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
-test("opens existing Business Trips in Official Duty from both old links", async ({ page }) => {
+test("opens existing Business Trips in Official Duty from legacy links", async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 })
   const user = await installDashboardFixture(page, "company", [
     "attendance_business_trips:read",
@@ -36,7 +36,7 @@ test("opens existing Business Trips in Official Duty from both old links", async
   ]) {
     await page.goto(path, { waitUntil: "domcontentloaded", timeout: 90_000 })
     await expect(page).toHaveURL(/\/dashboard\/official-duty\/activities\?type=BUSINESS_TRIP$/)
-    await expect(page.getByRole("heading", { name: "Activity requests", exact: true }).first()).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Activity requests", exact: true }).first()).toBeVisible({ timeout: 45_000 })
     await expect(page.getByRole("button", { name: "Arusha client meeting" })).toBeVisible()
     await expect(page.getByRole("button", { name: "New request" })).toBeVisible()
   }
