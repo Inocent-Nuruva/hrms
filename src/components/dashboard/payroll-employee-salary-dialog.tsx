@@ -22,34 +22,34 @@ import { formatAdminValue } from "@/components/dashboard/admin-view-shared";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import {
   assignEmployeePayrollSalary,
+  assignablePayrollSalaryStructures,
   approveEmployeePayrollSalary,
+  describeStructureLineDefault,
+  fetchPayrollSalaryStructure,
   getEmployeePayrollSalary,
-  getPayrollSalaryStructure,
+  isOverridableStructureLine,
   listEligibleSalaryApprovers,
+  PAYROLL_SETUP_STRUCTURES_HREF,
+  previewPayrollSalaryStructure,
+  structureLineOverrideValue,
   type AdminRecord,
+  type PayrollSalaryBreakdown,
+  type PayrollSalaryStructureDetail,
+  type PayrollSalaryStructurePreview,
+  type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 
 const WARNING_LABELS: Record<string, string> = {
   NO_COMPENSATION:
-    "No active compensation. This employee is skipped by payroll runs until a salary is assigned.",
+    "No active compensation. Assign a starting salary so payroll can pay this employee.",
   NO_SALARY_STRUCTURE:
-    "Compensation has no salary structure, so only base salary and payroll inputs are paid.",
+    "Compensation has no salary structure, so only the base salary is known.",
   SALARY_STRUCTURE_NOT_EFFECTIVE:
-    "The assigned structure has no active version on this date. Only base salary will be paid.",
+    "The assigned structure has no approved version effective on this date.",
   CURRENCY_MISMATCH:
     "Compensation currency differs from the structure currency.",
-};
-
-const SKIP_LABELS: Record<string, string> = {
-  BASE_SALARY_FROM_COMPENSATION: "Paid from base salary",
-  EXCLUDED_BY_EMPLOYEE_OVERRIDE: "Excluded for this employee",
-  REPLACED_BY_PAYROLL_INPUT: "Replaced by payroll input",
-  COMPONENT_INACTIVE: "Component inactive",
-  NON_RECURRING_COMPONENT: "Not a recurring component",
-  INFORMATIONAL_COMPONENT: "Informational only",
-  ZERO_AMOUNT: "Zero amount",
 };
 
 type OverrideDraft = {
@@ -102,6 +102,20 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function basicRange(structure: PayrollSalaryStructureSummary) {
+  const format = (value: string | null) =>
+    value === null || value === undefined || value === ""
+      ? null
+      : Number(value).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+  const min = format(structure.minimumBasic);
+  const max = format(structure.maximumBasic);
+  if (!min && !max) return "no limit";
+  return `${min ?? "0.00"} – ${max ?? "no maximum"} ${structure.currency}`;
+}
+
 export function PayrollEmployeeSalaryDialog({
   open,
   onOpenChange,
@@ -118,7 +132,8 @@ export function PayrollEmployeeSalaryDialog({
   onOpenChange: (open: boolean) => void;
   employeeId: string;
   employeeLabel: string;
-  structures: AdminRecord[];
+  /** Salary structures (all versions); only ACTIVE ones can be assigned. */
+  structures: PayrollSalaryStructureSummary[];
   canEdit: boolean;
   canStartRevision?: boolean;
   canApprove?: boolean;
@@ -131,7 +146,11 @@ export function PayrollEmployeeSalaryDialog({
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [structureCode, setStructureCode] = React.useState("");
-  const [structureLines, setStructureLines] = React.useState<AdminRecord[]>([]);
+  const [structureDetail, setStructureDetail] =
+    React.useState<PayrollSalaryStructureDetail | null>(null);
+  const [preview, setPreview] =
+    React.useState<PayrollSalaryStructurePreview | null>(null);
+  const [previewing, setPreviewing] = React.useState(false);
   const [baseSalary, setBaseSalary] = React.useState("");
   const [effectiveFrom, setEffectiveFrom] = React.useState(today());
   const [justification, setJustification] = React.useState("");
@@ -164,23 +183,15 @@ export function PayrollEmployeeSalaryDialog({
     return () => window.removeEventListener("beforeunload", warn);
   }, [open, dirty]);
 
-  // One entry per code: the newest active version.
-  const activeStructures = React.useMemo(() => {
-    const byCode = new Map<string, AdminRecord>();
-    for (const row of structures) {
-      if (str(row, "status").toUpperCase() !== "ACTIVE") continue;
-      const code = str(row, "code");
-      const existing = byCode.get(code);
-      if (
-        !existing ||
-        Number(str(row, "versionNumber", "version_number")) >
-          Number(str(existing, "versionNumber", "version_number"))
-      ) {
-        byCode.set(code, row);
-      }
-    }
-    return [...byCode.values()];
-  }, [structures]);
+  // One entry per code: the newest approved (ACTIVE) version.
+  const activeStructures = React.useMemo(
+    () => assignablePayrollSalaryStructures(structures),
+    [structures],
+  );
+  const overridableLines = React.useMemo(
+    () => (structureDetail?.lines ?? []).filter(isOverridableStructureLine),
+    [structureDetail],
+  );
 
   const load = React.useCallback(async () => {
     const token = readStoredSessionTokens().accessToken.trim();
@@ -209,7 +220,8 @@ export function PayrollEmployeeSalaryDialog({
     if (!open) return;
     setDirty(false);
     setStructureCode("");
-    setStructureLines([]);
+    setStructureDetail(null);
+    setPreview(null);
     setBaseSalary("");
     setEffectiveFrom(today());
     setJustification("");
@@ -218,30 +230,61 @@ export function PayrollEmployeeSalaryDialog({
     void load();
   }, [open, load]);
 
+  const selectedStructure =
+    activeStructures.find((item) => item.code === structureCode) ?? null;
+  const basicRangeError = React.useMemo(() => {
+    const value = Number(baseSalary);
+    if (!selectedStructure || !baseSalary.trim() || !Number.isFinite(value)) {
+      return null;
+    }
+    const min = selectedStructure.minimumBasic;
+    const max = selectedStructure.maximumBasic;
+    if ((min && value < Number(min)) || (max && value > Number(max))) {
+      return `Base salary must be within ${selectedStructure.code}'s range (${basicRange(selectedStructure)}).`;
+    }
+    return null;
+  }, [baseSalary, selectedStructure]);
+
   async function onSelectStructure(code: string) {
     setDirty(true);
     setStructureCode(code);
     setOverrides({});
-    setStructureLines([]);
-    const row = activeStructures.find((item) => str(item, "code") === code);
+    setStructureDetail(null);
+    setPreview(null);
+    const row = activeStructures.find((item) => item.code === code);
     const token = readStoredSessionTokens().accessToken.trim();
     if (!row || !token) return;
     try {
-      const detail = await getPayrollSalaryStructure(token, str(row, "id"));
-      const lines = recs(detail?.components);
-      setStructureLines(lines);
-      const basic = lines.find(
-        (line) => str(line, "component_code") === "BASIC",
-      );
-      if (basic && !baseSalary) {
-        setBaseSalary(str(basic, "defaultAmount", "default_amount"));
-      }
+      setStructureDetail(await fetchPayrollSalaryStructure(token, row.id));
     } catch (errorObject) {
       toast.error(
         errorObject instanceof Error
           ? errorObject.message
           : "Failed to load structure lines.",
       );
+    }
+  }
+
+  async function onPreview() {
+    const token = readStoredSessionTokens().accessToken.trim();
+    if (!token || !selectedStructure) return;
+    setPreviewing(true);
+    try {
+      setPreview(
+        await previewPayrollSalaryStructure(
+          token,
+          selectedStructure.id,
+          baseSalary,
+        ),
+      );
+    } catch (errorObject) {
+      toast.error(
+        errorObject instanceof Error
+          ? errorObject.message
+          : "Failed to preview the salary breakdown.",
+      );
+    } finally {
+      setPreviewing(false);
     }
   }
 
@@ -261,6 +304,10 @@ export function PayrollEmployeeSalaryDialog({
       setError(
         "Structure, base salary, effective date and salary approver are required.",
       );
+      return;
+    }
+    if (basicRangeError) {
+      setError(basicRangeError);
       return;
     }
     const componentOverrides = Object.entries(overrides)
@@ -283,25 +330,25 @@ export function PayrollEmployeeSalaryDialog({
       )
     ) {
       setError(
-        "Enter a non-negative number for every amount override, and a rate between 0 and 1000 for every % of base override.",
+        "Enter a non-negative number for every amount override, and a rate between 0 and 1000 for every percentage override.",
       );
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      setSalary(
-        await assignEmployeePayrollSalary(token, employeeId, {
-          salary_structure_code: structureCode,
-          base_salary: baseSalary.trim(),
-          effective_from: effectiveFrom,
-          assigned_approver_company_user_id: Number(assignedApproverId),
-          justification: justification.trim() || undefined,
-          component_overrides: componentOverrides.length
-            ? componentOverrides
-            : undefined,
-        }),
-      );
+      await assignEmployeePayrollSalary(token, employeeId, {
+        salary_structure_code: structureCode,
+        base_salary: baseSalary.trim(),
+        effective_from: effectiveFrom,
+        assigned_approver_company_user_id: Number(assignedApproverId),
+        justification: justification.trim() || undefined,
+        component_overrides: componentOverrides.length
+          ? componentOverrides
+          : undefined,
+      });
+      // The server answers with the saved compensation only; reload the view.
+      await load();
       toast.success("Salary structure assigned.");
       setDirty(false);
       onChanged?.();
@@ -340,7 +387,7 @@ export function PayrollEmployeeSalaryDialog({
 
   const compensation = rec(salary?.compensation);
   const structure = rec(salary?.salary_structure);
-  const breakdown = rec(salary?.breakdown);
+  const breakdown = rec(salary?.breakdown) as PayrollSalaryBreakdown | null;
   const rawWarnings = salary?.warnings;
   const warnings = Array.isArray(rawWarnings)
     ? rawWarnings.filter((item): item is string => typeof item === "string")
@@ -365,7 +412,7 @@ export function PayrollEmployeeSalaryDialog({
           {salary && !compensation && canEdit ? (
             <Button
               appearance="primary"
-              disabled={saving}
+              disabled={saving || activeStructures.length === 0}
               onClick={() => void onAssign()}
             >
               {saving ? (
@@ -454,82 +501,12 @@ export function PayrollEmployeeSalaryDialog({
           ) : null}
 
           {breakdown ? (
-            <Card className="p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">
-                  Monthly breakdown
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  {str(breakdown, "note")}
-                </p>
-              </div>
-              <div className="mt-3 grid gap-1.5">
-                {recs(breakdown.lines).map((line) => {
-                  const code = str(line, "componentCode");
-                  const isEmployer = str(line, "componentType").startsWith(
-                    "EMPLOYER",
-                  );
-                  return (
-                    <div
-                      key={code}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-foreground">
-                          {str(line, "componentName") || code}
-                          {overrideMap[code] ? (
-                            <Badge appearance="outline" className="ml-2">
-                              Override
-                            </Badge>
-                          ) : null}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {prettify(str(line, "componentType"))}
-                        </p>
-                      </div>
-                      <p className="font-medium tabular-nums">
-                        {money(
-                          isEmployer ? line.employerAmount : line.amount,
-                          currency,
-                        )}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-              {recs(breakdown.skipped).length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {recs(breakdown.skipped).map((item) => (
-                    <Badge
-                      key={str(item, "component_code")}
-                      appearance="outline"
-                    >
-                      {str(item, "component_code")}:{" "}
-                      {SKIP_LABELS[str(item, "reason")] ??
-                        prettify(str(item, "reason"))}
-                    </Badge>
-                  ))}
-                </div>
-              ) : null}
-              <div className="mt-4 grid gap-3 md:grid-cols-4">
-                <SummaryField
-                  label="Gross"
-                  value={money(breakdown.gross_pay, currency)}
-                />
-                <SummaryField
-                  label="Recurring deductions"
-                  value={money(breakdown.recurring_deductions, currency)}
-                />
-                <SummaryField
-                  label="Net before statutory"
-                  value={money(breakdown.net_before_statutory, currency)}
-                />
-                <SummaryField
-                  label="Employer cost"
-                  value={money(breakdown.employer_cost, currency)}
-                />
-              </div>
-            </Card>
+            <SalaryBreakdownCard
+              title="Monthly breakdown"
+              breakdown={breakdown}
+              currency={currency}
+              overriddenCodes={Object.keys(overrideMap)}
+            />
           ) : null}
 
           {compensation && canEdit ? (
@@ -564,7 +541,26 @@ export function PayrollEmployeeSalaryDialog({
             </MessageBar>
           ) : null}
 
-          {salary && !compensation && canEdit ? (
+          {salary && !compensation && canEdit && activeStructures.length === 0 ? (
+            <MessageBar intent="warning">
+              <MessageBarBody>
+                No approved salary structures yet — set them up in Payroll →
+                Setup before assigning a starting salary.
+              </MessageBarBody>
+              <MessageBarActions>
+                <Button
+                  appearance="primary"
+                  onClick={() =>
+                    window.location.assign(PAYROLL_SETUP_STRUCTURES_HREF)
+                  }
+                >
+                  Open Payroll setup
+                </Button>
+              </MessageBarActions>
+            </MessageBar>
+          ) : null}
+
+          {salary && !compensation && canEdit && activeStructures.length > 0 ? (
             <Card className="space-y-4 p-4">
               <h3 className="text-sm font-semibold text-foreground">
                 Assign salary structure
@@ -580,17 +576,29 @@ export function PayrollEmployeeSalaryDialog({
                     options={[
                       { value: "", label: "Select structure" },
                       ...activeStructures.map((row) => ({
-                        value: str(row, "code"),
-                        label: `${str(row, "code")} · ${str(row, "name")}`,
+                        value: row.code,
+                        label: `${row.code} · ${row.name}`,
                       })),
                     ]}
                   />
                 </Field>
-                <Field label="Base salary">
+                <Field
+                  label="Base salary"
+                  hint={
+                    selectedStructure
+                      ? `Allowed range: ${basicRange(selectedStructure)}`
+                      : undefined
+                  }
+                  validationState={basicRangeError ? "error" : "none"}
+                  validationMessage={basicRangeError ?? undefined}
+                >
                   <Input
                     inputMode="decimal"
                     value={baseSalary}
-                    onChange={(_, data) => setBaseSalary(data.value)}
+                    onChange={(_, data) => {
+                      setBaseSalary(data.value);
+                      setPreview(null);
+                    }}
                   />
                 </Field>
                 <Field label="Effective from">
@@ -628,79 +636,94 @@ export function PayrollEmployeeSalaryDialog({
                 />
               </Field>
 
-              {structureLines.length > 0 ? (
+              {overridableLines.length > 0 ? (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Employee overrides
                   </p>
-                  {structureLines
-                    .filter((line) => str(line, "component_code") !== "BASIC")
-                    .map((line) => {
-                      const code = str(line, "component_code");
-                      const draft = overrides[code] ?? {
-                        mode: "default",
-                        value: "",
-                      };
-                      const rate = str(line, "defaultRate", "default_rate");
-                      return (
-                        <div
-                          key={code}
-                          className="grid items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 md:grid-cols-[minmax(0,1fr)_160px_160px]"
-                        >
-                          <div className="min-w-0 text-sm">
-                            <p className="truncate font-medium">
-                              {str(line, "component_name") || code}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Default{" "}
-                              {rate
-                                ? `${rate}% of base`
-                                : money(
-                                    line.defaultAmount ?? line.default_amount,
-                                    currency,
-                                  )}
-                            </p>
-                          </div>
-                          <FluentSelect
-                            ariaLabel={`${str(line, "component_name") || code} override`}
-                            className="w-full"
-                            value={draft.mode}
-                            onChange={(value) =>
-                              setOverrides((current) => ({
-                                ...current,
-                                [code]: {
-                                  mode: value as OverrideDraft["mode"],
-                                  value: "",
-                                },
-                              }))
-                            }
-                            options={[
-                              { value: "default", label: "Use default" },
-                              { value: "amount", label: "Fixed amount" },
-                              { value: "rate", label: "% of base" },
-                              { value: "exclude", label: "Exclude" },
-                            ]}
-                          />
-                          <Input
-                            inputMode="decimal"
-                            disabled={
-                              draft.mode === "default" ||
-                              draft.mode === "exclude"
-                            }
-                            value={draft.value}
-                            placeholder={
-                              draft.mode === "rate" ? "Rate %" : "Amount"
-                            }
-                            onChange={(_, data) =>
-                              setOverrides((current) => ({
-                                ...current,
-                                [code]: { ...draft, value: data.value },
-                              }))
-                            }
-                          />
+                  {overridableLines.map((line) => {
+                    const code = line.component.code;
+                    const name = line.component.name || code;
+                    const valueKind = structureLineOverrideValue(line);
+                    const draft = overrides[code] ?? {
+                      mode: "default",
+                      value: "",
+                    };
+                    return (
+                      <div
+                        key={code}
+                        className="grid items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 md:grid-cols-[minmax(0,1fr)_160px_160px]"
+                      >
+                        <div className="min-w-0 text-sm">
+                          <p className="truncate font-medium">{name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Default {describeStructureLineDefault(line)}
+                          </p>
                         </div>
-                      );
-                    })}
+                        <FluentSelect
+                          ariaLabel={`${name} override`}
+                          className="w-full"
+                          value={draft.mode}
+                          onChange={(value) =>
+                            setOverrides((current) => ({
+                              ...current,
+                              [code]: {
+                                mode: value as OverrideDraft["mode"],
+                                value: "",
+                              },
+                            }))
+                          }
+                          options={[
+                            { value: "default", label: "Use default" },
+                            ...(valueKind === "amount"
+                              ? [{ value: "amount", label: "Fixed amount" }]
+                              : []),
+                            ...(valueKind === "rate"
+                              ? [{ value: "rate", label: "Percentage" }]
+                              : []),
+                            { value: "exclude", label: "Exclude" },
+                          ]}
+                        />
+                        <Input
+                          inputMode="decimal"
+                          disabled={
+                            draft.mode === "default" || draft.mode === "exclude"
+                          }
+                          value={draft.value}
+                          placeholder={
+                            draft.mode === "rate" ? "Rate %" : "Amount"
+                          }
+                          onChange={(_, data) =>
+                            setOverrides((current) => ({
+                              ...current,
+                              [code]: { ...draft, value: data.value },
+                            }))
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {selectedStructure ? (
+                <div className="space-y-3">
+                  <Button
+                    disabled={previewing || Boolean(basicRangeError)}
+                    onClick={() => void onPreview()}
+                  >
+                    {previewing ? (
+                      <FluentLoadingIndicator className="size-4 animate-spin" />
+                    ) : null}
+                    Preview monthly breakdown
+                  </Button>
+                  {preview ? (
+                    <SalaryBreakdownCard
+                      title="Preview (structure defaults, before overrides)"
+                      breakdown={preview}
+                      currency={selectedStructure.currency || currency}
+                    />
+                  ) : null}
                 </div>
               ) : null}
             </Card>
@@ -784,6 +807,98 @@ function SalarySurface({
     >
       {children}
     </AppDrawer>
+  );
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  EARNING: "Earning",
+  DEDUCTION: "Deduction",
+  EMPLOYER_CONTRIBUTION: "Employer contribution",
+};
+
+function SalaryBreakdownCard({
+  title,
+  breakdown,
+  currency,
+  overriddenCodes = [],
+}: {
+  title: string;
+  breakdown: PayrollSalaryBreakdown;
+  currency: string;
+  overriddenCodes?: string[];
+}) {
+  const lines = [
+    ...(breakdown.earnings ?? []),
+    ...(breakdown.deductions ?? []),
+    ...(breakdown.employer_contributions ?? []),
+  ];
+  const notes = [
+    ...(breakdown.excluded_components ?? []).map(
+      (code) => `${code}: excluded for this employee`,
+    ),
+    ...(breakdown.period_items ?? []).map(
+      (item) =>
+        `${item.component_name || item.component_code}: calculated each payroll period`,
+    ),
+    ...(breakdown.statutory_skipped ?? []).map(
+      (item) => `${item.scheme_code}: ${prettify(item.reason)}`,
+    ),
+    ...(breakdown.warnings ?? []),
+  ];
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <p className="text-xs text-muted-foreground">{breakdown.note}</p>
+      </div>
+      <div className="mt-3 grid gap-1.5">
+        {lines.map((line) => (
+          <div
+            key={`${line.category}-${line.component_code}`}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-medium text-foreground">
+                {line.component_name || line.component_code}
+                {overriddenCodes.includes(line.component_code) ? (
+                  <Badge appearance="outline" className="ml-2">
+                    Override
+                  </Badge>
+                ) : null}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {CATEGORY_LABELS[line.category] ?? prettify(line.category)} ·{" "}
+                {line.calculation}
+              </p>
+            </div>
+            <p className="font-medium tabular-nums">
+              {money(line.amount, currency)}
+            </p>
+          </div>
+        ))}
+      </div>
+      {notes.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {notes.map((note) => (
+            <Badge key={note} appearance="outline">
+              {note}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-4 grid gap-3 md:grid-cols-4">
+        <SummaryField label="Gross" value={money(breakdown.gross_pay, currency)} />
+        <SummaryField
+          label="Deductions"
+          value={money(breakdown.total_deductions, currency)}
+        />
+        <SummaryField label="Net pay" value={money(breakdown.net_pay, currency)} />
+        <SummaryField
+          label="Employer cost"
+          value={money(breakdown.employer_cost, currency)}
+        />
+      </div>
+    </Card>
   );
 }
 

@@ -83,7 +83,12 @@ describe("mixed employee helper navigation", () => {
     expect(selfServiceHomeFor("/dashboard/leave-management/requests")).toBe(
       "/dashboard/me/leave/requests",
     )
-    expect(selfServiceHomeFor("/dashboard/operations/payroll")).toBe("/dashboard/me/finance/payroll")
+    expect(selfServiceHomeFor("/dashboard/finance/servicing")).toBe("/dashboard/me/finance/applications")
+    // Payroll pages are HR-only; there is no matching My page.
+    expect(selfServiceHomeFor("/dashboard/payroll/setup")).toBeNull()
+    expect(selfServiceHomeFor("/dashboard/payroll/enrollment")).toBeNull()
+    expect(selfServiceHomeFor("/dashboard/payroll/enrollment/12")).toBeNull()
+    expect(selfServiceHomeFor("/dashboard/payroll/activation")).toBeNull()
     expect(selfServiceHomeFor("/dashboard/field/visits")).toBe("/dashboard/official-duty/my-field/visits")
     expect(selfServiceHomeFor("/dashboard/official-duty/team-activities")).toBe("/dashboard/official-duty/daily-activities")
     expect(selfServiceHomeFor("/dashboard/attendance/policies")).toBe("/dashboard/attendance/attendance-history")

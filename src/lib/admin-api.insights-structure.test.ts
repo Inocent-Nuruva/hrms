@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  calculatePayrollFinalSettlement,
+  assignablePayrollSalaryStructures,
+  fetchPayrollSalaryStructure,
+  fetchPayrollSalaryStructures,
   getEmployeeDashboard,
   getHrAttendanceSetupStatus,
   getHrAttendanceSchedulePreview,
@@ -12,9 +14,8 @@ import {
   getMyDashboard,
   getSystemHealth,
   listSecurityEvents,
+  previewPayrollSalaryStructure,
   runHrAttendanceSetupWizard,
-  runPayrollReconciliation,
-  runPayrollRunVariance,
 } from "./admin-api"
 
 function jsonResponse(payload: unknown, init?: ResponseInit) {
@@ -25,7 +26,7 @@ function jsonResponse(payload: unknown, init?: ResponseInit) {
   })
 }
 
-describe("insights, readiness, and payroll report API helpers", () => {
+describe("insights, readiness, and payroll setup API helpers", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -178,7 +179,7 @@ describe("insights, readiness, and payroll report API helpers", () => {
     await expect(getMyDashboard("token")).resolves.toEqual(dashboardPayload)
   })
 
-  it("runs attendance setup, schedule preview, and payroll report actions", async () => {
+  it("runs attendance setup and schedule preview actions", async () => {
     const fetchMock = vi.fn().mockImplementation(() =>
       jsonResponse({ data: { status: "queued" } }),
     )
@@ -186,9 +187,6 @@ describe("insights, readiness, and payroll report API helpers", () => {
 
     await runHrAttendanceSetupWizard("token", { policy: { name: "Default" } })
     await getHrAttendanceSchedulePreview("token", { employee_id: 44, from_date: "2026-08-01" })
-    await runPayrollReconciliation("token")
-    await runPayrollRunVariance("token", 10, 9)
-    await calculatePayrollFinalSettlement("token", 55)
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -200,20 +198,43 @@ describe("insights, readiness, and payroll report API helpers", () => {
       "http://localhost:8888/api/hr/attendance/schedules/preview?employee_id=44&from_date=2026-08-01",
       expect.objectContaining({ method: "GET" }),
     )
+  })
+
+  it("reads salary structures from Payroll → Setup", async () => {
+    const structures = [
+      { id: 1, code: "STD", versionNumber: 1, status: "ACTIVE" },
+      { id: 2, code: "STD", versionNumber: 2, status: "ACTIVE" },
+      { id: 3, code: "STD", versionNumber: 3, status: "DRAFT" },
+      { id: 4, code: "MGR", versionNumber: 1, status: "PENDING_APPROVAL" },
+    ]
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => jsonResponse(structures))
+      .mockImplementationOnce(() => jsonResponse({ id: 2, code: "STD", lines: [] }))
+      .mockImplementationOnce(() => jsonResponse({ basic_salary: "900000.00", earnings: [] }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    const rows = await fetchPayrollSalaryStructures("token", { versions: "all" })
+    expect(assignablePayrollSalaryStructures(rows).map((row) => row.id)).toEqual([2])
+    await expect(fetchPayrollSalaryStructure("token", 2)).resolves.toMatchObject({ code: "STD" })
+    await expect(previewPayrollSalaryStructure("token", 2, "900000")).resolves.toMatchObject({
+      basic_salary: "900000.00",
+    })
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8888/api/payroll/setup/salary-structures?versions=all",
+      expect.objectContaining({ method: "GET" }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8888/api/payroll/setup/salary-structures/2",
+      expect.objectContaining({ method: "GET" }),
+    )
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      "http://localhost:8888/api/payroll/reports/reconciliation/run",
-      expect.objectContaining({ method: "POST" }),
-    )
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      4,
-      "http://localhost:8888/api/payroll/reports/runs/10/variance?comparison_run_id=9",
-      expect.objectContaining({ method: "POST" }),
-    )
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      5,
-      "http://localhost:8888/api/payroll/reports/final-settlements/55/calculate",
-      expect.objectContaining({ method: "POST" }),
+      "http://localhost:8888/api/payroll/setup/salary-structures/2/preview?basic=900000",
+      expect.objectContaining({ method: "GET" }),
     )
   })
 

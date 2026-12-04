@@ -73,42 +73,32 @@ export const COMPANY_DASHBOARD_PERMISSION: PermissionRequirement = {
 }
 
 /**
- * Operations payroll (`/dashboard/operations/payroll`).
- * Company dashboard access is not enough — those users get
- * "You do not have permission to perform this action" from /api/payroll/*.
+ * Payroll → Setup (`/dashboard/payroll/setup`), the company payroll
+ * configuration. The rebuilt backend enforces these on /api/payroll/setup/*.
  */
 export const PAYROLL_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: [
-    "payroll_reports:read",
+  permissions: ["payroll:config-read", "payroll:config"],
+  mode: "any",
+}
 
-    // Labels seeded by the backend (001-permissions.seed.ts) and enforced by
-    // /api/payroll/*. `payroll:payslips-self` is self-service and stays out.
-    "payroll:config",
-    "payroll:config-read",
-    "payroll:profiles",
-    "payroll:profiles-read",
-    "payroll:periods",
-    "payroll:periods-read",
-    "payroll:inputs",
-    "payroll:inputs-read",
-    "payroll:inputs-approve",
-    "payroll:runs",
-    "payroll:runs-read",
-    "payroll:runs-process",
-    "payroll:runs-approve",
-    "payroll:runs-lock",
-    "payroll:runs-cancel",
-    "payroll:runs-reverse",
-    "payroll:payments-confirm",
-    "payroll:runs-close",
-    "payroll:payslips",
-    "payroll:payslips-read",
-    "payroll:banking",
-    "payroll:accounting",
-    "payroll:reports",
-    "payroll:final-settlements",
-    "payroll:final-settlements-approve",
-  ],
+/**
+ * Payroll → Enrollment (`/dashboard/payroll/enrollment`), backed by
+ * /api/payroll/enrollments. Workflow approvers are decided per level by the
+ * backend and can use the separate record-scoped approvals queue.
+ */
+export const PAYROLL_ENROLLMENT_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:profiles-read", "payroll:profiles"],
+  mode: "any",
+}
+
+/** Payroll → Activation (`/dashboard/payroll/activation`), backed by /api/payroll/activation. */
+export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:activate", "payroll:periods-read"],
+  mode: "any",
+}
+
+const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read"],
   mode: "any",
 }
 
@@ -213,11 +203,6 @@ export const FINANCE_SERVICING_PERMISSION: PermissionRequirement = {
     "employee_finance:adjustments-approve",
     "employee_finance:reconciliation",
   ],
-  mode: "any",
-}
-
-export const FINANCE_PAYROLL_PERMISSION: PermissionRequirement = {
-  permissions: ["employee_finance:payroll"],
   mode: "any",
 }
 
@@ -642,7 +627,9 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/smtp",
   "/dashboard/structure",
   "/dashboard/insights/hr",
-  "/dashboard/operations/payroll",
+  "/dashboard/payroll/setup",
+  "/dashboard/payroll/enrollment",
+  "/dashboard/payroll/activation",
   "/dashboard/operations/recruitment",
   "/dashboard/operations/scheduled-reporting",
   "/dashboard/operations/notifications",
@@ -752,8 +739,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/profile": null,
   "/dashboard/me/organization": null,
   "/dashboard/me/promotion": null,
-  "/dashboard/me/payroll": null,
-  "/dashboard/me/finance/payroll": null,
   "/dashboard/me/probation": null,
   "/dashboard/me/field": null,
   "/dashboard/me/field/visits": null,
@@ -992,19 +977,18 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/leave-management/rollover": "leave_rollover:read",
   "/dashboard/leave-management/operations": "leave_operations:read",
   "/dashboard/leave-management/statutory": "leave_statutory:read",
-  "/dashboard/leave-management/payroll-integration": {
-    permissions: [
-      "leave_balances:manage",
-      "leave_balances:adjust-manually",
-      "leave_encashment:finance_confirm",
-    ],
-    mode: "any",
-  },
   // Any shell restriction is handled separately so this remains the permission source of truth.
   "/dashboard/company-overview": COMPANY_DASHBOARD_PERMISSION,
   "/dashboard/operations/promotion": MOVEMENT_ROUTE_PERMISSION,
   "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "payroll:config"], mode: "any" },
+  // Old link; the page redirects to Payroll → Setup.
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
+  "/dashboard/payroll": PAYROLL_LANDING_ROUTE_PERMISSION,
+  "/dashboard/payroll/setup": PAYROLL_ROUTE_PERMISSION,
+  "/dashboard/payroll/enrollment": PAYROLL_ENROLLMENT_ROUTE_PERMISSION,
+  // The backend scopes both the approval queue and its detail to the workflow assignee.
+  "/dashboard/payroll/approvals": null,
+  "/dashboard/payroll/activation": PAYROLL_ACTIVATION_ROUTE_PERMISSION,
   "/dashboard/operations/reports": ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   "/dashboard/operations/scheduled-reporting": SCHEDULED_REPORTING_ROUTE_PERMISSION,
   "/dashboard/operations/notifications": NOTIFICATIONS_ADMIN_ROUTE_PERMISSION,
@@ -1027,7 +1011,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/finance/accounts": FINANCE_ACCOUNTS_PERMISSION,
   "/dashboard/finance/reports": FINANCE_ROUTE_PERMISSION,
   "/dashboard/finance/servicing": FINANCE_SERVICING_PERMISSION,
-  "/dashboard/finance/payroll": FINANCE_PAYROLL_PERMISSION,
   "/dashboard/finance/settings": FINANCE_SETTINGS_PERMISSION,
   "/dashboard/finance/integrations": FINANCE_INTEGRATIONS_PERMISSION,
   "/dashboard/activities": ACTIVITY_ROUTE_PERMISSION,

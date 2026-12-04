@@ -23,7 +23,6 @@ import {
   UserMinusIcon,
   UserXIcon,
   MoreHorizontalIcon,
-  FileTextIcon,
   BellRingIcon,
   BriefcaseBusinessIcon,
   ChevronRightIcon,
@@ -41,8 +40,6 @@ import {
   listAttendanceHolidays,
   listOnboardingRequests,
   listOffboardingRequests,
-  listPayrollRuns,
-  listPayrollPayslipsForRun,
   type AdminRecord,
 } from "@/lib/admin-api";
 import { isHistoricalEmployeeStatus } from "@/lib/employee-directory-search";
@@ -86,7 +83,6 @@ import {
   SkeletonItem,
   Text as FluentText,
 } from "@fluentui/react-components";
-import { FluentSearchBox } from "@/components/common/fluent-search-box";
 import {
   CalendarLtr20Regular,
   PaintBrush20Regular,
@@ -1389,32 +1385,14 @@ function WorkforceInsightPanels({
   );
 }
 
-function formatDashboardCurrency(value: unknown, currency = "TZS") {
-  const amount = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toLocaleString()}`;
-  }
-}
-
 function PeopleExperiencePanels({
   canReadForms,
-  canReadPayrollPayslips,
   satisfactionScore,
   satisfactionCategories,
   satisfactionUnavailable,
   satisfactionDistribution,
-  payrollRows,
-  canOpenPayroll,
 }: {
   canReadForms: boolean;
-  canReadPayrollPayslips: boolean;
   satisfactionScore: number | null;
   satisfactionUnavailable: boolean;
   satisfactionDistribution: {
@@ -1423,38 +1401,13 @@ function PeopleExperiencePanels({
     needsAttention: number;
   } | null;
   satisfactionCategories: Array<{ label: string; value: number }>;
-  payrollRows: AdminRecord[];
-  canOpenPayroll: boolean;
 }) {
-  const [payrollSearch, setPayrollSearch] = React.useState("");
-  const filteredPayrollRows = payrollRows.filter((row) => {
-    if (!payrollSearch.trim()) return true;
-    const employee = asRecord(row.employee);
-    const haystack = [
-      readStringDeep(row, [
-        "employee_name",
-        "full_name",
-        "employee_no",
-        "employeeNo",
-      ]),
-      readStringDeep(employee, [
-        "full_name",
-        "name",
-        "employee_no",
-        "employeeNo",
-      ]),
-      readStringDeep(row, ["job_title", "designation_name", "position_name"]),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(payrollSearch.trim().toLowerCase());
-  });
   const gaugeLength = 126;
   const gaugeProgress =
     gaugeLength * (Math.min(100, Math.max(0, satisfactionScore ?? 0)) / 100);
 
   return (
-    <div className="mt-3 grid w-full gap-3 lg:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.15fr)]">
+    <div className="mt-3 grid w-full gap-3">
       {canReadForms ? <section className="h-full min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
@@ -1548,143 +1501,6 @@ function PeopleExperiencePanels({
         )}
       </section> : null}
 
-      {canReadPayrollPayslips ? <section className="h-full min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Payroll summary
-            </h2>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
-              Latest generated employee payslips
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <FluentSearchBox
-              size="small"
-              value={payrollSearch}
-              onChange={(_event, data) => setPayrollSearch(data.value)}
-              placeholder="Search employee"
-              aria-label="Search payroll employees"
-              className="hidden !w-44 sm:flex"
-            />
-            {canOpenPayroll ? (
-              <Link
-                href="/dashboard/operations/payroll"
-                className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-[10px] font-semibold !text-primary-foreground !no-underline hover:!no-underline"
-              >
-                View payroll
-              </Link>
-            ) : null}
-          </div>
-        </div>
-        {filteredPayrollRows.length > 0 ? (
-          <div className="overflow-x-auto">
-            <StandardTable className="w-full min-w-[680px] text-left">
-              <StandardTableHeader className="bg-muted/35 text-[10px] text-muted-foreground">
-                <StandardTableRow>
-                  <StandardTableHead className="px-4 py-2 font-medium">Employee</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Job title</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Gross</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Deductions</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Net pay</StandardTableHead>
-                  <StandardTableHead className="px-4 py-2 text-right font-medium">Payslip</StandardTableHead>
-                </StandardTableRow>
-              </StandardTableHeader>
-              <StandardTableBody className="divide-y divide-border/60">
-                {filteredPayrollRows.slice(0, 6).map((row, index) => {
-                  const employee = asRecord(row.employee);
-                  const name =
-                    readStringDeep(row, ["employee_name", "full_name"]) ||
-                    readStringDeep(employee, ["full_name", "name"]) ||
-                    `Employee ${index + 1}`;
-                  const number =
-                    readStringDeep(row, ["employee_no", "employeeNo"]) ||
-                    readStringDeep(employee, ["employee_no", "employeeNo"]);
-                  const title =
-                    readStringDeep(row, [
-                      "job_title",
-                      "designation_name",
-                      "position_name",
-                    ]) ||
-                    readStringDeep(employee, [
-                      "job_title",
-                      "designation_name",
-                      "position_name",
-                    ]) ||
-                    "—";
-                  const currency =
-                    readStringDeep(row, ["currency", "currency_code"]) || "TZS";
-                  return (
-                    <StandardTableRow
-                      key={`${readNumber(row, ["id", "payslip_id"]) ?? index}`}
-                      className="text-xs text-foreground hover:bg-muted/20"
-                    >
-                      <StandardTableCell className="px-4 py-2.5">
-                        <p className="font-medium">{name}</p>
-                        <p className="text-[9px] text-muted-foreground">
-                          {number || "—"}
-                        </p>
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 text-muted-foreground">
-                        {title}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 tabular-nums">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "gross_pay",
-                            "grossPay",
-                            "total_gross_pay",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 tabular-nums">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "total_deductions",
-                            "deductions",
-                            "deduction_amount",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "net_pay",
-                            "netPay",
-                            "total_net_pay",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-4 py-2.5 text-right">
-                        {canOpenPayroll ? (
-                          <Link
-                            href="/dashboard/operations/payroll"
-                            className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-500/10 px-2 text-[10px] font-medium text-emerald-700 !no-underline hover:!no-underline"
-                          >
-                            <FileTextIcon className="size-3" />
-                            Open
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  );
-                })}
-              </StandardTableBody>
-            </StandardTable>
-          </div>
-        ) : (
-          <div className="flex min-h-56 items-center justify-center px-6 text-center text-xs text-muted-foreground">
-            {canOpenPayroll
-              ? "No generated payslips are available for the latest payroll run."
-              : "Payroll access is not available for this account."}
-          </div>
-        )}
-      </section> : null}
     </div>
   );
 }
@@ -1829,9 +1645,6 @@ export default function HrAnalyticsDashboard({
   const [offboardingRequests, setOffboardingRequests] = React.useState<
     AdminRecord[]
   >(warm?.offboardingRequests ?? []);
-  const [payrollPayslips, setPayrollPayslips] = React.useState<AdminRecord[]>(
-    [],
-  );
   const [analyticsSummary, setAnalyticsSummary] =
     React.useState<AdminRecord | null>(null);
   const [surveySatisfaction, setSurveySatisfaction] = React.useState<{
@@ -1859,7 +1672,6 @@ export default function HrAnalyticsDashboard({
   const canReadHolidays = actor.ready && hasPermission(actor.permissionLabels, "attendance_holidays:read");
   const canReadOnboarding = actor.ready && hasPermission(actor.permissionLabels, "onboarding_requests:read");
   const canReadOffboarding = actor.ready && hasPermission(actor.permissionLabels, "offboarding_requests:read");
-  const canReadPayrollPayslips = actor.ready && hasPermission(actor.permissionLabels, "payroll:runs-read") && hasPermission(actor.permissionLabels, "payroll:payslips-read");
   const [workforceSummary, setWorkforceSummary] =
     React.useState<AdminRecord | null>(null);
   const [upcomingHoliday, setUpcomingHoliday] =
@@ -1920,13 +1732,6 @@ export default function HrAnalyticsDashboard({
         actor.permissionLabels,
         actor.accessMode,
       ));
-  const canOpenPayroll =
-    actor.ready &&
-    canAccessDashboardRoute(
-      "/dashboard/operations/payroll",
-      actor.permissionLabels,
-      actor.accessMode,
-    );
   const attendanceHref = canOpenAttendance
     ? canAccessDashboardRoute(
         "/dashboard/attendance/daily-summaries",
@@ -2185,34 +1990,6 @@ export default function HrAnalyticsDashboard({
             markReady("offboarding");
           }),
 
-        canReadPayrollPayslips
-          ? listPayrollRuns(token, {
-              page: 1,
-              limit: 1,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
-              .then(async (result) => {
-                const run = result.rows[0];
-                const runId = run
-                  ? readNumber(run, ["id", "payroll_run_id", "payrollRunId"])
-                  : null;
-                setPayrollPayslips(
-                  runId === null
-                    ? []
-                    : await listPayrollPayslipsForRun(token, runId).catch(
-                        () => {
-                          recordError("Payroll payslips");
-                          return [];
-                        },
-                      ),
-                );
-              })
-              .catch(() => {
-                recordError("Payroll payslips");
-                setPayrollPayslips([]);
-              })
-          : Promise.resolve().then(() => setPayrollPayslips([])),
       ];
 
       await Promise.allSettled(tasks);
@@ -2229,7 +2006,6 @@ export default function HrAnalyticsDashboard({
       canReadHolidays,
       canReadOnboarding,
       canReadOffboarding,
-      canReadPayrollPayslips,
       fromDate,
       toDate,
       markReady,
@@ -3007,15 +2783,8 @@ export default function HrAnalyticsDashboard({
         ],
       },
       {
-        title: "Payroll and employee finance",
+        title: "Employee finance",
         items: [
-          {
-            label: "Locked payroll runs",
-            value: decimal(number(["locked_runs"])),
-          },
-          { label: "Gross pay", value: decimal(number(["gross_pay"])) },
-          { label: "Net pay", value: decimal(number(["net_pay"])) },
-          { label: "Employer cost", value: decimal(number(["employer_cost"])) },
           {
             label: "Outstanding finance",
             value: decimal(number(["total_outstanding"])),
@@ -3579,17 +3348,14 @@ export default function HrAnalyticsDashboard({
               "Attendance history",
             )}
           /> : null}
-          {canReadForms || canReadPayrollPayslips ? <PeopleExperiencePanels
+          {canReadForms ? <PeopleExperiencePanels
             canReadForms={canReadForms}
-            canReadPayrollPayslips={canReadPayrollPayslips}
             satisfactionUnavailable={partialSourceErrors.includes(
               "Satisfaction results",
             )}
             satisfactionDistribution={surveySatisfaction}
             satisfactionScore={satisfactionScore}
             satisfactionCategories={satisfactionCategories}
-            payrollRows={payrollPayslips}
-            canOpenPayroll={canOpenPayroll}
           /> : null}
         </motion.section>
 

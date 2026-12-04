@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation"
 import { NotificationsView } from "@/components/dashboard/notifications-view"
-import { PayrollOperationsView } from "@/components/dashboard/payroll-operations-view"
 import { UnifiedReportsView } from "@/components/dashboard/unified-reports-view"
 import { ScheduledReportingView } from "@/components/dashboard/scheduled-reporting-view"
 import { RecruitmentView } from "@/components/dashboard/recruitment-view"
@@ -38,7 +37,8 @@ export default async function OperationsViewPage({
   }
 
   if (normalized === "payroll") {
-    return <PayrollOperationsView />
+    // The legacy payroll workspace was replaced by Payroll → Setup.
+    redirect("/dashboard/payroll/setup")
   }
 
   if (normalized === "recruitment") {

@@ -1,0 +1,191 @@
+"use client"
+
+import * as React from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import {
+  ArrowClockwise20Regular,
+  BuildingBank20Regular,
+  CalendarLtr20Regular,
+  ClipboardTaskListLtr20Regular,
+  Gavel20Regular,
+  Layer20Regular,
+  MoneySettings20Regular,
+  Ribbon20Regular,
+  Settings20Regular,
+  TableSimple20Regular,
+} from "@fluentui/react-icons"
+
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { ProfileErrorState, ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
+import { Button } from "@/components/ui/button"
+import { DateInput } from "@/components/ui/date-input"
+import { FormField } from "@/components/ui/form-field"
+import { payrollSetupApi, type PayrollSetupStatus, type SetupStepKey } from "@/lib/payroll-setup-api"
+
+import { AccountingStep } from "./accounting-step"
+import { CalendarsStep } from "./calendars-step"
+import { ComponentsStep } from "./components-step"
+import { GeneralStep } from "./general-step"
+import { GradesStep } from "./grades-step"
+import { OverviewStep } from "./overview-step"
+import { PoliciesStep } from "./policies-step"
+import { SetupEmptyState, usePayrollSetupPermissions, useSetupData, type StepProps } from "./payroll-setup-kit"
+import { StatutoryStep } from "./statutory-step"
+import { StructuresStep } from "./structures-step"
+
+export type SetupTabId = "overview" | SetupStepKey
+
+type StepDefinition = {
+  id: SetupTabId
+  label: string
+  icon: PageShellTab<SetupTabId>["icon"]
+  render: (props: StepProps & { status: PayrollSetupStatus | null; openStep: (id: SetupTabId) => void }) => React.ReactNode
+}
+
+/** The eight configuration steps, in the order HR completes them. */
+export const SETUP_STEPS: StepDefinition[] = [
+  { id: "overview", label: "Overview", icon: ClipboardTaskListLtr20Regular, render: (props) => <OverviewStep {...props} /> },
+  { id: "general", label: "1. General", icon: Settings20Regular, render: (props) => <GeneralStep {...props} /> },
+  { id: "calendars", label: "2. Calendars", icon: CalendarLtr20Regular, render: (props) => <CalendarsStep {...props} /> },
+  { id: "statutory", label: "3. Statutory", icon: Gavel20Regular, render: (props) => <StatutoryStep {...props} /> },
+  { id: "components", label: "4. Components", icon: Layer20Regular, render: (props) => <ComponentsStep {...props} /> },
+  { id: "grades", label: "5. Grades", icon: Ribbon20Regular, render: (props) => <GradesStep {...props} /> },
+  { id: "structures", label: "6. Structures", icon: TableSimple20Regular, render: (props) => <StructuresStep {...props} /> },
+  { id: "policies", label: "7. Policies", icon: MoneySettings20Regular, render: (props) => <PoliciesStep {...props} /> },
+  { id: "accounting", label: "8. Accounting & approvals", icon: BuildingBank20Regular, render: (props) => <AccountingStep {...props} /> },
+]
+
+const STEP_IDS = new Set<SetupTabId>(SETUP_STEPS.map((step) => step.id))
+
+function isTabId(value: string | null): value is SetupTabId {
+  return value !== null && STEP_IDS.has(value as SetupTabId)
+}
+
+/**
+ * Payroll → Setup: the one-time company payroll configuration (phase 1 of
+ * the payroll rebuild). Each step is a tab; `?step=` keeps the open step in
+ * the URL so links from other pages land on the right one.
+ */
+export function PayrollSetupView() {
+  const permissions = usePayrollSetupPermissions()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const requested = searchParams?.get("step") ?? null
+  const active: SetupTabId = isTabId(requested) ? requested : "overview"
+
+  const [targetDate, setTargetDate] = React.useState("")
+  const statusQuery = useSetupData(
+    (token) => payrollSetupApi.status(token, targetDate),
+    permissions.ready && permissions.canRead,
+    targetDate,
+  )
+
+  const openStep = React.useCallback(
+    (id: SetupTabId) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "")
+      if (id === "overview") params.delete("step")
+      else params.set("step", id)
+      const query = params.toString()
+      router.replace(`${pathname ?? "/dashboard/payroll/setup"}${query ? `?${query}` : ""}`, { scroll: false })
+    },
+    [pathname, router, searchParams],
+  )
+
+  const status = targetDate && statusQuery.data?.target_date !== targetDate ? null : statusQuery.data
+  const incomplete = new Map(status?.steps.map((step) => [step.key, !step.complete]) ?? [])
+  const tabs: PageShellTab<SetupTabId>[] = SETUP_STEPS.map((step) => ({
+    id: step.id,
+    label: step.label,
+    icon: step.icon,
+    count: step.id !== "overview" && incomplete.get(step.id as SetupStepKey)
+      ? (status?.steps.find((item) => item.key === step.id)?.issues.length ?? 0)
+      : undefined,
+  }))
+
+  if (!permissions.ready) {
+    return (
+      <PageShell>
+        <PageShellBody>
+          <ProfileLoadingState label="Loading payroll setup…" />
+        </PageShellBody>
+      </PageShell>
+    )
+  }
+
+  if (!permissions.canRead) {
+    return (
+      <PageShell>
+        <PageShellBody>
+          <SetupEmptyState
+            icon={<Settings20Regular />}
+            title="You do not have access to payroll setup"
+            description="Ask an administrator for the payroll configuration permission."
+          />
+        </PageShellBody>
+      </PageShell>
+    )
+  }
+
+  const total = SETUP_STEPS.length - 1
+  const completed = status?.completed_steps ?? 0
+  const step = SETUP_STEPS.find((item) => item.id === active) ?? SETUP_STEPS[0]
+
+  return (
+    <PageShell>
+      <PageShellHeader
+        withTabs
+        icon={Settings20Regular}
+        title="Payroll setup"
+        description="Company payroll configuration, done once before employees are enrolled: settings, calendar, statutory schemes, salary components, grades, structures, policies, accounting and approvals."
+        stats={[
+          {
+            label: "Steps complete",
+            value: status ? `${completed}/${total}` : "—",
+            tone: status?.complete ? "success" : completed ? "warning" : "default",
+          },
+        ]}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void statusQuery.reload()}
+            disabled={statusQuery.loading}
+            aria-label="Refresh setup status"
+          >
+            <ArrowClockwise20Regular aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
+      <PageShellTabs
+        tabs={tabs}
+        active={active}
+        onChange={openStep}
+        ariaLabel="Payroll setup steps"
+        idPrefix="payroll-setup"
+      />
+      <PageShellBody idPrefix="payroll-setup" tabId={active}>
+        {active === "overview" ? (
+          <div className="mb-4 max-w-xs">
+            <FormField label="Payroll date" hint="Check setup for a date in the intended payroll period.">
+              <DateInput value={targetDate || statusQuery.data?.target_date || ""} onValueChange={setTargetDate} />
+            </FormField>
+          </div>
+        ) : null}
+        {statusQuery.error && active === "overview" ? (
+          <ProfileErrorState message={statusQuery.error} onRetry={() => void statusQuery.reload()} />
+        ) : (
+          <React.Fragment key={active}>
+            {step.render({
+              permissions,
+              onChanged: () => void statusQuery.reload(),
+              status,
+              openStep,
+            })}
+          </React.Fragment>
+        )}
+      </PageShellBody>
+    </PageShell>
+  )
+}

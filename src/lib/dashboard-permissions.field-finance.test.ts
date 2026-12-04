@@ -73,6 +73,40 @@ describe("field and finance route access", () => {
     ).toBe(true)
   })
 
+  it("gates each payroll page by its own permissions", () => {
+    const setup = "/dashboard/payroll/setup"
+    const enrollment = "/dashboard/payroll/enrollment"
+    const activation = "/dashboard/payroll/activation"
+    expect(canAccessDashboardRoute(setup, ["payroll:config-read"], "admin")).toBe(true)
+    expect(canAccessDashboardRoute(enrollment, ["payroll:config-read"], "admin")).toBe(false)
+    expect(canAccessDashboardRoute(activation, ["payroll:config-read"], "admin")).toBe(false)
+
+    for (const permission of ["payroll:profiles-read", "payroll:profiles"]) {
+      expect(canAccessDashboardRoute(enrollment, [permission], "admin")).toBe(true)
+      expect(canAccessDashboardRoute(`${enrollment}/12`, [permission], "admin")).toBe(true)
+      expect(canAccessDashboardRoute(setup, [permission], "admin")).toBe(false)
+      expect(canAccessDashboardRoute(activation, [permission], "admin")).toBe(false)
+    }
+
+    for (const permission of ["payroll:activate", "payroll:periods-read"]) {
+      expect(canAccessDashboardRoute(activation, [permission], "admin")).toBe(true)
+      expect(canAccessDashboardRoute(enrollment, [permission], "admin")).toBe(false)
+    }
+
+    for (const permission of ["payroll:config-read", "payroll:profiles", "payroll:activate"]) {
+      expect(canAccessDashboardRoute("/dashboard/payroll", [permission], "admin")).toBe(true)
+    }
+
+    expect(canAccessDashboardRoute(enrollment, COMPANY_ADMIN_PERMISSIONS, "admin")).toBe(false)
+    expect(canAccessDashboardRoute(activation, COMPANY_ADMIN_PERMISSIONS, "admin")).toBe(false)
+  })
+
+  it("allows the record-scoped payroll approval queue without enrollment list access", () => {
+    expect(canAccessDashboardRoute("/dashboard/payroll/approvals", [], "employee")).toBe(true)
+    expect(canAccessDashboardRoute("/dashboard/payroll/approvals/12", [], "employee")).toBe(true)
+    expect(canAccessDashboardRoute("/dashboard/payroll/enrollment/12", [], "employee")).toBe(false)
+  })
+
   it("leaves personal field and finance available without operations permissions", () => {
     expect(canAccessDashboardRoute("/dashboard/me/field/visits", [], "employee")).toBe(true)
     expect(canAccessDashboardRoute("/dashboard/me/finance", [], "admin")).toBe(true)

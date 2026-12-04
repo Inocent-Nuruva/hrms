@@ -131,7 +131,7 @@ import {
   listOnboardingTasks,
   listOnboardingWorkflowSteps,
   listOnboardingWorkflows,
-  listPayrollSalaryStructures,
+  fetchPayrollSalaryStructures,
   listResource,
   listPositions,
   listShiftResources,
@@ -147,6 +147,7 @@ import {
   verifyOnboardingDocument,
   verifyEmployeeBankAccount,
   type AdminRecord,
+  type PayrollSalaryStructureSummary,
   type EmployeeInvitationHistoryStatus,
   type OnboardingProvisioning,
   type OnboardingReadiness,
@@ -1889,7 +1890,9 @@ export function OnboardingView() {
   const [bankAccounts, setBankAccounts] = React.useState<AdminRecord[]>([]);
   const [workspaceEmployeePhoto, setWorkspaceEmployeePhoto] =
     React.useState("");
-  const [salaryStructures, setSalaryStructures] = React.useState<AdminRecord[]>(
+  const [salaryStructures, setSalaryStructures] = React.useState<
+    PayrollSalaryStructureSummary[]
+  >(
     [],
   );
   const [joiningSalary, setJoiningSalary] = React.useState<AdminRecord | null>(
@@ -4979,7 +4982,9 @@ export function OnboardingView() {
     const token = readStoredToken();
     if (!token) return;
     try {
-      setSalaryStructures(await listPayrollSalaryStructures(token));
+      setSalaryStructures(
+        await fetchPayrollSalaryStructures(token, { versions: "all" }),
+      );
       setSalaryDialogOpen(true);
     } catch (errorObject) {
       showErrorAlert(

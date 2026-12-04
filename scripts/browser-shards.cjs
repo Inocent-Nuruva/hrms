@@ -17,6 +17,7 @@ const files = [
   "e2e/movement-workflow.spec.ts",
   "e2e/self-service-workspace.spec.ts",
   "e2e/profile-record-modals.spec.ts",
+  "e2e/payroll-phases.spec.ts",
 ];
 
 // Total seconds per file from the most recent successful UAT browser run.
@@ -31,6 +32,7 @@ const durations = {
   "notification-routing.spec.ts": 14.1,
   "onboarding-workspace.spec.ts": 65.3,
   "organization-structure.spec.ts": 9.1,
+  "payroll-phases.spec.ts": 22,
   "probation-access.spec.ts": 26.2,
   "profile-record-modals.spec.ts": 9,
   "public.spec.ts": 2.8,

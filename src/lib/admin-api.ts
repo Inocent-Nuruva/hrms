@@ -10443,68 +10443,6 @@ export async function previewHrProfileChangeRequestFile(
   );
 }
 
-export async function listMyPayslips(token: string) {
-  const payload = await adminRequest<unknown>("/api/me/payslips", { token });
-  return normalizeList(payload);
-}
-
-export async function getMyPayslip(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/me/payslips/${id}`, {
-    token,
-  });
-  return normalizeSingle(payload);
-}
-
-export async function downloadMyPayslip(
-  token: string,
-  id: string | number,
-): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(buildUrl(`/api/me/payslips/${id}/download`), {
-    method: "GET",
-    headers: {
-      accept: "*/*",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        payload = { message: text };
-      }
-    }
-    const error = new Error(
-      extractMessage(payload, response.status),
-    ) as Error & {
-      status?: number;
-      payload?: unknown;
-    };
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
-  }
-
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filenameMatch = disposition.match(
-    /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
-  );
-  const rawFilename =
-    filenameMatch?.[1] ?? filenameMatch?.[2] ?? `my-payslip-${id}`;
-  const filename = decodeURIComponent(rawFilename);
-
-  return {
-    blob,
-    filename,
-    contentType: response.headers.get("content-type"),
-  };
-}
-
 export async function listMyLeaveRequests(
   token: string,
   params: LeaveRequestsQueryParams = {},
@@ -10602,9 +10540,9 @@ export async function decideLeaveEncashmentRequest(
 }
 
 /**
- * Sends an approved encashment to payroll: the server creates a draft payroll
- * input (component LEAVE_ENCASHMENT) in the given open period for payroll to
- * approve. `reference` is optional and defaults to PAYROLL-INPUT-<id>.
+ * Records that HR handed an approved encashment to payroll manually.
+ * `payroll_period_code` is free text naming the payroll period; `reference`
+ * is optional and defaults to LEAVE-ENCASHMENT-<id>.
  */
 export async function recordLeaveEncashmentPayrollHandoff(
   token: string,
@@ -18019,373 +17957,6 @@ async function listPayrollCollection(
   return { rows, ...pagination };
 }
 
-export async function getPayrollDashboard(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/dashboard",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollFinalSettlements(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements", { token });
-  return normalizeList(payload);
-}
-
-export async function listEligiblePayrollSettlementOffboarding(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements/eligible-offboarding", { token });
-  return normalizeList(payload);
-}
-
-export async function getPayrollFinalSettlement(token: string, id: string) {
-  const payload = await adminRequest<unknown>(`/api/payroll/reports/final-settlements/${id}`, { token });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function calculatePayrollFinalSettlement(
-  token: string,
-  offboardingRequestId: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/final-settlements/${offboardingRequestId}/calculate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function payrollFinalSettlementAction(
-  token: string,
-  settlementId: string | number,
-  action: "submit" | "decision" | "reconcile" | "close" | "payment-evidence" | "payment-evidence/decision",
-  body?: Record<string, unknown>,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/final-settlements/${settlementId}/${action}`,
-    { method: "POST", token, body },
-  );
-}
-
-export function downloadPayrollFinalSettlementEvidence(token: string, settlementId: number, documentId: number) {
-  return downloadAdminBlob(
-    `/api/payroll/reports/final-settlements/${settlementId}/payment-evidence/${documentId}`,
-    token,
-    "settlement-payment-evidence",
-  );
-}
-
-export async function downloadPayrollFinalSettlementStatement(
-  token: string,
-  settlementId: string | number,
-) {
-  const response = await fetch(
-    buildUrl(
-      `/api/payroll/reports/final-settlements/${settlementId}/statement`,
-    ),
-    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
-  );
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    try {
-      payload = text ? (JSON.parse(text) as unknown) : null;
-    } catch {
-      payload = { message: text };
-    }
-    throw new Error(extractMessage(payload, response.status));
-  }
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filename =
-    disposition.match(/filename="?([^";]+)"?/i)?.[1] ??
-    `DEMO-SETTLEMENT-${settlementId}.pdf`;
-  return { blob: await response.blob(), filename };
-}
-
-export async function runPayrollReconciliation(token: string) {
-  return adminRequest<unknown>("/api/payroll/reports/reconciliation/run", {
-    method: "POST",
-    token,
-  });
-}
-
-export async function runPayrollRunVariance(
-  token: string,
-  runId: string | number,
-  comparisonRunId: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/runs/${runId}/variance?comparison_run_id=${encodeURIComponent(String(comparisonRunId))}`,
-    { method: "POST", token },
-  );
-}
-
-export async function reviewPayrollVariance(
-  token: string,
-  runId: string | number,
-  varianceId: string | number,
-  employeeId: string | number,
-  explanation: string,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/runs/${runId}/variance/${varianceId}/review`,
-    {
-      method: "POST",
-      token,
-      body: { employee_id: Number(employeeId), explanation },
-    },
-  );
-}
-
-export async function listPayrollRuns(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/runs", token, params);
-}
-
-export async function getPayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}`, {
-    token,
-  });
-  return normalizeSingle(payload);
-}
-
-export async function createPayrollRun(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/runs", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function processPayrollRun(
-  token: string,
-  id: string | number,
-  data?: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/process`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function approvePayrollRun(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/approve`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function rejectPayrollRun(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/reject`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function cancelPayrollRun(
-  token: string,
-  id: string | number,
-  data: { reason: string },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/cancel`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reversePayrollRun(
-  token: string,
-  id: string | number,
-  data: { reason: string; bank_file_withdrawn?: boolean },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/reverse`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollRunEligibility(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/eligibility`,
-    { token },
-  );
-  return asRecord(payload);
-}
-
-export async function lockPayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}/lock`, {
-    method: "POST",
-    token,
-  });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function validatePayrollRun(token: string, id: string | number) {
-  return adminRequest<unknown>(`/api/payroll/runs/${id}/validation`, {
-    token,
-  });
-}
-
-export async function markPayrollRunPaid(
-  token: string,
-  id: string | number,
-  data: {
-    payment_reference: string;
-    payment_date: string;
-    confirmation_note: string;
-  },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/mark-paid`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function closePayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}/close`, {
-    method: "POST",
-    token,
-  });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollInputs(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/inputs", token, params);
-}
-
-export async function createPayrollInput(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/inputs", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollAdjustment(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/inputs/adjustments", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function approvePayrollInput(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/inputs/${id}/approve`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollSources(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/sources", token, params);
-}
-
-export async function createPayrollSource(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/sources", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollSourcesBatch(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/sources/batch", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function importPayrollSources(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/sources/import", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function approvePayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/approve`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function rejectPayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/reject`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function postPayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/post`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
 export async function listPayrollOvertimeApprovals(token: string) {
   return listPayrollCollection(
     "/api/payroll/overtime-requests/payroll",
@@ -18471,242 +18042,6 @@ export async function upsertEmployeePayrollProfile(
     token,
     body: data,
   });
-}
-
-export async function listPayrollPeriods(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/periods",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function generatePayrollPeriod(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/periods/generate", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollPeriodDates(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/periods/${id}/dates`,
-    {
-      method: "PATCH",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function getPayrollSecurityPolicy(token: string) {
-  return adminRequest<unknown>("/api/payroll/configuration/security-policy", {
-    token,
-  });
-}
-
-export async function updatePayrollSecurityPolicy(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/security-policy", {
-    method: "PATCH",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollComponents(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/components",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollComponent(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/components", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export type PayrollSetup = {
-  progress: { current_step: number; requires_activation: boolean; activated_at: string | null; activated_run_id: number | null } | null;
-  checks: { title: string; ok: boolean; detail: string }[];
-  rehearsal: { id: number; run_no: string; calculation_hash: string | null } | null;
-};
-
-export async function getPayrollSetup(token: string): Promise<PayrollSetup> {
-  const payload = await adminRequest<unknown>("/api/payroll/configuration/setup", { token });
-  const envelope = asRecord(payload);
-  const result = asRecord(envelope?.data) ?? envelope;
-  if (!Array.isArray(result?.checks)) throw new Error("Payroll setup could not be loaded.");
-  return result as unknown as PayrollSetup;
-}
-
-export function savePayrollSetup(token: string, step: number) {
-  return adminRequest("/api/payroll/configuration/setup", { token, method: "PATCH", body: { step } });
-}
-
-export function activatePayrollSetup(token: string, run_id: number, calculation_hash: string) {
-  return adminRequest("/api/payroll/configuration/setup/activate", { token, method: "POST", body: { run_id, calculation_hash } });
-}
-
-export async function listPayrollCalendars(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/calendars",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollCalendar(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/calendars", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollCalendar(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(`/api/payroll/configuration/calendars/${id}`, {
-    method: "PATCH",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollSalaryStructures(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/salary-structures",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function getPayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      token,
-    },
-  );
-  return unwrapRootRecord(payload, "components");
-}
-
-export async function createPayrollSalaryStructure(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/salary-structures", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      method: "PATCH",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function deletePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      method: "DELETE",
-      token,
-    },
-  );
-}
-
-export async function activatePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/activate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function retirePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/retire`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function createPayrollSalaryStructureVersion(
-  token: string,
-  id: string | number,
-  data: { effective_from: string; name?: string },
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/versions`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function listPayrollSalaryStructureEmployees(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/employees`,
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
 }
 
 export async function getEmployeePayrollSalary(
@@ -18802,6 +18137,209 @@ export async function approveEmployeePayrollSalary(
   return unwrapRootRecord(payload, "employee");
 }
 
+// ---- Payroll → Setup: salary structures (read side used outside setup) ----
+
+export type PayrollSalaryStructureStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "ACTIVE"
+  | "RETIRED"
+  | "REJECTED";
+
+export type PayrollSalaryComponentCategory =
+  | "EARNING"
+  | "DEDUCTION"
+  | "EMPLOYER_CONTRIBUTION";
+
+/** A company salary component as nested in structure lines. */
+export type PayrollSalaryComponentSummary = {
+  id: number;
+  code: string;
+  name: string;
+  category: PayrollSalaryComponentCategory;
+  calculationMethod: string;
+  calculationBase: "BASIC" | "GROSS" | null;
+  defaultAmount: string | null;
+  defaultPercentage: string | null;
+  allowEmployeeOverride: boolean;
+  status: string;
+};
+
+export type PayrollSalaryStructureLine = {
+  id: number;
+  componentId: number;
+  calculationMethod: string;
+  calculationBase: "BASIC" | "GROSS" | null;
+  amount: string | null;
+  percentage: string | null;
+  applicability: "ALWAYS" | "IF_APPLICABLE";
+  displayOrder: number;
+  component: PayrollSalaryComponentSummary;
+};
+
+export type PayrollSalaryStructureSummary = {
+  id: number;
+  code: string;
+  name: string;
+  versionNumber: number;
+  status: PayrollSalaryStructureStatus;
+  currency: string;
+  frequency: string;
+  minimumBasic: string | null;
+  maximumBasic: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  targetEmployees: string | null;
+  salaryGradeId: number | null;
+  description: string | null;
+  component_count?: number;
+  is_current?: boolean;
+};
+
+export type PayrollSalaryStructureDetail = PayrollSalaryStructureSummary & {
+  lines: PayrollSalaryStructureLine[];
+  employee_count?: number;
+};
+
+export type PayrollSalaryBreakdownLine = {
+  component_code: string;
+  component_name: string;
+  category: PayrollSalaryComponentCategory;
+  calculation: string;
+  amount: string;
+  show_on_payslip: boolean;
+};
+
+/** Monthly salary breakdown returned for employee salaries and previews. */
+export type PayrollSalaryBreakdown = {
+  note: string;
+  earnings: PayrollSalaryBreakdownLine[];
+  deductions: PayrollSalaryBreakdownLine[];
+  employer_contributions: PayrollSalaryBreakdownLine[];
+  period_items: { component_code: string; component_name: string; calculation: string }[];
+  excluded_components: string[];
+  statutory_skipped: { scheme_code: string; reason: string }[];
+  warnings: string[];
+  gross_pay: string;
+  taxable_income: string;
+  total_deductions: string;
+  net_pay: string;
+  total_employer_contributions: string;
+  employer_cost: string;
+};
+
+export type PayrollSalaryStructurePreview = PayrollSalaryBreakdown & {
+  basic_salary: string;
+  as_of: string;
+};
+
+/** Employee overrides are accepted only on these structure lines. */
+export function isOverridableStructureLine(line: PayrollSalaryStructureLine) {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  return (
+    Boolean(line.component?.allowEmployeeOverride) &&
+    method !== "EMPLOYEE_SPECIFIC" &&
+    method !== "STATUTORY"
+  );
+}
+
+/**
+ * Which override value a structure line takes, as the server applies it:
+ * percentage lines take a rate, fixed lines an amount, and lines calculated
+ * per period (overtime, bonus…) can only be excluded.
+ */
+export function structureLineOverrideValue(
+  line: PayrollSalaryStructureLine,
+): "rate" | "amount" | null {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  if (method === "PERCENTAGE") return "rate";
+  if (method === "FIXED_AMOUNT") return "amount";
+  return null;
+}
+
+/** The line's default calculation in words, e.g. "10% of basic". */
+export function describeStructureLineDefault(line: PayrollSalaryStructureLine) {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  if (method === "PERCENTAGE") {
+    const rate = line.percentage ?? line.component?.defaultPercentage ?? "0";
+    const base = (line.calculationBase ?? line.component?.calculationBase) === "GROSS" ? "gross" : "basic";
+    return `${Number(rate)}% of ${base}`;
+  }
+  if (method === "FIXED_AMOUNT") {
+    const amount = Number(line.amount ?? line.component?.defaultAmount ?? 0);
+    return Number.isFinite(amount)
+      ? amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "—";
+  }
+  return "Calculated each payroll period";
+}
+
+/**
+ * Salary structures. `versions: "latest"` returns the newest version per code
+ * (any status); pass `"all"` to pick ACTIVE / effective versions yourself.
+ */
+export async function fetchPayrollSalaryStructures(
+  token: string,
+  options: { versions?: "latest" | "all" } = {},
+) {
+  const query = options.versions ? `?versions=${options.versions}` : "";
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures${query}`,
+    { token },
+  );
+  return normalizeList(payload) as PayrollSalaryStructureSummary[];
+}
+
+export async function fetchPayrollSalaryStructure(
+  token: string,
+  id: string | number,
+) {
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures/${id}`,
+    { token },
+  );
+  const record = unwrapRootRecord(payload, "lines");
+  return record ? (record as PayrollSalaryStructureDetail) : null;
+}
+
+export async function previewPayrollSalaryStructure(
+  token: string,
+  id: string | number,
+  basic?: string,
+) {
+  const query = basic?.trim() ? `?basic=${encodeURIComponent(basic.trim())}` : "";
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures/${id}/preview${query}`,
+    { token },
+  );
+  const record = unwrapRootRecord(payload, "earnings");
+  return record ? (record as PayrollSalaryStructurePreview) : null;
+}
+
+/**
+ * ACTIVE structures an employee can be assigned to: the newest ACTIVE version
+ * per code. Needs the `versions: "all"` list.
+ */
+export function assignablePayrollSalaryStructures(
+  structures: PayrollSalaryStructureSummary[],
+) {
+  const byCode = new Map<string, PayrollSalaryStructureSummary>();
+  for (const row of structures) {
+    if (String(row.status).toUpperCase() !== "ACTIVE") continue;
+    const existing = byCode.get(row.code);
+    if (!existing || Number(row.versionNumber) > Number(existing.versionNumber)) {
+      byCode.set(row.code, row);
+    }
+  }
+  return [...byCode.values()].sort((left, right) =>
+    left.code.localeCompare(right.code),
+  );
+}
+
+/** Where HR sets up salary structures (shown in empty states). */
+export const PAYROLL_SETUP_STRUCTURES_HREF =
+  "/dashboard/payroll/setup?step=structures";
+
 /**
  * For payloads whose root record holds nested objects, where normalizeSingle
  * would return a child record instead of the root.
@@ -18816,542 +18354,9 @@ function unwrapRootRecord(
   return data && markerKey in data ? data : record;
 }
 
-export async function listPayrollStatutorySchemes(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/statutory-schemes",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollStatutoryScheme(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/statutory-schemes", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollStatutoryRule(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/statutory-rules", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollStatutoryRules(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/statutory-rules",
-    { token },
-  );
-  return normalizeList(payload);
-}
-
-export async function approvePayrollStatutoryRule(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/statutory-rules/${id}/approve`,
-    { method: "POST", token },
-  );
-}
-
-export async function listPayrollAccountingMappings(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/accounting-mappings",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollAccountingMapping(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    "/api/payroll/configuration/accounting-mappings",
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function listPayrollGroupAssignments(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/group-assignments",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollGroupAssignment(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/group-assignments", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollLeaveRules(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/leave-rules",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollLeaveRule(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/leave-rules", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollPayslipsForRun(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/payslips/runs/${runId}`,
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function generatePayrollPayslipsForRun(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/payslips/runs/${runId}/generate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function generatePayrollBankingBatch(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/banking/runs/${runId}/batches`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function generatePayrollBankReadyBatch(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/banking/runs/${runId}/batches/bank-ready`,
-    { method: "POST", token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollPaymentHistory(
-  token: string,
-  runId: string | number,
-) {
-  return adminRequest<unknown>(`/api/payroll/banking/runs/${runId}/history`, {
-    method: "GET",
-    token,
-  });
-}
-
-export async function downloadPayrollBankingBatch(
-  token: string,
-  batchId: string | number,
-): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(
-    buildUrl(`/api/payroll/banking/batches/${batchId}/download`),
-    {
-      method: "GET",
-      headers: {
-        accept: "*/*",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      cache: "no-store",
-    },
-  );
-
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        payload = { message: text };
-      }
-    }
-    const error = new Error(
-      extractMessage(payload, response.status),
-    ) as Error & {
-      status?: number;
-      payload?: unknown;
-    };
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
-  }
-
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filenameMatch = disposition.match(
-    /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
-  );
-  const rawFilename =
-    filenameMatch?.[1] ??
-    filenameMatch?.[2] ??
-    `payroll-banking-batch-${batchId}`;
-
-  return {
-    blob,
-    filename: decodeURIComponent(rawFilename),
-    contentType: response.headers.get("content-type"),
-  };
-}
-
-export async function generatePayrollAccountingJournals(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/runs/${runId}/journals`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollInternalLedger(
-  token: string,
-  runId?: string | number,
-) {
-  const query = runId
-    ? `?payroll_run_id=${encodeURIComponent(String(runId))}`
-    : "";
-  return adminRequest<unknown>(`/api/payroll/accounting/ledger${query}`, {
-    method: "GET",
-    token,
-  });
-}
-
-export async function exportPayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  format = "csv",
-) {
-  const response = await fetch(
-    buildUrl(
-      `/api/payroll/accounting/journals/${batchId}/export?format=${encodeURIComponent(format)}`,
-    ),
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to export journal (${response.status})`);
-  }
-  const payload = (await response.json()) as AdminRecord;
-  const content = typeof payload.content === "string" ? payload.content : "";
-  return {
-    blob: new Blob([content], {
-      type:
-        typeof payload.mime_type === "string"
-          ? payload.mime_type
-          : "text/plain",
-    }),
-    filename:
-      typeof payload.file_name === "string"
-        ? payload.file_name
-        : `payroll-journal-${batchId}.${format}`,
-  };
-}
-
-export async function postPayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/journals/${batchId}/post`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reversePayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/journals/${batchId}/reverse`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reconcilePayrollPayment(
-  token: string,
-  runId: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(`/api/payroll/banking/runs/${runId}/reconcile`, {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function importPayrollBankStatement(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/banking/imports", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollReportCatalog(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/catalog", {
-    token,
-  });
-  return normalizeList(payload);
-}
-
-export async function getPayrollIntegrationCatalog(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/integrations/catalog",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollNotificationCatalog(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/notifications/catalog",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function getPayrollReadiness(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/readiness",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export function recordPayrollRemittance(token: string, runId: number, data: AdminRecord) {
-  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, {token, method:"POST", body:data});
-}
-
-export async function listPayrollRemittances(token: string, runId: number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, { token, dedupe: false });
-  return normalizeList(payload);
-}
-
-export async function listPayrollJournalBatches(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/accounting/journals", { token, dedupe: false });
-  return normalizeList(payload);
-}
-
-export function reversePayrollRemittance(token: string, runId: number, receiptId: number, reason: string) {
-  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances/${receiptId}/reverse`, { token, method: "POST", body: { reason }, dedupe: false });
-}
-
-export function downloadPayrollReport(token: string, code: string, format: "xlsx" | "pdf", params: PayrollListParams & { payroll_run_id?: number; year?: number }) {
-  return downloadAdminBlob(`/api/payroll/reports/${encodeURIComponent(code)}/export/${format}${buildPayrollQuery(params)}`, token, `payroll-${code}.${format}`);
-}
-
-export async function getPayrollReport(
-  token: string,
-  code: string,
-  params: PayrollListParams & { payroll_run_id?: number; year?: number } = {},
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/reports/${encodeURIComponent(code)}${buildPayrollQuery(params)}`,
-    {
-      token,
-    },
-  );
-  const root = asRecord(payload);
-  return asRecord(root?.data) ?? asRecord(root?.result) ?? root;
-}
-
-export async function getPayrollRunReconciliation(
-  token: string,
-  runId: string | number,
-) {
-  return getPayrollReport(token, "payroll-run-reconciliation", {
-    payroll_run_id: Number(runId),
-  });
-}
-
-export async function getMyPayrollSummary(token: string, year?: number) {
-  const suffix = year ? `?year=${encodeURIComponent(String(year))}` : "";
-  return adminRequest<unknown>(`/api/me/payslips/summary/current${suffix}`, {
-    token,
-  });
-}
-
 function buildStatusQuery(status?: string) {
   const value = status?.trim();
   return value ? `?status=${encodeURIComponent(value)}` : "";
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export async function listPayrollGroups(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/groups",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollGroup(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/groups", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollOvertimePolicies(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/overtime-policies",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollOvertimePolicy(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/overtime-policies", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollBonusSchemes(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/bonus-schemes",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollBonusScheme(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/bonus-schemes", {
-    method: "POST",
-    token,
-    body: data,
-  });
 }
 
 
@@ -21184,22 +20189,6 @@ export async function backfillEmployeeFinanceInterest(
   );
 }
 
-export async function getEmployeeFinancePayrollPreview(
-  token: string,
-  payrollPeriodId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/employee-finance/payroll/preview?payroll_period_id=${payrollPeriodId}`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function searchEmployeeFinancePayrollOptions(token: string, kind: "periods" | "runs", search: string) {
-  const query = new URLSearchParams({ search });
-  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/payroll/${kind}/options?${query}`, { token }));
-}
-
 export async function searchPayrollEmployees(token: string, search: string) {
   const query = new URLSearchParams({ search });
   return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/options?${query}`, { token }));
@@ -21207,29 +20196,6 @@ export async function searchPayrollEmployees(token: string, search: string) {
 
 export async function listPayrollEmployeeBankOptions(token: string, employeeId: string) {
   return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/${employeeId}/bank-account-options`, { token }));
-}
-
-export async function getEmployeeFinancePayrollRunDeductions(
-  token: string,
-  payrollRunId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/employee-finance/payroll/runs/${payrollRunId}/deductions`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listEmployeeFinancePayrollShortfalls(
-  token: string,
-  params: Record<string, string | number | undefined> = {},
-) {
-  return normalizeList(
-    await adminRequest<unknown>(
-      `/api/employee-finance/payroll/shortfalls${buildRecordQuery(params)}`,
-      { token },
-    ),
-  );
 }
 
 async function postAdminBlob(
@@ -21490,18 +20456,6 @@ export async function signOffEmployeeFinanceMigration(
     `/api/employee-finance/migration/batches/${encodeURIComponent(batchId)}/sign-off`,
     token,
     { comments },
-  );
-}
-
-export async function resolveEmployeeFinancePayrollShortfall(
-  token: string,
-  instructionId: string | number,
-  data: AdminRecord,
-) {
-  return financePost(
-    `/api/employee-finance/payroll/shortfalls/${instructionId}/resolve`,
-    token,
-    data,
   );
 }
 
@@ -23888,85 +22842,3 @@ export async function downloadLeaveRecalculationReport(token: string, id: number
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `recalculation-${id}.csv`;
   return { blob: await response.blob(), filename };
 }
-
-// ---- Payroll lifecycle controls (recoveries, workflows, attendance
-// deduction policies, payment progress and retries) ----
-
-async function payrollPost(token: string, path: string, body?: unknown) {
-  const payload = await adminRequest<unknown>(path, {
-    method: "POST",
-    token,
-    ...(body === undefined ? {} : { body: body as AdminRecord }),
-  });
-  return normalizeSingle(payload) ?? asRecord(payload) ?? {};
-}
-
-async function payrollGetList(token: string, path: string) {
-  return normalizeList(await adminRequest<unknown>(path, { token }));
-}
-
-export const listPayrollRecoveries = (token: string) =>
-  payrollGetList(token, "/api/payroll/recoveries");
-export const createPayrollRecovery = (token: string, data: AdminRecord) =>
-  payrollPost(token, "/api/payroll/recoveries", data);
-export const decidePayrollRecovery = (
-  token: string,
-  id: string | number,
-  decision: "approve" | "reject",
-  note?: string,
-) => payrollPost(token, `/api/payroll/recoveries/${id}/${decision}`, { note });
-export const cancelPayrollRecovery = (
-  token: string,
-  id: string | number,
-  reason: string,
-) => payrollPost(token, `/api/payroll/recoveries/${id}/cancel`, { reason });
-export const recordPayrollRecoverySettlement = (
-  token: string,
-  id: string | number,
-  kind: "refunds" | "accounting-adjustments",
-  data: { amount: string; reference: string; evidence: string },
-) => payrollPost(token, `/api/payroll/recoveries/${id}/${kind}`, data);
-
-export const listPayrollApprovalWorkflows = (token: string) =>
-  payrollGetList(token, "/api/payroll/approval-workflows");
-export const savePayrollApprovalWorkflow = (token: string, data: AdminRecord) =>
-  payrollPost(token, "/api/payroll/approval-workflows", data);
-
-export const listPayrollAttendanceDeductionPolicies = (token: string) =>
-  payrollGetList(token, "/api/payroll/attendance-deduction-policies");
-export const createPayrollAttendanceDeductionPolicy = (
-  token: string,
-  data: AdminRecord,
-) => payrollPost(token, "/api/payroll/attendance-deduction-policies", data);
-export const activatePayrollAttendanceDeductionPolicy = (
-  token: string,
-  id: string | number,
-  legalReviewReference: string,
-) =>
-  payrollPost(token, `/api/payroll/attendance-deduction-policies/${id}/activate`, {
-    legal_review_reference: legalReviewReference,
-  });
-export const retirePayrollAttendanceDeductionPolicy = (
-  token: string,
-  id: string | number,
-) => payrollPost(token, `/api/payroll/attendance-deduction-policies/${id}/retire`);
-
-export async function getPayrollPaymentProgress(
-  token: string,
-  runId: string | number,
-) {
-  return asRecord(
-    await adminRequest<unknown>(
-      `/api/payroll/banking/runs/${runId}/payment-progress`,
-      { token },
-    ),
-  ) ?? {};
-}
-export const generatePayrollPaymentRetry = (
-  token: string,
-  runId: string | number,
-  reason: string,
-) =>
-  payrollPost(token, `/api/payroll/banking/runs/${runId}/batches/retry`, {
-    reason,
-  });

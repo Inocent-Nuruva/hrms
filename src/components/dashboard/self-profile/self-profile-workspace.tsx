@@ -859,13 +859,6 @@ export function SelfProfileWorkspace({
     <SelfServiceStack>
       <RecordSection config={BANK_ACCOUNTS} {...sectionProps} />
       <RecordSection config={TAX_IDS} {...sectionProps} />
-      <p className="text-xs text-muted-foreground">
-        Payslips and salary details are in{" "}
-        <Link href="/dashboard/me/payroll" className="font-medium text-primary hover:underline">
-          My payroll
-        </Link>
-        .
-      </p>
     </SelfServiceStack>
   )
 

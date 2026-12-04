@@ -5,7 +5,7 @@ export default function SelfFinanceIndexPage() {
   return (
     <DashboardSectionRootRedirect
       groups={selfFinanceSectionTabGroups}
-      fallbackHref="/dashboard/me/finance/payroll"
+      fallbackHref="/dashboard/me/finance/applications"
     />
   )
 }

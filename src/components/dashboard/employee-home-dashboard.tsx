@@ -8,7 +8,7 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { BankSelect } from "@/components/common/bank-select"
 import { Button as FluentButton, Badge as FluentBadge, PresenceBadge, Switch as FluentSwitch } from "@fluentui/react-components"
-import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, Wallet20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Receipt32Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
+import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
 import { WelcomeCardBackground, type WelcomeBackground } from "./welcome-card-background"
 import { DateInput } from "@/components/ui/date-input"
 import Link from "next/link"
@@ -36,7 +36,6 @@ import {
   getMyProfile,
   getCurrentEmployee,
   getMyAttendanceToday,
-  listMyPayslips,
   listMyAttendancePunches,
   listMyLeaveBalances,
   listLeaveTypes,
@@ -275,7 +274,6 @@ type EmployeeDashboardViewProps = {
   leaveBalances?: AdminRecord[]
   leaveBalanceTotals?: Record<string, number>
   leaveTypes?: AdminRecord[]
-  payslips?: AdminRecord[]
 }
 
 type LeaveBalanceSummary = {
@@ -1076,55 +1074,6 @@ function flattenDashboardLeaveBalances(leavePayload: unknown): AdminRecord[] {
   }
 
   return rows
-}
-
-function readMoneyAmount(record: AdminRecord | null | undefined, keys: string[]) {
-  if (!record) return null
-  for (const key of keys) {
-    const value = record[key]
-    if (typeof value === "number" && Number.isFinite(value)) return value
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Number(value)
-      if (Number.isFinite(parsed)) return parsed
-    }
-  }
-  return null
-}
-
-function formatMoneyAmount(amount: number | null, currency?: string | null) {
-  if (amount === null) return "—"
-  const prefix = currency?.trim() ? `${currency.trim()} ` : ""
-  return `${prefix}${amount.toLocaleString()}`
-}
-
-function readPayslipPeriodLabel(record: AdminRecord | null | undefined) {
-  if (!record) return "Latest payslip"
-  const direct =
-    readString(record ?? null, ["period_label", "periodLabel", "label", "name"]) ||
-    readString(asRecord(record.period), ["label", "name", "title"]) ||
-    ""
-  if (direct) return direct
-
-  const year = readString(record ?? null, ["year"]) || readString(asRecord(record.period), ["year"])
-  const month =
-    readString(record ?? null, ["month_name", "monthName", "month"]) ||
-    readString(asRecord(record.period), ["month_name", "monthName", "month"])
-  if (month || year) {
-    return [month, year].filter(Boolean).join(" ")
-  }
-  return "Latest payslip"
-}
-
-function readPayslipStatusLabel(record: AdminRecord | null | undefined) {
-  const raw =
-    readString(record ?? null, ["status", "payslip_status", "payslipStatus"]) ||
-    readString(asRecord(record?.period), ["status"]) ||
-    "Available"
-  return raw
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part[0]?.toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ")
 }
 
 function readNumericish(record: AdminRecord | null | undefined, keys: string[]): number | null {
@@ -2160,7 +2109,6 @@ export function EmployeeDashboardView({
   leaveBalances,
   leaveBalanceTotals,
   leaveTypes,
-  payslips,
 }: EmployeeDashboardViewProps) {
   const { url: myProfilePhotoUrl } = useMyProfilePhoto()
   const actor = useDashboardActor()
@@ -2252,7 +2200,6 @@ export function EmployeeDashboardView({
     linksRecord?.attendance_schedule,
     "/dashboard/attendance/schedule-preview",
   )
-  const payrollHref = "/dashboard/me/finance/payroll"
 
   const employeeProfilePhotoUrl =
     myProfilePhotoUrl || resolveDashboardProfilePhotoUrl(dashboardData) || undefined
@@ -2426,21 +2373,6 @@ export function EmployeeDashboardView({
       "pending_request_count",
       "pendingRequestCount",
     ]) ?? 0
-  const latestPayslip = Array.isArray(payslips) && payslips.length > 0 ? payslips[0] : null
-  const latestPayslipCurrency =
-    readString(latestPayslip, ["currency", "pay_currency", "payCurrency"]) ||
-    readString(asRecord(latestPayslip?.period), ["currency"]) ||
-    ""
-  const latestPayslipNet = formatMoneyAmount(
-    readMoneyAmount(latestPayslip, ["net_pay", "netPay", "net_salary", "netSalary"]),
-    latestPayslipCurrency
-  )
-  const latestPayslipGross = formatMoneyAmount(
-    readMoneyAmount(latestPayslip, ["gross_pay", "grossPay", "gross_salary", "grossSalary"]),
-    latestPayslipCurrency
-  )
-  const latestPayslipPeriod = readPayslipPeriodLabel(latestPayslip)
-  const latestPayslipStatus = readPayslipStatusLabel(latestPayslip)
 
   const snapshotChips = [
     {
@@ -2662,7 +2594,6 @@ export function EmployeeDashboardView({
             {[
               { href: attendanceHref, title: "My attendance", icon: <Clock20Regular /> },
               { href: leaveRequestHref, title: "Request leave", icon: <CalendarClock20Regular /> },
-              { href: payrollHref, title: "My payroll", icon: <Wallet20Regular /> },
             ].filter((action) =>
               actor.ready &&
               canSeeDashboardPage(action.href, actor.permissionLabels, actor.accessMode)
@@ -2798,70 +2729,6 @@ export function EmployeeDashboardView({
               {leaveFiscalYear
                 ? `No leave balance information is available for FY ${leaveFiscalYear} yet.`
                 : "No leave balance information available yet."}
-            </div>
-          )}
-        </section>
-      </motion.div>
-
-      <motion.div variants={dashboardItem}>
-        <section aria-labelledby="payroll-summary-title" className="rounded-lg border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
-            <div className="flex items-center gap-2.5">
-              <IconBadge icon={Wallet20Regular} size="sm" />
-              <div>
-                <h2 id="payroll-summary-title" className="text-sm font-semibold text-foreground">Payroll</h2>
-              </div>
-            </div>
-            <FluentButton
-      data-dashboard-action="true"
-              as="a"
-              href={payrollHref}
-              className="!px-4 !py-2"
-              appearance="subtle"
-              size="small"
-              icon={<Wallet20Regular />}
-              style={{ color: "var(--primary)", backgroundColor: "color-mix(in srgb, var(--primary) 8%, transparent)" }}
-            >
-              Open payroll
-            </FluentButton>
-          </div>
-          {latestPayslip ? (
-            <div className="grid gap-3 px-3 py-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Period
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipPeriod}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{latestPayslipStatus}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Net pay
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipNet}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Gross pay
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipGross}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Available payslips
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{payslips?.length ?? 0}</p>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-4 mt-3 flex items-center gap-3 border-t border-border py-5">
-              <Receipt32Regular
-                aria-hidden="true"
-                className="shrink-0 text-primary"
-              />
-              <p className="text-sm font-medium leading-5 text-foreground">
-                Your first payslip will appear here
-              </p>
             </div>
           )}
         </section>
@@ -3148,7 +3015,6 @@ export function EmployeeHomeDashboard() {
   const [leaveBalances, setLeaveBalances] = React.useState<AdminRecord[]>([])
   const [leaveBalanceTotals, setLeaveBalanceTotals] = React.useState<Record<string, number> | undefined>(undefined)
   const [leaveTypes, setLeaveTypes] = React.useState<AdminRecord[]>([])
-  const [payslips, setPayslips] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [isAdmin, setIsAdmin] = React.useState(true)
@@ -3197,7 +3063,7 @@ export function EmployeeHomeDashboard() {
     const load = async () => {
       try {
         const todayIso = localDateIso()
-        const [dash, attToday, punchesResult, leaveBalancesResult, types, payrollRows, currentEmployee, myProfile] = await Promise.all([
+        const [dash, attToday, punchesResult, leaveBalancesResult, types, currentEmployee, myProfile] = await Promise.all([
           loadEmployeeDashboardOverview(accessToken),
           getMyAttendanceToday(accessToken).catch(() => null),
           // Match Android: load recent punches, then filter to today client-side.
@@ -3234,7 +3100,6 @@ export function EmployeeHomeDashboard() {
           (hasPermission(readDashboardActorSnapshotFromBrowser().permissionLabels, "leave_types:read") ? listLeaveTypes(accessToken, { page: 1, limit: 100 })
             .then((r) => r.rows || [])
             .catch(() => []) : Promise.resolve([])),
-          (hasPermission(readDashboardActorSnapshotFromBrowser().permissionLabels, "payroll:payslips-self") ? listMyPayslips(accessToken).catch(() => []) : Promise.resolve([])),
           getCurrentEmployee(accessToken).catch(() => null),
           getMyProfile(accessToken).catch(() => null),
         ])
@@ -3272,7 +3137,6 @@ export function EmployeeHomeDashboard() {
         setLeaveBalances(leaveBalancesResult.rows)
         setLeaveBalanceTotals(leaveBalancesResult.totals)
         setLeaveTypes(types as AdminRecord[])
-        setPayslips(payrollRows as AdminRecord[])
 
         if (!resolvedDash) {
           setError(formatDashboardPayloadError(dash))
@@ -3897,7 +3761,6 @@ export function EmployeeHomeDashboard() {
         leaveBalances={leaveBalances}
         leaveBalanceTotals={leaveBalanceTotals}
         leaveTypes={leaveTypes}
-        payslips={payslips}
       />
 
       <AppDrawer

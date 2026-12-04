@@ -33,10 +33,11 @@ import {
   assignEligibleSalaryApprovers,
   listEligibleSalaryApprovers,
   listSalaryApproverCandidates,
-  listPayrollSalaryStructures,
+  fetchPayrollSalaryStructures,
   listSalaryApprovals,
   removeEligibleSalaryApprover,
   type AdminRecord,
+  type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { readStoredSessionTokens } from "@/lib/session-client"
@@ -90,7 +91,7 @@ export function SalaryApprovalsView() {
   })
   const canAssignApprovers = canApprove || canPerformPermission(actor.permissionLabels, "company_users:update")
   const [rows, setRows] = React.useState<AdminRecord[]>([])
-  const [structures, setStructures] = React.useState<AdminRecord[]>([])
+  const [structures, setStructures] = React.useState<PayrollSalaryStructureSummary[]>([])
   const [loading, setLoading] = React.useState(true)
   const [busyId, setBusyId] = React.useState("")
   const [selected, setSelected] = React.useState<AdminRecord | null>(null)
@@ -130,7 +131,9 @@ export function SalaryApprovalsView() {
     try {
       const [approvalRows, structureRows] = await Promise.all([
         listSalaryApprovals(token),
-        canReadStructures ? listPayrollSalaryStructures(token).catch(() => []) : Promise.resolve([]),
+        canReadStructures
+          ? fetchPayrollSalaryStructures(token, { versions: "all" }).catch(() => [] as PayrollSalaryStructureSummary[])
+          : Promise.resolve([] as PayrollSalaryStructureSummary[]),
       ])
       setRows(approvalRows)
       setStructures(structureRows)

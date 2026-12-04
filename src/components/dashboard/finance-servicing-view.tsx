@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Button, Card, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, TeachingPopover, TeachingPopoverTrigger, TeachingPopoverSurface, TeachingPopoverHeader, TeachingPopoverBody, TeachingPopoverTitle, TeachingPopoverFooter } from "@fluentui/react-components";
-import { Info20Regular, ArrowClockwise20Regular, Checkmark20Regular, Dismiss20Regular, Money20Regular, ReceiptMoney20Regular, Settings20Regular, Wrench20Regular } from "@fluentui/react-icons";
+import { Info20Regular, ArrowClockwise20Regular, Checkmark20Regular, Dismiss20Regular, Money20Regular, Settings20Regular, Wrench20Regular } from "@fluentui/react-icons";
 
 function PayrollGuide({ title, children, inverse = false }: { title: string; children: React.ReactNode; inverse?: boolean }) {
   return (
@@ -27,10 +27,8 @@ import { DateInput } from "@/components/ui/date-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { FormField as Field } from "@/components/ui/form-field";
 import { toast } from "@/components/ui/fluent-toast-store";
 import {
-  MetricTile,
   StatusChip,
   actionButtonClass,
   asRecord,
@@ -42,9 +40,7 @@ import {
 } from "@/components/dashboard/talent-visuals";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
-import { FluentSelect } from "@/components/ui/fluent-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { PayrollRecordSelect } from "./payroll-record-select";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
@@ -60,17 +56,13 @@ import {
   decideEmployeeFinanceAdjustment,
   decideEmployeeFinanceDeferment,
   decideEmployeeFinanceReschedule,
-  getEmployeeFinancePayrollPreview,
-  getEmployeeFinancePayrollRunDeductions,
   getEmployeeFinanceSanctionTemplate,
   listEmployeeFinanceAdjustments,
   listEmployeeFinanceDelegations,
   listEmployeeFinanceExitRecoveries,
-  listEmployeeFinancePayrollShortfalls,
   listPendingEmployeeFinanceDeferments,
   listPendingEmployeeFinanceReschedules,
   previewEmployeeFinanceSanctionTemplate,
-  resolveEmployeeFinancePayrollShortfall,
   revokeEmployeeFinanceDelegation,
   searchEmployeeFinanceDelegates,
   runEmployeeFinanceEscalationSweep,
@@ -79,7 +71,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api";
 
-export type FinanceServicingTab = "servicing" | "payroll" | "settings";
+export type FinanceServicingTab = "servicing" | "settings";
 
 const APPROVAL_STAGES = ["MANAGER", "HR", "FINANCE", "MANAGEMENT"] as const;
 
@@ -89,15 +81,6 @@ function token() {
 
 function errorText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
-}
-
-function records(value: unknown): AdminRecord[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (entry): entry is AdminRecord =>
-          typeof entry === "object" && entry !== null && !Array.isArray(entry),
-      )
-    : [];
 }
 
 function Section({
@@ -205,17 +188,6 @@ export function FinanceServicingView({
   const [recoveryForm, setRecoveryForm] = React.useState<Record<string, string>>({});
   const [lastRun, setLastRun] = React.useState<AdminRecord | null>(null);
 
-  // Payroll
-  const [periodId, setPeriodId] = React.useState("");
-  const [runId, setRunId] = React.useState("");
-  const [preview, setPreview] = React.useState<AdminRecord | null>(null);
-  const [runDeductions, setRunDeductions] = React.useState<AdminRecord | null>(null);
-  const [shortfalls, setShortfalls] = React.useState<AdminRecord[]>([]);
-  const [shortfallTarget, setShortfallTarget] = React.useState<AdminRecord | null>(null);
-  const [shortfallForm, setShortfallForm] = React.useState<Record<string, string>>({
-    resolution: "CARRY_FORWARD",
-  });
-
   // Settings
   const [template, setTemplate] = React.useState<Record<string, string>>({});
   const [placeholders, setPlaceholders] = React.useState<string[]>([]);
@@ -263,22 +235,6 @@ export function FinanceServicingView({
     setLoading(false);
   }, [leaveIfForbidden]);
 
-  const loadShortfalls = React.useCallback(async () => {
-    const accessToken = token();
-    if (!accessToken) return;
-    try {
-      setShortfalls(
-        await listEmployeeFinancePayrollShortfalls(accessToken, {
-          payroll_period_id: periodId || undefined,
-        }),
-      );
-    } catch (error) {
-      if (!leaveIfForbidden(error)) {
-        toast.error(errorText(error, "Could not load shortfalls."));
-      }
-    }
-  }, [leaveIfForbidden, periodId]);
-
   const loadSettings = React.useCallback(async () => {
     const accessToken = token();
     if (!accessToken) return;
@@ -308,9 +264,7 @@ export function FinanceServicingView({
   React.useEffect(() => {
     if (!canAccess) return;
     if (activeTab === "servicing") void loadServicing();
-    if (activeTab === "payroll") void loadShortfalls();
     if (activeTab === "settings") void loadSettings();
-    // Payroll shortfalls reload explicitly when the period filter changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, canAccess]);
 
@@ -371,28 +325,6 @@ export function FinanceServicingView({
     }
   }
 
-  async function submitShortfall() {
-    if (!shortfallTarget) return;
-    const done = await run(
-      "shortfall",
-      () =>
-        resolveEmployeeFinancePayrollShortfall(token(), readString(shortfallTarget, ["instruction_id"]), {
-          resolution: shortfallForm.resolution,
-          payment_reference: shortfallForm.payment_reference || undefined,
-          payment_date: shortfallForm.payment_date || undefined,
-          new_term_months: shortfallForm.new_term_months
-            ? Number(shortfallForm.new_term_months)
-            : undefined,
-          comments: shortfallForm.comments || undefined,
-        }),
-      "Shortfall resolved.",
-    );
-    if (done) {
-      setShortfallTarget(null);
-      await loadShortfalls();
-    }
-  }
-
   const decisionButtons = (kind: DecisionTarget["kind"], row: AdminRecord) => (
     <div className="flex flex-wrap gap-1">
       <button
@@ -425,20 +357,14 @@ export function FinanceServicingView({
     <>
     <PageShell surface="plain">
       <PageShellHeader
-        icon={activeTab === "payroll" ? ReceiptMoney20Regular : activeTab === "servicing" ? Wrench20Regular : Settings20Regular}
+        icon={activeTab === "servicing" ? Wrench20Regular : Settings20Regular}
         title={
-          activeTab === "payroll"
-            ? "Payroll deductions"
-            : activeTab === "servicing"
-              ? "Loan servicing"
-              : "Loan settings"
+          activeTab === "servicing" ? "Loan servicing" : "Loan settings"
         }
         description={
-          activeTab === "payroll"
-            ? "Check loan deductions before and after each payroll run, and decide how shortfalls are recovered."
-            : activeTab === "servicing"
-              ? "Approve deferments, reschedules, penalties, waivers, write-offs, and exit recoveries. Requests need a second person to approve."
-              : "Sanction letter wording and approval delegation while approvers are away."
+          activeTab === "servicing"
+            ? "Approve deferments, reschedules, penalties, waivers, write-offs, and exit recoveries. Requests need a second person to approve."
+            : "Sanction letter wording and approval delegation while approvers are away."
         }
         stats={
           activeTab === "servicing"
@@ -462,13 +388,10 @@ export function FinanceServicingView({
             type="button"
             appearance="secondary"
             disabled={loading}
-            aria-label={activeTab === "payroll" ? "Refresh payroll deductions" : undefined}
             onClick={() =>
-              activeTab === "payroll"
-                ? void loadShortfalls()
-                : activeTab === "servicing"
-                  ? void loadServicing()
-                  : void loadSettings()
+              activeTab === "servicing"
+                ? void loadServicing()
+                : void loadSettings()
             }
           >
             {loading ? (
@@ -674,171 +597,6 @@ export function FinanceServicingView({
                         Record recovery
                       </button>
                     ) : null,
-                },
-              ]}
-            />
-          </Section>
-        </>
-      ) : null}
-
-      {activeTab === "payroll" ? (
-        <>
-          <Section
-            guide
-            title="Deduction preview"
-            description="What loans expect the next payroll to deduct. Rows above the employee's usual deduction capacity are flagged so you can act before payroll runs."
-            actions={
-              <>
-                <PayrollRecordSelect
-                  kind="finance-period"
-                  label="Payroll period"
-                  getToken={token}
-                  value={periodId}
-                  onChange={setPeriodId}
-                />
-                <Button
-                  type="button"
-                  appearance="primary"
-                  disabled={!periodId || busy === "preview"}
-                  onClick={async () => {
-                    const result = await run("preview", () => getEmployeeFinancePayrollPreview(token(), periodId), "Preview ready.");
-                    setPreview(asRecord(result));
-                  }}
-                >
-                  Preview
-                </Button>
-              </>
-            }
-          >
-            {preview ? (
-              <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-4">
-                  {Object.entries(asRecord(preview.totals) ?? {}).map(([key, value]) => (
-                    <MetricTile key={key} label={prettify(key)} value={String(value ?? "")} />
-                  ))}
-                </div>
-                <SimpleTable
-                  rows={records(preview.employees)}
-                  empty="Nothing due in this period."
-                  columns={[
-                    { key: "employee", label: "Employee", render: (row) => `${readString(row, ["employee_name"])} (${readString(row, ["employee_no"])})` },
-                    { key: "total", label: "Deductions", render: (row) => readString(row, ["deduction_total"]) },
-                    { key: "net", label: "Last net pay", render: (row) => readString(row, ["last_locked_net_pay"], "—") },
-                    { key: "cap", label: "Capacity", render: (row) => readString(row, ["deduction_capacity"], "—") },
-                    {
-                      key: "risk",
-                      label: "Risk",
-                      render: (row) => (row.shortfall_risk ? <StatusChip value="SHORTFALL_RISK" /> : <StatusChip value="OK" />),
-                    },
-                    {
-                      key: "items",
-                      label: "Instalments",
-                      render: (row) =>
-                        records(row.items)
-                          .map((item) => `${readString(item, ["account_no"])} #${readString(item, ["installment_number"])} ${readString(item, ["amount_due"])}`)
-                          .join("; "),
-                    },
-                  ]}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Select a payroll period to preview.</p>
-            )}
-          </Section>
-
-          <Section
-            guide
-            title="Payroll run reconciliation"
-            description="For one run: what each loan asked for, what payroll reserved and put on the payslip, and what reached the loan ledger."
-            actions={
-              <>
-                <PayrollRecordSelect kind="finance-run" label="Payroll run" getToken={token} value={runId} onChange={setRunId} />
-                <Button
-                  type="button"
-                  appearance="primary"
-                  disabled={!runId || busy === "run"}
-                  onClick={async () => {
-                    const result = await run("run", () => getEmployeeFinancePayrollRunDeductions(token(), runId), "Run loaded.");
-                    setRunDeductions(asRecord(result));
-                  }}
-                >
-                  Reconcile run
-                </Button>
-              </>
-            }
-          >
-            {runDeductions ? (
-              <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-4">
-                  {Object.entries(asRecord(runDeductions.totals) ?? {}).map(([key, value]) => (
-                    <MetricTile key={key} label={prettify(key)} value={String(value ?? "")} />
-                  ))}
-                </div>
-                <SimpleTable
-                  rows={records(runDeductions.rows)}
-                  empty="No loan deductions in this run."
-                  columns={[
-                    { key: "employee", label: "Employee", render: (row) => readString(row, ["employee_name"], readString(row, ["employee_id"])) },
-                    { key: "account", label: "Account", render: (row) => readString(row, ["account_no"]) },
-                    { key: "requested", label: "Requested", render: (row) => readString(row, ["requested_amount"]) },
-                    { key: "reserved", label: "Reserved", render: (row) => readString(row, ["reserved_amount"]) },
-                    { key: "payslip", label: "Payslip", render: (row) => readString(row, ["payslip_amount"]) },
-                    { key: "ledger", label: "Ledger", render: (row) => readString(row, ["ledger_amount"]) },
-                    { key: "short", label: "Shortfall", render: (row) => readString(row, ["shortfall_amount"]) },
-                    {
-                      key: "issues",
-                      label: "Check",
-                      render: (row) => {
-                        const issues = Array.isArray(row.issues) ? row.issues.map(String) : [];
-                        return issues.length ? (
-                          <span className="text-xs text-rose-600">{issues.map(prettify).join(", ")}</span>
-                        ) : (
-                          <StatusChip value="MATCHED" />
-                        );
-                      },
-                    },
-                  ]}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Select a payroll run to reconcile.</p>
-            )}
-          </Section>
-
-          <Section
-            guide
-            title="Shortfalls"
-            description="Deductions payroll could not take in full. Choose how each one is recovered."
-            actions={
-              <Button type="button" appearance="secondary" onClick={() => void loadShortfalls()}>
-                Reload
-              </Button>
-            }
-          >
-            <SimpleTable
-              rows={shortfalls}
-              empty="No unresolved shortfalls."
-              columns={[
-                { key: "employee", label: "Employee", render: (row) => `${readString(row, ["employee_name"])} (${readString(row, ["employee_no"])})` },
-                { key: "account", label: "Account", render: (row) => readString(row, ["account_no"]) },
-                { key: "requested", label: "Requested", render: (row) => readString(row, ["requested_amount"]) },
-                { key: "posted", label: "Deducted", render: (row) => readString(row, ["posted_amount"]) },
-                { key: "short", label: "Shortfall", render: (row) => readString(row, ["shortfall_amount"]) },
-                {
-                  key: "actions",
-                  label: "",
-                  render: (row) => (
-                    <Button
-                      type="button"
-                      appearance="secondary"
-                      onClick={() => {
-                        setShortfallTarget(row);
-                        setShortfallForm({ resolution: "CARRY_FORWARD", payment_date: new Date().toISOString().slice(0, 10) });
-                      }}
-                    >
-                      Resolve
-                    </Button>
-                  ),
                 },
               ]}
             />
@@ -1152,76 +910,6 @@ export function FinanceServicingView({
           
       </AppDrawer>
 
-      <AppDrawer
-        open={Boolean(shortfallTarget)} onOpenChange={(open) => !open && setShortfallTarget(null)}
-        size="sm"
-        busy={busy === "shortfall"}
-        icon={<ReceiptMoney20Regular />}
-        title={<>Resolve shortfall of {readString(shortfallTarget, ["shortfall_amount"])}</>}
-        description="Carry forward leaves it for the next payroll. Direct collection and rescheduling create requests that still need approval."
-        footer={
-          <>
-            <Button type="button" appearance="secondary" onClick={() => setShortfallTarget(null)}>
-              Cancel
-            </Button>
-            <Button type="button" appearance="primary" disabled={busy === "shortfall"} onClick={() => void submitShortfall()}>
-              Resolve
-            </Button>
-          
-          </>
-        }
-      >
-          <div className="grid gap-3">
-            <Field label="Resolution">
-              <FluentSelect
-                ariaLabel="Resolution"
-                className="w-full"
-                value={shortfallForm.resolution ?? "CARRY_FORWARD"}
-                onChange={(value) => setShortfallForm((current) => ({ ...current, resolution: value }))}
-                options={[
-                  { value: "CARRY_FORWARD", label: "Carry forward to next payroll" },
-                  { value: "COLLECT_DIRECT", label: "Collect directly from the employee" },
-                  { value: "RESCHEDULE", label: "Reschedule the loan" },
-                ]}
-              />
-            </Field>
-            {shortfallForm.resolution === "COLLECT_DIRECT" ? (
-              <>
-                <Field label="Payment reference">
-                  <Input
-                    className="w-full"
-                    value={shortfallForm.payment_reference ?? ""}
-                    onChange={(event) => setShortfallForm((current) => ({ ...current, payment_reference: event.target.value }))}
-                  />
-                </Field>
-                <Field label="Payment date">
-                  <DateInput
-                    className="w-full"
-                    value={shortfallForm.payment_date ?? ""}
-                    onChange={(event) => setShortfallForm((current) => ({ ...current, payment_date: event.target.value }))}
-                  />
-                </Field>
-              </>
-            ) : null}
-            {shortfallForm.resolution === "RESCHEDULE" ? (
-              <Field label="New term (months)">
-                <Input
-                  className="w-full"
-                  value={shortfallForm.new_term_months ?? ""}
-                  onChange={(event) => setShortfallForm((current) => ({ ...current, new_term_months: event.target.value }))}
-                />
-              </Field>
-            ) : null}
-            <Field label="Comments">
-              <Textarea
-                className="w-full"
-                value={shortfallForm.comments ?? ""}
-                onChange={(event) => setShortfallForm((current) => ({ ...current, comments: event.target.value }))}
-              />
-            </Field>
-          </div>
-          
-      </AppDrawer>
     </>
   );
 }

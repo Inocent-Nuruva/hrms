@@ -394,7 +394,6 @@ export const selfFinanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My finance",
     items: [
-      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
       {
         title: "My Loans & Advances",
         url: "/dashboard/me/finance/applications",
@@ -407,20 +406,14 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "Payroll",
     items: [
-      {
-        title: "Payroll setup & operations",
-        url: "/dashboard/operations/payroll",
-      },
-      {
-        title: "Payroll deductions",
-        url: "/dashboard/finance/payroll",
-      },
+      { title: "Setup", url: "/dashboard/payroll/setup" },
+      { title: "Enrollment", url: "/dashboard/payroll/enrollment" },
+      { title: "Activation", url: "/dashboard/payroll/activation" },
     ],
   },
   {
     title: "My finance",
     items: [
-      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
       {
         title: "My Loans & Advances",
         url: "/dashboard/me/finance/applications",
@@ -561,10 +554,6 @@ const leaveOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Workflows", url: "/dashboard/leave-management/workflows" },
       { title: "Year-end Rollover", url: "/dashboard/leave-management/rollover" },
       { title: "Statutory Rules", url: "/dashboard/leave-management/statutory" },
-      {
-        title: "Leave Payroll",
-        url: "/dashboard/leave-management/payroll-integration",
-      },
       { title: "Leave Operations", url: "/dashboard/leave-management/operations" },
     ],
   },

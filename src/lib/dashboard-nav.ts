@@ -105,7 +105,7 @@ export function selfServiceHomeFor(url: string): string | null {
     return "/dashboard/official-duty/my-field/visits"
   }
   if (path.startsWith("/dashboard/me/finance") || path.startsWith("/dashboard/finance")) {
-    return "/dashboard/me/finance/payroll"
+    return "/dashboard/me/finance/applications"
   }
   if (path.startsWith("/dashboard/me/activities") || path.startsWith("/dashboard/activities") ||
       path === "/dashboard/official-duty/team-activities") {
@@ -119,9 +119,6 @@ export function selfServiceHomeFor(url: string): string | null {
   }
   if (path.startsWith("/dashboard/me/leave") || path.startsWith("/dashboard/leave-management")) {
     return "/dashboard/me/leave/requests"
-  }
-  if (path.startsWith("/dashboard/me/payroll") || path.startsWith("/dashboard/operations/payroll")) {
-    return "/dashboard/me/finance/payroll"
   }
   if (path.startsWith("/dashboard/me/requests")) {
     return "/dashboard/me/requests/actions"

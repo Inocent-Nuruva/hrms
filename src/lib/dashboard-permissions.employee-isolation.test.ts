@@ -50,9 +50,12 @@ describe("seeded employee route catalog", () => {
     const visible = Object.keys(DASHBOARD_ROUTE_PERMISSIONS).filter((route) => canAccessDashboardRoute(route, permissions, "employee"))
     common.add("/dashboard/official-duty")
     common.add("/dashboard/official-duty/activities")
+    // Named reviewers can use this shell, but the API only returns assigned approvals.
+    common.add("/dashboard/payroll/approvals")
     expect(visible.filter((route) => !isSelfServiceDashboardRoute(route) && !common.has(route))).toEqual([])
     expect(canAccessDashboardRoute("/dashboard/operations/reports", permissions, "employee")).toBe(true)
     expect(canAccessDashboardRoute("/dashboard/operations/payroll", permissions, "employee")).toBe(false)
+    expect(canAccessDashboardRoute("/dashboard/payroll", permissions, "employee")).toBe(false)
     expect(canAccessDashboardRoute("/dashboard/me/team/members", permissions, "employee")).toBe(false)
   })
 })

@@ -136,6 +136,7 @@ import {
 } from "@/components/dashboard/employee-profile/profile-record-views"
 import { EmployeeIdentitySheet } from "@/components/dashboard/employee-profile/employee-identity-sheet"
 import { EmployeeProfileHero } from "@/components/dashboard/employee-profile/employee-profile-hero"
+import { EmployeePayrollPanel } from "@/components/dashboard/payroll-enrollment/employee-payroll-panel"
 import { FormField } from "@/components/ui/form-field"
 
 const PROFILE_SECTION_DEFS: Array<{
@@ -2909,6 +2910,12 @@ export function EmployeeProfilePage({
             </Popover>
         }
       />
+
+      {readNumber(employee.id) ? <div id="payroll-compensation"><EmployeePayrollPanel
+        key={Number(employee.id)}
+        employeeId={Number(employee.id)}
+        employeeName={employeeDisplayNameFromLinkedUser(employee)}
+      /></div> : null}
 
       {(() => {
           return (

@@ -128,8 +128,8 @@ export function LeaveStatutoryView() {
   const [draft, setDraft] = React.useState<Draft | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [loaded, setLoaded] = React.useState(false)
-  const [holiday, setHoliday] = React.useState({ from_date: "", to_date: "", payroll_period_code: "" })
-  const [holidayResult, setHolidayResult] = React.useState<{ total_amount: number; posted_inputs: number; data: AdminRecord[] } | null>(null)
+  const [holiday, setHoliday] = React.useState({ from_date: "", to_date: "" })
+  const [holidayResult, setHolidayResult] = React.useState<{ total_amount: number; data: AdminRecord[] } | null>(null)
 
   const load = React.useCallback(async () => {
     try {
@@ -577,12 +577,11 @@ export function LeaveStatutoryView() {
         <section className="space-y-3 rounded-lg border border-border p-4">
           <h2 className="text-sm font-semibold">Public holiday work pay</h2>
           <p className="text-xs text-muted-foreground">
-            Calculated from attendance (hours worked on public holidays) and the active public-holiday rule. Posting creates draft payroll inputs for payroll to approve, once Finance has confirmed the PUBLIC_HOLIDAY_WORK component.
+            Calculated from attendance (hours worked on public holidays) and the active public-holiday rule. Read-only: amounts are not sent to payroll from here.
           </p>
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-3">
             <DateInput aria-label="From" value={holiday.from_date} onChange={(event) => setHoliday({ ...holiday, from_date: event.target.value })} />
             <DateInput aria-label="To" value={holiday.to_date} onChange={(event) => setHoliday({ ...holiday, to_date: event.target.value })} />
-            <Input placeholder="Payroll period code (to post)" value={holiday.payroll_period_code} onChange={(event) => setHoliday({ ...holiday, payroll_period_code: event.target.value })} />
             <div className="flex gap-2">
               <Button
                 size="sm"
@@ -595,24 +594,12 @@ export function LeaveStatutoryView() {
               >
                 Calculate
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || !holiday.from_date || !holiday.to_date || !holiday.payroll_period_code}
-                onClick={() =>
-                  void run("Draft payroll inputs created", async () =>
-                    setHolidayResult(await calculatePublicHolidayCompensation(token(), { ...holiday, post: true })),
-                  )
-                }
-              >
-                Post to payroll
-              </Button>
             </div>
           </div>
           {holidayResult ? (
             <div className="overflow-x-auto">
               <p className="text-sm">
-                Total {holidayResult.total_amount.toLocaleString()} · {holidayResult.posted_inputs} input(s) posted
+                Total {holidayResult.total_amount.toLocaleString()}
               </p>
               <StandardTable className="mt-2 w-full min-w-[560px] text-xs">
                 <StandardTableHeader className="text-left text-muted-foreground">

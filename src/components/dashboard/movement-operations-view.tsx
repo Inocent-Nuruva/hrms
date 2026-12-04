@@ -50,7 +50,7 @@ import {
   listEmployeeMovements,
   listTeamMovements,
   listEmployees,
-  listPayrollSalaryStructures,
+  fetchPayrollSalaryStructures,
   listPositions,
   rejectEmployeeMovement,
   retryEmployeeMovementOperation,
@@ -58,6 +58,7 @@ import {
   submitEmployeeMovement,
   updateEmployeeMovement,
   type AdminRecord,
+  type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api";
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions";
 import {
@@ -320,7 +321,9 @@ export function MovementOperationsView({
   const [positions, setPositions] = React.useState<AdminRecord[]>([]);
   const [grades, setGrades] = React.useState<AdminRecord[]>([]);
   const [costCenters, setCostCenters] = React.useState<AdminRecord[]>([]);
-  const [salaryStructures, setSalaryStructures] = React.useState<AdminRecord[]>(
+  const [salaryStructures, setSalaryStructures] = React.useState<
+    PayrollSalaryStructureSummary[]
+  >(
     [],
   );
   const salaryStructureCodes = React.useMemo(() => {
@@ -415,8 +418,8 @@ export function MovementOperationsView({
         listCostCenters(token)
           .then(setCostCenters)
           .catch(() => setCostCenters([])),
-        // Needs payroll config read access; the form falls back to free text.
-        listPayrollSalaryStructures(token)
+        // Needs salary structure read access; the form falls back to free text.
+        fetchPayrollSalaryStructures(token, { versions: "all" })
           .then(setSalaryStructures)
           .catch(() => setSalaryStructures([])),
       );

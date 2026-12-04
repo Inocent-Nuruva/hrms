@@ -72,7 +72,6 @@ export function OnboardingPayrollDrawer({
 }) {
   const [original, setOriginal] = React.useState<AdminRecord | null>(null);
   const [form, setForm] = React.useState<Record<string, string>>({});
-  const [enabled, setEnabled] = React.useState(false);
   const [hold, setHold] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -110,9 +109,6 @@ export function OnboardingPayrollDrawer({
                   ),
             ]),
           ),
-        );
-        setEnabled(
-          Boolean(row?.payroll_enabled ?? row?.payrollEnabled ?? false),
         );
         setHold(Boolean(row?.payroll_hold ?? row?.payrollHold ?? false));
         setReason(value(row ?? {}, "payroll_hold_reason", "payrollHoldReason"));
@@ -202,7 +198,6 @@ export function OnboardingPayrollDrawer({
         expected_version: Number(original?.version ?? 0),
         preserve_existing_identifiers: true,
         employee_id: employeeId,
-        payroll_enabled: enabled,
         payroll_hold: hold,
         payroll_hold_reason: reason.trim() || undefined,
       });
@@ -306,21 +301,9 @@ export function OnboardingPayrollDrawer({
                 )}
               </Field>
             ))}
-            <div className="grid gap-1">
-              <Switch
-                label="Payroll enabled"
-                checked={enabled}
-                disabled={!canEdit || saving}
-                onChange={(_, data) => {
-                  setEnabled(data.checked);
-                  setDirty(true);
-                }}
-              />
-              <p className="pl-10 text-xs text-muted-foreground">
-                Includes this employee in payroll processing when the other
-                payroll requirements are complete.
-              </p>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Payroll eligibility starts when an approved enrollment is activated.
+            </p>
             <div className="grid gap-1">
               <Switch
                 label="Payroll on hold"
