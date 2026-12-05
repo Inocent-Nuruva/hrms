@@ -131,7 +131,7 @@ export function MyFinancePayslips({ token }: { token: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <ProfileInfoCard title="Find payslips">
-        <form onSubmit={applyFilters} className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <form aria-label="Payslip filters" onSubmit={applyFilters} className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <FormField label="Search payslips">
             <Input type="search" value={draft.search} maxLength={80} onChange={(_event, data) => setField("search", data.value)} />
           </FormField>
@@ -143,10 +143,10 @@ export function MyFinancePayslips({ token }: { token: string }) {
               value={draft.month} onChange={(value) => setField("month", value)} />
           </FormField>
           <FormField label="From date">
-            <DateInput value={draft.from} onValueChange={(value) => setField("from", value)} />
+            <DateInput className="min-w-0 max-w-none" value={draft.from} onValueChange={(value) => setField("from", value)} />
           </FormField>
           <FormField label="To date">
-            <DateInput value={draft.to} onValueChange={(value) => setField("to", value)} />
+            <DateInput className="min-w-0 max-w-none" value={draft.to} onValueChange={(value) => setField("to", value)} />
           </FormField>
           <FormField label="Payment status">
             <FluentSelect ariaLabel="Payment status" value={draft.paymentStatus} onChange={(value) => setField("paymentStatus", value)}

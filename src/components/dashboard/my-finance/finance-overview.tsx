@@ -3,7 +3,7 @@
 import * as React from "react"
 import Decimal from "decimal.js"
 import { useRouter } from "next/navigation"
-import { BanknoteIcon, CalendarDaysIcon, ChartNoAxesColumnIcon, CreditCardIcon, FileTextIcon, LandmarkIcon, ReceiptIcon, SettingsIcon, WalletIcon } from "lucide-react"
+import { BuildingBank20Regular, Calendar20Regular, DataBarVertical20Regular, DocumentText20Regular, Money20Regular, Payment20Regular, Receipt20Regular, Settings20Regular, Wallet20Regular } from "@fluentui/react-icons"
 
 import { ProfileErrorState, ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
 import { ProfileCompletenessBar, ProfileGroupCard, ProfileOverviewGrid, type ProfileGroupCardSection } from "@/components/dashboard/employee-profile/profile-record-views"
@@ -63,8 +63,7 @@ function value(key: string, label: string, text: string): ProfileGroupCardSectio
 
 function breakdown(sections: ProfileGroupCardSection[]) {
   const available = sections.filter((section) => section.value !== UNAVAILABLE)
-  if (available.length === sections.length) return available
-  return [...available, value("unavailable", available.length ? "Other amounts" : "Breakdown", UNAVAILABLE)]
+  return available.length ? available : [{ key: "unavailable", label: "Breakdown unavailable" }]
 }
 
 function groupStatus(checks: FinanceSetupCheck[]): FinanceSetupStatus {
@@ -79,22 +78,16 @@ function setupSections(checks: FinanceSetupCheck[]): ProfileGroupCardSection[] {
   return checks.filter((check) => check.status !== "not-applicable").map((check) => value(check.key, check.label, check.detail))
 }
 
-function ytdSections(statements: FinancePayslip[] | null): ProfileGroupCardSection[] {
-  if (!statements?.length) return [value("published", "Statements", statements ? "None published this year" : UNAVAILABLE)]
-  const totals = new Map<string, { gross: Decimal; net: Decimal; deductions: Decimal }>()
-  for (const row of statements) {
-    const previous = totals.get(row.currency) ?? { gross: new Decimal(0), net: new Decimal(0), deductions: new Decimal(0) }
-    totals.set(row.currency, {
-      gross: previous.gross.plus(row.grossSalary),
-      net: previous.net.plus(row.netSalary),
-      deductions: previous.deductions.plus(row.totalDeductions),
-    })
+function ytdSection(statements: FinancePayslip[] | null): ProfileGroupCardSection {
+  if (!statements?.length) {
+    return { key: "published", label: statements ? "No published statements this year" : "Statements unavailable" }
   }
-  return [...totals].flatMap(([currency, total]) => [
-    value(`${currency}-gross`, "Gross", formatFinanceMoney(total.gross.toFixed(2), currency)),
-    value(`${currency}-net`, "Net", formatFinanceMoney(total.net.toFixed(2), currency)),
-    value(`${currency}-deductions`, "Deductions", formatFinanceMoney(total.deductions.toFixed(2), currency)),
-  ])
+  const currencies = new Set(statements.map((statement) => statement.currency))
+  if (currencies.size > 1) {
+    return { key: "currencies", label: "Currencies", count: currencies.size }
+  }
+  const net = statements.reduce((total, statement) => total.plus(statement.netSalary), new Decimal(0))
+  return value("net", "Net", formatFinanceMoney(net.toFixed(2), statements[0].currency))
 }
 
 export function FinanceOverview({ token }: { token: string }) {
@@ -118,8 +111,8 @@ export function FinanceOverview({ token }: { token: string }) {
   const published = Boolean(current?.payslip)
   const source = published ? "Published payroll" : current?.estimate ? "Salary estimate" : "Salary unavailable"
   const money = (amount: string | null | undefined) => salary && amount != null ? formatFinanceMoney(amount, salary.currency) : UNAVAILABLE
-  const amount = (...categories: FinanceSalaryLineCategory[]) => {
-    const lines = salary?.lines.filter((line) => categories.includes(line.category)) ?? []
+  const amount = (category: FinanceSalaryLineCategory) => {
+    const lines = salary?.lines.filter((line) => line.category === category) ?? []
     if (!salary || (!published && !lines.length)) return UNAVAILABLE
     return money(lines.reduce((sum, line) => sum.plus(line.amount), new Decimal(0)).toFixed(2))
   }
@@ -159,33 +152,36 @@ export function FinanceOverview({ token }: { token: string }) {
       </div>
 
       <ProfileOverviewGrid label="Finance overview sections" equalRows>
-        <ProfileGroupCard label="Salary overview" description={month} icon={BanknoteIcon} status="summary"
+        <ProfileGroupCard label="Salary overview" description={month} icon={Money20Regular} status="summary"
           onOpen={() => router.push(`${FINANCE}/earnings`)} footerText={source}
-          sections={[value("basic", "Basic salary", money(salary?.basicSalary)), value("gross", "Gross salary", money(salary?.grossSalary)), value("net", "Net salary", money(salary?.netSalary))]} />
-        <ProfileGroupCard label="Earnings & allowances" description="Additional earnings this period" icon={WalletIcon} status="summary"
+          sections={[value("basic", "Basic", money(salary?.basicSalary)), value("gross", "Gross", money(salary?.grossSalary)), value("net", "Net", money(salary?.netSalary))]} />
+        <ProfileGroupCard label="Earnings & allowances" description="Additional earnings this period" icon={Wallet20Regular} status="summary"
           onOpen={() => router.push(`${FINANCE}/earnings`)} footerText="View earnings"
-          sections={breakdown([value("allowances", "Allowances", amount("ALLOWANCE")), value("bonuses", "Bonuses", amount("BONUS")), value("overtime", "Overtime", amount("OVERTIME")), value("adjustments", "Arrears & adjustments", amount("ARREARS", "ADJUSTMENT"))])} />
-        <ProfileGroupCard label="Deductions & contributions" description="Employee and employer amounts" icon={ReceiptIcon} status="summary"
+          sections={breakdown([value("allowances", "Allowances", amount("ALLOWANCE")), value("bonuses", "Bonuses", amount("BONUS"))])} />
+        <ProfileGroupCard label="Deductions & contributions" description="Employee and employer amounts" icon={Receipt20Regular} status="summary"
           onOpen={() => router.push(`${FINANCE}/deductions`)} footerText="View deductions"
-          sections={breakdown([value("total", "Total deductions", money(salary?.totalDeductions)), value("tax", "PAYE", amount("PAYE")), value("pension", "Pension", amount("PENSION")), value("health", "Health insurance", amount("HEALTH_INSURANCE")), value("statutory", "Other statutory", amount("OTHER_STATUTORY")), value("employer", "Employer", money(salary?.employerContributions))])} />
-        <ProfileGroupCard label="Loans & advances" description="Salary deductions for staff finance" icon={CreditCardIcon} status="summary"
+          sections={breakdown([value("total", "Total deductions", money(salary?.totalDeductions)), value("employer", "Employer", money(salary?.employerContributions))])} />
+        <ProfileGroupCard label="Loans & advances" description="Salary deductions for staff finance" icon={Payment20Regular} status="summary"
           onOpen={() => router.push(`${FINANCE}/loans`)} footerText="View loans & advances"
           sections={breakdown([value("loans", "Loans", amount("LOAN")), value("advances", "Salary advances", amount("SALARY_ADVANCE"))])} />
         <ProfileGroupCard label="Latest payslip" description={latest ? formatFinancePeriod(latest.period) : "Published payroll and payment"}
-          icon={FileTextIcon} status="summary" onOpen={() => router.push(`${FINANCE}/payslips`)} footerText="View payslips"
-          sections={latest ? [value("net", "Net salary", formatFinanceMoney(latest.netSalary, latest.currency)), value("status", "Payment", paymentStatus), value("date", "Payment date", latest.paymentDate ? formatFinanceDate(latest.paymentDate) : UNAVAILABLE)]
-            : [value("status", "Status", data.latestAvailable ? "No published payslip" : UNAVAILABLE)]} />
-        <ProfileGroupCard label="Year-to-date" description={`Published payroll in ${data.month.slice(0, 4)}`} icon={ChartNoAxesColumnIcon} status="summary"
-          onOpen={() => router.push(`${FINANCE}/history`)} footerText="View salary history" sections={ytdSections(data.history)} />
-      </ProfileOverviewGrid>
+          icon={DocumentText20Regular} status="summary" onOpen={() => router.push(`${FINANCE}/payslips`)} footerText="View payslips"
+          sections={latest ? [
+            value("status", "Payment", paymentStatus),
+            ...(latest.paymentDate ? [value("date", "Payment date", formatFinanceDate(latest.paymentDate))] : []),
+          ]
+            : [{ key: "status", label: data.latestAvailable ? "No published payslip" : "Payslip unavailable" }]} />
+        <ProfileGroupCard label="Year-to-date" description={`Published payroll in ${data.month.slice(0, 4)}`} icon={DataBarVertical20Regular} status="summary"
+          onOpen={() => router.push(`${FINANCE}/history`)} footerText="View salary history" sections={[ytdSection(data.history)]} />
 
-      <ProfileOverviewGrid label="Finance setup sections" equalRows>
-        <ProfileGroupCard label="Salary setup" description="Effective compensation and salary structure" icon={SettingsIcon}
+        <ProfileGroupCard label="Salary setup" description="Compensation and salary structure" icon={Settings20Regular}
           status={salaryStatus} sections={setupSections(setup.salary)} />
-        <ProfileGroupCard label="Bank & payment" description="Bank records and payroll payment setup" icon={LandmarkIcon}
-          status={paymentSetupStatus} sections={setupSections(setup.payment)} onOpen={noEmployee ? undefined : () => router.push(PROFILE_FINANCIAL)} />
-        <ProfileGroupCard label="Tax & contributions" description="Identification and statutory registration" icon={CalendarDaysIcon}
-          status={statutoryStatus} sections={setupSections(setup.statutory)} onOpen={noEmployee ? undefined : () => router.push(PROFILE_FINANCIAL)} />
+        <ProfileGroupCard label="Bank & payment" description="Bank details on file" icon={BuildingBank20Regular}
+          status={paymentSetupStatus} sections={setupSections(setup.payment.filter((check) => check.key === "profile-bank"))}
+          onOpen={noEmployee ? undefined : () => router.push(PROFILE_FINANCIAL)} />
+        <ProfileGroupCard label="Tax & contributions" description="Statutory identification on file" icon={Calendar20Regular}
+          status={statutoryStatus} sections={setupSections(setup.statutory.filter((check) => check.key === "tax-id" || check.key === "social-security-id"))}
+          onOpen={noEmployee ? undefined : () => router.push(PROFILE_FINANCIAL)} />
       </ProfileOverviewGrid>
     </SelfServiceStack>
   )

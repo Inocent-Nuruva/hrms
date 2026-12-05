@@ -199,31 +199,32 @@ test("General settings opens for a company without payroll settings and supports
   await expect(save).toBeDisabled()
 })
 
-test("setup overview preserves checklist details and navigation across grid, list and table views", async ({ page }) => {
+test("setup overview uses compact equal cards and preserves details in list and table views", async ({ page }) => {
   await mockPayroll(page, ["payroll:config-read"], () => detail("DRAFT"))
+  const calendarName = "Alliance Monthly Calendar"
   const stepTitles = [
-    ["general", "General settings"],
-    ["calendars", "Payroll calendars"],
-    ["statutory", "Statutory configuration"],
-    ["components", "Salary components"],
-    ["grades", "Salary grades"],
-    ["structures", "Salary structures"],
-    ["policies", "Payroll policies"],
-    ["accounting", "Accounting and approvals"],
+    ["general", "General settings", { currency: "TZS", payment_day: 26, cutoff_day: 20 }, "TZS"],
+    ["calendars", "Payroll calendars", { calendars: 3, active: 2, periods: 24, selected_calendar: calendarName, target_period: "January 2027" }, "January 2027"],
+    ["statutory", "Statutory configuration", { schemes: 18, approved_effective: 15, pending_approval: 3 }, "15"],
+    ["components", "Salary components", { active: 34, earnings: 22, deductions: 10, employer_contributions: 2 }, "34"],
+    ["grades", "Salary grades", { active: 12 }, "12"],
+    ["structures", "Salary structures", { structures: 17, active: 14, pending_approval: 3 }, "14"],
+    ["policies", "Payroll policies", { configured: 11, total: 11 }, "11"],
+    ["accounting", "Accounting and approvals", { mapped_components: 34, unmapped_components: 0, approval_levels: 2 }, "34"],
   ] as const
-  const issue = "Employer sector must be configured."
-  const warning = "Review the statutory rates before approval."
+  const issue = "Select the correct employer sector in General settings so payroll can apply the appropriate pension scheme before employee enrollment."
+  const warning = "Review the statutory rates against the authorised schedule and confirm the effective date before approving them for production payroll."
   const setupStatus: PayrollSetupStatus = {
     complete: false,
     target_date: effectiveFrom,
     completed_steps: 7,
-    steps: [...stepTitles].reverse().map(([key, title]) => ({
+    steps: [...stepTitles].reverse().map(([key, title, summary]) => ({
       key,
       title,
       complete: key !== "general",
       issues: key === "general" ? [issue] : [],
       warnings: key === "statutory" ? [warning] : [],
-      summary: key === "general" ? { currency: "TZS" } : {},
+      summary,
     })),
   }
   await page.route("**/api/payroll/setup/status", (route) => route.fulfill({ json: setupStatus }))
@@ -233,8 +234,12 @@ test("setup overview preserves checklist details and navigation across grid, lis
   const grid = viewPicker.getByRole("tab", { name: "Grid view" })
   const list = viewPicker.getByRole("tab", { name: "List view" })
   const table = viewPicker.getByRole("tab", { name: "Table view" })
+  const compactChecklist = page.getByRole("region", { name: "Payroll setup checklist", exact: true })
+  const cards = compactChecklist.locator(":scope > button")
+  const chipSelector = ":scope > div:nth-child(2) > span"
+  const payrollDate = page.getByText("Payroll date", { exact: true }).locator("..").locator("input")
   const checklist = (role: "list" | "table") => page.getByRole(role, { name: "Payroll setup checklist", exact: true })
-  async function expectChecklist(role: "list" | "table") {
+  async function expectDetailedChecklist(role: "list" | "table") {
     const records = checklist(role)
     const openActions = records.getByRole("button", { name: /^Open / })
     await expect(openActions).toHaveCount(stepTitles.length)
@@ -243,17 +248,67 @@ test("setup overview preserves checklist details and navigation across grid, lis
     await expect(records.getByText(issue, { exact: true })).toBeVisible()
     await expect(records.getByText(warning, { exact: true })).toBeVisible()
     await expect(records.getByText(/TZS/)).toBeVisible()
+    await expect(records).toContainText(calendarName)
   }
 
   await expect(grid).toHaveAttribute("aria-selected", "true")
-  await expectChecklist("list")
+  await expect(cards).toHaveCount(stepTitles.length)
+  await expect(payrollDate).toHaveValue(/2027/)
+  const originalPayrollDate = await payrollDate.inputValue()
+  for (const [index, [key, title, , summaryValue]] of stepTitles.entries()) {
+    const card = cards.nth(index)
+    await expect(card).toHaveAccessibleName(new RegExp(`^${index + 1}\\. ${title}(?:\\s|$)`))
+    await expect(card.getByText(`${index + 1}. ${title}`, { exact: true })).toBeVisible()
+    await expect(card.getByText(new RegExp(`\\b${summaryValue}\\b`))).toBeVisible()
+    const status = key === "general" ? "Needs attention" : key === "statutory" ? "Complete with warnings" : "Complete"
+    await expect(card.getByText(status, { exact: true })).toBeVisible()
+  }
+  await expect(compactChecklist).not.toContainText(issue)
+  await expect(compactChecklist).not.toContainText(warning)
+  await expect(compactChecklist).not.toContainText(calendarName)
+  await expect(cards.nth(0).locator(chipSelector).first()).toHaveText(/^Issues\s*1$/)
+  await expect(cards.nth(2).locator(chipSelector).first()).toHaveText(/^Warnings\s*1$/)
+
+  for (const { width, height, columns } of [
+    { width: 1440, height: 900, columns: 3 },
+    { width: 820, height: 1180, columns: 2 },
+    { width: 390, height: 844, columns: 1 },
+  ]) {
+    await page.setViewportSize({ width, height })
+    const layout = await compactChecklist.evaluate((element) => {
+      const boxes = Array.from(element.children, (card) => card.getBoundingClientRect())
+      return {
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        widths: boxes.map(({ width }) => width),
+        heights: boxes.map(({ height }) => height),
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      }
+    })
+    expect(layout.columns).toBe(columns)
+    expect(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThanOrEqual(1)
+    expect(Math.max(...layout.heights) - Math.min(...layout.heights)).toBeLessThanOrEqual(1)
+    expect(layout.pageOverflow).toBeLessThanOrEqual(1)
+  }
+  expect(await cards.evaluateAll((buttons, selector) => buttons.map((button) =>
+    button.querySelectorAll(selector).length,
+  ), chipSelector)).toEqual([2, 1, 2, 1, 1, 1, 1, 1])
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await compactChecklist.screenshot({ path: test.info().outputPath("payroll-setup-overview.png") })
+  await compactChecklist.getByRole("button", { name: /^2\. Payroll calendars/ }).click()
+  await expect(page).toHaveURL(/\?step=calendars$/)
+  await expect(page.getByRole("heading", { name: "Payroll calendars", exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "Overview", exact: true }).click()
+  await expect(grid).toHaveAttribute("aria-selected", "true")
+  await expect(payrollDate).toHaveValue(originalPayrollDate)
+
   await list.click()
   await expect(list).toHaveAttribute("aria-selected", "true")
-  await expectChecklist("list")
+  await expectDetailedChecklist("list")
   await table.click()
   await expect(table).toHaveAttribute("aria-selected", "true")
   await expect(checklist("table").getByRole("row")).toHaveCount(stepTitles.length + 1)
-  await expectChecklist("table")
+  await expectDetailedChecklist("table")
 
   await checklist("table").getByRole("button", { name: "Open Payroll calendars" }).click()
   await expect(page).toHaveURL(/\?step=calendars$/)
@@ -262,7 +317,8 @@ test("setup overview preserves checklist details and navigation across grid, lis
   await expect(table).toHaveAttribute("aria-selected", "true")
   await page.reload({ waitUntil: "domcontentloaded" })
   await expect(table).toHaveAttribute("aria-selected", "true", { timeout: 60_000 })
-  await expectChecklist("table")
+  await expectDetailedChecklist("table")
+  await expect(payrollDate).toHaveValue(originalPayrollDate)
 
   await page.setViewportSize({ width: 390, height: 844 })
   const scroll = await checklist("table").evaluate((element) => {
@@ -284,7 +340,7 @@ test("preparer verifies the dated setup and submits a simulated draft from the e
   })
   await page.goto("/dashboard/payroll/setup", { waitUntil: "domcontentloaded" })
   await expect(page.getByText(/Company payroll configuration is complete for/)).toBeVisible()
-  await expect(page.getByRole("list", { name: "Payroll setup checklist" }).getByRole("listitem")).toHaveCount(8)
+  await expect(page.getByRole("region", { name: "Payroll setup checklist" }).locator(":scope > button")).toHaveCount(8)
 
   await page.goto("/dashboard/payroll/enrollment/17", { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("navigation", { name: "Enrollment steps" }).getByRole("button")).toHaveCount(10, { timeout: 60_000 })
@@ -485,6 +541,14 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
       const card = element.children[0]
       const cardStyles = getComputedStyle(card)
       const boxes = Array.from(element.children, (child) => child.getBoundingClientRect())
+      const footers = Array.from(element.children, (child) => {
+        const footer = child.lastElementChild!
+        const preceding = footer.previousElementSibling!
+        return {
+          gap: footer.getBoundingClientRect().top - preceding.getBoundingClientRect().bottom,
+          hasIcon: Boolean(footer.querySelector("svg")),
+        }
+      })
       return {
         width: element.getBoundingClientRect().width,
         columns: styles.gridTemplateColumns.trim().split(/\s+/).length,
@@ -496,9 +560,11 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
           shadow: cardStyles.boxShadow,
           background: cardStyles.backgroundColor,
           fontSize: cardStyles.fontSize,
+          spacing: parseFloat(cardStyles.rowGap),
         },
         widths: boxes.map(({ width }) => width),
         heights: boxes.map(({ height }) => height),
+        footers,
         pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
       }
     })
@@ -508,6 +574,12 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
       const styles = getComputedStyle(element)
       return { height: styles.height, radius: styles.borderRadius, background: styles.backgroundColor }
     })
+  }
+  function expectEqualCards(layout: Awaited<ReturnType<typeof measureGrid>>, columns: number) {
+    expect(layout.columns).toBe(columns)
+    expect(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThanOrEqual(1)
+    expect(Math.max(...layout.heights) - Math.min(...layout.heights)).toBeLessThanOrEqual(1)
+    expect(layout.pageOverflow).toBeLessThanOrEqual(1)
   }
   const borderColor = (card: Locator) => card.evaluate((element) => getComputedStyle(element).borderTopColor)
 
@@ -523,42 +595,54 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
     const layout = await measureGrid(profileGrid)
     expect(layout.columns).toBe(columns)
     expect(layout.pageOverflow).toBeLessThanOrEqual(1)
+    for (const footer of layout.footers) expect(footer).toEqual({ gap: layout.card.spacing, hasIcon: true })
     profileLayouts.set(width, layout)
-    if (width === 1440) await profileGrid.screenshot({ path: test.info().outputPath("profile-overview.png") })
+    if (width === 1440) await profileGrid.locator("..").screenshot({ path: test.info().outputPath("profile-overview.png") })
   }
 
   await page.goto("/dashboard/me/finance", { waitUntil: "domcontentloaded" })
   const financeGrid = page.getByRole("region", { name: "Finance overview sections" })
   const financeProgress = page.getByRole("progressbar", { name: "Finance completeness" })
   const financeCards = financeGrid.locator(":scope > *")
-  await expect(financeCards).toHaveCount(6, { timeout: 60_000 })
+  const financeCard = (name: string) => financeCards.filter({ has: page.getByText(name, { exact: true }) })
+  const orderedTitles = [
+    "Salary overview", "Earnings & allowances", "Deductions & contributions", "Loans & advances",
+    "Latest payslip", "Year-to-date", "Salary setup", "Bank & payment", "Tax & contributions",
+  ]
+  await expect(financeCards).toHaveCount(orderedTitles.length, { timeout: 60_000 })
+  for (const [index, title] of orderedTitles.entries()) {
+    await expect(financeCards.nth(index).getByText(title, { exact: true })).toBeVisible()
+  }
   await expect(financeProgress).toBeVisible()
   expect(await measureProgress(financeProgress)).toEqual(expectedProgress)
   for (const { width, height, columns } of viewports) {
     await page.setViewportSize({ width, height })
-    const layout = await measureGrid(financeGrid)
     const reference = profileLayouts.get(width)!
-    expect(layout.columns).toBe(columns)
+    const layout = await measureGrid(financeGrid)
+    expectEqualCards(layout, columns)
     expect(layout.gap).toBe(reference.gap)
     expect(layout.card).toEqual(reference.card)
     expect(Math.abs(layout.width - reference.width)).toBeLessThanOrEqual(1)
-    expect(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThanOrEqual(1)
-    expect(Math.max(...layout.heights) - Math.min(...layout.heights)).toBeLessThanOrEqual(1)
-    expect(layout.pageOverflow).toBeLessThanOrEqual(1)
-    if (width === 1440) await financeGrid.screenshot({ path: test.info().outputPath("finance-overview.png") })
+    for (const footer of layout.footers) expect(footer).toEqual({ gap: reference.card.spacing, hasIcon: true })
+    if (columns === 3) {
+      expect(Math.max(...layout.heights)).toBeLessThanOrEqual(Math.max(...reference.heights) + 1)
+    }
+    if (width === 1440) await financeGrid.locator("..").screenshot({ path: test.info().outputPath("finance-overview.png") })
   }
 
+  const salary = financeCard("Salary overview")
   await expect(financeGrid.getByText("Salary estimate", { exact: true })).toBeVisible()
-  const latestPayslip = financeGrid.getByRole("button", { name: /^Latest payslip/ })
+  for (const label of ["Basic", "Gross", "Net"]) {
+    await expect(salary.getByText(label, { exact: true })).toBeVisible()
+  }
+  const latestPayslip = financeCard("Latest payslip")
   await expect(latestPayslip.getByText(/^(No published payslips?|None published)$/i)).toBeVisible()
-  const setupGrid = page.getByRole("region", { name: "Finance setup sections" })
-  const setupCard = (name: string) => setupGrid.locator(":scope > *").filter({ has: page.getByText(name, { exact: true }) })
-  const salarySetup = setupCard("Salary setup")
-  const bankSetup = setupCard("Bank & payment")
-  const statutorySetup = setupCard("Tax & contributions")
+  const salarySetup = financeCard("Salary setup")
+  const bankSetup = financeCard("Bank & payment")
+  const statutorySetup = financeCard("Tax & contributions")
   await expect(salarySetup.getByText("Complete", { exact: true })).toBeVisible()
   await expect(bankSetup.getByText(/CRDB Bank.*Verified/)).toBeVisible()
-  await expect(statutorySetup.getByText("Verified ID on file", { exact: true })).toHaveCount(2)
+  await expect(statutorySetup.getByText("Verified", { exact: true })).toHaveCount(2)
   for (const identifier of [bankAccount.account_number.slice(-4), taxNumber, pensionNumber]) {
     await expect(page.locator("body")).not.toContainText(identifier)
   }
@@ -571,12 +655,33 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
   await page.reload({ waitUntil: "domcontentloaded" })
   await expect(financeGrid.getByText("Published payroll", { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(financeProgress).toHaveAttribute("aria-valuenow", completenessBeforePublication!)
-  for (const title of ["Earnings & allowances", "Deductions & contributions"]) {
-    const card = financeCards.filter({ has: page.getByText(title, { exact: true }) })
-    await expect(card.getByText(/TZS\s+0\.00/).first()).toBeVisible()
+  const earnings = financeCard("Earnings & allowances")
+  const deductions = financeCard("Deductions & contributions")
+  for (const label of ["Allowances", "Bonuses"]) {
+    await expect(earnings.getByText(label, { exact: true })).toBeVisible()
   }
-  expect((await measureGrid(financeGrid)).pageOverflow).toBeLessThanOrEqual(1)
-  await financeGrid.getByText("Earnings & allowances", { exact: true }).click()
+  for (const label of ["Total deductions", "Employer"]) {
+    await expect(deductions.getByText(label, { exact: true })).toBeVisible()
+  }
+  for (const card of [earnings, deductions]) {
+    await expect(card.getByText(/^TZS\s+0\.00$/)).toHaveCount(2)
+    await expect(card.getByText(/^TZS\s+\d/)).toHaveCount(2)
+  }
+  await expect(latestPayslip.getByText("Payment", { exact: true })).toBeVisible()
+  await expect(latestPayslip.getByText("Payment date", { exact: true })).toBeVisible()
+  await expect(latestPayslip.getByText("Paid", { exact: true })).toBeVisible()
+  await expect(latestPayslip.getByText(/(?:Apr(?:il)?\s+25,?|25\s+Apr(?:il)?)\s+2026/)).toBeVisible()
+  await expect(latestPayslip.getByText(/^TZS\s+\d/)).toHaveCount(0)
+  const yearToDate = financeCard("Year-to-date")
+  await expect(yearToDate.getByText("Net", { exact: true })).toBeVisible()
+  await expect(yearToDate.getByText(/^TZS\s+2,000,000\.00$/)).toBeVisible()
+  await expect(yearToDate.getByText(/^TZS\s+\d/)).toHaveCount(1)
+  await expect(financeCards).toHaveCount(orderedTitles.length)
+  for (const { width, height, columns } of viewports) {
+    await page.setViewportSize({ width, height })
+    expectEqualCards(await measureGrid(financeGrid), columns)
+  }
+  await earnings.click()
   await expect(page).toHaveURL(/\/dashboard\/me\/finance\/earnings$/, { timeout: 60_000 })
 
   finance.showMissingSalaryAndPendingBank(bankAccount)
@@ -591,8 +696,8 @@ test("My Finance Overview matches the employee profile across desktop, tablet an
 
   finance.unlinkEmployee()
   await page.reload({ waitUntil: "domcontentloaded" })
-  await expect(setupGrid.getByText("Not applicable", { exact: true })).toHaveCount(3, { timeout: 60_000 })
   for (const card of [salarySetup, bankSetup, statutorySetup]) {
+    await expect(card.getByText("Not applicable", { exact: true })).toBeVisible({ timeout: 60_000 })
     expect(await borderColor(card)).toBe(neutralBorder)
   }
   await expect(financeProgress).not.toHaveAttribute("aria-valuenow", /\d+/)
@@ -608,14 +713,17 @@ test("My Finance distinguishes estimates from published pay and downloads only a
   for (const name of ["Overview", "Payslips", "Earnings & Allowances", "Deductions & Contributions", "Loans & Advances", "Salary History"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible()
   }
-  const salaryOverview = page.getByRole("region", { name: "Finance overview sections" })
-    .getByRole("button", { name: /^Salary overview/ })
+  const overviewGrid = page.getByRole("region", { name: "Finance overview sections" })
+  const salaryOverview = overviewGrid.getByRole("button", { name: /^Salary overview/ })
   await expect(salaryOverview.getByText("Salary estimate", { exact: true })).toBeVisible()
   await expect(salaryOverview.getByText("Unavailable", { exact: true })).toHaveCount(2)
   finance.publishOverview()
   await page.reload({ waitUntil: "domcontentloaded" })
   await expect(salaryOverview.getByText("Published payroll", { exact: true })).toBeVisible()
   await expect(salaryOverview.getByText(/1,725,000/)).toBeVisible()
+  const yearToDate = overviewGrid.getByRole("button", { name: /^Year-to-date/ })
+  await expect(yearToDate.getByText(/Currencies\s*2/)).toBeVisible()
+  await expect(yearToDate.getByText(/^(?:TZS|USD)\s+\d/)).toHaveCount(0)
 
   async function openSection(name: string, section: string) {
     await tabs.getByRole("tab", { name, exact: true }).click()
@@ -630,10 +738,43 @@ test("My Finance distinguishes estimates from published pay and downloads only a
   await openSection("Payslips", "payslips")
   const payslips = page.getByRole("table", { name: "My payslips" })
   await expect(payslips.getByText(finance.pendingReference)).toBeVisible()
-  await page.getByRole("combobox", { name: "Payment status" }).click()
+  const filters = page.getByRole("form", { name: "Payslip filters" })
+  await expect(filters).toBeVisible()
+  for (const { width, height, columns } of [
+    { width: 1440, height: 900, columns: 3 },
+    { width: 820, height: 1180, columns: 2 },
+    { width: 390, height: 844, columns: 1 },
+  ]) {
+    await page.setViewportSize({ width, height })
+    const layout = await filters.evaluate((form) => ({
+      columns: getComputedStyle(form).gridTemplateColumns.trim().split(/\s+/).length,
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      fields: Array.from(form.querySelectorAll(":scope > .hrms-form-field"), (field) => {
+        const label = field.querySelector("label")?.textContent?.trim()
+        const control = field.querySelector(".fui-Input, .fui-SearchBox, .fui-Dropdown")
+        if (!control) throw new Error(`No control found for ${label}`)
+        const cell = field.getBoundingClientRect()
+        const shell = control.getBoundingClientRect()
+        return { label, cellWidth: cell.width, controlWidth: shell.width, offset: shell.left - cell.left }
+      }),
+    }))
+    expect(layout.columns).toBe(columns)
+    expect(layout.pageOverflow).toBeLessThanOrEqual(1)
+    expect(layout.fields.map(({ label }) => label)).toEqual(["Search payslips", "Year", "Month", "From date", "To date", "Payment status"])
+    const cellWidths = layout.fields.map(({ cellWidth }) => cellWidth)
+    expect(Math.max(...cellWidths) - Math.min(...cellWidths)).toBeLessThanOrEqual(1)
+    for (const { label, cellWidth, controlWidth, offset } of layout.fields) {
+      expect(controlWidth, `${label} control width at ${width}px`).toBeGreaterThan(0)
+      expect(Math.abs(controlWidth - cellWidth), `${label} should fill its cell at ${width}px`).toBeLessThanOrEqual(1)
+      expect(Math.abs(offset), `${label} should align with its cell at ${width}px`).toBeLessThanOrEqual(1)
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await filters.locator("..").screenshot({ path: test.info().outputPath("payslip-filters.png") })
+  await filters.getByRole("combobox", { name: "Payment status" }).click()
   await page.getByRole("option", { name: "Paid", exact: true }).click()
   const filterRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("payment_status") === "PAID")
-  await page.getByRole("button", { name: "Apply filters" }).click()
+  await filters.getByRole("button", { name: "Apply filters" }).click()
   await filterRequest
   await expect(payslips.getByText(finance.pendingReference)).toHaveCount(0)
   await payslips.getByRole("button", { name: "View payslip for April 2026" }).click()

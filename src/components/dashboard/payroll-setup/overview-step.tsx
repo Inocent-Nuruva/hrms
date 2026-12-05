@@ -3,19 +3,29 @@
 import * as React from "react"
 import { Tab, TabList } from "@fluentui/react-components"
 import {
+  BuildingBank20Regular,
+  CalendarLtr20Regular,
   ChevronRight16Regular,
+  Gavel20Regular,
   Grid20Regular,
+  Layer20Regular,
+  MoneySettings20Regular,
+  Ribbon20Regular,
+  Settings20Regular,
   TableSimple20Regular,
   TextBulletListLtr20Regular,
 } from "@fluentui/react-icons"
 
 import { ProfileLoadingState, ProfileNotice } from "@/components/dashboard/employee-profile/profile-kit"
 import {
+  ProfileGroupCard,
+  ProfileOverviewGrid,
   ProfileRecordLayout,
   ProfileSectionHeader,
   RecordActionButton,
   RecordFieldGrid,
   RecordTag,
+  type ProfileGroupCardSection,
   type ProfileRecordDisplay,
   type ProfileRecordView,
   type RecordFieldEntry,
@@ -38,16 +48,30 @@ function readOverviewView(): OverviewView {
   return isOverviewView(saved) ? saved : "cards"
 }
 
-const STEP_ORDER: SetupStepKey[] = [
-  "general",
-  "calendars",
-  "statutory",
-  "components",
-  "grades",
-  "structures",
-  "policies",
-  "accounting",
-]
+export const SETUP_STEP_DETAILS = {
+  general: { icon: Settings20Regular, description: "Company and payment settings", metric: "currency", label: "Currency" },
+  calendars: { icon: CalendarLtr20Regular, description: "Payroll calendars and periods", metric: "target_period", label: "Period" },
+  statutory: { icon: Gavel20Regular, description: "Statutory schemes and rates", metric: "approved_effective", label: "Effective rates" },
+  components: { icon: Layer20Regular, description: "Earnings, deductions and contributions", metric: "active", label: "Active" },
+  grades: { icon: Ribbon20Regular, description: "Salary grades and pay ranges", metric: "active", label: "Active" },
+  structures: { icon: TableSimple20Regular, description: "Salary structures and components", metric: "active", label: "Effective" },
+  policies: { icon: MoneySettings20Regular, description: "Payroll calculation rules", metric: "configured", label: "Configured" },
+  accounting: { icon: BuildingBank20Regular, description: "Ledger mappings and approval workflow", metric: "mapped_components", label: "Mapped components" },
+} satisfies Record<SetupStepKey, { icon: typeof Settings20Regular; description: string; metric: string; label: string }>
+
+const STEP_ORDER = Object.keys(SETUP_STEP_DETAILS) as SetupStepKey[]
+
+function cardSections(step: SetupStepStatus): ProfileGroupCardSection[] {
+  const { metric, label } = SETUP_STEP_DETAILS[step.key]
+  const sections: ProfileGroupCardSection[] = [
+    { key: "issues", label: "Issues", count: step.issues.length },
+    { key: "warnings", label: "Warnings", count: step.warnings.length },
+  ].filter((section) => section.count > 0)
+  const selected = step.summary[metric]
+  if (typeof selected === "number") sections.push({ key: metric, label, count: selected })
+  if (typeof selected === "string" && selected) sections.push({ key: metric, label, value: selected })
+  return sections.slice(0, 2)
+}
 
 function summaryFields(summary: SetupStepStatus["summary"]): RecordFieldEntry[] {
   const fields: RecordFieldEntry[] = []
@@ -111,7 +135,7 @@ export function OverviewStep({
   const steps = STEP_ORDER.map((key) => status.steps.find((step) => step.key === key)).filter(
     (step): step is SetupStepStatus => Boolean(step),
   )
-  const records: ProfileRecordDisplay[] = steps.map((step, index) => ({
+  const records: ProfileRecordDisplay[] = view === "cards" ? [] : steps.map((step, index) => ({
     key: step.key,
     heading: `${index + 1}. ${step.title}`,
     badges: step.issues.length ? (
@@ -167,7 +191,21 @@ export function OverviewStep({
             </TabList>
           }
         />
-        {view === "table" ? (
+        {view === "cards" ? (
+          <ProfileOverviewGrid label={CHECKLIST_TITLE} equalRows>
+            {steps.map((step, index) => (
+              <ProfileGroupCard
+                key={step.key}
+                label={`${index + 1}. ${step.title}`}
+                description={SETUP_STEP_DETAILS[step.key].description}
+                icon={SETUP_STEP_DETAILS[step.key].icon}
+                status={step.issues.length ? "blocked" : step.warnings.length ? "complete-with-warnings" : "complete"}
+                sections={cardSections(step)}
+                onOpen={() => openStep(step.key)}
+              />
+            ))}
+          </ProfileOverviewGrid>
+        ) : view === "table" ? (
           <SetupTable
             rows={records}
             columns={TABLE_COLUMNS}

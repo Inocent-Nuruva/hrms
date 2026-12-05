@@ -49,18 +49,18 @@ function isEffective(record: AdminRecord, day: string) {
 
 function profileBankCheck(profile: AdminRecord | null | undefined, day: string) {
   const key = "profile-bank"
-  const label = "Bank details on file"
+  const label = "Profile bank"
   const banks = recordList(profile?.bank_accounts ?? profile?.bankAccounts)
     .filter((row) => normalizedText(row.verification_status) !== "archived")
   if (!banks.length) {
-    return check(key, label, "unavailable", profile ? "No bank account shown in your profile." : "Your bank details are unavailable.")
+    return check(key, label, "unavailable", profile ? "No account on file" : "Unavailable")
   }
   const current = banks.filter((row) => isEffective(row, day))
   const verified = current.find((row) => normalizedText(row.verification_status) === "verified")
   const bankName = typeof verified?.bank_name === "string" ? verified.bank_name.trim() : ""
   return verified
-    ? check(key, label, "complete", bankName ? `${bankName} · Verified` : "Verified account on file")
-    : check(key, label, "incomplete", current.length ? "Verification pending" : "No currently effective account")
+    ? check(key, label, "complete", bankName ? `${bankName} · Verified` : "Verified")
+    : check(key, label, "incomplete", current.length ? "Verification pending" : "No active account")
 }
 
 function profileIdCheck(
@@ -70,11 +70,11 @@ function profileIdCheck(
 ) {
   const taxId = type === "tax_id"
   const key = taxId ? "tax-id" : "social-security-id"
-  const label = taxId ? "Tax identification on file" : "Social security identification on file"
+  const label = taxId ? "Tax ID" : "Social security ID"
   const records = recordList(profile?.identifications ?? profile?.identificationDocuments)
     .filter((row) => normalizedText(row.identification_type) === type)
   if (!records.length) {
-    return check(key, label, "unavailable", profile ? "No matching ID is shown in your profile." : "Your identification records are unavailable.")
+    return check(key, label, "unavailable", profile ? "No ID on file" : "Unavailable")
   }
   const current = records.filter((row) => {
     const issued = recordDate(row.issue_date)
@@ -82,8 +82,8 @@ function profileIdCheck(
     return (!issued || issued <= day) && (!expiry || expiry >= day)
   })
   return current.some((row) => row.is_verified === true)
-    ? check(key, label, "complete", "Verified ID on file")
-    : check(key, label, "incomplete", current.length ? "Verification pending" : "No currently valid ID")
+    ? check(key, label, "complete", "Verified")
+    : check(key, label, "incomplete", current.length ? "Verification pending" : "No valid ID")
 }
 
 export function getFinanceSetupChecks(
@@ -96,25 +96,25 @@ export function getFinanceSetupChecks(
   const checks: SetupCheckGroups = {
     salary: [
       salary
-        ? check("basic-salary", "Basic salary", "complete", "Basic salary is on file.", true)
+        ? check("basic-salary", "Basic salary", "complete", "On file", true)
         : overview
-          ? check("basic-salary", "Basic salary", "missing", "No approved basic salary is available for this month.", true)
-          : check("basic-salary", "Basic salary", "unavailable", "Basic salary could not be checked."),
+          ? check("basic-salary", "Basic salary", "missing", "No approved amount", true)
+          : check("basic-salary", "Basic salary", "unavailable", "Unavailable"),
       knownStructure
-        ? check("salary-structure", "Salary structure", "complete", "A salary structure is available for the estimate.", true)
-        : check("salary-structure", "Salary structure", "unavailable", "The assigned structure could not be verified."),
+        ? check("salary-structure", "Salary structure", "complete", "Available for estimate", true)
+        : check("salary-structure", "Salary structure", "unavailable", "Unverified"),
     ],
     payment: [
-      check("payment-method", "Payment method", "unavailable", "Your configured payment method is unavailable."),
-      check("payroll-bank", "Payroll bank account", "unavailable", "The account selected for payroll is unavailable."),
+      check("payment-method", "Payment method", "unavailable", "Unavailable"),
+      check("payroll-bank", "Payroll bank", "unavailable", "Unavailable"),
       profileBankCheck(profile, day),
     ],
     statutory: [
       profileIdCheck(profile, day, "tax_id"),
       profileIdCheck(profile, day, "social_security"),
-      check("pension", "Pension membership", "unavailable", "Your applicable scheme and enrollment could not be verified."),
-      check("health-insurance", "Health insurance", "unavailable", "Your eligibility and enrollment could not be verified."),
-      check("statutory-applicability", "Other payroll requirements", "unavailable", "Your company's additional requirements are unavailable."),
+      check("pension", "Pension", "unavailable", "Unverified"),
+      check("health-insurance", "Health insurance", "unavailable", "Unverified"),
+      check("statutory-applicability", "Other requirements", "unavailable", "Unavailable"),
     ],
   }
 

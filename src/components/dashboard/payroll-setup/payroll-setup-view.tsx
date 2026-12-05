@@ -4,15 +4,8 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowClockwise20Regular,
-  BuildingBank20Regular,
-  CalendarLtr20Regular,
   ClipboardTaskListLtr20Regular,
-  Gavel20Regular,
-  Layer20Regular,
-  MoneySettings20Regular,
-  Ribbon20Regular,
   Settings20Regular,
-  TableSimple20Regular,
 } from "@fluentui/react-icons"
 
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
@@ -27,7 +20,7 @@ import { CalendarsStep } from "./calendars-step"
 import { ComponentsStep } from "./components-step"
 import { GeneralStep } from "./general-step"
 import { GradesStep } from "./grades-step"
-import { OverviewStep } from "./overview-step"
+import { OverviewStep, SETUP_STEP_DETAILS } from "./overview-step"
 import { PoliciesStep } from "./policies-step"
 import { SetupEmptyState, usePayrollSetupPermissions, useSetupData, type StepProps } from "./payroll-setup-kit"
 import { StatutoryStep } from "./statutory-step"
@@ -38,21 +31,20 @@ export type SetupTabId = "overview" | SetupStepKey
 type StepDefinition = {
   id: SetupTabId
   label: string
-  icon: PageShellTab<SetupTabId>["icon"]
   render: (props: StepProps & { status: PayrollSetupStatus | null; openStep: (id: SetupTabId) => void }) => React.ReactNode
 }
 
 /** The eight configuration steps, in the order HR completes them. */
 export const SETUP_STEPS: StepDefinition[] = [
-  { id: "overview", label: "Overview", icon: ClipboardTaskListLtr20Regular, render: (props) => <OverviewStep {...props} /> },
-  { id: "general", label: "1. General", icon: Settings20Regular, render: (props) => <GeneralStep {...props} /> },
-  { id: "calendars", label: "2. Calendars", icon: CalendarLtr20Regular, render: (props) => <CalendarsStep {...props} /> },
-  { id: "statutory", label: "3. Statutory", icon: Gavel20Regular, render: (props) => <StatutoryStep {...props} /> },
-  { id: "components", label: "4. Components", icon: Layer20Regular, render: (props) => <ComponentsStep {...props} /> },
-  { id: "grades", label: "5. Grades", icon: Ribbon20Regular, render: (props) => <GradesStep {...props} /> },
-  { id: "structures", label: "6. Structures", icon: TableSimple20Regular, render: (props) => <StructuresStep {...props} /> },
-  { id: "policies", label: "7. Policies", icon: MoneySettings20Regular, render: (props) => <PoliciesStep {...props} /> },
-  { id: "accounting", label: "8. Accounting & approvals", icon: BuildingBank20Regular, render: (props) => <AccountingStep {...props} /> },
+  { id: "overview", label: "Overview", render: (props) => <OverviewStep {...props} /> },
+  { id: "general", label: "1. General", render: (props) => <GeneralStep {...props} /> },
+  { id: "calendars", label: "2. Calendars", render: (props) => <CalendarsStep {...props} /> },
+  { id: "statutory", label: "3. Statutory", render: (props) => <StatutoryStep {...props} /> },
+  { id: "components", label: "4. Components", render: (props) => <ComponentsStep {...props} /> },
+  { id: "grades", label: "5. Grades", render: (props) => <GradesStep {...props} /> },
+  { id: "structures", label: "6. Structures", render: (props) => <StructuresStep {...props} /> },
+  { id: "policies", label: "7. Policies", render: (props) => <PoliciesStep {...props} /> },
+  { id: "accounting", label: "8. Accounting & approvals", render: (props) => <AccountingStep {...props} /> },
 ]
 
 const STEP_IDS = new Set<SetupTabId>(SETUP_STEPS.map((step) => step.id))
@@ -97,7 +89,7 @@ export function PayrollSetupView() {
   const tabs: PageShellTab<SetupTabId>[] = SETUP_STEPS.map((step) => ({
     id: step.id,
     label: step.label,
-    icon: step.icon,
+    icon: step.id === "overview" ? ClipboardTaskListLtr20Regular : SETUP_STEP_DETAILS[step.id].icon,
     count: step.id !== "overview" && incomplete.get(step.id as SetupStepKey)
       ? (status?.steps.find((item) => item.key === step.id)?.issues.length ?? 0)
       : undefined,

@@ -656,12 +656,17 @@ export type ProfileGroupCardSection = {
   value?: string
 }
 
-type ProfileGroupStatus = "complete" | "incomplete" | "missing" | "not-applicable" | "unavailable"
+type ProfileGroupStatus = "complete" | "complete-with-warnings" | "blocked" | "incomplete" | "missing" | "not-applicable" | "unavailable"
+
+const PROFILE_GROUP_WARNING = { border: "border-amber-300 dark:border-amber-800/70", tone: "text-amber-700 dark:text-amber-300", icon: Warning16Regular }
+const PROFILE_GROUP_DANGER = { border: "border-rose-200 dark:border-rose-900/60", tone: "text-rose-700 dark:text-rose-300", icon: ErrorCircle16Regular }
 
 const PROFILE_GROUP_STATUS = {
   complete: { label: "Complete", border: "border-emerald-200 dark:border-emerald-900/60", tone: "text-emerald-700 dark:text-emerald-300", icon: CheckmarkCircle16Regular },
-  incomplete: { label: "Incomplete", border: "border-amber-300 dark:border-amber-800/70", tone: "text-amber-700 dark:text-amber-300", icon: Warning16Regular },
-  missing: { label: "Missing information", border: "border-rose-200 dark:border-rose-900/60", tone: "text-rose-700 dark:text-rose-300", icon: ErrorCircle16Regular },
+  "complete-with-warnings": { label: "Complete with warnings", ...PROFILE_GROUP_WARNING },
+  blocked: { label: "Needs attention", ...PROFILE_GROUP_DANGER },
+  incomplete: { label: "Incomplete", ...PROFILE_GROUP_WARNING },
+  missing: { label: "Missing information", ...PROFILE_GROUP_DANGER },
   "not-applicable": { label: "Not applicable", border: "border-border", tone: "text-muted-foreground", icon: Info16Regular },
   unavailable: { label: "Unavailable", border: "border-border", tone: "text-muted-foreground", icon: Info16Regular },
 } satisfies Record<ProfileGroupStatus, { label: string; border: string; tone: string; icon: typeof Info16Regular }>
@@ -690,7 +695,7 @@ export function ProfileGroupCard({
   const records = sections.reduce((total, section) => total + (section.count ?? 0), 0)
   const hasMissing = missing.length > 0
   const appearance = status && status !== "summary" ? PROFILE_GROUP_STATUS[status] : undefined
-  const StatusIcon = appearance?.icon
+  const StatusIcon = appearance?.icon ?? (status === "summary" ? Info16Regular : undefined)
   const Card = onOpen ? "button" : "div"
   return (
     <Card
@@ -739,10 +744,9 @@ export function ProfileGroupCard({
           ))}
         </div>
       ) : null}
-      <p className={cn("flex items-center gap-1 text-xs", status && "mt-auto", appearance?.tone ??
+      <p className={cn("flex items-center gap-1 text-xs", appearance?.tone ??
         (hasMissing ? PROFILE_GROUP_STATUS.incomplete.tone : "text-muted-foreground"))}>
         {StatusIcon ? <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          : status === "summary" ? null
           : hasMissing ? <Warning16Regular className="size-3.5" /> : <CheckmarkCircle16Regular className="size-3.5 text-emerald-600" />}
         {appearance?.label ?? footerText ??
           (hasMissing
