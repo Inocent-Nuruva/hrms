@@ -60,8 +60,7 @@ type Versioned = { version: number; createdAt: Timestamp; updatedAt: Timestamp }
 
 export type EmployerSector = "PUBLIC" | "PRIVATE"
 
-export type PayrollSettings = Versioned & {
-  id: Id
+type PayrollSettingsValues = {
   countryCode: string
   jurisdictionCode: string
   currency: string
@@ -77,13 +76,18 @@ export type PayrollSettings = Versioned & {
   payrollApprovalRequired: boolean
   salaryStructureApprovalRequired: boolean
   automaticEmployeeEnrollment: boolean
+}
+
+export type PayrollSettings = PayrollSettingsValues & Versioned & {
+  id: Id
   status: "DRAFT" | "ACTIVE"
   activatedAt: Timestamp | null
 }
 
-export type PayrollSettingsResponse = {
-  configured: boolean
-  settings: PayrollSettings
+export type PayrollSettingsResponse = (
+  | { configured: true; settings: PayrollSettings }
+  | { configured: false; settings: PayrollSettingsValues & { id: null; status: null; version: 0 } }
+) & {
   options: {
     jurisdictions: string[]
     proration_methods: string[]

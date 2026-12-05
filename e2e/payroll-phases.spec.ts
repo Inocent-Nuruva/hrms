@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payroll-enrollment-api"
+import type { PayrollSettings, SavePayrollSettingsInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
@@ -116,6 +117,86 @@ async function mockPayroll(page: Page, grants: string[], current: () => Enrollme
     return route.fulfill({ json: { data: [] } })
   })
 }
+
+test("General settings opens for a company without payroll settings and supports saving, activation and changes", async ({ page }) => {
+  await mockPayroll(page, ["payroll:config-read", "payroll:config"], () => detail("DRAFT"))
+  const defaults = {
+    countryCode: "TZ", jurisdictionCode: "TZ_MAINLAND", currency: "TZS", payrollFrequency: "MONTHLY",
+    financialYearStartMonth: 1, paymentDay: 25, cutoffDay: 20, prorationMethod: "CALENDAR_DAYS",
+    employerSector: null, decimalPrecision: 2, paymentMethod: "BANK_TRANSFER", negativeNetSalaryPolicy: "BLOCK_PAYROLL",
+    payrollApprovalRequired: true, salaryStructureApprovalRequired: true, automaticEmployeeEnrollment: false,
+  } satisfies Omit<PayrollSettings, "id" | "status" | "version" | "createdAt" | "updatedAt" | "activatedAt">
+  let settings: PayrollSettings | null = null
+  const writes: SavePayrollSettingsInput[] = []
+
+  await page.route("**/api/payroll/setup/settings", async (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: {
+        configured: settings !== null,
+        settings: settings ?? { ...defaults, id: null, companyId: 10, status: null, version: 0 },
+        options: {
+          jurisdictions: ["TZ_MAINLAND", "TZ_ZANZIBAR"], proration_methods: ["CALENDAR_DAYS", "WORKING_DAYS"],
+          payment_methods: ["BANK_TRANSFER", "CASH"], negative_net_salary_policies: ["BLOCK_PAYROLL"], frequencies: ["MONTHLY"],
+        },
+      } })
+    }
+    const input = route.request().postDataJSON() as SavePayrollSettingsInput
+    writes.push(input)
+    settings = {
+      ...defaults, id: 1, version: (settings?.version ?? 0) + 1, status: settings?.status ?? "DRAFT",
+      createdAt: stamp, updatedAt: stamp, activatedAt: settings?.activatedAt ?? null,
+      paymentDay: input.payment_day, employerSector: input.employer_sector,
+    }
+    return route.fulfill({ json: settings })
+  })
+  await page.route("**/api/payroll/setup/settings/activate", (route) => {
+    if (!settings) return route.fulfill({ status: 400, json: { message: "Save the general settings first." } })
+    settings = { ...settings, status: "ACTIVE", activatedAt: stamp, version: settings.version + 1 }
+    return route.fulfill({ status: 201, json: settings })
+  })
+
+  await page.goto("/dashboard/payroll/setup", { waitUntil: "domcontentloaded" })
+  await page.getByRole("tab", { name: /General/ }).click()
+  await expect(page).toHaveURL(/\?step=general$/)
+  await expect(page.getByRole("heading", { name: "Company and jurisdiction" })).toBeVisible()
+
+  const paymentDay = page.getByRole("spinbutton", { name: "Payment day" })
+  const save = page.getByRole("button", { name: /Save (suggested defaults|settings)/i })
+  const activate = page.getByRole("button", { name: "Activate settings" })
+  const sector = page.getByRole("combobox", { name: "Employer sector" })
+  const saveChanges = () => Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/api/payroll/setup/settings") && response.request().method() === "PUT"),
+    save.click(),
+  ])
+  await expect(paymentDay).toHaveValue("25")
+  await expect(activate).not.toBeVisible()
+  await expect(save).toBeEnabled()
+  await saveChanges()
+  await expect(activate).toBeEnabled()
+  expect(writes[0]).toMatchObject({ expected_version: 0, currency: "TZS", payment_day: 25, cutoff_day: 20 })
+
+  await activate.click()
+  await expect(page.getByText(/^Active since /)).toBeVisible()
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByText(/^Active since /)).toBeVisible()
+  await paymentDay.fill("26")
+  await sector.click()
+  await page.getByRole("option", { name: "Private", exact: true }).click()
+  await saveChanges()
+  expect(writes[1]).toMatchObject({ expected_version: 2, payment_day: 26, employer_sector: "PRIVATE" })
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(paymentDay).toHaveValue("26")
+  await expect(sector).toHaveText("Private")
+
+  await sector.click()
+  await page.getByRole("option", { name: "Not set", exact: true }).click()
+  await saveChanges()
+  expect(writes[2]).toMatchObject({ expected_version: 3, payment_day: 26, employer_sector: null })
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(paymentDay).toHaveValue("26")
+  await expect(sector).toHaveText("Not set")
+  await expect(save).toBeDisabled()
+})
 
 test("preparer verifies the dated setup and submits a simulated draft from the enrollment wizard", async ({ page }) => {
   let current = detail("DRAFT")

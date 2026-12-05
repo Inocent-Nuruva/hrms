@@ -51,7 +51,7 @@ import {
 import {
   payrollSetupApi,
   type PayrollCalendar,
-  type PayrollSettings,
+  type PayrollSettingsResponse,
   type SalaryGrade,
   type SalaryStructureSummary,
   type StatutoryScheme,
@@ -111,7 +111,7 @@ type ReferenceData = {
   structures: SalaryStructureSummary[] | null
   grades: SalaryGrade[] | null
   schemes: StatutoryScheme[] | null
-  settings: PayrollSettings | null
+  settings: PayrollSettingsResponse["settings"] | null
 }
 
 const orNull = <T,>(promise: Promise<T>) => promise.catch(() => null)

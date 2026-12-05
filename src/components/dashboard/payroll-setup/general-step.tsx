@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input"
 import {
   payrollSetupApi,
   type EmployerSector,
-  type PayrollSettings,
   type PayrollSettingsResponse,
   type SavePayrollSettingsInput,
 } from "@/lib/payroll-setup-api"
@@ -76,7 +75,7 @@ type FormState = {
   automatic_employee_enrollment: boolean
 }
 
-function toForm(settings: PayrollSettings): FormState {
+function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
   return {
     country_code: settings.countryCode,
     jurisdiction_code: settings.jurisdictionCode,
@@ -118,7 +117,7 @@ function validate(form: FormState): FieldErrors {
   }
 }
 
-function toInput(form: FormState, version: number | undefined): SavePayrollSettingsInput {
+function toInput(form: FormState, version: number): SavePayrollSettingsInput {
   return {
     expected_version: version,
     country_code: form.country_code.trim().toUpperCase(),
@@ -154,7 +153,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
   if (query.error) return <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
   if (!response || !form) return <ProfileLoadingState label="Loading general settings…" />
 
-  const { settings, options } = response
+  const { configured, settings, options } = response
   const readOnly = !permissions.canWrite
   const errors = validate(form)
   const shown = (key: keyof FormState) => (showErrors ? errors[key] : undefined)
@@ -170,7 +169,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
     })
     if (saved) {
       setShowErrors(false)
-      await query.reload()
+      query.setData({ configured: true, settings: saved, options })
       onChanged()
     }
   }
@@ -180,7 +179,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
       success: "Payroll settings activated",
     })
     if (saved) {
-      await query.reload()
+      query.setData({ configured: true, settings: saved, options })
       onChanged()
     }
   }
@@ -200,12 +199,12 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <SetupStatusTag status={settings.status} />
+        <SetupStatusTag status={settings.status ?? "NOT_CONFIGURED"} />
         {settings.status === "ACTIVE" ? (
           <span>Active since {formatDateTime(settings.activatedAt)}</span>
-        ) : (
+        ) : settings.status === "DRAFT" ? (
           <span>Draft: activate once the settings are right.</span>
-        )}
+        ) : null}
       </div>
 
       <StepSection title="Company and jurisdiction" description="Where payroll is run and in which currency.">
@@ -326,13 +325,13 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
         <ProfileNotice tone="info">You can view these settings. Changing them needs the payroll configuration permission.</ProfileNotice>
       ) : (
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-          {settings.status !== "ACTIVE" ? (
+          {settings.status === "DRAFT" ? (
             <Button variant="outline" onClick={() => void activate()} disabled={dirty || action.busy !== null}>
               <CheckmarkCircle20Regular aria-hidden="true" />
               {action.isBusy("activate") ? "Activating…" : "Activate settings"}
             </Button>
           ) : null}
-          <Button onClick={() => void save()} disabled={!dirty || action.busy !== null}>
+          <Button onClick={() => void save()} disabled={(configured && !dirty) || action.busy !== null}>
             <Save20Regular aria-hidden="true" />
             {action.isBusy("save") ? "Saving…" : "Save settings"}
           </Button>
