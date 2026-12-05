@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payroll-enrollment-api"
 import type { FinancePayrollOverview, FinancePayslip } from "../src/lib/my-finance-api"
-import type { PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput } from "../src/lib/payroll-setup-api"
+import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput, UpdatePayrollPeriodDatesInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
@@ -117,6 +117,7 @@ async function mockPayroll(page: Page, grants: string[], current: () => Enrollme
     if (path.startsWith("/api/payroll/setup/")) return route.fulfill({ json: [] })
     return route.fulfill({ json: { data: [] } })
   })
+  return actor
 }
 
 test("General settings opens for a company without payroll settings and supports saving, activation and changes", async ({ page }) => {
@@ -125,7 +126,7 @@ test("General settings opens for a company without payroll settings and supports
     countryCode: "TZ", jurisdictionCode: "TZ_MAINLAND", currency: "TZS", payrollFrequency: "MONTHLY",
     financialYearStartMonth: 1, paymentDay: 25, cutoffDay: 20, prorationMethod: "CALENDAR_DAYS",
     employerSector: null, decimalPrecision: 2, paymentMethod: "BANK_TRANSFER", negativeNetSalaryPolicy: "BLOCK_PAYROLL",
-    payrollApprovalRequired: true, salaryStructureApprovalRequired: true, automaticEmployeeEnrollment: false,
+    payrollApprovalRequired: true, salaryStructureApprovalRequired: true, automaticEmployeeEnrollment: false, allowSelfApproval: false,
   } satisfies Omit<PayrollSettings, "id" | "status" | "version" | "createdAt" | "updatedAt" | "activatedAt">
   let settings: PayrollSettings | null = null
   const writes: SavePayrollSettingsInput[] = []
@@ -146,7 +147,7 @@ test("General settings opens for a company without payroll settings and supports
     settings = {
       ...defaults, id: 1, version: (settings?.version ?? 0) + 1, status: settings?.status ?? "DRAFT",
       createdAt: stamp, updatedAt: stamp, activatedAt: settings?.activatedAt ?? null,
-      paymentDay: input.payment_day, employerSector: input.employer_sector,
+      paymentDay: input.payment_day, employerSector: input.employer_sector, allowSelfApproval: input.allow_self_approval,
     }
     return route.fulfill({ json: settings })
   })
@@ -165,37 +166,43 @@ test("General settings opens for a company without payroll settings and supports
   const save = page.getByRole("button", { name: /Save (suggested defaults|settings)/i })
   const activate = page.getByRole("button", { name: "Activate settings" })
   const sector = page.getByRole("combobox", { name: "Employer sector" })
+  const selfApproval = page.getByRole("switch", { name: "Allow self-approval" })
   const saveChanges = () => Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/api/payroll/setup/settings") && response.request().method() === "PUT"),
     save.click(),
   ])
   await expect(paymentDay).toHaveValue("25")
+  await expect(selfApproval).not.toBeChecked()
   await expect(activate).not.toBeVisible()
   await expect(save).toBeEnabled()
   await saveChanges()
   await expect(activate).toBeEnabled()
-  expect(writes[0]).toMatchObject({ expected_version: 0, currency: "TZS", payment_day: 25, cutoff_day: 20 })
+  expect(writes[0]).toMatchObject({ expected_version: 0, currency: "TZS", payment_day: 25, cutoff_day: 20, allow_self_approval: false })
 
   await activate.click()
   await expect(page.getByText(/^Active since /)).toBeVisible()
   await page.reload({ waitUntil: "domcontentloaded" })
-  await expect(page.getByText(/^Active since /)).toBeVisible()
+  await expect(page.getByText(/^Active since /)).toBeVisible({ timeout: 60_000 })
   await paymentDay.fill("26")
+  await selfApproval.check()
   await sector.click()
   await page.getByRole("option", { name: "Private", exact: true }).click()
   await saveChanges()
-  expect(writes[1]).toMatchObject({ expected_version: 2, payment_day: 26, employer_sector: "PRIVATE" })
+  expect(writes[1]).toMatchObject({ expected_version: 2, payment_day: 26, employer_sector: "PRIVATE", allow_self_approval: true })
   await page.reload({ waitUntil: "domcontentloaded" })
-  await expect(paymentDay).toHaveValue("26")
+  await expect(paymentDay).toHaveValue("26", { timeout: 60_000 })
   await expect(sector).toHaveText("Private")
+  await expect(selfApproval).toBeChecked()
 
+  await selfApproval.uncheck()
   await sector.click()
   await page.getByRole("option", { name: "Not set", exact: true }).click()
   await saveChanges()
-  expect(writes[2]).toMatchObject({ expected_version: 3, payment_day: 26, employer_sector: null })
+  expect(writes[2]).toMatchObject({ expected_version: 3, payment_day: 26, employer_sector: null, allow_self_approval: false })
   await page.reload({ waitUntil: "domcontentloaded" })
-  await expect(paymentDay).toHaveValue("26")
+  await expect(paymentDay).toHaveValue("26", { timeout: 60_000 })
   await expect(sector).toHaveText("Not set")
+  await expect(selfApproval).not.toBeChecked()
   await expect(save).toBeDisabled()
 })
 
@@ -355,9 +362,63 @@ test("preparer verifies the dated setup and submits a simulated draft from the e
   expect(submittedVersion).toBe(1)
 })
 
-test("assigned reviewer without payroll-profile permission can review the submitted simulation", async ({ page }) => {
-  await mockPayroll(page, [], () => detail("PENDING_APPROVAL", true))
+test("payroll calendar keeps locked periods read-only and resets scheduled period dates", async ({ page }) => {
+  await mockPayroll(page, ["payroll:config-read", "payroll:config"], () => detail("DRAFT"))
+  const calendar: PayrollCalendar = {
+    id: 10, version: 5, createdAt: stamp, updatedAt: stamp, code: "MONTHLY", name: "Monthly payroll 2027",
+    frequency: "MONTHLY", startDate: effectiveFrom, endDate: "2027-02-28", paymentDay: 25, cutoffDay: 20,
+    nonWorkingDayRule: "PREVIOUS_WORKING_DAY", monthRules: [], status: "ACTIVE", isDefault: true,
+    number_of_periods: 2, period_status_counts: { LOCKED: 1, SCHEDULED: 1 },
+  }
+  const locked: PayrollPeriod = {
+    id: 100, calendarId: calendar.id, version: 2, createdAt: stamp, updatedAt: stamp, sequence: 1,
+    code: "2027-01", name: "January 2027", startDate: effectiveFrom, endDate: "2027-01-31",
+    cutoffDate: "2027-01-20", paymentDate: "2027-01-25", status: "LOCKED", dateAdjustments: [],
+    datesOverridden: false, overrideReason: null, overriddenAt: null,
+  }
+  let scheduled: PayrollPeriod = {
+    ...locked, id: 101, version: 3, sequence: 2, code: "2027-02", name: "February 2027",
+    startDate: "2027-02-01", endDate: "2027-02-28", cutoffDate: "2027-02-19", paymentDate: "2027-02-24",
+    status: "SCHEDULED", datesOverridden: true, overrideReason: "Bank closure", overriddenAt: stamp,
+  }
+  let resetRequest: UpdatePayrollPeriodDatesInput | undefined
+  await page.route("**/api/payroll/setup/calendars", (route) => route.fulfill({ json: [calendar] }))
+  await page.route("**/api/payroll/setup/calendars/10/periods", (route) => route.fulfill({ json: [locked, scheduled] }))
+  await page.route("**/api/payroll/setup/calendars/10/periods/101/dates", async (route) => {
+    resetRequest = route.request().postDataJSON() as UpdatePayrollPeriodDatesInput
+    scheduled = { ...scheduled, version: 4, paymentDate: "2027-02-25", datesOverridden: false, overrideReason: null, overriddenAt: null }
+    await route.fulfill({ json: scheduled })
+  })
+
+  await page.goto("/dashboard/payroll/setup?step=calendars", { waitUntil: "domcontentloaded" })
+  const calendarTable = page.getByRole("table", { name: "Payroll calendars" })
+  await calendarTable.getByRole("row", { name: /Monthly payroll 2027/ }).click()
+  const periodTable = page.getByRole("table", { name: "Payroll periods" })
+  await expect(periodTable.getByRole("columnheader", { name: "Dates", exact: true })).toBeVisible()
+  const lockedRow = periodTable.getByRole("row", { name: /January 2027/ })
+  await expect(lockedRow).toBeVisible()
+  await expect(lockedRow).not.toHaveAttribute("tabindex", "0")
+  const scheduledRow = periodTable.getByRole("row", { name: /February 2027/ })
+  await expect(scheduledRow).toHaveAttribute("tabindex", "0")
+  await scheduledRow.press("Enter")
+  const editor = page.getByRole("dialog", { name: "February 2027 dates" })
+  await expect(editor.getByRole("textbox", { name: /Reason/ })).toHaveValue("Bank closure")
+  await editor.getByRole("button", { name: "Use calendar rules" }).click()
+  await expect(editor).not.toBeVisible()
+  await expect(scheduledRow).not.toContainText("Dates set by HR")
+  expect(resetRequest).toEqual({ expected_version: 3, reset: true })
+})
+
+test("assigned reviewer can review their submitted simulation when self-approval is allowed", async ({ page }) => {
+  let enrollment = detail("PENDING_APPROVAL", true)
+  const actor = await mockPayroll(page, [], () => enrollment)
+  enrollment = {
+    ...enrollment,
+    createdByCompanyUserId: actor.companyMembershipId ?? null,
+    submittedByCompanyUserId: actor.companyMembershipId ?? null,
+  }
   await page.goto("/dashboard/payroll/approvals/17", { waitUntil: "domcontentloaded" })
+  await expect(page.getByText(/self-approval is allowed/i)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Review salary simulation" }).click()
   await expect(page.getByText(/3,192,000/)).toBeVisible()

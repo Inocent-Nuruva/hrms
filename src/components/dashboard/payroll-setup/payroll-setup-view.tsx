@@ -172,7 +172,11 @@ export function PayrollSetupView() {
         ) : (
           <React.Fragment key={active}>
             {step.render({
-              permissions,
+              permissions: {
+                ...permissions,
+                allowSelfApproval:
+                  statusQuery.data?.steps.find((item) => item.key === "general")?.summary?.allow_self_approval === true,
+              },
               onChanged: () => void statusQuery.reload(),
               status,
               openStep,

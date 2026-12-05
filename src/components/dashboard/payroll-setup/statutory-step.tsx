@@ -83,7 +83,7 @@ import {
   humanize,
   isConflict,
   isDecimal,
-  preparedByMe,
+  needsAnotherApprover,
   readToken,
   todayIso,
   toOptions,
@@ -1068,7 +1068,7 @@ function VersionCard({
               {busy === `submit-${version.id}` ? "Submitting…" : "Submit for approval"}
             </Button>
           ) : null}
-          {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && !preparedByMe(permissions.membershipId, version) ? (
+          {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && !needsAnotherApprover(permissions, version) ? (
             <>
               <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy} onClick={() => onApproveVersion(scheme, version)}>
                 Approve
@@ -1116,7 +1116,7 @@ function VersionCard({
         {permissions.canWrite && version.status === "REJECTED" ? (
           <p className="text-xs text-muted-foreground">Edit the version to correct it; saving returns it to draft so it can be submitted again.</p>
         ) : null}
-        {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && preparedByMe(permissions.membershipId, version) ? (
+        {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && needsAnotherApprover(permissions, version) ? (
           <p className="text-xs text-muted-foreground">{PREPARED_BY_ME_NOTE}</p>
         ) : null}
       </div>
@@ -1663,8 +1663,7 @@ function ApproveDrawer({
       <div className="flex flex-col gap-5">
         {error ? <ProfileNotice tone="danger">{error}</ProfileNotice> : null}
         <ProfileNotice tone="info">
-          Maker-checker: you cannot approve a version you prepared or submitted. Approving ends the previous approved version
-          the day before this one starts and activates the scheme.
+          Approving ends the previous approved version the day before this one starts and activates the scheme.
         </ProfileNotice>
         {version.requiresVerification ? (
           <ProfileNotice tone="warning">These rates were seeded as an example and have not yet been verified.</ProfileNotice>

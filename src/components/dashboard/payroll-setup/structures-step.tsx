@@ -60,7 +60,7 @@ import {
   hasErrors,
   humanize,
   isDecimal,
-  preparedByMe,
+  needsAnotherApprover,
   todayIso,
   useSetupAction,
   useSetupData,
@@ -459,7 +459,7 @@ function StructureDetailDrawer({
           {busy === "withdraw" ? "Withdrawing…" : "Withdraw"}
         </Button>
       ) : null}
-      {detail && permissions.canApproveStructures && status === "PENDING_APPROVAL" && !preparedByMe(permissions.membershipId, detail) ? (
+      {detail && permissions.canApproveStructures && status === "PENDING_APPROVAL" && !needsAnotherApprover(permissions, detail) ? (
         <>
           <Button appearance="secondary" icon={<DismissCircle20Regular />} disabled={isBusy} onClick={() => void reject()}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
@@ -559,11 +559,11 @@ function StructureDetailBody({
       ) : null}
       {detail.status === "PENDING_APPROVAL" ? (
         <ProfileNotice tone="info">
-          Waiting for approval{detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}. The approver must be someone
-          other than the person who prepared or submitted it.
+          Waiting for approval{detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}.
+          {permissions.allowSelfApproval ? "" : " The approver must be someone other than the person who prepared or submitted it."}
           {!permissions.canApproveStructures
             ? " You do not have permission to approve salary structures."
-            : preparedByMe(permissions.membershipId, detail)
+            : needsAnotherApprover(permissions, detail)
               ? ` ${PREPARED_BY_ME_NOTE}`
               : ""}
         </ProfileNotice>

@@ -3,9 +3,11 @@
 import * as React from "react"
 import {
   Add20Regular,
+  ArrowClockwise20Regular,
   CalendarLtr20Regular,
   CheckmarkCircle20Regular,
   Delete20Regular,
+  Dismiss20Regular,
   Edit20Regular,
   LockClosed20Regular,
   Star20Regular,
@@ -18,9 +20,13 @@ import { DateInput } from "@/components/ui/date-input"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
   payrollSetupApi,
   type PayrollCalendar,
+  type PayrollDateAdjustment,
+  type PayrollMonthRule,
+  type PayrollNonWorkingDayRule,
   type PayrollPeriod,
 } from "@/lib/payroll-setup-api"
 
@@ -34,11 +40,31 @@ import {
   ToggleRow,
   formatDate,
   hasErrors,
+  SelectField,
   useSetupAction,
   useSetupData,
   type FieldErrors,
   type StepProps,
 } from "./payroll-setup-kit"
+
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+]
+
+const NON_WORKING_DAY_OPTIONS: { value: PayrollNonWorkingDayRule; label: string }[] = [
+  { value: "PREVIOUS_WORKING_DAY", label: "Move to the previous working day" },
+  { value: "NEXT_WORKING_DAY", label: "Move to the next working day" },
+  { value: "NO_ADJUSTMENT", label: "Keep the date" },
+]
+
+const NON_WORKING_DAY_HINTS: Record<PayrollNonWorkingDayRule, string> = {
+  PREVIOUS_WORKING_DAY: "A pay or cut-off date on a Saturday, Sunday or company-wide public holiday moves earlier.",
+  NEXT_WORKING_DAY: "A pay or cut-off date on a Saturday, Sunday or company-wide public holiday moves later.",
+  NO_ADJUSTMENT: "Dates stay on the calendar day even on weekends and holidays.",
+}
+
+type MonthRuleForm = { key: number; month: string; payment_day: string; cutoff_day: string; note: string }
 
 type CalendarForm = {
   code: string
@@ -47,7 +73,49 @@ type CalendarForm = {
   end_date: string
   payment_day: string
   cutoff_day: string
+  non_working_day_rule: PayrollNonWorkingDayRule
+  month_rules: MonthRuleForm[]
   is_default: boolean
+}
+
+let monthRuleKey = 0
+const toMonthRuleForms = (rules: PayrollMonthRule[] | null | undefined): MonthRuleForm[] =>
+  (rules ?? []).map((rule) => ({
+    key: ++monthRuleKey,
+    month: String(rule.month),
+    payment_day: String(rule.payment_day),
+    cutoff_day: String(rule.cutoff_day),
+    note: rule.note ?? "",
+  }))
+
+const toMonthRules = (rules: MonthRuleForm[]): PayrollMonthRule[] =>
+  rules.map((rule) => ({
+    month: Number(rule.month),
+    payment_day: Number(rule.payment_day),
+    cutoff_day: Number(rule.cutoff_day),
+    note: rule.note.trim() || null,
+  }))
+
+/** Error per month rule row, or undefined. */
+function monthRuleErrors(rules: MonthRuleForm[]) {
+  return rules.map((rule, index) => {
+    const payment = Number(rule.payment_day)
+    const cutoff = Number(rule.cutoff_day)
+    if (!rule.month) return "Choose a month."
+    if (rules.findIndex((other) => other.month === rule.month) !== index) return `${MONTHS[Number(rule.month) - 1]} already has a rule.`
+    if (!(Number.isInteger(payment) && payment >= 1 && payment <= 31)) return "Payment day must be 1 to 31."
+    if (!(Number.isInteger(cutoff) && cutoff >= 1 && cutoff <= 31)) return "Cut-off day must be 1 to 31."
+    if (cutoff > payment) return "The cut-off must be on or before the payment day."
+    return undefined
+  })
+}
+
+const WEEKDAY_DATE = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+
+/** "Fri, 24 Sep 2027" for an ISO date. */
+function formatDay(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return match ? WEEKDAY_DATE.format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : formatDate(value)
 }
 
 function nextYearForm(): CalendarForm {
@@ -61,6 +129,8 @@ function nextYearForm(): CalendarForm {
     end_date: `${year}-12-31`,
     payment_day: "25",
     cutoff_day: "20",
+    non_working_day_rule: "PREVIOUS_WORKING_DAY",
+    month_rules: [],
     is_default: false,
   }
 }
@@ -73,6 +143,8 @@ function fromCalendar(calendar: PayrollCalendar): CalendarForm {
     end_date: calendar.endDate,
     payment_day: String(calendar.paymentDay),
     cutoff_day: String(calendar.cutoffDay),
+    non_working_day_rule: calendar.nonWorkingDayRule ?? "NO_ADJUSTMENT",
+    month_rules: toMonthRuleForms(calendar.monthRules),
     is_default: calendar.isDefault,
   }
 }
@@ -121,6 +193,7 @@ function validate(form: CalendarForm, creating: boolean): FieldErrors {
         : cutoff > payment
           ? "The cutoff must be on or before the payment day."
           : undefined,
+    month_rules: monthRuleErrors(form.month_rules).some(Boolean) ? "Fix the month rules." : undefined,
   }
 }
 
@@ -176,6 +249,8 @@ function CalendarEditor({
               number_of_periods: months ?? undefined,
               payment_day: Number(form.payment_day),
               cutoff_day: Number(form.cutoff_day),
+              non_working_day_rule: form.non_working_day_rule,
+              month_rules: toMonthRules(form.month_rules),
               is_default: form.is_default,
             })
           : extending
@@ -188,6 +263,8 @@ function CalendarEditor({
           : payrollSetupApi.updateCalendar(token, calendar.id, {
               expected_version: calendar.version,
               name: form.name.trim(),
+              non_working_day_rule: form.non_working_day_rule,
+              month_rules: toMonthRules(form.month_rules),
               ...(datesLocked ? {} : {
                 start_date: form.start_date,
                 end_date: form.end_date,
@@ -241,6 +318,27 @@ function CalendarEditor({
             <Input type="number" inputMode="numeric" min={1} max={31} value={form.cutoff_day} disabled={datesLocked} onChange={(event) => set("cutoff_day", event.target.value)} />
           </FormField>
         </FormGrid>
+        {extending ? (
+          <ProfileNotice tone="info">
+            New periods follow the calendar&apos;s weekend and holiday rule and its month rules. Change those with Edit.
+          </ProfileNotice>
+        ) : (
+          <>
+            <SelectField
+              label="Pay or cut-off date on a weekend or public holiday"
+              required
+              value={form.non_working_day_rule}
+              onChange={(value) => set("non_working_day_rule", value as PayrollNonWorkingDayRule)}
+              options={NON_WORKING_DAY_OPTIONS}
+              hint={NON_WORKING_DAY_HINTS[form.non_working_day_rule]}
+            />
+            <MonthRulesEditor
+              rules={form.month_rules}
+              errors={showErrors ? monthRuleErrors(form.month_rules) : []}
+              onChange={(rules) => set("month_rules", rules)}
+            />
+          </>
+        )}
         {creating ? (
           <ToggleRow
             label="Default calendar"
@@ -250,12 +348,222 @@ function CalendarEditor({
           />
         ) : null}
         {datesLocked ? (
-          <ProfileNotice tone="info">Existing dates are locked because a period has opened. Use Extend calendar to add future periods.</ProfileNotice>
+          <ProfileNotice tone="info">
+            Start, end, payment and cut-off days are locked because a period has opened. Rule changes still apply to scheduled
+            periods; use Extend calendar to add future periods.
+          </ProfileNotice>
         ) : months ? (
           <ProfileNotice tone="info">
             {months} monthly period{months === 1 ? "" : "s"} will be {extending ? "added" : creating ? "generated" : "regenerated"} with status Scheduled.
           </ProfileNotice>
         ) : null}
+      </div>
+    </AppDrawer>
+  )
+}
+
+/** Recurring rules for particular months, e.g. December pays before Christmas. */
+function MonthRulesEditor({
+  rules,
+  errors,
+  onChange,
+}: {
+  rules: MonthRuleForm[]
+  errors: (string | undefined)[]
+  onChange: (rules: MonthRuleForm[]) => void
+}) {
+  const update = (key: number, patch: Partial<MonthRuleForm>) =>
+    onChange(rules.map((rule) => (rule.key === key ? { ...rule, ...patch } : rule)))
+  const used = new Set(rules.map((rule) => rule.month))
+  const nextMonth = MONTHS.findIndex((_, index) => !used.has(String(index + 1)))
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-medium">Month rules</div>
+          <p className="text-xs text-muted-foreground">
+            Different payment and cut-off days for particular months every year, for example paying before Christmas in December.
+            The weekend and holiday rule still applies to these dates.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={nextMonth < 0}
+          onClick={() =>
+            onChange([
+              ...rules,
+              { key: ++monthRuleKey, month: String(nextMonth + 1), payment_day: "20", cutoff_day: "15", note: "" },
+            ])
+          }
+        >
+          <Add20Regular aria-hidden="true" />
+          Add month rule
+        </Button>
+      </div>
+      {rules.length ? (
+        <div className="flex flex-col gap-3">
+          {rules.map((rule, index) => (
+            <div key={rule.key} className="grid items-start gap-2 sm:grid-cols-[minmax(0,1.2fr)_5.5rem_5.5rem_minmax(0,2fr)_auto]">
+              <SelectField
+                label="Month"
+                value={rule.month}
+                onChange={(value) => update(rule.key, { month: value })}
+                options={MONTHS.map((month, monthIndex) => ({ value: String(monthIndex + 1), label: month }))}
+                error={errors[index]}
+              />
+              <FormField label="Pay day">
+                <Input type="number" inputMode="numeric" min={1} max={31} value={rule.payment_day} onChange={(event) => update(rule.key, { payment_day: event.target.value })} />
+              </FormField>
+              <FormField label="Cut-off">
+                <Input type="number" inputMode="numeric" min={1} max={31} value={rule.cutoff_day} onChange={(event) => update(rule.key, { cutoff_day: event.target.value })} />
+              </FormField>
+              <FormField label="Reason">
+                <Input value={rule.note} maxLength={200} placeholder="e.g. Pay before Christmas" onChange={(event) => update(rule.key, { note: event.target.value })} />
+              </FormField>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="sm:mt-6"
+                aria-label={`Remove the ${MONTHS[Number(rule.month) - 1] ?? ""} rule`}
+                onClick={() => onChange(rules.filter((other) => other.key !== rule.key))}
+              >
+                <Dismiss20Regular aria-hidden="true" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">No month rules: every month uses the calendar&apos;s payment and cut-off days.</p>
+      )}
+    </div>
+  )
+}
+
+/** A period date with why it moved, if it did. */
+function PeriodDateCell({ date, adjustments }: { date: string; adjustments: PayrollDateAdjustment[] }) {
+  return (
+    <div className="min-w-0">
+      <div className={adjustments.length ? "font-medium" : undefined}>{formatDay(date)}</div>
+      {adjustments.map((item, index) => (
+        <div key={index} className="text-xs text-muted-foreground">
+          {item.reason === "MANUAL" ? "Set by HR" : "Moved"} from {formatDate(item.from)}: {item.detail}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** HR sets one period's dates by hand, or resets them to the calendar's rules. */
+function PeriodDatesEditor({
+  calendar,
+  period,
+  onClose,
+  onSaved,
+}: {
+  calendar: PayrollCalendar
+  period: PayrollPeriod
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const initial = { payment_date: period.paymentDate, cutoff_date: period.cutoffDate, reason: period.overrideReason ?? "" }
+  const [form, setForm] = React.useState(initial)
+  const [showErrors, setShowErrors] = React.useState(false)
+  const action = useSetupAction()
+
+  const errors: FieldErrors = {
+    cutoff_date:
+      !form.cutoff_date
+        ? "Choose a date."
+        : form.cutoff_date < period.startDate || form.cutoff_date > period.endDate
+          ? `Choose a date within ${period.name}.`
+          : undefined,
+    payment_date:
+      !form.payment_date
+        ? "Choose a date."
+        : form.cutoff_date && form.payment_date < form.cutoff_date
+          ? "Pay on or after the cut-off date."
+          : undefined,
+    reason: form.reason.trim().length >= 3 ? undefined : "Say why these dates differ from the calendar.",
+  }
+  const shown = (key: string) => (showErrors ? errors[key] : undefined)
+
+  const save = async () => {
+    setShowErrors(true)
+    if (hasErrors(errors)) return
+    const saved = await action.run(
+      "save",
+      (token) =>
+        payrollSetupApi.updatePeriodDates(token, calendar.id, period.id, {
+          expected_version: period.version,
+          payment_date: form.payment_date,
+          cutoff_date: form.cutoff_date,
+          reason: form.reason.trim(),
+        }),
+      { success: `${period.name} dates saved` },
+    )
+    if (saved) onSaved()
+  }
+
+  const reset = async () => {
+    const saved = await action.run(
+      "reset",
+      (token) => payrollSetupApi.updatePeriodDates(token, calendar.id, period.id, { expected_version: period.version, reset: true }),
+      { success: `${period.name} dates follow the calendar again` },
+    )
+    if (saved) onSaved()
+  }
+
+  return (
+    <AppDrawer
+      open
+      onOpenChange={(next) => (next ? undefined : onClose())}
+      title={`${period.name} dates`}
+      description={`${calendar.name} · ${formatDate(period.startDate)} – ${formatDate(period.endDate)}`}
+      icon={<CalendarLtr20Regular />}
+      busy={action.busy !== null}
+      dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          {period.datesOverridden ? (
+            <Button variant="outline" onClick={() => void reset()} disabled={action.busy !== null}>
+              <ArrowClockwise20Regular aria-hidden="true" />
+              {action.isBusy("reset") ? "Resetting…" : "Use calendar rules"}
+            </Button>
+          ) : null}
+          <Button variant="outline" onClick={onClose} disabled={action.busy !== null}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} disabled={action.busy !== null}>
+            {action.isBusy("save") ? "Saving…" : "Save dates"}
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <ProfileNotice tone="info">
+          Dates set here stay fixed: recalculating the calendar or changing its rules leaves this period alone until you choose Use
+          calendar rules.
+        </ProfileNotice>
+        <FormGrid>
+          <FormField label="Cut-off date" required error={shown("cutoff_date")} hint={form.cutoff_date ? formatDay(form.cutoff_date) : undefined}>
+            <DateInput value={form.cutoff_date} onValueChange={(value) => setForm((current) => ({ ...current, cutoff_date: value }))} />
+          </FormField>
+          <FormField label="Payment date" required error={shown("payment_date")} hint={form.payment_date ? formatDay(form.payment_date) : "Up to 15 days after the period ends."}>
+            <DateInput value={form.payment_date} onValueChange={(value) => setForm((current) => ({ ...current, payment_date: value }))} />
+          </FormField>
+        </FormGrid>
+        <FormField label="Reason" required error={shown("reason")}>
+          <Textarea
+            value={form.reason}
+            maxLength={500}
+            rows={3}
+            formatting={false}
+            placeholder="e.g. Bank holiday announced; pay before Eid"
+            onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
+          />
+        </FormField>
       </div>
     </AppDrawer>
   )
@@ -278,11 +586,39 @@ function CalendarDetail({
 }) {
   const periods = useSetupData<PayrollPeriod[]>((token) => payrollSetupApi.listPeriods(token, calendar.id))
   const action = useSetupAction()
+  const [editingPeriod, setEditingPeriod] = React.useState<PayrollPeriod | null>(null)
+  const canEditPeriod = (period: PayrollPeriod) =>
+    canWrite && calendar.status !== "CLOSED" && (period.status === "SCHEDULED" || period.status === "OPEN")
 
   const act = async (key: string, run: (token: string) => Promise<unknown>, success: string, confirm?: string) => {
     if (confirm && !(await fluentConfirm(confirm, { title: "Please confirm", confirmLabel: "Continue" }))) return
     const result = await action.run(key, run, { success })
     if (result !== undefined) onChanged()
+  }
+
+  if (editingPeriod)
+    return (
+      <PeriodDatesEditor
+        calendar={calendar}
+        period={editingPeriod}
+        onClose={() => setEditingPeriod(null)}
+        onSaved={() => {
+          setEditingPeriod(null)
+          void periods.reload()
+        }}
+      />
+    )
+
+  const recalculate = async () => {
+    const result = await action.run(
+      "recalculate",
+      (token) => payrollSetupApi.recalculateCalendarDates(token, calendar.id, calendar.version),
+      { success: "Dates recalculated" },
+    )
+    if (result) {
+      void periods.reload()
+      onChanged()
+    }
   }
 
   return (
@@ -342,6 +678,12 @@ function CalendarDetail({
               </Button>
             ) : null}
             {calendar.status !== "CLOSED" ? (
+              <Button variant="outline" onClick={() => void recalculate()}>
+                <ArrowClockwise20Regular aria-hidden="true" />
+                {action.isBusy("recalculate") ? "Recalculating…" : "Recalculate dates"}
+              </Button>
+            ) : null}
+            {calendar.status !== "CLOSED" ? (
               <Button variant="outline" onClick={onEdit}>
                 <Edit20Regular aria-hidden="true" />
                 Edit
@@ -365,9 +707,28 @@ function CalendarDetail({
             { label: "Payment day", value: calendar.paymentDay },
             { label: "Cutoff day", value: calendar.cutoffDay },
             { label: "Default", value: calendar.isDefault ? "Yes" : "No" },
+            {
+              label: "Weekend or holiday",
+              value: NON_WORKING_DAY_OPTIONS.find((option) => option.value === calendar.nonWorkingDayRule)?.label ?? "—",
+            },
+            {
+              label: "Month rules",
+              value: calendar.monthRules?.length
+                ? calendar.monthRules
+                    .map((rule) => `${MONTHS[rule.month - 1].slice(0, 3)}: pay ${rule.payment_day}, cut-off ${rule.cutoff_day}`)
+                    .join(" · ")
+                : "None",
+            },
           ]}
         />
-        <StepSection title="Periods" description="Generated from the calendar dates. Payroll runs use these periods.">
+        <StepSection
+          title="Periods"
+          description={
+            canWrite
+              ? "Generated from the calendar's days and rules. Select a scheduled or open period to set its dates by hand. After adding or confirming holidays (e.g. Eid, Easter), choose Recalculate dates."
+              : "Generated from the calendar's days and rules. Payroll runs use these periods."
+          }
+        >
           {periods.error ? (
             <ProfileErrorState message={periods.error} onRetry={() => void periods.reload()} />
           ) : !periods.data ? (
@@ -377,11 +738,34 @@ function CalendarDetail({
               ariaLabel="Payroll periods"
               rows={periods.data}
               rowKey={(row) => row.id}
+              onRowClick={setEditingPeriod}
+              canClickRow={canEditPeriod}
               columns={[
-                { key: "code", header: "Period", cell: (row) => <span className="font-medium">{row.name}</span> },
+                {
+                  key: "code",
+                  header: "Period",
+                  cell: (row) => (
+                    <div className="min-w-0">
+                      <div className="font-medium">{row.name}</div>
+                      {row.datesOverridden ? <div className="text-xs text-muted-foreground">Dates set by HR</div> : null}
+                    </div>
+                  ),
+                },
                 { key: "range", header: "Dates", cell: (row) => `${formatDate(row.startDate)} – ${formatDate(row.endDate)}` },
-                { key: "cutoff", header: "Cutoff", cell: (row) => formatDate(row.cutoffDate) },
-                { key: "payment", header: "Payment", cell: (row) => formatDate(row.paymentDate) },
+                {
+                  key: "cutoff",
+                  header: "Cut-off",
+                  cell: (row) => (
+                    <PeriodDateCell date={row.cutoffDate} adjustments={(row.dateAdjustments ?? []).filter((item) => item.field === "CUTOFF")} />
+                  ),
+                },
+                {
+                  key: "payment",
+                  header: "Payment",
+                  cell: (row) => (
+                    <PeriodDateCell date={row.paymentDate} adjustments={(row.dateAdjustments ?? []).filter((item) => item.field === "PAYMENT")} />
+                  ),
+                },
                 { key: "status", header: "Status", cell: (row) => <SetupStatusTag status={row.status} /> },
               ]}
             />

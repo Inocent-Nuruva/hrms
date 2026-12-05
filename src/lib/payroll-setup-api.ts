@@ -76,6 +76,7 @@ type PayrollSettingsValues = {
   payrollApprovalRequired: boolean
   salaryStructureApprovalRequired: boolean
   automaticEmployeeEnrollment: boolean
+  allowSelfApproval: boolean
 }
 
 export type PayrollSettings = PayrollSettingsValues & Versioned & {
@@ -114,9 +115,28 @@ export type SavePayrollSettingsInput = {
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
+  allow_self_approval: boolean
 }
 
 /* ---------- Step 2: Calendars ---------- */
+
+export type PayrollNonWorkingDayRule = "PREVIOUS_WORKING_DAY" | "NEXT_WORKING_DAY" | "NO_ADJUSTMENT"
+
+/** A recurring payment/cut-off rule for one month of the year (1 = January). */
+export type PayrollMonthRule = {
+  month: number
+  payment_day: number
+  cutoff_day: number
+  note?: string | null
+}
+
+export type PayrollDateAdjustment = {
+  field: "PAYMENT" | "CUTOFF"
+  reason: "MONTH_RULE" | "NON_WORKING_DAY" | "BEFORE_PAYMENT" | "MANUAL"
+  from: IsoDate
+  to: IsoDate
+  detail: string
+}
 
 export type PayrollCalendar = Versioned & {
   id: Id
@@ -127,13 +147,15 @@ export type PayrollCalendar = Versioned & {
   endDate: IsoDate
   paymentDay: number
   cutoffDay: number
+  nonWorkingDayRule: PayrollNonWorkingDayRule
+  monthRules: PayrollMonthRule[]
   status: "DRAFT" | "ACTIVE" | "CLOSED"
   isDefault: boolean
   number_of_periods: number
   period_status_counts: Record<string, number>
 }
 
-export type PayrollPeriod = {
+export type PayrollPeriod = Versioned & {
   id: Id
   calendarId: Id
   sequence: number
@@ -144,7 +166,15 @@ export type PayrollPeriod = {
   cutoffDate: IsoDate
   paymentDate: IsoDate
   status: "SCHEDULED" | "OPEN" | "PROCESSING" | "LOCKED" | "CLOSED"
+  dateAdjustments: PayrollDateAdjustment[]
+  datesOverridden: boolean
+  overrideReason: string | null
+  overriddenAt: string | null
 }
+
+export type UpdatePayrollPeriodDatesInput =
+  | { expected_version: number; reset: true }
+  | { expected_version: number; payment_date: IsoDate; cutoff_date: IsoDate; reason: string }
 
 export type CreatePayrollCalendarInput = {
   code: string
@@ -155,6 +185,8 @@ export type CreatePayrollCalendarInput = {
   number_of_periods?: number
   payment_day: number
   cutoff_day: number
+  non_working_day_rule?: PayrollNonWorkingDayRule
+  month_rules?: PayrollMonthRule[]
   is_default?: boolean
 }
 
@@ -165,6 +197,8 @@ export type UpdatePayrollCalendarInput = {
   end_date?: IsoDate
   payment_day?: number
   cutoff_day?: number
+  non_working_day_rule?: PayrollNonWorkingDayRule
+  month_rules?: PayrollMonthRule[]
   is_default?: boolean
 }
 
@@ -716,6 +750,10 @@ export const payrollSetupApi = {
     send<PayrollCalendar>(token, "POST", `/calendars/${id}/extend`, body),
   closeCalendar: (token: string, id: Id) => send<PayrollCalendar>(token, "POST", `/calendars/${id}/close`),
   listPeriods: (token: string, calendarId: Id) => get<PayrollPeriod[]>(token, `/calendars/${calendarId}/periods`),
+  recalculateCalendarDates: (token: string, id: Id, expected_version: number) =>
+    send<{ updated: number }>(token, "POST", `/calendars/${id}/recalculate-dates`, { expected_version }),
+  updatePeriodDates: (token: string, calendarId: Id, periodId: Id, body: UpdatePayrollPeriodDatesInput) =>
+    send<PayrollPeriod>(token, "PATCH", `/calendars/${calendarId}/periods/${periodId}/dates`, body),
 
   listSchemes: (token: string, asOf?: IsoDate) =>
     get<StatutoryScheme[]>(token, `/statutory/schemes${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`),

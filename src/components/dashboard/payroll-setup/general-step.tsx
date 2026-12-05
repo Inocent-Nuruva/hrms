@@ -73,6 +73,7 @@ type FormState = {
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
+  allow_self_approval: boolean
 }
 
 function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
@@ -92,6 +93,7 @@ function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
     payroll_approval_required: settings.payrollApprovalRequired,
     salary_structure_approval_required: settings.salaryStructureApprovalRequired,
     automatic_employee_enrollment: settings.automaticEmployeeEnrollment,
+    allow_self_approval: settings.allowSelfApproval ?? false,
   }
 }
 
@@ -135,6 +137,7 @@ function toInput(form: FormState, version: number): SavePayrollSettingsInput {
     payroll_approval_required: form.payroll_approval_required,
     salary_structure_approval_required: form.salary_structure_approval_required,
     automatic_employee_enrollment: form.automatic_employee_enrollment,
+    allow_self_approval: form.allow_self_approval,
   }
 }
 
@@ -306,7 +309,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
           />
           <ToggleRow
             label="Salary structure approval required"
-            description="Structure versions become active only after independent approval."
+            description="Structure versions become active after approval."
             checked={form.salary_structure_approval_required}
             onChange={(value) => set("salary_structure_approval_required", value)}
             disabled={readOnly}
@@ -316,6 +319,13 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             description="Off: HR enrolls each employee in payroll explicitly."
             checked={form.automatic_employee_enrollment}
             onChange={(value) => set("automatic_employee_enrollment", value)}
+            disabled={readOnly}
+          />
+          <ToggleRow
+            label="Allow self-approval"
+            description="The person who prepared or submitted a statutory version, salary structure, enrollment or starting salary may approve it, and decide more than one enrollment level. Nobody can approve their own pay. Every approval is still recorded in the audit log."
+            checked={form.allow_self_approval}
+            onChange={(value) => set("allow_self_approval", value)}
             disabled={readOnly}
           />
         </div>

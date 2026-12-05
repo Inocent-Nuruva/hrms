@@ -62,7 +62,7 @@ export function useEnrollmentPermissions(): EnrollmentPermissions {
   }
 }
 
-/** True when the signed-in user created or submitted the enrollment (they may not approve it). */
+/** True when the signed-in user created or submitted the enrollment. */
 export function preparedByMe(
   membershipId: number | null,
   record: Pick<EnrollmentSummary, "createdByCompanyUserId" | "submittedByCompanyUserId">,

@@ -392,7 +392,8 @@ function EnrollmentWorkspace({
   const currentPreview = dirty ? null : preview
   const isBusy = busy !== null
   const mine = preparedByMe(permissions.membershipId, detail)
-  const canDecide = status === "PENDING_APPROVAL" && detail.canApprove && !mine
+  // The server decides: canApprove already accounts for self-approval.
+  const canDecide = status === "PENDING_APPROVAL" && detail.canApprove
   const canWithdraw = ["PENDING_APPROVAL", "APPROVED", "SCHEDULED"].includes(status) && permissions.canWrite
   const canPreview = permissions.canRead || canDecide
 
@@ -849,7 +850,7 @@ function Notices({
         Waiting for approval{detail.currentLevelName ? ` at level "${detail.currentLevelName}"` : ""}
         {detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}.
         {detail.canApprove && mine
-          ? " You prepared or submitted this enrollment, so another approver must decide it."
+          ? " You prepared or submitted it; self-approval is allowed, so you can decide it."
           : detail.canApprove
             ? " It is waiting for your decision."
             : ""}

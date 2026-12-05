@@ -43,6 +43,8 @@ export type PayrollSetupPermissions = {
   canWrite: boolean
   canApproveStatutory: boolean
   canApproveStructures: boolean
+  /** General Settings → Allow self-approval (from the setup status). */
+  allowSelfApproval: boolean
   /** The signed-in user's company membership (company_users.id), from the access token. */
   membershipId: number | null
 }
@@ -68,6 +70,7 @@ export function usePayrollSetupPermissions(): PayrollSetupPermissions {
     canRead: canWrite || canPerformPermission(labels, "payroll:config-read"),
     canApproveStatutory: canPerformPermission(labels, "payroll:statutory-approve"),
     canApproveStructures: canPerformPermission(labels, "payroll:structure-approve"),
+    allowSelfApproval: false,
     membershipId,
   }
 }
@@ -84,6 +87,17 @@ export function preparedByMe(
   return (
     Number(record.createdByCompanyUserId) === membershipId || Number(record.submittedByCompanyUserId) === membershipId
   )
+}
+
+/**
+ * True when approve/reject must be left to someone else: the user prepared or
+ * submitted the record and the company does not allow self-approval.
+ */
+export function needsAnotherApprover(
+  permissions: Pick<PayrollSetupPermissions, "membershipId" | "allowSelfApproval">,
+  record: { createdByCompanyUserId: number | null; submittedByCompanyUserId: number | null },
+) {
+  return !permissions.allowSelfApproval && preparedByMe(permissions.membershipId, record)
 }
 
 export const PREPARED_BY_ME_NOTE = "You prepared this version; another approver must approve it."
@@ -345,6 +359,7 @@ export function SetupTable<T>({
   columns,
   rowKey,
   onRowClick,
+  canClickRow,
   ariaLabel,
   tableClassName,
   empty,
@@ -353,6 +368,7 @@ export function SetupTable<T>({
   columns: SetupColumn<T>[]
   rowKey: (row: T) => string | number
   onRowClick?: (row: T) => void
+  canClickRow?: (row: T) => boolean
   ariaLabel: string
   tableClassName?: string
   empty?: React.ReactNode
@@ -372,33 +388,36 @@ export function SetupTable<T>({
             </StandardTableRow>
           </StandardTableHeader>
           <StandardTableBody>
-            {rows.map((row) => (
-              <StandardTableRow
-                key={rowKey(row)}
-                className={cn(onRowClick && "cursor-pointer")}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                onKeyDown={
-                  onRowClick
-                    ? (event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault()
-                          onRowClick(row)
+            {rows.map((row) => {
+              const openRow = onRowClick && (canClickRow?.(row) ?? true) ? () => onRowClick(row) : undefined
+              return (
+                <StandardTableRow
+                  key={rowKey(row)}
+                  className={cn(openRow && "cursor-pointer")}
+                  onClick={openRow}
+                  onKeyDown={
+                    openRow
+                      ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault()
+                            openRow()
+                          }
                         }
-                      }
-                    : undefined
-                }
-                tabIndex={onRowClick ? 0 : undefined}
-              >
-                {columns.map((column) => (
-                  <StandardTableCell
-                    key={column.key}
-                    className={cn(column.numeric && "text-right tabular-nums", column.className)}
-                  >
-                    {column.cell(row)}
-                  </StandardTableCell>
-                ))}
-              </StandardTableRow>
-            ))}
+                      : undefined
+                  }
+                  tabIndex={openRow ? 0 : undefined}
+                >
+                  {columns.map((column) => (
+                    <StandardTableCell
+                      key={column.key}
+                      className={cn(column.numeric && "text-right tabular-nums", column.className)}
+                    >
+                      {column.cell(row)}
+                    </StandardTableCell>
+                  ))}
+                </StandardTableRow>
+              )
+            })}
           </StandardTableBody>
         </StandardTable>
       </TableScrollContainer>

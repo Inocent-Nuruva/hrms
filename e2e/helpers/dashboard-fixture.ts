@@ -34,7 +34,13 @@ export async function installDashboardFixture(
     dashboardType: employee ? "employee" : "admin",
     accessContextResolved: true,
   }
-  const token = `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify({ ...user, sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.fixture`
+  const tokenPayload = {
+    ...user,
+    sub: user.id,
+    membershipId: user.companyMembershipId,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  }
+  const token = `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify(tokenPayload)).toString("base64url")}.fixture`
   await page.context().addCookies([
     {
       name: DASHBOARD_AUTH_COOKIE,

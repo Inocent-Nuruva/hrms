@@ -393,7 +393,7 @@ export function ApprovalSection({ detail }: { detail: EnrollmentDetail }) {
       title="Approval"
       description={
         detail.approvals.length
-          ? "Each level is decided by its role or named user. The person who prepared or submitted the enrollment cannot approve it, and no one can decide two levels."
+          ? "Each level is decided by its assigned role or named user according to your company’s approval settings."
           : "No approval levels apply: the EMPLOYEE_ENROLLMENT workflow is inactive or has no levels, so submitting approves directly."
       }
     >
