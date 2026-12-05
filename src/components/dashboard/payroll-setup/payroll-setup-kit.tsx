@@ -346,6 +346,7 @@ export function SetupTable<T>({
   rowKey,
   onRowClick,
   ariaLabel,
+  tableClassName,
   empty,
 }: {
   rows: T[]
@@ -353,13 +354,14 @@ export function SetupTable<T>({
   rowKey: (row: T) => string | number
   onRowClick?: (row: T) => void
   ariaLabel: string
+  tableClassName?: string
   empty?: React.ReactNode
 }) {
   if (!rows.length && empty) return <>{empty}</>
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <TableScrollContainer>
-        <StandardTable aria-label={ariaLabel}>
+        <StandardTable aria-label={ariaLabel} className={tableClassName}>
           <StandardTableHeader>
             <StandardTableRow>
               {columns.map((column) => (

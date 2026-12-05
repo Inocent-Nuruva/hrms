@@ -388,20 +388,22 @@ export const CARD_FIELD_LIMIT = 6
 /** Fields summarised on one list row. */
 export const LIST_FIELD_LIMIT = 3
 
-function RecordCollectionBody({
+export function ProfileRecordLayout({
   title,
   view,
   records,
   moreHint = "more in View",
+  showAllFields = false,
 }: {
   title: string
   view: ProfileRecordView
   records: ProfileRecordDisplay[]
   moreHint?: string
+  showAllFields?: boolean
 }) {
   if (view === "list") {
     return (
-      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+      <ul aria-label={title} className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
         {records.map((record) => (
           <li
             key={record.key}
@@ -417,9 +419,8 @@ function RecordCollectionBody({
                   {record.badges}
                 </div>
                 {record.fields.length ? (
-                  <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">
-                    {record.fields
-                      .slice(0, LIST_FIELD_LIMIT)
+                  <p className={cn("mt-0.5 break-words text-xs text-muted-foreground", !showAllFields && "line-clamp-2")}>
+                    {(showAllFields ? record.fields : record.fields.slice(0, LIST_FIELD_LIMIT))
                       .map((entry) => `${formatFieldLabel(entry.label)}: ${entry.value}`)
                       .join(" · ")}
                   </p>
@@ -434,7 +435,7 @@ function RecordCollectionBody({
     )
   }
   return (
-    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+    <ul aria-label={title} className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
       {records.map((record) => (
         <li
           key={record.key}
@@ -452,11 +453,11 @@ function RecordCollectionBody({
           </div>
           <div className="min-w-0 flex-1 px-4 pb-4">
             {record.fields.length ? (
-              <RecordFieldGrid fields={record.fields.slice(0, CARD_FIELD_LIMIT)} />
+              <RecordFieldGrid fields={showAllFields ? record.fields : record.fields.slice(0, CARD_FIELD_LIMIT)} />
             ) : (
-              <p className="text-xs text-muted-foreground">No further details.</p>
+              showAllFields && record.extra ? null : <p className="text-xs text-muted-foreground">No further details.</p>
             )}
-            {record.fields.length > CARD_FIELD_LIMIT ? (
+            {!showAllFields && record.fields.length > CARD_FIELD_LIMIT ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 +{record.fields.length - CARD_FIELD_LIMIT} {moreHint}
               </p>
@@ -533,7 +534,7 @@ export function ProfileRecordCollection({
       ) : null}
       {visible.length ? (
         <>
-          <RecordCollectionBody title={title} view={view} records={visible.slice(0, limit)} moreHint={moreHint} />
+          <ProfileRecordLayout title={title} view={view} records={visible.slice(0, limit)} moreHint={moreHint} />
           {visible.length > limit ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span aria-live="polite">

@@ -16,7 +16,7 @@ import {
 } from "@fluentui/react-icons"
 
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
-import { ProfileErrorState, ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
+import { ProfileErrorState, ProfileInfoCard, ProfileLoadingState } from "@/components/dashboard/employee-profile/profile-kit"
 import { Button } from "@/components/ui/button"
 import { DateInput } from "@/components/ui/date-input"
 import { FormField } from "@/components/ui/form-field"
@@ -165,13 +165,15 @@ export function PayrollSetupView() {
         ariaLabel="Payroll setup steps"
         idPrefix="payroll-setup"
       />
-      <PageShellBody idPrefix="payroll-setup" tabId={active}>
+      <PageShellBody idPrefix="payroll-setup" tabId={active} className={active === "overview" ? "space-y-4" : undefined}>
         {active === "overview" ? (
-          <div className="mb-4 max-w-xs">
-            <FormField label="Payroll date" hint="Check setup for a date in the intended payroll period.">
-              <DateInput value={targetDate || statusQuery.data?.target_date || ""} onValueChange={setTargetDate} />
-            </FormField>
-          </div>
+          <ProfileInfoCard title="Payroll readiness">
+            <div className="max-w-xs">
+              <FormField label="Payroll date" hint="Check setup for a date in the intended payroll period.">
+                <DateInput value={targetDate || statusQuery.data?.target_date || ""} onValueChange={setTargetDate} />
+              </FormField>
+            </div>
+          </ProfileInfoCard>
         ) : null}
         {statusQuery.error && active === "overview" ? (
           <ProfileErrorState message={statusQuery.error} onRetry={() => void statusQuery.reload()} />

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payroll-enrollment-api"
-import type { PayrollSettings, SavePayrollSettingsInput } from "../src/lib/payroll-setup-api"
+import type { PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
@@ -196,6 +196,82 @@ test("General settings opens for a company without payroll settings and supports
   await expect(paymentDay).toHaveValue("26")
   await expect(sector).toHaveText("Not set")
   await expect(save).toBeDisabled()
+})
+
+test("setup overview preserves checklist details and navigation across grid, list and table views", async ({ page }) => {
+  await mockPayroll(page, ["payroll:config-read"], () => detail("DRAFT"))
+  const stepTitles = [
+    ["general", "General settings"],
+    ["calendars", "Payroll calendars"],
+    ["statutory", "Statutory configuration"],
+    ["components", "Salary components"],
+    ["grades", "Salary grades"],
+    ["structures", "Salary structures"],
+    ["policies", "Payroll policies"],
+    ["accounting", "Accounting and approvals"],
+  ] as const
+  const issue = "Employer sector must be configured."
+  const warning = "Review the statutory rates before approval."
+  const setupStatus: PayrollSetupStatus = {
+    complete: false,
+    target_date: effectiveFrom,
+    completed_steps: 7,
+    steps: [...stepTitles].reverse().map(([key, title]) => ({
+      key,
+      title,
+      complete: key !== "general",
+      issues: key === "general" ? [issue] : [],
+      warnings: key === "statutory" ? [warning] : [],
+      summary: key === "general" ? { currency: "TZS" } : {},
+    })),
+  }
+  await page.route("**/api/payroll/setup/status", (route) => route.fulfill({ json: setupStatus }))
+
+  await page.goto("/dashboard/payroll/setup", { waitUntil: "domcontentloaded" })
+  const viewPicker = page.getByRole("tablist", { name: "Payroll setup checklist view" })
+  const grid = viewPicker.getByRole("tab", { name: "Grid view" })
+  const list = viewPicker.getByRole("tab", { name: "List view" })
+  const table = viewPicker.getByRole("tab", { name: "Table view" })
+  const checklist = (role: "list" | "table") => page.getByRole(role, { name: "Payroll setup checklist", exact: true })
+  async function expectChecklist(role: "list" | "table") {
+    const records = checklist(role)
+    const openActions = records.getByRole("button", { name: /^Open / })
+    await expect(openActions).toHaveCount(stepTitles.length)
+    expect(await openActions.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))))
+      .toEqual(stepTitles.map(([, title]) => `Open ${title}`))
+    await expect(records.getByText(issue, { exact: true })).toBeVisible()
+    await expect(records.getByText(warning, { exact: true })).toBeVisible()
+    await expect(records.getByText(/TZS/)).toBeVisible()
+  }
+
+  await expect(grid).toHaveAttribute("aria-selected", "true")
+  await expectChecklist("list")
+  await list.click()
+  await expect(list).toHaveAttribute("aria-selected", "true")
+  await expectChecklist("list")
+  await table.click()
+  await expect(table).toHaveAttribute("aria-selected", "true")
+  await expect(checklist("table").getByRole("row")).toHaveCount(stepTitles.length + 1)
+  await expectChecklist("table")
+
+  await checklist("table").getByRole("button", { name: "Open Payroll calendars" }).click()
+  await expect(page).toHaveURL(/\?step=calendars$/)
+  await expect(page.getByRole("heading", { name: "Payroll calendars", exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "Overview", exact: true }).click()
+  await expect(table).toHaveAttribute("aria-selected", "true")
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(table).toHaveAttribute("aria-selected", "true", { timeout: 60_000 })
+  await expectChecklist("table")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const scroll = await checklist("table").evaluate((element) => {
+    const container = element.parentElement!
+    return {
+      tableScrolls: container.scrollWidth > container.clientWidth,
+      pageScrollsHorizontally: document.documentElement.scrollWidth > window.innerWidth,
+    }
+  })
+  expect(scroll).toEqual({ tableScrolls: true, pageScrollsHorizontally: false })
 })
 
 test("preparer verifies the dated setup and submits a simulated draft from the enrollment wizard", async ({ page }) => {
