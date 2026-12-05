@@ -5,7 +5,9 @@ import { Tab, TabList } from "@fluentui/react-components"
 import {
   CheckmarkCircle16Regular,
   ChevronRight16Regular,
+  ErrorCircle16Regular,
   Grid20Regular,
+  Info16Regular,
   TextBulletListLtr20Regular,
   Warning16Regular,
 } from "@fluentui/react-icons"
@@ -588,42 +590,61 @@ export function ProfileCompletenessBar({
   missingCount,
   missingLabel = "expected record type",
   completeMessage = "Every expected record is on file.",
+  title = "Profile completeness",
+  detail,
+  summary,
 }: {
-  percent: number
+  percent: number | null
   missingCount: number
   missingLabel?: string
   completeMessage?: string
+  title?: string
+  detail?: React.ReactNode
+  summary?: React.ReactNode
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-foreground">Profile completeness</p>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
         <p className="text-xs text-muted-foreground">
-          {missingCount === 0
+          {detail ?? (missingCount === 0
             ? completeMessage
-            : `${missingCount} ${missingLabel}${missingCount === 1 ? " is" : "s are"} still empty.`}
+            : `${missingCount} ${missingLabel}${missingCount === 1 ? " is" : "s are"} still empty.`)}
         </p>
+        {summary ? <p className="mt-1 text-xs text-muted-foreground">{summary}</p> : null}
       </div>
       <div className="flex items-center gap-3 sm:w-64">
         <div
           className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
           role="progressbar"
-          aria-valuenow={percent}
+          aria-valuenow={percent ?? undefined}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Profile completeness"
+          aria-label={title}
         >
-          <div
+          {percent !== null ? <div
             className={cn(
               "h-full rounded-full",
               percent === 100 ? "bg-emerald-500" : percent >= 70 ? "bg-primary" : "bg-amber-500",
             )}
             style={{ width: `${percent}%` }}
-          />
+          /> : null}
         </div>
-        <span className="w-10 text-right text-sm font-semibold tabular-nums text-foreground">{percent}%</span>
+        <span className="w-10 text-right text-sm font-semibold tabular-nums text-foreground">{percent === null ? "—" : `${percent}%`}</span>
       </div>
     </div>
+  )
+}
+
+export function ProfileOverviewGrid({ label, equalRows = false, children }: {
+  label: string
+  equalRows?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <section aria-label={label} className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3", equalRows && "auto-rows-fr")}>
+      {children}
+    </section>
   )
 }
 
@@ -632,7 +653,18 @@ export type ProfileGroupCardSection = {
   label: string
   count?: number
   missing?: boolean
+  value?: string
 }
+
+type ProfileGroupStatus = "complete" | "incomplete" | "missing" | "not-applicable" | "unavailable"
+
+const PROFILE_GROUP_STATUS = {
+  complete: { label: "Complete", border: "border-emerald-200 dark:border-emerald-900/60", tone: "text-emerald-700 dark:text-emerald-300", icon: CheckmarkCircle16Regular },
+  incomplete: { label: "Incomplete", border: "border-amber-300 dark:border-amber-800/70", tone: "text-amber-700 dark:text-amber-300", icon: Warning16Regular },
+  missing: { label: "Missing information", border: "border-rose-200 dark:border-rose-900/60", tone: "text-rose-700 dark:text-rose-300", icon: ErrorCircle16Regular },
+  "not-applicable": { label: "Not applicable", border: "border-border", tone: "text-muted-foreground", icon: Info16Regular },
+  unavailable: { label: "Unavailable", border: "border-border", tone: "text-muted-foreground", icon: Info16Regular },
+} satisfies Record<ProfileGroupStatus, { label: string; border: string; tone: string; icon: typeof Info16Regular }>
 
 /** Overview tile for one profile group: icon, chips per section, missing hint. */
 export function ProfileGroupCard({
@@ -642,25 +674,32 @@ export function ProfileGroupCard({
   sections,
   onOpen,
   footerText,
+  status,
 }: {
   label: string
   description: string
   icon: React.ComponentType<{ className?: string }>
   sections: ProfileGroupCardSection[]
-  onOpen: () => void
+  onOpen?: () => void
   /** Overrides the "N records on file" line. */
   footerText?: string
+  /** Explicit status for a checked group, or summary for a transactions card. */
+  status?: ProfileGroupStatus | "summary"
 }) {
   const missing = sections.filter((section) => section.missing)
   const records = sections.reduce((total, section) => total + (section.count ?? 0), 0)
   const hasMissing = missing.length > 0
+  const appearance = status && status !== "summary" ? PROFILE_GROUP_STATUS[status] : undefined
+  const StatusIcon = appearance?.icon
+  const Card = onOpen ? "button" : "div"
   return (
-    <button
-      type="button"
+    <Card
+      type={onOpen ? "button" : undefined}
       onClick={onOpen}
       className={cn(
-        "group flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-primary",
-        hasMissing ? "border-amber-300 dark:border-amber-800/70" : "border-border",
+        "group flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4 text-left",
+        onOpen && "transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-primary",
+        appearance?.border ?? (hasMissing ? PROFILE_GROUP_STATUS.incomplete.border : "border-border"),
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -678,7 +717,7 @@ export function ProfileGroupCard({
             <p className="truncate text-xs text-muted-foreground">{description}</p>
           </div>
         </div>
-        <ChevronRight16Regular className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        {onOpen ? <ChevronRight16Regular className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" /> : null}
       </div>
       {sections.length ? (
         <div className="flex flex-wrap gap-1.5">
@@ -687,26 +726,31 @@ export function ProfileGroupCard({
               key={section.key}
               className={cn(
                 "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
+                section.value !== undefined && "max-w-full min-w-0 flex-wrap [overflow-wrap:anywhere]",
                 section.missing
                   ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                   : "border-border bg-muted/40 text-muted-foreground",
               )}
             >
-              {section.label}
+              {section.value !== undefined ? <span>{section.label}</span> : section.label}
               {typeof section.count === "number" ? <span className="font-semibold tabular-nums">{section.count}</span> : null}
+              {section.value !== undefined ? <span className="min-w-0 font-semibold tabular-nums">{section.value}</span> : null}
             </span>
           ))}
         </div>
       ) : null}
-      <p className={cn("flex items-center gap-1 text-xs", hasMissing ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
-        {hasMissing ? <Warning16Regular className="size-3.5" /> : <CheckmarkCircle16Regular className="size-3.5 text-emerald-600" />}
-        {footerText ??
+      <p className={cn("flex items-center gap-1 text-xs", status && "mt-auto", appearance?.tone ??
+        (hasMissing ? PROFILE_GROUP_STATUS.incomplete.tone : "text-muted-foreground"))}>
+        {StatusIcon ? <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          : status === "summary" ? null
+          : hasMissing ? <Warning16Regular className="size-3.5" /> : <CheckmarkCircle16Regular className="size-3.5 text-emerald-600" />}
+        {appearance?.label ?? footerText ??
           (hasMissing
             ? `Missing ${missing.map((section) => section.label.toLowerCase()).join(", ")}`
             : records > 0
               ? `${records} record${records === 1 ? "" : "s"} on file`
               : "Open section")}
       </p>
-    </button>
+    </Card>
   )
 }

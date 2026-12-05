@@ -55,6 +55,8 @@ const nextConfig: NextConfig = {
       { source: "/dashboard/attendance/work-from-home-requests", destination: "/dashboard/official-duty/work-from-home", permanent: false },
       { source: "/probation/cases/:id(\\d+)", destination: "/dashboard/probation/team?case=:id", permanent: false },
       { source: "/me/probation", destination: "/dashboard/me/probation", permanent: false },
+      { source: "/me/finance/:view*", destination: "/dashboard/me/finance/:view*", permanent: false },
+      { source: "/dashboard/me/payroll", destination: "/dashboard/me/finance", permanent: false },
     ];
   },
   async rewrites() {

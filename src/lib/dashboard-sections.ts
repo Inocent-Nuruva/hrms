@@ -394,10 +394,12 @@ export const selfFinanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My finance",
     items: [
-      {
-        title: "My Loans & Advances",
-        url: "/dashboard/me/finance/applications",
-      },
+      { title: "Overview", url: "/dashboard/me/finance" },
+      { title: "Payslips", url: "/dashboard/me/finance/payslips" },
+      { title: "Earnings & Allowances", url: "/dashboard/me/finance/earnings" },
+      { title: "Deductions & Contributions", url: "/dashboard/me/finance/deductions" },
+      { title: "Loans & Advances", url: "/dashboard/me/finance/loans" },
+      { title: "Salary History", url: "/dashboard/me/finance/history" },
     ],
   },
 ];
@@ -415,8 +417,8 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
     title: "My finance",
     items: [
       {
-        title: "My Loans & Advances",
-        url: "/dashboard/me/finance/applications",
+        title: "My Finance",
+        url: "/dashboard/me/finance",
       },
     ],
   },

@@ -113,4 +113,12 @@ describe("field and finance route access", () => {
     expect(canAccessDashboardRoute("/dashboard/me/finance/applications", [], "employee")).toBe(true)
     expect(canAccessDashboardRoute("/dashboard/me/finance/payroll", [], "employee")).toBe(true)
   })
+
+  it("requires the own-payroll grant for personal salary detail routes", () => {
+    for (const view of ["payslips", "earnings", "deductions", "history"]) {
+      const path = `/dashboard/me/finance/${view}`
+      expect(canAccessDashboardRoute(path, ["employee_finance:applications-self"], "employee")).toBe(false)
+      expect(canAccessDashboardRoute(path, ["payroll:payslips-self"], "employee")).toBe(true)
+    }
+  })
 })

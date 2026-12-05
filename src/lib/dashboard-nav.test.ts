@@ -83,7 +83,7 @@ describe("mixed employee helper navigation", () => {
     expect(selfServiceHomeFor("/dashboard/leave-management/requests")).toBe(
       "/dashboard/me/leave/requests",
     )
-    expect(selfServiceHomeFor("/dashboard/finance/servicing")).toBe("/dashboard/me/finance/applications")
+    expect(selfServiceHomeFor("/dashboard/finance/servicing")).toBe("/dashboard/me/finance")
     // Payroll pages are HR-only; there is no matching My page.
     expect(selfServiceHomeFor("/dashboard/payroll/setup")).toBeNull()
     expect(selfServiceHomeFor("/dashboard/payroll/enrollment")).toBeNull()

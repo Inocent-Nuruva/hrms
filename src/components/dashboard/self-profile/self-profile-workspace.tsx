@@ -22,6 +22,7 @@ import {
   ProfileAddButton,
   ProfileCompletenessBar,
   ProfileGroupCard,
+  ProfileOverviewGrid,
   ProfileRecordCollection,
   ProfileRecordEmpty,
   ProfileSectionHeader,
@@ -651,7 +652,7 @@ export function SelfProfileWorkspace({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ProfileOverviewGrid label="Profile overview sections">
         <ProfileGroupCard
           label="Personal"
           description="Contacts, addresses, next of kin and IDs"
@@ -712,7 +713,7 @@ export function SelfProfileWorkspace({
           ]}
           footerText={pendingTotal ? `${pendingTotal} waiting for HR` : "Nothing waiting for HR"}
         />
-      </div>
+      </ProfileOverviewGrid>
     </SelfServiceStack>
   )
 

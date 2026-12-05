@@ -438,14 +438,18 @@ function FinanceEmptyState({ title, description, icon }: {
 }
 
 export function FinanceSelfView() {
-  const [financeTab, setFinanceTab] = React.useState("applications");
-  const [sortContainer, setSortContainer] = React.useState<HTMLDivElement | null>(null);
-  const leaveIfForbidden = useLeaveIfForbidden();
   const session = React.useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,
     getServerSessionSnapshot,
   );
+  return <FinanceLoanWorkspace key={`${session.subject}:${session.companyId}`} session={session} />;
+}
+
+function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessionSnapshot> }) {
+  const [financeTab, setFinanceTab] = React.useState("applications");
+  const [sortContainer, setSortContainer] = React.useState<HTMLDivElement | null>(null);
+  const leaveIfForbidden = useLeaveIfForbidden();
   const [checkpoint, setCheckpoint] = React.useState<FinanceCheckpoint | null>(
     null,
   );
@@ -606,6 +610,7 @@ export function FinanceSelfView() {
     setDocumentFiles({});
     setCreateOpen(false);
     setApplications([]);
+    setAccounts([]);
     setProducts([]);
     setGuarantorRequests([]);
     if (!recoveryKey) return;

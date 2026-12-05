@@ -105,7 +105,7 @@ export function selfServiceHomeFor(url: string): string | null {
     return "/dashboard/official-duty/my-field/visits"
   }
   if (path.startsWith("/dashboard/me/finance") || path.startsWith("/dashboard/finance")) {
-    return "/dashboard/me/finance/applications"
+    return "/dashboard/me/finance"
   }
   if (path.startsWith("/dashboard/me/activities") || path.startsWith("/dashboard/activities") ||
       path === "/dashboard/official-duty/team-activities") {

@@ -8,7 +8,7 @@ export default function SelfFinanceLayout({
 }) {
   return (
     <div className="flex flex-col gap-0">
-      <DashboardSectionTabs groups={selfFinanceSectionTabGroups} />
+      <DashboardSectionTabs groups={selfFinanceSectionTabGroups} ariaLabel="My Finance sections" />
       <div className="min-w-0">{children}</div>
     </div>
   )

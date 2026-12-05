@@ -1,0 +1,120 @@
+import { adminRequest, downloadAdminBlob } from "@/lib/admin-api"
+import Decimal from "decimal.js"
+import { z } from "zod"
+
+const BASE = "/api/me/finance"
+
+const Money = z.string().regex(/^-?\d+(?:\.\d{1,2})?$/)
+const Currency = z.string().regex(/^[A-Z]{3}$/)
+const Period = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/)
+const PaymentStatus = z.enum(["PAID", "PENDING", "FAILED"])
+const LineCategory = z.enum([
+  "BASIC", "ALLOWANCE", "BONUS", "OVERTIME", "ARREARS", "ADJUSTMENT", "OTHER_EARNING",
+  "PAYE", "PENSION", "HEALTH_INSURANCE", "OTHER_STATUTORY", "LOAN", "SALARY_ADVANCE", "OTHER_DEDUCTION",
+  "EMPLOYER_CONTRIBUTION",
+])
+const SalaryLine = z.object({ category: LineCategory, code: z.string(), label: z.string(), amount: Money })
+const Payslip = z.object({
+  id: z.number().int().positive(),
+  reference: z.string(),
+  period: Period,
+  currency: Currency,
+  basicSalary: Money,
+  grossSalary: Money,
+  netSalary: Money,
+  totalDeductions: Money,
+  employerContributions: Money,
+  lines: z.array(SalaryLine),
+  paymentStatus: PaymentStatus,
+  paymentDate: z.iso.date().nullable(),
+  publishedAt: z.iso.datetime({ offset: true }),
+})
+const Estimate = Payslip.pick({ period: true, currency: true, basicSalary: true, lines: true }).extend({
+  grossSalary: Money.nullable(),
+  netSalary: Money.nullable(),
+  totalDeductions: Money.nullable(),
+  employerContributions: Money.nullable(),
+})
+const Overview = z.object({ month: Period, payslip: Payslip.nullable(), estimate: Estimate.nullable() })
+const Year = z.number().int().min(1900).max(2199)
+const History = z.object({
+  year: Year,
+  statements: z.array(Payslip),
+  adjustments: z.array(z.object({ effectiveFrom: z.iso.date(), basicSalary: Money, currency: Currency })),
+})
+const PayslipPage = z.object({
+  items: z.array(Payslip), page: z.number().int().positive(), limit: z.number().int().positive(), total: z.number().int().nonnegative(),
+})
+
+export type FinanceSalaryLineCategory = z.output<typeof LineCategory>
+export type FinanceSalaryLine = z.output<typeof SalaryLine>
+export type FinancePaymentStatus = z.output<typeof PaymentStatus>
+export type FinancePayslip = z.output<typeof Payslip>
+export type FinancePayrollEstimate = z.output<typeof Estimate>
+export type FinancePayrollOverview = z.output<typeof Overview>
+export type FinancePayrollHistory = z.output<typeof History>
+export type FinancePayslipPage = z.output<typeof PayslipPage>
+
+export type FinancePayslipQuery = {
+  year?: number
+  month?: number
+  from?: string
+  to?: string
+  payment_status?: FinancePaymentStatus
+  search?: string
+  page?: number
+  limit?: number
+}
+
+function queryString(query: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.set(key, String(value))
+  }
+  return params.size ? `?${params}` : ""
+}
+
+export const myFinanceApi = {
+  overview: (token: string, signal?: AbortSignal) =>
+    adminRequest(`${BASE}/payroll/overview`, Overview, { token, signal }),
+  listPayslips: (token: string, query: FinancePayslipQuery = {}, signal?: AbortSignal) =>
+    adminRequest(`${BASE}/payslips${queryString(query)}`, PayslipPage, { token, signal }),
+  getPayslip: (token: string, id: number, signal?: AbortSignal) =>
+    adminRequest(`${BASE}/payslips/${id}`, Payslip, { token, signal }),
+  downloadPayslip: (token: string, id: number) =>
+    downloadAdminBlob(`${BASE}/payslips/${id}/download`, token, `payslip-${id}.pdf`),
+  history: (token: string, year: number, signal?: AbortSignal) =>
+    adminRequest(`${BASE}/payroll/history${queryString({ year })}`, History, { token, signal }),
+}
+
+const integerFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+const decimalSeparator = new Intl.NumberFormat(undefined).formatToParts(1.1).find(({ type }) => type === "decimal")?.value ?? "."
+const minus = integerFormat.formatToParts(-1).find(({ type }) => type === "minusSign")?.value ?? "-"
+const digits = Array.from({ length: 10 }, (_, digit) => integerFormat.format(digit))
+const periodFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" })
+const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+
+export function formatFinanceMoney(amount: string | number | null | undefined, currency: string) {
+  if (amount === null || amount === undefined || !/^-?\d+(?:\.\d+)?$/.test(String(amount))) return "—"
+  const value = new Decimal(amount).toFixed(2)
+  const [whole, fraction] = value.split(".")
+  const negative = whole.startsWith("-")
+  const formattedWhole = integerFormat.format(BigInt(negative ? whole.slice(1) : whole))
+  const formattedFraction = [...fraction].map((digit) => digits[Number(digit)]).join("")
+  return `${currency} ${negative ? minus : ""}${formattedWhole}${decimalSeparator}${formattedFraction}`
+}
+
+export function formatFinancePeriod(period: string) {
+  const date = new Date(`${period}-01T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? period : periodFormat.format(date)
+}
+
+export function formatFinanceDate(value: string | null) {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "—" : dateFormat.format(date)
+}
+
+export const FINANCE_EARNING_CATEGORIES = new Set<FinanceSalaryLineCategory>([
+  "BASIC", "ALLOWANCE", "BONUS", "OVERTIME", "ARREARS", "ADJUSTMENT", "OTHER_EARNING",
+])

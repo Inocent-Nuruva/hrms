@@ -366,7 +366,6 @@ const adminData: SidebarData = {
         "/dashboard/payroll/enrollment",
         "/dashboard/payroll/activation",
         "/dashboard/me/finance",
-        "/dashboard/me/finance/applications",
       ],
       icon: FinanceIcon,
       activeIcon: ActiveFinanceIcon,
@@ -397,8 +396,8 @@ const adminData: SidebarData = {
         },
         {
           title: "My finance",
-          url: "/dashboard/me/finance/applications",
-          matchUrls: ["/dashboard/me/finance/applications"],
+          url: "/dashboard/me/finance",
+          matchUrls: ["/dashboard/me/finance"],
         },
         {
           title: "Finance management",
@@ -664,7 +663,8 @@ const employeeSearchIndex = [
   { title: "Official Duty & Activities / Daily Reports / My Reports", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
   { title: "Official Duty & Activities / Daily Reports / Team Reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
   { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/activities?type=WORK_FROM_HOME", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
-  { title: "Finance / My finance / My Loans & Advances", url: "/dashboard/me/finance/applications", section: "Finance", keywords: ["my finance", "loan", "advance", "application", "finance"] },
+  { title: "Finance / My Finance", url: "/dashboard/me/finance", section: "Finance", keywords: ["my finance", "salary", "payslip", "deduction", "finance"] },
+  { title: "Finance / My Finance / Loans & Advances", url: "/dashboard/me/finance/loans", section: "Finance", keywords: ["loan", "advance", "application"] },
   { title: "Movements / My movements", url: "/dashboard/me/movements", section: "Movements", keywords: ["my movements", "movement", "transfer", "acknowledge"] },
   { title: "Employees / My team / My Team Overview", url: "/dashboard/me/team/overview", section: "Team", keywords: ["my team", "team", "manager", "direct reports", "action items"] },
   { title: "Employees / My team / Movements", url: "/dashboard/team/movements", section: "Team", keywords: ["my team", "team", "movement", "transfer", "promotion", "manager"] },
