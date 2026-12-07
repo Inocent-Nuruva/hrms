@@ -1,5 +1,7 @@
 "use client"
 
+import { PayrollRunPanel } from "./payroll-run-panel"
+
 import * as React from "react"
 import Link from "next/link"
 import {
@@ -204,6 +206,7 @@ export function PeriodReadinessDrawer({
             </div>
           </StepSection>
 
+          <PayrollRunPanel periodId={period.id} status={status} onChanged={() => { void query.reload(); onChanged() }} />
           <ReadinessEmployees employees={readiness.employees} />
           <NotEnrolled employees={readiness.notEnrolled} />
         </div>

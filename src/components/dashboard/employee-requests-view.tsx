@@ -1,5 +1,8 @@
 "use client"
 
+import Link from "next/link"
+import { MY_FAMILY_CONTACTS_URL } from "@/lib/family-contacts"
+
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import { DateInput } from "@/components/ui/date-input"
 import * as React from "react"
@@ -777,12 +780,13 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
                 { value: "CONTACT_INFORMATION", label: "Phone or email" },
                 { value: "PERSONAL_INFORMATION", label: "Name or personal details" },
                 { value: "ADDRESS_INFORMATION", label: "Address" },
-                { value: "EMERGENCY_CONTACT", label: "Emergency contact" },
+                ...(form.request_type === "EMERGENCY_CONTACT" ? [{ value: "EMERGENCY_CONTACT", label: "Emergency contact" }] : []),
                 { value: "PROFILE_PHOTO", label: "Profile photo" },
                 { value: "OTHER_PROFILE_INFORMATION", label: "Something else" },
               ]}
             />
           </FormField>
+          <Link href={MY_FAMILY_CONTACTS_URL} className="text-sm text-primary underline underline-offset-4">Update Family & Contacts</Link>
           {form.request_type === "PROFILE_PHOTO" ? (
             <FormField label="Photo">
               <div className="flex flex-wrap items-center gap-2">

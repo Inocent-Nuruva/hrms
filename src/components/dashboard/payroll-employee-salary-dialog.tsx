@@ -3,6 +3,7 @@
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import { DateInput } from "@/components/ui/date-input";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   Badge,
   Button,
@@ -30,7 +31,6 @@ import {
   isOverridableStructureLine,
   listEligibleSalaryApprovers,
   PAYROLL_SETUP_STRUCTURES_HREF,
-  previewPayrollSalaryStructure,
   structureLineOverrideValue,
   type AdminRecord,
   type PayrollSalaryBreakdown,
@@ -39,7 +39,8 @@ import {
   type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
-import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
+import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
+import { employeeSalaryApi } from "@/lib/employee-salary-api";
 
 const WARNING_LABELS: Record<string, string> = {
   NO_COMPENSATION:
@@ -140,6 +141,7 @@ export function PayrollEmployeeSalaryDialog({
   onChanged?: () => void;
   drawer?: boolean;
 }) {
+  const router = useRouter();
   const [dirty, setDirty] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [salary, setSalary] = React.useState<AdminRecord | null>(null);
@@ -159,6 +161,22 @@ export function PayrollEmployeeSalaryDialog({
   >({});
   const [approvers, setApprovers] = React.useState<AdminRecord[]>([]);
   const [assignedApproverId, setAssignedApproverId] = React.useState("");
+  const componentOverrides = Object.entries(overrides)
+    .filter(([, draft]) => draft.mode !== "default")
+    .map(([code, draft]) => ({
+      component_code: code,
+      ...(draft.mode === "exclude" ? { excluded: true } : {}),
+      ...(draft.mode === "amount" ? { amount: draft.value.trim() } : {}),
+      ...(draft.mode === "rate" ? { rate: draft.value.trim() } : {}),
+    }));
+  const previewInput = {
+    salary_structure_code: structureCode,
+    base_salary: baseSalary.trim(),
+    effective_from: effectiveFrom,
+    component_overrides: componentOverrides,
+  };
+  const previewKey = JSON.stringify(previewInput);
+  const [displayedPreviewKey, setDisplayedPreviewKey] = React.useState("");
 
   const closeSalary = async (nextOpen: boolean) => {
     if (!nextOpen && saving) return;
@@ -270,13 +288,9 @@ export function PayrollEmployeeSalaryDialog({
     if (!token || !selectedStructure) return;
     setPreviewing(true);
     try {
-      setPreview(
-        await previewPayrollSalaryStructure(
-          token,
-          selectedStructure.id,
-          baseSalary,
-        ),
-      );
+      const result = await employeeSalaryApi.preview(token, Number(employeeId), previewInput);
+      setPreview(result.breakdown);
+      setDisplayedPreviewKey(previewKey);
     } catch (errorObject) {
       toast.error(
         errorObject instanceof Error
@@ -310,14 +324,6 @@ export function PayrollEmployeeSalaryDialog({
       setError(basicRangeError);
       return;
     }
-    const componentOverrides = Object.entries(overrides)
-      .filter(([, draft]) => draft.mode !== "default")
-      .map(([code, draft]) => ({
-        component_code: code,
-        ...(draft.mode === "exclude" ? { excluded: true } : {}),
-        ...(draft.mode === "amount" ? { amount: draft.value.trim() } : {}),
-        ...(draft.mode === "rate" ? { rate: draft.value.trim() } : {}),
-      }));
     // Same grammar and rate bound the server applies to overrides.
     const isNumber = (value: string | undefined) =>
       /^\+?(\d+(\.\d+)?|\.\d+)$/.test(value ?? "");
@@ -385,7 +391,31 @@ export function PayrollEmployeeSalaryDialog({
     }
   }
 
-  const compensation = rec(salary?.compensation);
+  async function onReject() {
+    const token = readStoredSessionTokens().accessToken.trim();
+    if (!token) return;
+    const reason = (await fluentPrompt("Enter a reason for the requester.", "", {
+      title: "Reject starting salary", confirmLabel: "Reject",
+    }))?.trim();
+    if (!reason) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await employeeSalaryApi.reject(token, employeeId, reason);
+      await load();
+      toast.success("Starting salary rejected.");
+      onChanged?.();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Failed to reject salary.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const compensation = rec(salary?.compensation)
+    ?? rec(salary?.pending_compensation)
+    ?? recs(salary?.scheduled_compensation)[0]
+    ?? null;
   const structure = rec(salary?.salary_structure);
   const breakdown = rec(salary?.breakdown) as PayrollSalaryBreakdown | null;
   const rawWarnings = salary?.warnings;
@@ -524,7 +554,7 @@ export function PayrollEmployeeSalaryDialog({
                   <Button
                     appearance="primary"
                     onClick={() => {
-                      window.location.assign(
+                      router.push(
                         `/dashboard/movements/cases?create=salary-revision&employee_id=${encodeURIComponent(employeeId)}`,
                       );
                     }}
@@ -717,9 +747,9 @@ export function PayrollEmployeeSalaryDialog({
                     ) : null}
                     Preview monthly breakdown
                   </Button>
-                  {preview ? (
+                  {preview && displayedPreviewKey === previewKey ? (
                     <SalaryBreakdownCard
-                      title="Preview (structure defaults, before overrides)"
+                      title="Salary structure preview"
                       breakdown={preview}
                       currency={selectedStructure.currency || currency}
                     />
@@ -730,6 +760,8 @@ export function PayrollEmployeeSalaryDialog({
           ) : null}
           {str(compensation, "status").toUpperCase() === "PENDING_APPROVAL" &&
           canApprove ? (
+            <div className="flex flex-wrap gap-2">
+            <Button appearance="secondary" disabled={saving} onClick={() => void onReject()}>Reject starting salary</Button>
             <Button
               appearance="primary"
               disabled={saving}
@@ -740,6 +772,7 @@ export function PayrollEmployeeSalaryDialog({
               ) : null}
               Approve starting salary
             </Button>
+            </div>
           ) : null}
 
           {history.length > 0 ? (

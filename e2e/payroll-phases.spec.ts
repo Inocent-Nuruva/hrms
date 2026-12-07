@@ -553,8 +553,8 @@ test("activation shows a future approval as scheduled", async ({ page }) => {
   await expect(row).toContainText("Scheduled")
 })
 
-test("an employee profile starts enrollment for the selected employee", async ({ page }) => {
-  await mockPayroll(page, ["employees:read", "payroll:profiles", "payroll:config-read"], () => detail("DRAFT"))
+test("the salary and payroll tab starts enrollment without leaving the employee profile", async ({ page }) => {
+  await mockPayroll(page, ["employees:read", "employee_salary:read", "payroll:profiles", "payroll:config-read"], () => detail("DRAFT"))
   const profile = {
     id: employee.id, employee_no: employee.employeeNumber, first_name: "John",
     last_name: "Mwakalinga", employment_status: "active", hire_date: effectiveFrom,
@@ -565,7 +565,14 @@ test("an employee profile starts enrollment for the selected employee", async ({
     const path = new URL(request.url()).pathname
     if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
     if (path === "/api/employees/125") return route.fulfill({ json: profile })
-    if (path === "/api/payroll/enrollments/employee/125") return route.fulfill({ body: "" })
+    if (path === "/api/payroll/enrollments/employee/125/workspace")
+      return route.fulfill({ json: { active: null, pending: null, ended: null } })
+    if (path === "/api/payroll/employees/125/salary")
+      return route.fulfill({ json: {
+        as_of: effectiveFrom, compensation: null, pending_compensation: null,
+        scheduled_compensation: [], salary_structure: null, breakdown: null,
+        warnings: [], history: [], history_total: 0, history_page_size: 20,
+      } })
     if (path === "/api/payroll/enrollments" && request.method() === "POST") {
       selectedEmployeeId = request.postDataJSON().employee_id as number
       return route.fulfill({ status: 201, json: detail("DRAFT") })
@@ -573,11 +580,38 @@ test("an employee profile starts enrollment for the selected employee", async ({
     return route.fallback()
   })
   await page.goto("/dashboard/employees/profile/AICL%2F125", { waitUntil: "domcontentloaded" })
+  await page.getByRole("tab", { name: "Salary & Payroll", exact: true }).click({ timeout: 60_000 })
+  for (const section of ["Salary Overview", "Salary Structure", "Earnings & Allowances", "Deductions & Contributions",
+    "Payroll Enrollment", "Salary Adjustments", "Salary History"])
+    await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible()
   await expect(page.getByText("Not enrolled in payroll.")).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: "Enroll employee", exact: true }).click()
   await page.getByRole("button", { name: "Create and open enrollment" }).click()
-  await expect(page).toHaveURL(/\/dashboard\/payroll\/enrollment\/17$/, { timeout: 60_000 })
+  await expect(page.getByRole("dialog", { name: "Payroll enrollment" })).toBeVisible()
+  await expect(page).toHaveURL(/\/dashboard\/employees\/profile\/AICL%2F125$/)
   expect(selectedEmployeeId).toBe(employee.id)
+})
+
+test("the salary and payroll tab is hidden without payroll access", async ({ page }) => {
+  await mockPayroll(page, ["employees:read"], () => detail("DRAFT"))
+  const profile = {
+    id: employee.id, employee_no: employee.employeeNumber, first_name: "John",
+    last_name: "Mwakalinga", employment_status: "active", hire_date: effectiveFrom,
+  }
+  const salaryRequests: string[] = []
+  page.on("request", (request) => {
+    if (/\/api\/payroll\/(employees|enrollments)/.test(request.url())) salaryRequests.push(request.url())
+  })
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
+    if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    return route.fallback()
+  })
+  await page.goto("/dashboard/employees/profile/AICL%2F125#payroll-compensation", { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("tab", { name: "Salary & Payroll", exact: true })).toHaveCount(0)
+  expect(salaryRequests).toEqual([])
 })
 
 async function installMyFinanceFixture(page: Page, employeeProfile?: Record<string, unknown>) {

@@ -114,6 +114,7 @@ import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   SelfProfileWorkspace,
   resolveSelfProfileTab,
+  type SelfProfileSection,
   type SelfProfileEditorTarget,
   type SelfProfileTab,
 } from "@/components/dashboard/self-profile/self-profile-workspace"
@@ -804,7 +805,7 @@ export function useSelfEmployeeData() {
   const [currentUser, setCurrentUser] = React.useState<AdminRecord | null>(null)
   const [employee, setEmployee] = React.useState<AdminRecord | null>(null)
 
-  const refresh = React.useCallback(async () => {
+  const refresh = React.useCallback(async (background = false) => {
     const nextToken = readStoredToken()
     setToken(nextToken)
 
@@ -815,7 +816,7 @@ export function useSelfEmployeeData() {
       return
     }
 
-    setLoading(true)
+    if (!background) setLoading(true)
     setError(null)
 
     try {
@@ -931,7 +932,7 @@ export function useSelfEmployeeData() {
       setCurrentUser(null)
       setEmployee(null)
     } finally {
-      setLoading(false)
+      if (!background) setLoading(false)
     }
   }, [])
 
@@ -1116,6 +1117,7 @@ function asRecordList(value: unknown): AdminRecord[] {
 
 export function EmployeeSelfServiceProfileView() {
   const { loading, error, token, currentUser, employee, refresh } = useSelfEmployeeData()
+  const refreshInPlace = React.useCallback(() => refresh(true), [refresh])
   const { url: myProfilePhotoUrl, refresh: refreshMyProfilePhoto } = useMyProfilePhoto(token)
   const searchParams = useSearchParams()
   const pathname = usePathname()
@@ -1635,8 +1637,10 @@ export function EmployeeSelfServiceProfileView() {
   )
 
   const changeTab = React.useCallback(
-    (tab: SelfProfileTab) => {
-      router.push(`${pathname}?tab=${tab}`, { scroll: false })
+    (tab: SelfProfileTab, section?: SelfProfileSection) => {
+      const params = new URLSearchParams({ tab })
+      if (section) params.set("section", section)
+      router.push(`${pathname}?${params}`, { scroll: false })
     },
     [pathname, router],
   )
@@ -1785,8 +1789,9 @@ export function EmployeeSelfServiceProfileView() {
           token={token}
           photoUrl={resolveProfilePhotoUrl(currentUser, employee, myProfilePhotoUrl)}
           activeTab={activeTab}
+          requestedSection={searchParams?.get("section") ?? searchParams?.get("tab")}
           onTabChange={changeTab}
-          onRefresh={refresh}
+          onRefresh={refreshInPlace}
           openEditor={openEditor}
           profileUpdateRequests={profileUpdateRequests}
           onSubmitRequest={handleSubmitProfileUpdateRequest}

@@ -1,5 +1,8 @@
 "use client"
 
+import { FamilyContactsSection } from "@/components/dashboard/employee-profile/family-contacts-section"
+import { getContactFilter, type ContactRequirements } from "@/lib/family-contacts"
+
 import * as React from "react"
 import Link from "next/link"
 import { Button as FluentButton } from "@fluentui/react-components"
@@ -17,6 +20,7 @@ import { EyeIcon, PencilIcon, RotateCcwIcon, SendIcon, Trash2Icon, XIcon } from 
 import { PageShell, PageShellBody, PageShellTabs } from "@/components/dashboard/page-shell"
 import { EmployeeProfileHero } from "@/components/dashboard/employee-profile/employee-profile-hero"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
+import { ProfileSectionTabs } from "@/components/dashboard/employee-profile/profile-section-tabs"
 import {
   ExpiryTag,
   ProfileAddButton,
@@ -82,20 +86,54 @@ export const SELF_PROFILE_TABS: SelfProfileTab[] = [
   "requests",
 ]
 
+const SELF_PROFILE_SECTIONS = {
+  personal: [
+    { id: "personal-details", label: "Personal details" },
+    { id: "contacts", label: "Contacts" },
+    { id: "addresses", label: "Addresses" },
+    { id: "family-contacts", label: "Family & Contacts" },
+    { id: "identifications", label: "Identifications" },
+  ],
+  employment: [
+    { id: "employment-details", label: "Employment details" },
+    { id: "departments", label: "Departments" },
+    { id: "positions", label: "Positions" },
+    { id: "work-schedule", label: "Work schedule" },
+  ],
+  qualifications: [
+    { id: "academic-qualifications", label: "Academic Qualifications" },
+    { id: "professional-qualifications", label: "Professional Qualifications" },
+    { id: "experience-details", label: "Experience Details" },
+  ],
+  financial: [
+    { id: "bank-accounts", label: "Bank Accounts" },
+    { id: "tax-and-social-security", label: "Tax and social security" },
+  ],
+  requests: [
+    { id: "profile-requests", label: "Profile requests" },
+    { id: "record-change-history", label: "Record change history" },
+  ],
+} as const
+
+export type SelfProfileSection = (typeof SELF_PROFILE_SECTIONS)[keyof typeof SELF_PROFILE_SECTIONS][number]["id"]
+
+function normalizeSelfProfileSection(value?: string | null) {
+  const key = value?.trim().toLowerCase().replaceAll("_", "-")
+  if (getContactFilter(key) !== "all") return "family-contacts"
+  if (key === "change-history") return "record-change-history"
+  return key
+}
+
 /** Old ?tab= / ?section= links (dashboard cards, bookmarks) → new tab. */
 export function resolveSelfProfileTab(tab: string | null | undefined, section?: string | null): SelfProfileTab {
   const value = (tab ?? "").trim()
   if ((SELF_PROFILE_TABS as string[]).includes(value)) return value as SelfProfileTab
-  if (value === "records") {
-    if (section === "bank_accounts") return "financial"
-    if (section === "documents") return "documents"
-    if (section === "change_history") return "requests"
-    if (section === "identifications") return "personal"
-    return "qualifications"
-  }
   if (value === "assignments") return "employment"
   if (value === "updates") return "requests"
-  return "overview"
+  if (section === "documents") return "documents"
+  const key = normalizeSelfProfileSection(section ?? tab)
+  const group = Object.entries(SELF_PROFILE_SECTIONS).find(([, sections]) => sections.some((item) => item.id === key))
+  return (group?.[0] as SelfProfileTab | undefined) ?? (value === "records" ? "qualifications" : "overview")
 }
 
 /** Personal-details request kinds the parent's section editor understands. */
@@ -496,13 +534,14 @@ export function SelfProfileWorkspace({
   pendingCorrectionsCount,
   scheduleSummary,
   scheduleDays,
+  requestedSection,
 }: {
   employee: AdminRecord
   currentUser: AdminRecord | null
   token: string
   photoUrl: string
   activeTab: SelfProfileTab
-  onTabChange: (tab: SelfProfileTab) => void
+  onTabChange: (tab: SelfProfileTab, section?: SelfProfileSection) => void
   onRefresh: () => Promise<void>
   openEditor: (target: SelfProfileEditorTarget) => void
   profileUpdateRequests: AdminRecord[]
@@ -513,6 +552,7 @@ export function SelfProfileWorkspace({
   pendingCorrectionsCount: number
   scheduleSummary: Array<{ label: string; value: string }>
   scheduleDays: AdminRecord[]
+  requestedSection?: string | null
 }) {
   const [changes, setChanges] = React.useState<AdminRecord[]>([])
   const [historyKey, setHistoryKey] = React.useState(0)
@@ -553,22 +593,17 @@ export function SelfProfileWorkspace({
   }, [currentUser, employee])
 
   // ── profile completeness ──
-  const expectedSections: Array<{ key: string; label: string; tab: SelfProfileTab; count: number }> = [
-    { key: "photo", label: "Photo", tab: "overview", count: photoUrl ? 1 : 0 },
-    ...[CONTACTS, ADDRESSES, RELATIVES, IDENTIFICATIONS].map((config) => ({
-      key: config.type,
-      label: RECORD_LABELS[config.type].split(" / ")[0],
-      tab: "personal" as const,
-      count: recordsFor(employee, config).length + (pending.creates.get(config.type)?.length ?? 0),
-    })),
-    {
-      key: "bank_account",
-      label: "Bank account",
-      tab: "financial",
-      count: recordsFor(employee, BANK_ACCOUNTS).length + (pending.creates.get("bank_account")?.length ?? 0),
-    },
-    { key: "academic", label: "Academic", tab: "qualifications", count: recordsFor(employee, ACADEMIC).length },
-    { key: "documents", label: "Documents", tab: "documents", count: documentCount },
+  const familyRequirements = employee.family_contact_requirements as ContactRequirements | undefined
+  const countWithPending = (config: RecordSectionConfig) => recordsFor(employee, config).length + (pending.creates.get(config.type)?.length ?? 0)
+  const expectedSections = [
+    { key: "photo", count: photoUrl ? 1 : 0 },
+    { key: "contacts", count: countWithPending(CONTACTS) },
+    { key: "addresses", count: countWithPending(ADDRESSES) },
+    { key: "identifications", count: countWithPending(IDENTIFICATIONS) },
+    ...(familyRequirements?.include_in_profile_completion ? [{ key: "family-contacts", count: familyRequirements.complete ? 1 : 0 }] : []),
+    { key: "bank-accounts", count: countWithPending(BANK_ACCOUNTS) },
+    { key: "academic-qualifications", count: recordsFor(employee, ACADEMIC).length },
+    { key: "documents", count: documentCount },
   ]
   const missing = expectedSections.filter((section) => section.count === 0)
   const completeness = Math.round(((expectedSections.length - missing.length) / expectedSections.length) * 100)
@@ -655,12 +690,14 @@ export function SelfProfileWorkspace({
       <ProfileOverviewGrid label="Profile overview sections">
         <ProfileGroupCard
           label="Personal"
-          description="Contacts, addresses, next of kin and IDs"
+          description="Contacts, addresses, family and IDs"
           icon={Person20Regular}
           onOpen={() => onTabChange("personal")}
           sections={[CONTACTS, ADDRESSES, RELATIVES, IDENTIFICATIONS].map((config) => {
             const count = recordsFor(employee, config).length
-            return { key: config.type, label: RECORD_LABELS[config.type].split(" / ")[0], count, missing: count === 0 }
+            return config.type === "relative"
+              ? { key: config.type, label: "Family & Contacts", count, missing: Boolean(familyRequirements?.include_in_profile_completion && !familyRequirements.complete) }
+              : { key: config.type, label: RECORD_LABELS[config.type].split(" / ")[0], count, missing: count === 0 }
           })}
         />
         <ProfileGroupCard
@@ -717,150 +754,136 @@ export function SelfProfileWorkspace({
     </SelfServiceStack>
   )
 
-  const renderPersonal = () => (
-    <SelfServiceStack>
-      <ProfileInfoCard
-        title="Personal details"
-        description="Name and identity details on your HR file"
-        actions={
-          <ProfileAddButton
-            label="Request change"
-            icon={<PencilIcon className="size-4" aria-hidden="true" />}
-            onClick={() => openEditor("personal-details")}
-          />
-        }
-      >
-        {personalRequestOpen ? (
-          <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-            You have a change request waiting for HR. The details below are the approved ones.{" "}
-            <button type="button" className="font-medium underline" onClick={() => onTabChange("requests")}>
-              Track it
-            </button>
-          </p>
-        ) : null}
-        <RecordFieldGrid fields={personalFields} />
-        <p className="mt-3 text-xs text-muted-foreground">
-          Gender, date of birth, marital status and nationality are updated by HR. Contact HR if they are wrong.
-        </p>
-      </ProfileInfoCard>
-      <RecordSection config={CONTACTS} {...sectionProps} />
-      <RecordSection config={ADDRESSES} {...sectionProps} />
-      <RecordSection config={RELATIVES} {...sectionProps} />
-      <RecordSection config={IDENTIFICATIONS} {...sectionProps} />
-    </SelfServiceStack>
-  )
-
-  const renderEmployment = () => (
-    <SelfServiceStack>
-      <ProfileInfoCard
-        title="Employment details"
-        description="Your current placement and key dates"
-        actions={
-          <span className="flex flex-wrap gap-2">
-            <Link href="/dashboard/me/contracts" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
-              My contracts
-            </Link>
-            <Link href="/dashboard/me/probation" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
-              Probation
-            </Link>
-          </span>
-        }
-      >
-        <ProfileReadOnlyNote>Employment details are managed by HR. Contact HR if something here is not right.</ProfileReadOnlyNote>
-        <RecordFieldGrid fields={employmentFields} />
-      </ProfileInfoCard>
-      <ProfileReadOnlyCollection
-        title="Departments"
-        emptyMessage="No department has been assigned yet."
-        records={departments.map((entry, index) => {
-          const department = asRecord(entry.department) ?? entry
-          const name = nameOf(department)
-          return {
-            key: `department-${String(entry.id ?? index)}`,
-            heading: present(name) ? name : "Department",
-            badges: <RecordBadges inline isPrimary={isYes(entry.is_primary)} />,
-            fields: fields(
-              field("Code", readString(department, ["code"])),
-              field("Branch", nameOf(department.branch)),
-              dateField("From", entry.start_date),
-            ),
-          }
-        })}
-      />
-      <ProfileReadOnlyCollection
-        title="Positions"
-        emptyMessage="No position has been assigned yet."
-        records={positions.map((entry, index) => {
-          const name = nameOf(entry.position)
-          const status = readString(entry, ["status"])
-          return {
-            key: `position-${String(entry.id ?? index)}`,
-            heading: present(name) ? name : "Position",
-            badges: (
-              <RecordBadges inline isPrimary={isYes(entry.is_primary)}>
-                {present(status) ? <RecordTag tone={lower(status) === "active" ? "success" : "neutral"}>{formatLabelValue(status)}</RecordTag> : null}
-              </RecordBadges>
-            ),
-            fields: fields(
-              field("Assignment", formatLabelValue(readString(entry, ["assignment_type"]))),
-              dateField("Start", entry.start_date),
-              dateField("End", entry.end_date),
-              field("Notes", readString(entry, ["notes"])),
-            ),
-          }
-        })}
-      />
-      <section className="min-w-0">
-        <ProfileSectionHeader title="Work schedule" description="Your shift, timetable and the next published days" />
-        {scheduleSummary.length ? (
-          <dl className="mb-3 grid grid-cols-2 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-3 lg:grid-cols-5">
-            {scheduleSummary.map((row) => (
-              <div key={row.label} className="min-w-0">
-                <dt className="text-[11px] font-medium text-muted-foreground">{row.label}</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold text-foreground">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-        <ProfileReadOnlyCollection
-          title="Schedule"
-          hideHeader
-          emptyMessage="No schedule has been published yet."
-          records={scheduleDays.slice(0, 7).map((day, index) => {
-            const shift = asRecord(day.shift)
-            const off = isYes(day.is_off_day)
-            return {
-              key: `day-${String(day.date ?? index)}`,
-              heading: formatProfileDate(day.date),
-              badges: off ? <RecordBadges inline><RecordTag tone="primary">Off day</RecordTag></RecordBadges> : null,
-              fields: off
-                ? []
-                : fields(
-                    field("Shift", shift ? readString(shift, ["name", "code"]) : "-"),
-                    field("Start", shift ? readString(shift, ["start_time"]).slice(0, 5) : "-"),
-                    field("End", shift ? readString(shift, ["end_time"]).slice(0, 5) : "-"),
-                    field("Timetable", nameOf(day.timetable, ["name", "code"])),
-                  ),
-            }
-          })}
+  const renderPersonalDetails = () => (
+    <ProfileInfoCard
+      title="Personal details"
+      description="Name and identity details on your HR file"
+      actions={
+        <ProfileAddButton
+          label="Request change"
+          icon={<PencilIcon className="size-4" aria-hidden="true" />}
+          onClick={() => openEditor("personal-details")}
         />
-      </section>
-    </SelfServiceStack>
+      }
+    >
+      {personalRequestOpen ? (
+        <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+          You have a change request waiting for HR. The details below are the approved ones.{" "}
+          <button type="button" className="font-medium underline" onClick={() => onTabChange("requests")}>
+            Track it
+          </button>
+        </p>
+      ) : null}
+      <RecordFieldGrid fields={personalFields} />
+      <p className="mt-3 text-xs text-muted-foreground">
+        Gender, date of birth, marital status and nationality are updated by HR. Contact HR if they are wrong.
+      </p>
+    </ProfileInfoCard>
   )
 
-  const renderQualifications = () => (
-    <SelfServiceStack>
-      <RecordSection config={ACADEMIC} {...sectionProps} />
-      <RecordSection config={PROFESSIONAL} {...sectionProps} />
-      <RecordSection config={EXPERIENCE} {...sectionProps} />
-    </SelfServiceStack>
+  const renderEmploymentDetails = () => (
+    <ProfileInfoCard
+      title="Employment details"
+      description="Your current placement and key dates"
+      actions={
+        <span className="flex flex-wrap gap-2">
+          <Link href="/dashboard/me/contracts" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
+            My contracts
+          </Link>
+          <Link href="/dashboard/me/probation" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
+            Probation
+          </Link>
+        </span>
+      }
+    >
+      <ProfileReadOnlyNote>Employment details are managed by HR. Contact HR if something here is not right.</ProfileReadOnlyNote>
+      <RecordFieldGrid fields={employmentFields} />
+    </ProfileInfoCard>
   )
 
-  const renderFinancial = () => (
-    <SelfServiceStack>
-      <RecordSection config={BANK_ACCOUNTS} {...sectionProps} />
-      <RecordSection config={TAX_IDS} {...sectionProps} />
-    </SelfServiceStack>
+  const renderDepartments = () => (
+    <ProfileReadOnlyCollection
+      title="Departments"
+      emptyMessage="No department has been assigned yet."
+      records={departments.map((entry, index) => {
+        const department = asRecord(entry.department) ?? entry
+        const name = nameOf(department)
+        return {
+          key: `department-${String(entry.id ?? index)}`,
+          heading: present(name) ? name : "Department",
+          badges: <RecordBadges inline isPrimary={isYes(entry.is_primary)} />,
+          fields: fields(
+            field("Code", readString(department, ["code"])),
+            field("Branch", nameOf(department.branch)),
+            dateField("From", entry.start_date),
+          ),
+        }
+      })}
+    />
+  )
+
+  const renderPositions = () => (
+    <ProfileReadOnlyCollection
+      title="Positions"
+      emptyMessage="No position has been assigned yet."
+      records={positions.map((entry, index) => {
+        const name = nameOf(entry.position)
+        const status = readString(entry, ["status"])
+        return {
+          key: `position-${String(entry.id ?? index)}`,
+          heading: present(name) ? name : "Position",
+          badges: (
+            <RecordBadges inline isPrimary={isYes(entry.is_primary)}>
+              {present(status) ? <RecordTag tone={lower(status) === "active" ? "success" : "neutral"}>{formatLabelValue(status)}</RecordTag> : null}
+            </RecordBadges>
+          ),
+          fields: fields(
+            field("Assignment", formatLabelValue(readString(entry, ["assignment_type"]))),
+            dateField("Start", entry.start_date),
+            dateField("End", entry.end_date),
+            field("Notes", readString(entry, ["notes"])),
+          ),
+        }
+      })}
+    />
+  )
+
+  const renderWorkSchedule = () => (
+    <section className="min-w-0">
+      <ProfileSectionHeader title="Work schedule" description="Your shift, timetable and the next published days" />
+      {scheduleSummary.length ? (
+        <dl className="mb-3 grid grid-cols-2 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-3 lg:grid-cols-5">
+          {scheduleSummary.map((row) => (
+            <div key={row.label} className="min-w-0">
+              <dt className="text-[11px] font-medium text-muted-foreground">{row.label}</dt>
+              <dd className="mt-0.5 truncate text-sm font-semibold text-foreground">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <ProfileReadOnlyCollection
+        title="Schedule"
+        hideHeader
+        emptyMessage="No schedule has been published yet."
+        records={scheduleDays.slice(0, 7).map((day, index) => {
+          const shift = asRecord(day.shift)
+          const off = isYes(day.is_off_day)
+          return {
+            key: `day-${String(day.date ?? index)}`,
+            heading: formatProfileDate(day.date),
+            badges: off ? <RecordBadges inline><RecordTag tone="primary">Off day</RecordTag></RecordBadges> : null,
+            fields: off
+              ? []
+              : fields(
+                  field("Shift", shift ? readString(shift, ["name", "code"]) : "-"),
+                  field("Start", shift ? readString(shift, ["start_time"]).slice(0, 5) : "-"),
+                  field("End", shift ? readString(shift, ["end_time"]).slice(0, 5) : "-"),
+                  field("Timetable", nameOf(day.timetable, ["name", "code"])),
+                ),
+          }
+        })}
+      />
+    </section>
   )
 
   const legacyRecords: ProfileRecordDisplay[] = profileUpdateRequests.map((row, index) => {
@@ -906,58 +929,91 @@ export function SelfProfileWorkspace({
     }
   })
 
-  const renderRequests = () => (
-    <SelfServiceStack>
-      <section className="min-w-0">
-        <ProfileSectionHeader
-          title="Personal details and photo requests"
-          count={legacyRecords.length}
-          description={legacyRecords.length ? `${openLegacyRequests.length} open · ${legacyRecords.length} recent` : "No requests yet"}
-          actions={<ProfileAddButton label="New request" onClick={() => openEditor("personal-details")} />}
+  const renderProfileRequests = () => (
+    <section className="min-w-0">
+      <ProfileSectionHeader
+        title="Personal details and photo requests"
+        count={legacyRecords.length}
+        description={legacyRecords.length ? `${openLegacyRequests.length} open · ${legacyRecords.length} recent` : "No requests yet"}
+        actions={<ProfileAddButton label="New request" onClick={() => openEditor("personal-details")} />}
+      />
+      {legacyRecords.length ? (
+        <ProfileRecordCollection title="Requests" view="list" records={legacyRecords} />
+      ) : (
+        <ProfileRecordEmpty
+          title="Requests"
+          message="Ask HR to correct your name, work email, phone or photo."
+          actionLabel="Request a change"
+          onAction={() => openEditor("personal-details")}
         />
-        {legacyRecords.length ? (
-          <ProfileRecordCollection title="Requests" view="list" records={legacyRecords} />
-        ) : (
-          <ProfileRecordEmpty
-            title="Requests"
-            message="Ask HR to correct your name, work email, phone or photo."
-            actionLabel="Request a change"
-            onAction={() => openEditor("personal-details")}
-          />
-        )}
-      </section>
-      <section className="min-w-0">
-        <ProfileSectionHeader
-          title="Record change history"
-          description="Every add, edit and delete of your records. Cancel a pending request or ask HR to roll back a change."
-          actions={
-            <Link href="/dashboard/me/requests/profile-changes" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
-              Full history
-            </Link>
-          }
-        />
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <MyProfileRecordHistory token={token} refreshKey={historyKey} onChanged={handleChanged} />
-        </div>
-      </section>
-      <p className="text-xs text-muted-foreground">
-        Leave and attendance corrections are tracked in{" "}
-        <Link href="/dashboard/me/leave/requests" className="font-medium text-primary hover:underline">My leave</Link>
-        {" "}({pendingLeaveCount} pending) and{" "}
-        <Link href="/dashboard/me/requests/timeline" className="font-medium text-primary hover:underline">My request history</Link>
-        {" "}({pendingCorrectionsCount} corrections).
-      </p>
-    </SelfServiceStack>
+      )}
+    </section>
   )
 
-  const content: Record<SelfProfileTab, () => React.ReactNode> = {
-    overview: renderOverview,
-    personal: renderPersonal,
-    employment: renderEmployment,
-    qualifications: renderQualifications,
-    financial: renderFinancial,
-    documents: () => <MyDocumentsSection token={token} onCountChange={setDocumentCount} />,
-    requests: renderRequests,
+  const renderRecordHistory = () => (
+    <section className="min-w-0">
+      <ProfileSectionHeader
+        title="Record change history"
+        description="Every add, edit and delete of your records. Cancel a pending request or ask HR to roll back a change."
+        actions={
+          <Link href="/dashboard/me/requests/profile-changes" className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
+            Full history
+          </Link>
+        }
+      />
+      <div className="overflow-hidden rounded-lg border border-border bg-background">
+        <MyProfileRecordHistory token={token} refreshKey={historyKey} onChanged={handleChanged} />
+      </div>
+    </section>
+  )
+
+  const renderRequestLinks = () => (
+    <p className="text-xs text-muted-foreground">
+      Leave and attendance corrections are tracked in{" "}
+      <Link href="/dashboard/me/leave/requests" className="font-medium text-primary hover:underline">My leave</Link>
+      {" "}({pendingLeaveCount} pending) and{" "}
+      <Link href="/dashboard/me/requests/timeline" className="font-medium text-primary hover:underline">My request history</Link>
+      {" "}({pendingCorrectionsCount} corrections).
+    </p>
+  )
+
+  const content: Record<SelfProfileSection, () => React.ReactNode> = {
+    "personal-details": renderPersonalDetails,
+    contacts: () => <RecordSection config={CONTACTS} {...sectionProps} />,
+    addresses: () => <RecordSection config={ADDRESSES} {...sectionProps} />,
+    "family-contacts": () => <FamilyContactsSection token={token} initialFilter={getContactFilter(requestedSection)} onChanged={handleChanged}
+      fallback={!familyRequirements ? <RecordSection config={RELATIVES} {...sectionProps} /> : undefined} />,
+    identifications: () => <RecordSection config={IDENTIFICATIONS} {...sectionProps} />,
+    "employment-details": renderEmploymentDetails,
+    departments: renderDepartments,
+    positions: renderPositions,
+    "work-schedule": renderWorkSchedule,
+    "academic-qualifications": () => <RecordSection config={ACADEMIC} {...sectionProps} />,
+    "professional-qualifications": () => <RecordSection config={PROFESSIONAL} {...sectionProps} />,
+    "experience-details": () => <RecordSection config={EXPERIENCE} {...sectionProps} />,
+    "bank-accounts": () => <RecordSection config={BANK_ACCOUNTS} {...sectionProps} />,
+    "tax-and-social-security": () => <RecordSection config={TAX_IDS} {...sectionProps} />,
+    "profile-requests": renderProfileRequests,
+    "record-change-history": renderRecordHistory,
+  }
+
+  const sectionTabs = activeTab === "overview" || activeTab === "documents" ? [] : SELF_PROFILE_SECTIONS[activeTab]
+  const sectionKey = normalizeSelfProfileSection(requestedSection)
+  const activeSection = sectionTabs.find((section) => section.id === sectionKey) ?? sectionTabs[0]
+  const groupLabel = tabs.find((tab) => tab.id === activeTab)?.label
+  const sectionCounts: Partial<Record<SelfProfileSection, number>> = {
+    contacts: recordsFor(employee, CONTACTS).length,
+    addresses: recordsFor(employee, ADDRESSES).length,
+    "family-contacts": recordsFor(employee, RELATIVES).length,
+    identifications: recordsFor(employee, IDENTIFICATIONS).length,
+    departments: departments.length,
+    positions: positions.length,
+    "academic-qualifications": recordsFor(employee, ACADEMIC).length,
+    "professional-qualifications": recordsFor(employee, PROFESSIONAL).length,
+    "experience-details": recordsFor(employee, EXPERIENCE).length,
+    "bank-accounts": recordsFor(employee, BANK_ACCOUNTS).length,
+    "tax-and-social-security": recordsFor(employee, TAX_IDS).length,
+    "profile-requests": legacyRecords.length,
   }
 
   return (
@@ -990,8 +1046,24 @@ export function SelfProfileWorkspace({
         }
       />
       <PageShellTabs tabs={tabs} active={activeTab} onChange={onTabChange} ariaLabel="Profile sections" idPrefix="self-profile" />
-      <PageShellBody idPrefix="self-profile" tabId={activeTab}>
-        {content[activeTab]()}
+      <PageShellBody idPrefix="self-profile" tabId={activeTab} flush={Boolean(activeSection)}>
+        {activeSection ? (
+          <>
+            <ProfileSectionTabs
+              tabs={sectionTabs.map((section) => ({ ...section, count: sectionCounts[section.id], missing: missing.some((item) => item.key === section.id) }))}
+              active={activeSection.id}
+              onChange={(section) => onTabChange(activeTab, section)}
+              ariaLabel={`${groupLabel} records`}
+              idPrefix="self-profile-records"
+            />
+            <PageShellBody idPrefix="self-profile-records" tabId={activeSection.id}>
+              {content[activeSection.id]()}
+              {activeTab === "requests" ? <div className="mt-4">{renderRequestLinks()}</div> : null}
+            </PageShellBody>
+          </>
+        ) : activeTab === "documents" ? (
+          <MyDocumentsSection token={token} onCountChange={setDocumentCount} />
+        ) : renderOverview()}
       </PageShellBody>
       <ProfileSidePanel
         open={viewing !== null}

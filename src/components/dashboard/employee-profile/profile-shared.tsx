@@ -815,6 +815,7 @@ export function sectionTitleToApiSection(title: string): EmployeeProfileSection 
 }
 
 export function sectionTitleToRouteKey(title: string) {
+  if (title === "Family & Contacts") return "family-contacts"
   return title.toLowerCase().replaceAll(" ", "_")
 }
 
@@ -833,7 +834,12 @@ export function routeKeyToSectionTitle(routeKey: string | null | undefined) {
       contacts: "Contacts",
       documents: "Documents",
       addresses: "Addresses",
-      relatives: "Relatives",
+      relatives: "Family & Contacts",
+      "family-contacts": "Family & Contacts",
+      next_of_kin: "Family & Contacts",
+      "next-of-kin": "Family & Contacts",
+      emergency_contacts: "Family & Contacts",
+      "emergency-contacts": "Family & Contacts",
       identifications: "Identifications",
       bank_accounts: "Bank Accounts",
       departments: "Departments",

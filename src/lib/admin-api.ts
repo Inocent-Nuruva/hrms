@@ -17305,6 +17305,10 @@ export async function downloadEmployeeDocument(
   );
 }
 
+export async function downloadMyEmployeeProfileDocument(token: string, documentId: number) {
+  return downloadAdminBlob(`/api/employees/me/documents/${documentId}/download`, token, `family-contact-document-${documentId}`);
+}
+
 // ---------------------------------------------------------------------------
 // Scheduled Reporting
 // ---------------------------------------------------------------------------

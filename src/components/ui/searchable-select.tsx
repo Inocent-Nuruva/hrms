@@ -13,6 +13,7 @@ export function SearchableSelect({
   disabled,
   onSearch,
   className,
+  inlineList = false,
 }: {
   ariaLabel: string;
   value: string;
@@ -22,8 +23,10 @@ export function SearchableSelect({
   disabled?: boolean;
   onSearch?: (query: string) => void;
   className?: string;
+  inlineList?: boolean;
 }) {
   const [query, setQuery] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value && value);
   const search = query?.trim().toLocaleLowerCase() ?? "";
   const matches = options.filter((option) => option.label.toLocaleLowerCase().includes(search));
@@ -34,24 +37,30 @@ export function SearchableSelect({
       className={`!w-full !min-w-0 ${className ?? ""}`}
       disabled={disabled}
       inlinePopup
+      open={inlineList ? open : undefined}
       placeholder={placeholder ?? `Search ${ariaLabel.toLocaleLowerCase()}`}
       value={query ?? selected?.label ?? ""}
       selectedOptions={selected ? [selected.value] : []}
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => {
         setQuery(event.currentTarget.value);
+        if (inlineList) setOpen(true);
         onSearch?.(event.currentTarget.value);
         if (value) onChange("");
       }}
       onOpenChange={(_, data) => {
+        if (inlineList) setOpen(data.open);
         if (!data.open) setQuery(null);
       }}
       onOptionSelect={(_, data) => {
         setQuery(null);
+        if (inlineList) setOpen(false);
         onSearch?.("");
         onChange(data.optionValue ?? "");
       }}
-      listbox={{ className: "max-h-60 overflow-y-auto" }}
+      listbox={{ className: inlineList
+        ? "max-h-40 overflow-y-auto !static !inset-auto !w-full !transform-none [grid-column:1/-1]"
+        : "max-h-60 overflow-y-auto" }}
     >
       {matches.map((option) => (
         <Option

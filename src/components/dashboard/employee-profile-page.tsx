@@ -19,8 +19,8 @@ import {
   HatGraduation20Regular,
   LockClosed20Regular,
   Person20Regular,
+  PersonMoney20Regular,
   SearchSparkle20Regular as SearchIcon,
-  Warning16Regular,
 } from "@fluentui/react-icons"
 import {
   AlertDialog,
@@ -119,6 +119,9 @@ import {
 } from "@/components/dashboard/employee-profile/profile-shared"
 import { Section } from "@/components/dashboard/employee-profile/profile-record-section"
 import { ProfileCompletenessBar, ProfileGroupCard } from "@/components/dashboard/employee-profile/profile-record-views"
+import { FamilyContactsSection } from "@/components/dashboard/employee-profile/family-contacts-section"
+import { ProfileSectionTabs } from "@/components/dashboard/employee-profile/profile-section-tabs"
+import { getContactFilter, type ContactRequirements } from "@/lib/family-contacts"
 import { PAGE_SHELL_WIDTH, PageShell } from "@/components/dashboard/page-shell"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
 import { EmployeeLettersSection } from "@/components/dashboard/letters/employee-letters-section"
@@ -153,7 +156,7 @@ const PROFILE_SECTION_DEFS: Array<{
   { title: "Contracts", tabLabel: "Contracts", keys: [] },
   { title: "Leave", tabLabel: "Leave", keys: [], hideCount: true },
   { title: "Addresses", tabLabel: "Addresses", keys: ["addresses", "address_details", "addressDetails"] },
-  { title: "Relatives", tabLabel: "Relatives", keys: ["relatives", "next_of_kin", "nextOfKin"] },
+  { title: "Family & Contacts", tabLabel: "Family & Contacts", keys: ["relatives", "next_of_kin", "nextOfKin"] },
   { title: "Identifications", tabLabel: "IDs", keys: ["identifications", "identification_documents", "identificationDocuments"] },
   { title: "Bank Accounts", tabLabel: "Banks", keys: ["bank_accounts", "bankAccounts"] },
   { title: "Departments", tabLabel: "Depts", keys: ["departments", "department_assignments", "departmentAssignments"] },
@@ -199,7 +202,7 @@ function resolveProfileSectionItems(employee: AdminRecord, def: (typeof PROFILE_
     : []
 }
 
-type ProfileGroupKey = "overview" | "personal" | "employment" | "leave" | "documents" | "skills" | "account"
+type ProfileGroupKey = "overview" | "personal" | "employment" | "payroll" | "leave" | "documents" | "skills" | "account"
 
 const PROFILE_GROUPS: Array<{
   key: Exclude<ProfileGroupKey, "overview">
@@ -213,7 +216,7 @@ const PROFILE_GROUPS: Array<{
     label: "Personal",
     description: "Contacts, addresses, family and bank details",
     icon: Person20Regular,
-    sections: ["Contacts", "Addresses", "Relatives", "Identifications", "Bank Accounts"],
+    sections: ["Contacts", "Addresses", "Family & Contacts", "Identifications", "Bank Accounts"],
   },
   {
     key: "employment",
@@ -256,7 +259,6 @@ const PROFILE_GROUPS: Array<{
 const EXPECTED_PROFILE_SECTIONS = new Set([
   "Contacts",
   "Addresses",
-  "Relatives",
   "Identifications",
   "Bank Accounts",
   "Departments",
@@ -283,27 +285,36 @@ function ProfileSectionsTabs({
   requestedRouteKey?: string | null
   header?: React.ReactNode
 }) {
+  const actor = useDashboardActor()
+  const canViewPayroll = actor.ready && Boolean(employeeId) && [
+    "employee_salary:read", "payroll:profiles-read", "payroll:profiles", "payroll:activate",
+  ].some((permission) => canPerformPermission(actor.permissionLabels, permission))
+  const canViewFamily = canPerformPermission(actor.permissionLabels, "employee_family_contacts:read")
+  const familyRequirements = employee.family_contact_requirements as ContactRequirements | undefined
   const sections = React.useMemo(
     () =>
-      PROFILE_SECTION_DEFS.map((def) => {
+      PROFILE_SECTION_DEFS.filter((def) => def.title !== "Family & Contacts" || canViewFamily).map((def) => {
         const items = resolveProfileSectionItems(employee, def)
+        const family = def.title === "Family & Contacts"
+        const expected = family ? Boolean(familyRequirements?.include_in_profile_completion) : EXPECTED_PROFILE_SECTIONS.has(def.title)
         return {
           title: def.title,
           tabLabel: def.tabLabel,
           routeKey: sectionTitleToRouteKey(def.title),
           items,
           count: items.length,
+          expected,
+          missing: expected && (family ? !familyRequirements?.complete : items.length === 0),
           hideCount: Boolean(def.hideCount) || (def.keys.length === 0 && !def.special),
         }
       }),
-    [employee]
+    [employee, canViewFamily, familyRequirements]
   )
   const sectionByTitle = React.useMemo(
     () => new Map(sections.map((section) => [section.title, section])),
     [sections]
   )
 
-  const actor = useDashboardActor()
   const canManageContracts = canPerformPermission(actor.permissionLabels, "employment_contracts:manage")
   const fullName = `${String(employee.first_name ?? "")} ${String(employee.last_name ?? "")}`.trim()
 
@@ -324,8 +335,19 @@ function ProfileSectionsTabs({
     }
   }, [requestedTitle])
 
+  React.useEffect(() => {
+    if (!canViewPayroll) return
+    const openPayroll = () => {
+      if (["#payroll-compensation", "#salary-payroll"].includes(window.location.hash))
+        setActiveGroup("payroll")
+    }
+    openPayroll()
+    window.addEventListener("hashchange", openPayroll)
+    return () => window.removeEventListener("hashchange", openPayroll)
+  }, [canViewPayroll])
+
   const motionPreset = useDashboardMotion()
-  const groupOrder: ProfileGroupKey[] = ["overview", ...PROFILE_GROUPS.map((group) => group.key)]
+  const groupOrder: ProfileGroupKey[] = ["overview", "payroll", ...PROFILE_GROUPS.map((group) => group.key)]
   const [slideDirection, setSlideDirection] = React.useState(1)
 
   const selectGroup = React.useCallback(
@@ -346,7 +368,7 @@ function ProfileSectionsTabs({
           .map((title) => sectionByTitle.get(title))
           .filter((section): section is NonNullable<typeof section> => Boolean(section))
         const missing = groupSections.filter(
-          (section) => EXPECTED_PROFILE_SECTIONS.has(section.title) && section.count === 0
+          (section) => section.missing
         )
         const records = groupSections.reduce((total, section) => total + (section.hideCount ? 0 : section.count), 0)
         return { group, sections: groupSections, missing, records }
@@ -354,13 +376,20 @@ function ProfileSectionsTabs({
     [sectionByTitle]
   )
   const totalExpected = groupSummaries.reduce(
-    (total, summary) => total + summary.sections.filter((section) => EXPECTED_PROFILE_SECTIONS.has(section.title)).length,
+    (total, summary) => total + summary.sections.filter((section) => section.expected).length,
     0
   )
   const totalMissing = groupSummaries.reduce((total, summary) => total + summary.missing.length, 0)
   const completeness = totalExpected ? Math.round(((totalExpected - totalMissing) / totalExpected) * 100) : 100
 
   const currentGroup = PROFILE_GROUPS.find((group) => group.key === activeGroup) ?? null
+  const payrollSelected = activeGroup === "payroll" && canViewPayroll
+  const selectedGroup = activeGroup === "payroll" && !canViewPayroll ? "overview" : activeGroup
+  const profileTabs = [
+    { key: "overview" as const, label: "Overview", missing: 0, icon: Grid20Regular as React.ComponentType<{ className?: string }> },
+    ...groupSummaries.map(({ group, missing }) => ({ key: group.key, label: group.label, missing: missing.length, icon: group.icon })),
+  ]
+  if (canViewPayroll) profileTabs.splice(3, 0, { key: "payroll", label: "Salary & Payroll", missing: 0, icon: PersonMoney20Regular })
   const currentSections = currentGroup
     ? currentGroup.sections
         .map((title) => sectionByTitle.get(title))
@@ -372,6 +401,8 @@ function ProfileSectionsTabs({
 
   const renderSection = (section: NonNullable<typeof active>) => {
     switch (section.title) {
+      case "Family & Contacts":
+        return employeeId ? <FamilyContactsSection key={employeeId} employeeId={employeeId} token={readStoredToken()} initialFilter={getContactFilter(requestedRouteKey)} onChanged={onMutated} /> : null
       case "Departments":
         return (
           <DepartmentAssignmentsSection
@@ -431,7 +462,7 @@ function ProfileSectionsTabs({
             employeeId={employeeId}
             onMutated={onMutated}
             requestedRouteKey={requestedRouteKey}
-            expected={EXPECTED_PROFILE_SECTIONS.has(section.title)}
+            expected={section.expected}
           />
         )
     }
@@ -470,15 +501,12 @@ function ProfileSectionsTabs({
             id="employee-profile-group"
             ariaLabel="Profile section"
             className="w-full"
-            value={activeGroup}
+            value={selectedGroup}
             onChange={(value) => selectGroup(value as ProfileGroupKey)}
-            options={[
-              { value: "overview", label: "Overview" },
-              ...groupSummaries.map(({ group, missing }) => ({
-                value: group.key,
-                label: `${group.label}${missing.length ? ` (${missing.length} missing)` : ""}`,
-              })),
-            ]}
+            options={profileTabs.map(({ key, label, missing }) => ({
+              value: key,
+              label: `${label}${missing ? ` (${missing} missing)` : ""}`,
+            }))}
           />
         </div>
         <div
@@ -486,8 +514,8 @@ function ProfileSectionsTabs({
           role="tablist"
           aria-label="Employee profile sections"
         >
-          {[{ key: "overview" as const, label: "Overview", missing: 0, icon: Grid20Regular as React.ComponentType<{ className?: string }> }, ...groupSummaries.map(({ group, missing }) => ({ key: group.key, label: group.label, missing: missing.length, icon: group.icon }))].map((tab) => {
-            const isActive = tab.key === activeGroup
+          {profileTabs.map((tab) => {
+            const isActive = tab.key === selectedGroup
             return (
               <button
                 key={tab.key}
@@ -511,46 +539,25 @@ function ProfileSectionsTabs({
         </div>
       </div>
 
-      {currentSections.length > 1 ? (
-        <div className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3 [scrollbar-width:none] sm:px-6" role="tablist" aria-label={`${currentGroup?.label} records`}>
-          {currentSections.map((section) => {
-            const isActive = section.title === active?.title
-            const isMissing = EXPECTED_PROFILE_SECTIONS.has(section.title) && section.count === 0
-            return (
-              <button
-                key={section.routeKey}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTitles((current) => ({ ...current, [activeGroup]: section.title }))}
-                title={isMissing ? "Needs attention: no records yet" : undefined}
-                className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors",
-                  isActive
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : isMissing
-                      ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {isMissing ? (
-                  <Warning16Regular
-                    className={cn("size-3.5 shrink-0", isActive ? "text-primary-foreground" : "text-amber-600 dark:text-amber-300")}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                {section.title}
-                {isMissing ? <span className="sr-only"> (needs attention)</span> : null}
-                {section.hideCount ? null : (
-                  <span className={cn("tabular-nums", isActive ? "text-primary-foreground/80" : "opacity-80")}>{section.count}</span>
-                )}
-              </button>
-            )
-          })}
-        </div>
+      {active && currentSections.length > 1 ? (
+        <ProfileSectionTabs
+          tabs={currentSections.map((section) => ({ id: section.routeKey, label: section.title, count: section.hideCount ? undefined : section.count, missing: section.missing }))}
+          active={active.routeKey}
+          onChange={(id) => {
+            const section = currentSections.find((item) => item.routeKey === id)
+            if (section) setActiveTitles((current) => ({ ...current, [activeGroup]: section.title }))
+          }}
+          ariaLabel={`${currentGroup?.label} records`}
+          idPrefix="employee-profile-records"
+        />
       ) : null}
 
-      <div className="relative overflow-hidden px-4 py-5 sm:px-6 sm:py-6">
+      <div
+        className="relative overflow-hidden px-4 py-5 sm:px-6 sm:py-6"
+        role={active && currentSections.length > 1 ? "tabpanel" : undefined}
+        id={active && currentSections.length > 1 ? "employee-profile-records-panel" : undefined}
+        aria-labelledby={active && currentSections.length > 1 ? `employee-profile-records-tab-${active.routeKey}` : undefined}
+      >
         <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
           <motion.div
             key={active ? `${activeGroup}:${active.routeKey}` : activeGroup}
@@ -560,7 +567,14 @@ function ProfileSectionsTabs({
             exit={motionPreset.reduce ? { opacity: 1, x: 0 } : { opacity: 0, x: slideDirection * -32 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           >
-            {activeGroup === "overview" || !active ? overview : renderSection(active)}
+            {payrollSelected && employeeId ? (
+              <EmployeePayrollPanel key={employeeId} employeeId={employeeId}
+                employeeName={fullName || employeeDisplayNameFromLinkedUser(employee)}
+                bankAccounts={canPerformPermission(actor.permissionLabels, "employees:update") ? (
+                  <Section title="Bank Accounts" items={sectionByTitle.get("Bank Accounts")?.items ?? []}
+                    employeeId={employeeId} onMutated={onMutated} />
+                ) : undefined} />
+            ) : selectedGroup === "overview" || !active ? overview : renderSection(active)}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -2636,10 +2650,10 @@ export function EmployeeProfilePage({
     [requestedMissingItem]
   )
   const requestedRouteKey = React.useMemo(
-    () => (requestedSectionTitle ? sectionTitleToRouteKey(requestedSectionTitle) : null),
-    [requestedSectionTitle]
+    () => (requestedSectionTitle === "Family & Contacts" ? requestedMissingItem : requestedSectionTitle ? sectionTitleToRouteKey(requestedSectionTitle) : null),
+    [requestedMissingItem, requestedSectionTitle]
   )
-  const fetchEmployee = React.useCallback(async () => {
+  const fetchEmployee = React.useCallback(async (background = false) => {
       const token = readStoredToken()
       if (!token) {
         setError("Authentication required. Please log in again.")
@@ -2647,7 +2661,7 @@ export function EmployeeProfilePage({
         return
       }
 
-      setLoading(true)
+      if (!background) setLoading(true)
       setError(null)
       try {
         const decodedNo = decodeURIComponent(employeeNo)
@@ -2699,7 +2713,7 @@ export function EmployeeProfilePage({
       } catch (errorObject) {
         setError(errorObject instanceof Error ? errorObject.message : "Failed to load employee profile.")
       } finally {
-        setLoading(false)
+        if (!background) setLoading(false)
       }
     }, [employeeNo])
 
@@ -2911,18 +2925,12 @@ export function EmployeeProfilePage({
         }
       />
 
-      {readNumber(employee.id) ? <div id="payroll-compensation"><EmployeePayrollPanel
-        key={Number(employee.id)}
-        employeeId={Number(employee.id)}
-        employeeName={employeeDisplayNameFromLinkedUser(employee)}
-      /></div> : null}
-
       {(() => {
           return (
             <ProfileSectionsTabs
               employee={employee}
               employeeId={readNumber(employee.id)}
-              onMutated={fetchEmployee}
+              onMutated={() => fetchEmployee(true)}
               requestedRouteKey={requestedRouteKey}
             />
           )

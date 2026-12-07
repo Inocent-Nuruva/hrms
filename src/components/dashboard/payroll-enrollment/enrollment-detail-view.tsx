@@ -1,5 +1,7 @@
 "use client"
 
+import { AppDrawer } from "@/components/ui/app-drawer"
+
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -132,7 +134,12 @@ async function loadReferences(token: string): Promise<ReferenceData> {
  * statutory memberships, approvals and the phase 3 validation. DRAFT and
  * REJECTED enrollments are edited in place by users with `payroll:profiles`.
  */
-export function EnrollmentDetailView({ enrollmentId, listUrl = ENROLLMENT_LIST_URL }: { enrollmentId: string; listUrl?: string }) {
+export function EnrollmentDetailView({ enrollmentId, listUrl = ENROLLMENT_LIST_URL, onClose, onChanged }: {
+  enrollmentId: string
+  listUrl?: string
+  onClose?: () => void
+  onChanged?: () => void
+}) {
   const router = useRouter()
   const permissions = useEnrollmentPermissions()
   const id = Number(enrollmentId)
@@ -144,6 +151,16 @@ export function EnrollmentDetailView({ enrollmentId, listUrl = ENROLLMENT_LIST_U
   const detail = query.data
   const [step, setStep] = React.useState<WizardStep | null>(null)
   const [preview, setPreview] = React.useState<{ id: number; version: number; result: EnrollmentPreviewResult } | null>(null)
+
+  if (onClose && (!detail || !validId)) {
+    return (
+      <AppDrawer open title="Payroll enrollment" size="lg" onOpenChange={(open) => { if (!open) onClose() }}>
+        {permissions.ready && !query.loading ? (
+          <ProfileErrorState message={query.error ?? "This enrollment could not be loaded."} onRetry={() => void query.reload()} />
+        ) : <ProfileLoadingState label="Loading enrollment…" />}
+      </AppDrawer>
+    )
+  }
 
   if (!validId) {
     return (
@@ -199,12 +216,17 @@ export function EnrollmentDetailView({ enrollmentId, listUrl = ENROLLMENT_LIST_U
       detail={detail}
       permissions={permissions}
       reload={query.reload}
-      setDetail={(next) => query.setData(next)}
+      setDetail={(next) => {
+        query.setData(next)
+        onChanged?.()
+      }}
       step={step ?? (isEditableStatus(detail.status) ? "employee" : "approval")}
       onStepChange={setStep}
       preview={preview?.id === detail.id && preview.version === detail.version ? preview.result : null}
       setPreview={(next, version) => setPreview({ id: detail.id, version, result: next })}
       listUrl={listUrl}
+      onClose={onClose}
+      onChanged={onChanged}
     />
   )
 }
@@ -335,6 +357,8 @@ function EnrollmentWorkspace({
   preview,
   setPreview,
   listUrl,
+  onClose,
+  onChanged,
 }: {
   detail: EnrollmentDetail
   permissions: EnrollmentPermissions
@@ -345,6 +369,8 @@ function EnrollmentWorkspace({
   preview: EnrollmentPreviewResult | null
   setPreview: (preview: EnrollmentPreviewResult, version: number) => void
   listUrl: string
+  onClose?: () => void
+  onChanged?: () => void
 }) {
   const router = useRouter()
   const { busy, run } = useEnrollmentAction(reload)
@@ -415,7 +441,8 @@ function EnrollmentWorkspace({
     const body: UpdateEnrollmentInput = {
       expected_version: detail.version,
       effective_from: form.effectiveFrom,
-      salary_structure_code: form.salaryStructureCode.trim() || undefined,
+      salary_structure_code: options?.compensationOptions.find((item) =>
+        String(item.id) === form.compensationVersionId)?.salaryStructureCode ?? (form.salaryStructureCode.trim() || undefined),
       ...(form.compensationVersionId !== NO_VALUE ? { compensation_version_id: Number(form.compensationVersionId) } : {}),
       grade_code: form.gradeCode === NO_VALUE ? null : form.gradeCode.trim() || null,
       payment_method: form.paymentMethod,
@@ -559,7 +586,10 @@ function EnrollmentWorkspace({
     const deleted = await run("delete", (token) => payrollEnrollmentApi.remove(token, detail.id), {
       success: "Draft enrollment deleted",
     })
-    if (deleted) router.push(listUrl)
+    if (!deleted) return
+    onChanged?.()
+    if (onClose) onClose()
+    else router.push(listUrl)
   }
 
   async function onApprove() {
@@ -617,9 +647,9 @@ function EnrollmentWorkspace({
 
   const actions = (
     <div className="flex flex-wrap gap-2">
-      <Button appearance="secondary" icon={<ArrowLeft20Regular />} onClick={() => void goBack()} disabled={isBusy}>
+      {!onClose ? <Button appearance="secondary" icon={<ArrowLeft20Regular />} onClick={() => void goBack()} disabled={isBusy}>
         Enrollments
-      </Button>
+      </Button> : null}
       {editable && status === "DRAFT" ? (
         <Button appearance="secondary" icon={<Delete20Regular />} disabled={isBusy} onClick={() => void onDelete()}>
           {busy === "delete" ? "Deleting…" : "Delete"}
@@ -761,31 +791,10 @@ function EnrollmentWorkspace({
     }
   }
 
-  return (
-    <PageShell>
-      <PageShellHeader
-        icon={PersonMoney20Regular}
-        title={detail.employee.fullName}
-        titleAddon={
-          <span className="inline-flex flex-wrap items-center gap-1">
-            <EnrollmentStatusTag status={status} />
-            <OnHoldTag record={detail} />
-          </span>
-        }
-        description={`Payroll enrollment #${detail.id}${employeeSubtitle(detail.employee) ? ` · ${employeeSubtitle(detail.employee)}` : ""}`}
-        stats={[
-          { label: "Base salary", value: baseSalaryText(detail.salary.baseSalary ?? detail.baseSalary, detail.currency) },
-          { label: "Effective from", value: formatDate(detail.effectiveFrom) },
-          ...(status === "PENDING_APPROVAL" && detail.currentLevelName
-            ? [{ label: "Waiting at", value: detail.currentLevelName, tone: "warning" as const }]
-            : []),
-        ]}
-        actions={actions}
-      />
-      <PageShellBody>
-        <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
+  const body = (
+        <div className={cn("grid gap-6", !onClose && "md:grid-cols-[15rem_minmax(0,1fr)]")}>
           <nav aria-label="Enrollment steps" className="h-fit rounded-lg border border-border bg-card p-2">
-            <ol className="grid grid-cols-2 gap-1 md:grid-cols-1">
+            <ol className={cn("grid grid-cols-2 gap-1", !onClose && "md:grid-cols-1")}>
               {WIZARD_STEPS.map(([key, label], index) => (
                 <li key={key}>
                   <button type="button" aria-current={step === key ? "step" : undefined} disabled={isBusy}
@@ -816,7 +825,47 @@ function EnrollmentWorkspace({
             </p>
           </div>
         </div>
-      </PageShellBody>
+  )
+
+  if (onClose) return (
+    <AppDrawer
+      open
+      size="lg"
+      title="Payroll enrollment"
+      description={detail.employee.fullName}
+      icon={<PersonMoney20Regular />}
+      headerAside={<EnrollmentStatusTag status={status} />}
+      footer={actions}
+      busy={isBusy}
+      dirty={editable && dirty}
+      onOpenChange={(open) => { if (!open) onClose() }}
+    >
+      {body}
+    </AppDrawer>
+  )
+
+  return (
+    <PageShell>
+      <PageShellHeader
+        icon={PersonMoney20Regular}
+        title={detail.employee.fullName}
+        titleAddon={
+          <span className="inline-flex flex-wrap items-center gap-1">
+            <EnrollmentStatusTag status={status} />
+            <OnHoldTag record={detail} />
+          </span>
+        }
+        description={`Payroll enrollment #${detail.id}${employeeSubtitle(detail.employee) ? ` · ${employeeSubtitle(detail.employee)}` : ""}`}
+        stats={[
+          { label: "Base salary", value: baseSalaryText(detail.salary.baseSalary ?? detail.baseSalary, detail.currency) },
+          { label: "Effective from", value: formatDate(detail.effectiveFrom) },
+          ...(status === "PENDING_APPROVAL" && detail.currentLevelName
+            ? [{ label: "Waiting at", value: detail.currentLevelName, tone: "warning" as const }]
+            : []),
+        ]}
+        actions={actions}
+      />
+      <PageShellBody>{body}</PageShellBody>
     </PageShell>
   )
 }
@@ -1075,10 +1124,14 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
           onChange={(value) => {
             set("compensationVersionId", value)
             const salary = options?.compensationOptions.find((row) => String(row.id) === value)
-            if (salary?.salaryStructureCode && (!form.salaryStructureCode || form.salaryStructureCode === selectedSalary?.salaryStructureCode))
+            if (salary?.salaryStructureCode)
               chooseStructure(salary.salaryStructureCode)
           }} />
-        {structures === null ? (
+        {selectedSalary?.salaryStructureCode ? (
+          <FormField label="Salary structure">
+            <Input value={selectedSalary.salaryStructureCode} readOnly />
+          </FormField>
+        ) : structures === null ? (
           <FormField label="Salary structure code" required>
             <Input
               value={form.salaryStructureCode}

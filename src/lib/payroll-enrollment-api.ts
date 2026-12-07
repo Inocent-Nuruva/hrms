@@ -52,6 +52,7 @@ export type EnrollmentSummary = {
   employee: EnrollmentEmployee
   calendarId: Id
   calendarName: string
+  calendarFrequency?: string | null
   salaryStructureCode: string
   baseSalary: Decimal | null
   currency: string
@@ -324,6 +325,8 @@ export const payrollEnrollmentApi = {
   candidates: (token: string, search = "") => get<EnrollmentCandidate[]>(token, `/candidates${queryString({ search })}`),
   myApprovals: (token: string) => get<EnrollmentSummary[]>(token, "/approvals/mine"),
   forEmployee: (token: string, employeeId: Id) => get<EnrollmentSummary | null>(token, `/employee/${employeeId}`),
+  employeeWorkspace: (token: string, employeeId: Id) =>
+    get<{ active: EnrollmentSummary | null; pending: EnrollmentSummary | null; ended: EnrollmentSummary | null }>(token, `/employee/${employeeId}/workspace`),
   employeeOptions: (token: string, employeeId: Id, effectiveFrom: IsoDate) =>
     get<EnrollmentEmployeeOptions>(token, `/employee/${employeeId}/options${queryString({ effective_from: effectiveFrom })}`),
   get: (token: string, id: Id) => get<EnrollmentDetail>(token, `/${id}`),
@@ -331,7 +334,8 @@ export const payrollEnrollmentApi = {
   bulk: (token: string, body: BulkEnrollmentInput) => send<BulkEnrollmentResult>(token, "POST", "/bulk", body),
   update: (token: string, id: Id, body: UpdateEnrollmentInput) => send<EnrollmentDetail>(token, "PUT", `/${id}`, body),
   remove: (token: string, id: Id) => send<{ deleted: true }>(token, "DELETE", `/${id}`),
-  preview: (token: string, id: Id) => send<EnrollmentPreviewResult>(token, "POST", `/${id}/preview`, {}),
+  preview: (token: string, id: Id, asOf?: string) =>
+    send<EnrollmentPreviewResult>(token, "POST", `/${id}/preview${queryString({ as_of: asOf })}`, {}),
   submit: (token: string, id: Id, expectedVersion?: number) =>
     send<EnrollmentDetail>(token, "POST", `/${id}/submit`, versionBody(expectedVersion)),
   withdraw: (token: string, id: Id, expectedVersion?: number) =>

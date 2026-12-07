@@ -1,5 +1,7 @@
 "use client"
 
+import { MY_FAMILY_CONTACTS_URL, type ContactRequirements } from "@/lib/family-contacts"
+
 import { IconBadge } from "@/components/ui/icon-badge"
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { useDashboardHeroBackground } from "@/hooks/use-dashboard-hero-background"
@@ -287,7 +289,7 @@ type LeaveBalanceSummary = {
 const REQUIRED_ONBOARDING_ITEMS: Array<{ key: string; label: string; description: string; icon: React.ReactNode; optional?: boolean }> = [
   { key: "contacts", label: "Contacts", description: "Add phone, email and primary contact info", icon: <Users className="h-5 w-5" /> },
   { key: "addresses", label: "Addresses", description: "Your home and work addresses", icon: <MapPin className="h-5 w-5" /> },
-  { key: "relatives", label: "Relatives", description: "Emergency contacts and family members", icon: <User className="h-5 w-5" /> },
+  { key: "relatives", label: "Family & Contacts", description: "Next of kin, emergency contacts and relatives", icon: <User className="h-5 w-5" /> },
   { key: "identifications", label: "Identifications", description: "ID, passport and official documents", icon: <CreditCard className="h-5 w-5" /> },
   { key: "bank_accounts", label: "Bank Accounts", description: "Salary and payment account details", icon: <Landmark className="h-5 w-5" /> },
   { key: "departments", label: "Departments", description: "Your assigned department information", icon: <Building2 className="h-5 w-5" /> },
@@ -388,6 +390,7 @@ function mergeEmployeeSectionRecords(
 ) {
   if (!extra) return base
   const next = { ...base }
+  if (extra.family_contact_requirements) next.family_contact_requirements = extra.family_contact_requirements
   for (const aliases of Object.values(PROFILE_SECTION_ALIASES)) {
     for (const alias of aliases) {
       const extraValue = extra[alias]
@@ -2594,9 +2597,10 @@ export function EmployeeDashboardView({
             {[
               { href: attendanceHref, title: "My attendance", icon: <Clock20Regular /> },
               { href: leaveRequestHref, title: "Request leave", icon: <CalendarClock20Regular /> },
+              { href: MY_FAMILY_CONTACTS_URL, title: "Family & Contacts", icon: <Users /> },
             ].filter((action) =>
               actor.ready &&
-              canSeeDashboardPage(action.href, actor.permissionLabels, actor.accessMode)
+              canSeeDashboardPage(action.href.split("?")[0], actor.permissionLabels, actor.accessMode)
             ).map((action, index) => (
               <motion.div
                 key={action.href}
@@ -3146,7 +3150,9 @@ export function EmployeeHomeDashboard() {
             (item) =>
               EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key) &&
               !item.optional &&
-              !employeeSectionHasItems(mergedEmployee, item.key),
+              (item.key === "relatives" && mergedEmployee?.family_contact_requirements
+                ? Boolean((mergedEmployee.family_contact_requirements as ContactRequirements).include_in_profile_completion && !(mergedEmployee.family_contact_requirements as ContactRequirements).complete)
+                : !employeeSectionHasItems(mergedEmployee, item.key)),
           )
           if (hasPendingProfileItems && !sessionStorage.getItem(dismissedKey)) {
             setShowOnboardingDialog(true)
@@ -3381,8 +3387,11 @@ export function EmployeeHomeDashboard() {
     return null
   }
 
-  const unfilledItems = REQUIRED_ONBOARDING_ITEMS.filter((item) => {
+  const familyRequirements = (dashboardData.employee as Record<string, unknown>).family_contact_requirements as ContactRequirements | undefined
+  const profileItems = REQUIRED_ONBOARDING_ITEMS.filter((item) => item.key !== "relatives" || !familyRequirements || familyRequirements.include_in_profile_completion)
+  const unfilledItems = profileItems.filter((item) => {
     if (!EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key)) return false
+    if (item.key === "relatives" && familyRequirements) return !familyRequirements.complete
     const emp = dashboardData.employee as Record<string, unknown>
     return !employeeSectionHasItems(emp, item.key) &&
       !completedOnboardingItems.includes(item.key) &&
@@ -3391,7 +3400,7 @@ export function EmployeeHomeDashboard() {
   // Only required sections block completion; optional ones can be skipped.
   const pendingItems = unfilledItems.filter((item) => !item.optional)
   const optionalUnfilledItems = unfilledItems.filter((item) => item.optional)
-  const ownedProfileItemCount = REQUIRED_ONBOARDING_ITEMS.filter((item) =>
+  const ownedProfileItemCount = profileItems.filter((item) =>
     EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key) && !item.optional,
   ).length
   const completedProfileItemCount = Math.max(
@@ -3449,6 +3458,10 @@ export function EmployeeHomeDashboard() {
   }
 
   const startFilling = (key: string) => {
+    if (key === "relatives") {
+      window.location.assign(MY_FAMILY_CONTACTS_URL)
+      return
+    }
     if (unavailableOptionalItems.includes(key)) {
       const nextUnavailable = unavailableOptionalItems.filter((item) => item !== key)
       setUnavailableOptionalItems(nextUnavailable)
