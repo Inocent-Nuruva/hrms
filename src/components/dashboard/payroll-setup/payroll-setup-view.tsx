@@ -167,6 +167,17 @@ export function PayrollSetupView() {
             </div>
           </ProfileInfoCard>
         ) : null}
+        {active !== "overview" && status?.steps.find((item) => item.key === active) ? (() => {
+          const current = status.steps.find((item) => item.key === active)!
+          return current.issues.length || current.warnings.length ? (
+            <ProfileInfoCard title="Setup requirements">
+              <div className="space-y-2 text-sm">
+                {current.issues.length ? <div><p className="font-medium text-rose-700">Required before proceeding</p><ul className="list-disc pl-5">{current.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div> : null}
+                {current.warnings.length ? <div><p className="font-medium text-amber-800">Warnings</p><ul className="list-disc pl-5">{current.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
+              </div>
+            </ProfileInfoCard>
+          ) : null
+        })() : null}
         {statusQuery.error && active === "overview" ? (
           <ProfileErrorState message={statusQuery.error} onRetry={() => void statusQuery.reload()} />
         ) : (

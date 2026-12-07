@@ -178,6 +178,20 @@ export function OverviewStep({
           examples: verify the rates with the relevant authority and approve them before production use.
         </ProfileNotice>
       )}
+      {steps.filter((step) => step.issues.length || step.warnings.length).length ? (
+        <section aria-label="Payroll setup requirements" className="space-y-3 rounded-lg border p-4">
+          <h2 className="text-sm font-semibold">What needs attention</h2>
+          {steps.filter((step) => step.issues.length || step.warnings.length).map((step) => (
+            <div key={step.key} className="border-t pt-3 first:border-t-0">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-medium">{step.title}</h3>
+                <RecordActionButton label="Open" ariaLabel={`Open ${step.title}`} icon={<ChevronRight16Regular aria-hidden="true" />} onClick={() => openStep(step.key)} />
+              </div>
+              <StepMessages issues={step.issues} warnings={step.warnings} />
+            </div>
+          ))}
+        </section>
+      ) : null}
       <section className="min-w-0">
         <ProfileSectionHeader
           title={CHECKLIST_TITLE}
