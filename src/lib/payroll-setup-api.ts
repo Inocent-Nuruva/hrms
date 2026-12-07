@@ -760,6 +760,7 @@ export const payrollSetupApi = {
   createScheme: (token: string, body: CreateStatutorySchemeInput) => send<StatutoryScheme>(token, "POST", "/statutory/schemes", body),
   updateScheme: (token: string, id: Id, body: UpdateStatutorySchemeInput) =>
     send<StatutoryScheme>(token, "PATCH", `/statutory/schemes/${id}`, body),
+  deleteScheme: (token: string, id: Id) => send<unknown>(token, "DELETE", `/statutory/schemes/${id}`),
   createVersion: (token: string, schemeId: Id, body: SaveStatutoryVersionInput) =>
     send<StatutorySchemeVersion>(token, "POST", `/statutory/schemes/${schemeId}/versions`, body),
   updateVersion: (token: string, id: Id, body: SaveStatutoryVersionInput) =>

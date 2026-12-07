@@ -539,6 +539,17 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
     if (result) await changed()
   }
 
+  async function deleteScheme(scheme: StatutoryScheme) {
+    const ok = await fluentConfirm(`Delete ${scheme.code} and all its versions? This cannot be undone.`, {
+      title: "Delete statutory scheme", confirmLabel: "Delete",
+    })
+    if (!ok) return
+    const result = await run(`delete-scheme-${scheme.id}`, (token) => payrollSetupApi.deleteScheme(token, scheme.id), {
+      success: `${scheme.code} deleted`, failure: "The scheme could not be deleted",
+    })
+    if (result) { setSelectedId(null); await changed() }
+  }
+
   async function rejectVersion(scheme: StatutoryScheme, version: StatutorySchemeVersion) {
     const reason = await fluentPrompt(`Why is version ${version.versionNumber} of ${scheme.code} being rejected? The preparer sees this reason.`, "", {
       title: "Reject version",
@@ -699,6 +710,7 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
         onSubmitVersion={(scheme, version) => void submitVersion(scheme, version)}
         onWithdrawVersion={(scheme, version) => void withdrawVersion(scheme, version)}
         onDeleteVersion={(scheme, version) => void deleteVersion(scheme, version)}
+        onDeleteScheme={(scheme) => void deleteScheme(scheme)}
         onApproveVersion={(scheme, version) => setApproving({ scheme, version })}
         onRejectVersion={(scheme, version) => void rejectVersion(scheme, version)}
         onTest={(scheme, version) => setPreview({ open: true, draft: version ? { scheme, version } : null })}
@@ -774,6 +786,7 @@ function SchemeDrawer({
   onSubmitVersion,
   onWithdrawVersion,
   onDeleteVersion,
+  onDeleteScheme,
   onApproveVersion,
   onRejectVersion,
   onTest,
@@ -789,6 +802,7 @@ function SchemeDrawer({
   onSubmitVersion: VersionHandler
   onWithdrawVersion: VersionHandler
   onDeleteVersion: VersionHandler
+  onDeleteScheme: (scheme: StatutoryScheme) => void
   onApproveVersion: VersionHandler
   onRejectVersion: VersionHandler
   onTest: (scheme: StatutoryScheme, version: StatutorySchemeVersion | null) => void
@@ -836,6 +850,11 @@ function SchemeDrawer({
       busy={busy === `active-${scheme.id}`}
       footer={
         <>
+          {canWrite ? (
+            <Button variant="outline" icon={<Delete20Regular />} disabled={busy !== null} onClick={() => onDeleteScheme(scheme)}>
+              Delete scheme
+            </Button>
+          ) : null}
           <Button variant="outline" icon={<Calculator20Regular />} onClick={() => onTest(scheme, null)}>
             Test calculation
           </Button>
@@ -1098,7 +1117,7 @@ function VersionCard({
               Test this version
             </Button>
           ) : null}
-          {permissions.canWrite && (editable || version.status === "PENDING_APPROVAL") ? (
+          {permissions.canWrite ? (
             <Button
               size="small"
               variant="ghost"
