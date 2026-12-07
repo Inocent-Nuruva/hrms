@@ -327,6 +327,8 @@ export const payrollEnrollmentApi = {
   forEmployee: (token: string, employeeId: Id) => get<EnrollmentSummary | null>(token, `/employee/${employeeId}`),
   employeeWorkspace: (token: string, employeeId: Id) =>
     get<{ active: EnrollmentSummary | null; pending: EnrollmentSummary | null; ended: EnrollmentSummary | null }>(token, `/employee/${employeeId}/workspace`),
+  employeeHistory: (token: string, employeeId: Id, page: number) =>
+    get<{ entries: EnrollmentSummary[]; pageSize: number; total: number }>(token, `/employee/${employeeId}/history${queryString({ page })}`),
   employeeOptions: (token: string, employeeId: Id, effectiveFrom: IsoDate) =>
     get<EnrollmentEmployeeOptions>(token, `/employee/${employeeId}/options${queryString({ effective_from: effectiveFrom })}`),
   get: (token: string, id: Id) => get<EnrollmentDetail>(token, `/${id}`),

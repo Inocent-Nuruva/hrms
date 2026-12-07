@@ -9,6 +9,8 @@ export type PeriodInput = {
   reference: string | null
   status: "DRAFT" | "APPROVED" | "CANCELLED"
   requestedBy: number
+  approvedBy?: number | null
+  createdAt?: string
   version: number
 }
 
@@ -16,7 +18,7 @@ export type PeriodInputWorkspace = {
   inputs: PeriodInput[]
   periods: { id: number; name: string; cutoffDate: string }[]
   sourcePeriods: { id: number; name: string }[]
-  components: { code: string; name: string }[]
+  components: { code: string; name: string; category?: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION" }[]
 }
 
 export type PayrollRun = {
@@ -44,6 +46,10 @@ export const payrollRunApi = {
   transition: (token: string, periodId: number, action: "calculate" | "approve" | "lock" | "close", version: number) =>
     adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version } }),
   inputs: (token: string, employeeId: number) => adminRequest<PeriodInputWorkspace>(inputPath(employeeId), { token }),
+  inputHistory: (token: string, employeeId: number, page: number) =>
+    adminRequest<{ total: number; pageSize: number; entries: (PeriodInput & { periodName: string; componentName: string; updatedAt: string })[] }>(
+      `${inputPath(employeeId)}/history?page=${page}`, { token },
+    ),
   addInput: (token: string, employeeId: number, body: {
     period_id: number; component_code: string; amount: string; reason: string; source_period_id?: number; reference?: string
   }) => adminRequest<PeriodInput>(inputPath(employeeId), { token, method: "POST", body }),

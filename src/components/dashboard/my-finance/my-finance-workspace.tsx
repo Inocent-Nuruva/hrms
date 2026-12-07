@@ -36,6 +36,7 @@ const categories: Record<SalaryCategory, string> = {
   ARREARS: "Arrears",
   ADJUSTMENT: "Adjustments",
   OTHER_EARNING: "Other earnings",
+  NON_CASH_BENEFIT: "Benefits in kind",
   PAYE: "PAYE",
   PENSION: "Pension",
   HEALTH_INSURANCE: "Health insurance",
@@ -122,8 +123,14 @@ function MonthlyFinance({ token, view }: { token: string; view: MonthlyFinanceVi
         </ProfileNotice>
       )}
       {view === "earnings" ? (
-        <SalaryLines title="Earnings for this period" lines={salary.lines.filter((line) => FINANCE_EARNING_CATEGORIES.has(line.category))}
-          currency={salary.currency} empty="There are no itemized earnings for this period." />
+        <>
+          <SalaryLines title="Earnings for this period" lines={salary.lines.filter((line) => FINANCE_EARNING_CATEGORIES.has(line.category))}
+            currency={salary.currency} empty="There are no itemized earnings for this period." />
+          {salary.lines.some((line) => line.category === "NON_CASH_BENEFIT") ? (
+            <SalaryLines title="Benefits in kind" lines={salary.lines.filter((line) => line.category === "NON_CASH_BENEFIT")}
+              currency={salary.currency} empty="There are no itemized benefits for this period." />
+          ) : null}
+        </>
       ) : (
         <>
           <SalaryLines title="Employee deductions" lines={salary.lines.filter((line) => deductions.includes(line.category))}

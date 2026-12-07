@@ -288,6 +288,8 @@ function ProfileSectionsTabs({
   const actor = useDashboardActor()
   const canViewPayroll = actor.ready && Boolean(employeeId) && [
     "employee_salary:read", "payroll:profiles-read", "payroll:profiles", "payroll:activate",
+    "payroll:inputs-read", "payroll:inputs", "payroll:inputs-approve", "employee_finance:accounts-read",
+    "overtime_requests:hr-review",
   ].some((permission) => canPerformPermission(actor.permissionLabels, permission))
   const canViewFamily = canPerformPermission(actor.permissionLabels, "employee_family_contacts:read")
   const familyRequirements = employee.family_contact_requirements as ContactRequirements | undefined
@@ -570,6 +572,9 @@ function ProfileSectionsTabs({
             {payrollSelected && employeeId ? (
               <EmployeePayrollPanel key={employeeId} employeeId={employeeId}
                 employeeName={fullName || employeeDisplayNameFromLinkedUser(employee)}
+                documents={(sectionByTitle.get("Documents")?.items ?? []).flatMap((document) =>
+                  "id" in document && Number(document.id) > 0 ? [{ id: Number(document.id),
+                    name: String(document.title || document.original_file_name || `Document #${document.id}`) }] : [])}
                 bankAccounts={canPerformPermission(actor.permissionLabels, "employees:update") ? (
                   <Section title="Bank Accounts" items={sectionByTitle.get("Bank Accounts")?.items ?? []}
                     employeeId={employeeId} onMutated={onMutated} />

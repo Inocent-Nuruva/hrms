@@ -20,7 +20,7 @@ const CATEGORY_LABELS: Record<FinanceSalaryLineCategory, string> = {
   BASIC: "Basic salary", ALLOWANCE: "Allowances", BONUS: "Bonuses and incentives", OVERTIME: "Overtime", ARREARS: "Arrears",
   ADJUSTMENT: "Adjustments", OTHER_EARNING: "Other earnings", PAYE: "PAYE", PENSION: "Pension", HEALTH_INSURANCE: "Health insurance",
   OTHER_STATUTORY: "Other statutory deductions", LOAN: "Loan deductions", SALARY_ADVANCE: "Salary advance deductions",
-  OTHER_DEDUCTION: "Other deductions", EMPLOYER_CONTRIBUTION: "Employer contributions",
+  OTHER_DEDUCTION: "Other deductions", EMPLOYER_CONTRIBUTION: "Employer contributions", NON_CASH_BENEFIT: "Benefits in kind",
 }
 
 function currentPayrollMonth() {

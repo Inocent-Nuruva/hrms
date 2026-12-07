@@ -11,7 +11,7 @@ const PaymentStatus = z.enum(["PAID", "PENDING", "FAILED"])
 const LineCategory = z.enum([
   "BASIC", "ALLOWANCE", "BONUS", "OVERTIME", "ARREARS", "ADJUSTMENT", "OTHER_EARNING",
   "PAYE", "PENSION", "HEALTH_INSURANCE", "OTHER_STATUTORY", "LOAN", "SALARY_ADVANCE", "OTHER_DEDUCTION",
-  "EMPLOYER_CONTRIBUTION",
+  "EMPLOYER_CONTRIBUTION", "NON_CASH_BENEFIT",
 ])
 const SalaryLine = z.object({ category: LineCategory, code: z.string(), label: z.string(), amount: Money })
 const Payslip = z.object({

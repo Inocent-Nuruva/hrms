@@ -262,7 +262,10 @@ function PayslipDrawer({ token, row, close }: {
             ]} />
           </ProfileInfoCard>
           <PayslipLines title="Earnings" currency={details.currency} lines={details.lines.filter((line) => FINANCE_EARNING_CATEGORIES.has(line.category))} />
-          <PayslipLines title="Deductions" currency={details.currency} lines={details.lines.filter((line) => !FINANCE_EARNING_CATEGORIES.has(line.category) && line.category !== "EMPLOYER_CONTRIBUTION")} />
+          <PayslipLines title="Deductions" currency={details.currency} lines={details.lines.filter((line) => !FINANCE_EARNING_CATEGORIES.has(line.category) && line.category !== "EMPLOYER_CONTRIBUTION" && line.category !== "NON_CASH_BENEFIT")} />
+          {details.lines.some((line) => line.category === "NON_CASH_BENEFIT") ? (
+            <PayslipLines title="Benefits in kind" currency={details.currency} lines={details.lines.filter((line) => line.category === "NON_CASH_BENEFIT")} />
+          ) : null}
           <PayslipLines title="Employer contributions" currency={details.currency} lines={details.lines.filter((line) => line.category === "EMPLOYER_CONTRIBUTION")} />
         </div> : null}
     </AppDrawer>

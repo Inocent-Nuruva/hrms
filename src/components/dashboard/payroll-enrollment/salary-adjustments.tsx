@@ -43,8 +43,8 @@ function salaryChange(row: AdminRecord) {
   return (Array.isArray(row.changes) ? row.changes : []).map(record).find((item) => item.field === "BASE_SALARY")
 }
 
-export function SalaryAdjustments({ employeeId, current, onChanged }: {
-  employeeId: number; current: SalaryVersion | null; onChanged: () => void
+export function SalaryAdjustments({ employeeId, current, openRequest = 0, onChanged }: {
+  employeeId: number; current: SalaryVersion | null; openRequest?: number; onChanged: () => void
 }) {
   const actor = useDashboardActor()
   const has = (permission: string) => canPerformPermission(actor.permissionLabels, permission)
@@ -59,6 +59,9 @@ export function SalaryAdjustments({ employeeId, current, onChanged }: {
   )
   const [selected, setSelected] = React.useState<number | null>(null)
   const [creating, setCreating] = React.useState(false)
+  React.useEffect(() => {
+    if (openRequest) setCreating(true)
+  }, [openRequest])
   const changed = () => { void rows.reload(); onChanged() }
   return (
     <ProfileInfoCard title="Salary Adjustments" actions={canRead && canCreate && current ? (
@@ -112,7 +115,7 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
   const [overrides, setOverrides] = React.useState<SalaryOverridesState | null>(null)
   const [grade, setGrade] = React.useState(text(proposed.grade_id))
   const [position, setPosition] = React.useState(text(proposed.position_id))
-  const [simulated, setSimulated] = React.useState<{ signature: string; gross: string; net: string; currency: string } | null>(null)
+  const [simulated, setSimulated] = React.useState<{ signature: string; gross: string; deductions: string; net: string; currency: string } | null>(null)
   const structures = useSetupData((token) => payrollSetupApi.listStructures(token, "all"))
   const jobs = useSetupData((token) => listPositions(token, { page: 1, limit: 200 }), type === "PROMOTION" || type === "DEMOTION")
   const grades = useSetupData((token) => listEmployeeGrades(token), type !== "SALARY_REVISION")
@@ -136,7 +139,8 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
   const simulate = async () => {
     if (!valid) return
     const result = await run("preview", (token) => employeeSalaryApi.preview(token, employeeId, payload))
-    if (result?.breakdown) setSimulated({ signature, gross: result.breakdown.gross_pay, net: result.breakdown.net_pay, currency: result.currency })
+    if (result?.breakdown) setSimulated({ signature, gross: result.breakdown.gross_pay,
+      deductions: result.breakdown.total_deductions, net: result.breakdown.net_pay, currency: result.currency })
   }
 
   const save = async () => {
@@ -199,7 +203,7 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
           structures={structures.data ?? []} initialOverrides={initialOverrides} onChange={setOverrides} />
         <div className="space-y-2 sm:col-span-2">
           <PayComparison previous={current.baseSalary} proposed={amount} currency={money} />
-          {preview ? <p className="text-sm">Structure gross {formatMoney(preview.gross, money)} · Structure net estimate {formatMoney(preview.net, money)}</p> : null}
+          {preview ? <p className="text-sm">Estimated gross {formatMoney(preview.gross, money)} · Deductions {formatMoney(preview.deductions, money)} · Estimated net {formatMoney(preview.net, money)}</p> : null}
         </div>
       </div>
     </AppDrawer>

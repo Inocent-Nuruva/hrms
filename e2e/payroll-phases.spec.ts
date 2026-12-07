@@ -90,6 +90,13 @@ function detail(status: EnrollmentDetail["status"], canApprove = false): Enrollm
 }
 
 async function mockPayroll(page: Page, grants: string[], current: () => EnrollmentDetail, submit?: (version: number) => void) {
+  // Keep the dev connection available for hydration while the test owns navigation.
+  await page.routeWebSocket(/\/_next\/hmr(?:\?|$)/, (route) => {
+    route.connectToServer().onMessage((message) => {
+      if (typeof message === "string" && /"type"\s*:\s*"(reloadPage|serverComponentChanges|staticParamsChanged|addedPage|removedPage|middlewareChanges|restart)"/.test(message)) return
+      route.send(message)
+    })
+  })
   const actor = await installDashboardFixture(page, "company", grants)
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -554,12 +561,13 @@ test("activation shows a future approval as scheduled", async ({ page }) => {
 })
 
 test("the salary and payroll tab starts enrollment without leaving the employee profile", async ({ page }) => {
-  await mockPayroll(page, ["employees:read", "employee_salary:read", "payroll:profiles", "payroll:config-read"], () => detail("DRAFT"))
+  await mockPayroll(page, ["employees:read", "employee_salary:read", "payroll:profiles", "payroll:config-read", "payroll:inputs"], () => detail("DRAFT"))
   const profile = {
     id: employee.id, employee_no: employee.employeeNumber, first_name: "John",
     last_name: "Mwakalinga", employment_status: "active", hire_date: effectiveFrom,
   }
   let selectedEmployeeId: number | undefined
+  let submittedBenefit: Record<string, unknown> | undefined
   await page.route("**/api/**", (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -567,6 +575,17 @@ test("the salary and payroll tab starts enrollment without leaving the employee 
     if (path === "/api/employees/125") return route.fulfill({ json: profile })
     if (path === "/api/payroll/enrollments/employee/125/workspace")
       return route.fulfill({ json: { active: null, pending: null, ended: null } })
+    if (path === "/api/payroll/employees/125/components") {
+      if (request.method() === "POST") {
+        submittedBenefit = request.postDataJSON() as Record<string, unknown>
+        return route.fulfill({ status: 201, json: { id: 42 } })
+      }
+      return route.fulfill({ json: { drafts: [], current: [], latest: [], history: [], previous: [], total: 0, pageSize: 20,
+        components: [{ code: "MEDICAL", name: "Medical insurance", category: "EMPLOYER_CONTRIBUTION", sections: ["BENEFIT"], percentage: false }],
+        today: effectiveFrom } })
+    }
+    if (path === "/api/payroll/runs/employees/125/inputs")
+      return route.fulfill({ json: { periods: [], sourcePeriods: [], inputs: [], components: [] } })
     if (path === "/api/payroll/employees/125/salary")
       return route.fulfill({ json: {
         as_of: effectiveFrom, compensation: null, pending_compensation: null,
@@ -582,8 +601,20 @@ test("the salary and payroll tab starts enrollment without leaving the employee 
   await page.goto("/dashboard/employees/profile/AICL%2F125", { waitUntil: "domcontentloaded" })
   await page.getByRole("tab", { name: "Salary & Payroll", exact: true }).click({ timeout: 60_000 })
   for (const section of ["Salary Overview", "Salary Structure", "Earnings & Allowances", "Deductions & Contributions",
-    "Payroll Enrollment", "Salary Adjustments", "Salary History"])
+    "Employee Benefits", "Loans & Salary Advances", "Payroll Enrollment", "Salary Adjustments", "Salary & Payroll History"])
     await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Add benefit" }).click()
+  const benefit = page.getByRole("dialog", { name: "Add benefit" })
+  await benefit.getByRole("combobox", { name: "Payroll component" }).click()
+  await page.getByRole("option", { name: "Medical insurance" }).click()
+  await benefit.getByRole("textbox", { name: "Monthly amount" }).fill("75000")
+  await benefit.getByRole("textbox", { name: "Authorization reference" }).fill("BEN-17")
+  await benefit.getByRole("textbox", { name: "Eligibility and reason" }).fill("Approved medical cover")
+  await benefit.getByRole("button", { name: "Send for review" }).click()
+  await expect(benefit).toBeHidden()
+  expect(submittedBenefit).toMatchObject({
+    component_code: "MEDICAL", section: "BENEFIT", amount: "75000", reference: "BEN-17", effective_from: effectiveFrom,
+  })
   await expect(page.getByText("Not enrolled in payroll.")).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: "Enroll employee", exact: true }).click()
   await page.getByRole("button", { name: "Create and open enrollment" }).click()
