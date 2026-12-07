@@ -85,6 +85,7 @@ test("employee contact form uses the HR-style dialog with a type select", async 
   await page.goto("/dashboard/me/profile", { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("tablist", { name: "Profile sections" })).toBeVisible({ timeout: 120000 })
   await page.getByRole("tab", { name: "Personal", exact: true }).click()
+  await page.getByRole("tablist", { name: "Personal records" }).getByRole("tab", { name: /^Contacts\b/ }).click()
   await page.getByRole("button", { name: "Add contact", exact: true }).click()
 
   const dialog = page.getByRole("dialog").last()
