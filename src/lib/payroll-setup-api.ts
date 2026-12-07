@@ -524,6 +524,7 @@ export type SalaryStructureSummary = SalaryStructure & {
 }
 
 export type SalaryStructureDetail = SalaryStructure & {
+  can_approve: boolean
   lines: SalaryStructureLine[]
   versions: Array<{
     id: Id

@@ -59,7 +59,6 @@ import {
   hasErrors,
   humanize,
   isDecimal,
-  preparedByMe,
   todayIso,
   useSetupAction,
   useSetupData,
@@ -136,9 +135,9 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
   const pending = all.filter((row) => row.status === "PENDING_APPROVAL").length
 
   const { reload } = query
-  const refresh = React.useCallback(() => {
-    void reload()
+  const refresh = React.useCallback(async () => {
     onChanged()
+    await reload()
   }, [reload, onChanged])
 
   const columns: SetupColumn<SalaryStructureSummary>[] = [
@@ -253,7 +252,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
           onClose={() => setEditor(null)}
           onSaved={(id) => {
             setEditor(null)
-            refresh()
+            void refresh()
             setDetailId(id)
           }}
         />
@@ -294,18 +293,25 @@ function StructureDetailDrawer({
   onClose: () => void
   onOpenVersion: (id: number) => void
   onEdit: (detail: SalaryStructureDetail) => void
-  onMutated: () => void
+  onMutated: () => Promise<void>
 }) {
   const query = useSetupData((token) => payrollSetupApi.getStructure(token, id))
   const { busy, run } = useSetupAction()
+  const [confirmingApproval, setConfirmingApproval] = React.useState(false)
   const detail = query.data
   const status = detail?.status
 
+  async function refreshViews() {
+    await Promise.all([query.reload(), onMutated()])
+  }
+
   async function act<T>(key: string, action: (token: string) => Promise<T>, success: string) {
-    const result = await run(key, action, { success })
+    const result = await run(key, async (token) => {
+      const updated = await action(token)
+      await refreshViews()
+      return updated
+    }, { success })
     if (result === undefined) return undefined
-    onMutated()
-    await query.reload()
     return result
   }
 
@@ -315,16 +321,18 @@ function StructureDetailDrawer({
       `Submit ${detail.code} version ${detail.versionNumber} for approval? It cannot be edited while it waits for a decision.`,
       { title: "Submit structure", confirmLabel: "Submit" },
     )
-    if (!ok) return
-    const result = await run("submit", (token) => payrollSetupApi.submitStructure(token, detail.id))
+    if (!ok) { await refreshViews(); return }
+    const result = await run("submit", async (token) => {
+      const updated = await payrollSetupApi.submitStructure(token, detail.id)
+      await refreshViews()
+      return updated
+    })
     if (!result) return
     toast.success(
       result.status === "ACTIVE"
         ? "Structure activated — this company does not require structure approval."
         : "Structure submitted for approval",
     )
-    onMutated()
-    await query.reload()
   }
 
   async function withdraw() {
@@ -334,15 +342,13 @@ function StructureDetailDrawer({
       { title: "Withdraw structure", confirmLabel: "Withdraw" },
     )
     if (ok) await act("withdraw", (token) => payrollSetupApi.withdrawStructure(token, detail.id), "Structure returned to draft")
+    else await refreshViews()
   }
 
   async function approve() {
     if (!detail) return
-    const ok = await fluentConfirm(
-      `Approve ${detail.code} version ${detail.versionNumber}? It becomes active from ${formatDate(detail.effectiveFrom)} and any earlier active version ends the day before.`,
-      { title: "Approve structure", confirmLabel: "Approve" },
-    )
-    if (ok) await act("approve", (token) => payrollSetupApi.approveStructure(token, detail.id), "Structure approved")
+    const result = await act("approve", (token) => payrollSetupApi.approveStructure(token, detail.id), "Structure approved")
+    if (result !== undefined) setConfirmingApproval(false)
   }
 
   async function reject() {
@@ -351,7 +357,7 @@ function StructureDetailDrawer({
       [{ name: "reason", label: "Reason for rejection", type: "textarea", required: true, hint: "The preparer sees this reason." }],
       { title: "Reject structure", confirmLabel: "Reject", message: `Reject ${detail.code} version ${detail.versionNumber}?` },
     )
-    if (!values?.reason) return
+    if (!values?.reason) { await refreshViews(); return }
     await act("reject", (token) => payrollSetupApi.rejectStructure(token, detail.id, values.reason), "Structure rejected")
   }
 
@@ -407,7 +413,7 @@ function StructureDetailDrawer({
       { success: "New draft version created" },
     )
     if (!created) return
-    onMutated()
+    void onMutated()
     onOpenVersion(created.id)
   }
 
@@ -417,17 +423,17 @@ function StructureDetailDrawer({
       `Delete ${detail.code} version ${detail.versionNumber}? This cannot be undone.`,
       { title: "Delete structure version", confirmLabel: "Delete" },
     )
-    if (!ok) return
+    if (!ok) { await refreshViews(); return }
     const deleted = await run(
       "delete",
       async (token) => {
         await payrollSetupApi.deleteStructure(token, detail.id)
+        await onMutated()
         return true
       },
       { success: "Structure version deleted" },
     )
     if (!deleted) return
-    onMutated()
     onClose()
   }
 
@@ -465,10 +471,18 @@ function StructureDetailDrawer({
           </Button>
         </>
       ) : null}
-      {detail && status === "PENDING_APPROVAL" && (permissions.canApproveStructures || (permissions.canWrite && preparedByMe(permissions.membershipId, detail))) ? (
+      {detail && status === "PENDING_APPROVAL" && detail.can_approve && !confirmingApproval ? (
+        <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => setConfirmingApproval(true)}>
+          Approve
+        </Button>
+      ) : null}
+      {detail && status === "PENDING_APPROVAL" && detail.can_approve && confirmingApproval ? (
+        <>
+          <Button appearance="secondary" disabled={isBusy} onClick={() => { setConfirmingApproval(false); void refreshViews() }}>Cancel approval</Button>
           <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => void approve()}>
-            {busy === "approve" ? "Approving…" : "Approve"}
+            {busy === "approve" ? "Approving…" : "Confirm approval"}
           </Button>
+        </>
       ) : null}
       {detail && permissions.canWrite && status === "ACTIVE" ? (
         <>
@@ -497,6 +511,14 @@ function StructureDetailDrawer({
       busy={isBusy}
       footer={footer}
     >
+      {confirmingApproval && detail && status === "PENDING_APPROVAL" ? (
+        <ProfileNotice tone="info">
+          Confirm approval of {detail.code} version {detail.versionNumber}. It becomes active from {formatDate(detail.effectiveFrom)}; any earlier active version ends the day before.
+        </ProfileNotice>
+      ) : null}
+      {query.error && detail ? (
+        <ProfileNotice tone="warning">The latest structure details could not be loaded. Close and reopen the structure to retry.</ProfileNotice>
+      ) : null}
       {query.loading && !detail ? (
         <ProfileLoadingState label="Loading salary structure…" />
       ) : query.error && !detail ? (
@@ -561,7 +583,7 @@ function StructureDetailBody({
       {detail.status === "PENDING_APPROVAL" ? (
         <ProfileNotice tone="info">
           Waiting for approval{detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}.
-          {!(permissions.canApproveStructures || (permissions.canWrite && preparedByMe(permissions.membershipId, detail)))
+          {!detail.can_approve
             ? " You do not have permission to approve salary structures."
             : ""}
         </ProfileNotice>
