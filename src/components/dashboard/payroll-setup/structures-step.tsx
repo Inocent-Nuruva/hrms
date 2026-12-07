@@ -59,6 +59,7 @@ import {
   hasErrors,
   humanize,
   isDecimal,
+  preparedByMe,
   todayIso,
   useSetupAction,
   useSetupData,
@@ -196,7 +197,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
               Employees can only be enrolled on an approved (active) structure. Submit a structure for approval to activate it.
             </ProfileNotice>
           ) : null}
-          {pending && permissions.canApproveStructures ? (
+          {pending && (permissions.canApproveStructures || permissions.canWrite) ? (
             <ProfileNotice tone="info">
               {pending} structure version{pending === 1 ? " is" : "s are"} waiting for approval. Open one to approve or reject it.
             </ProfileNotice>
@@ -462,10 +463,12 @@ function StructureDetailDrawer({
           <Button appearance="secondary" icon={<DismissCircle20Regular />} disabled={isBusy} onClick={() => void reject()}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
           </Button>
+        </>
+      ) : null}
+      {detail && status === "PENDING_APPROVAL" && (permissions.canApproveStructures || (permissions.canWrite && preparedByMe(permissions.membershipId, detail))) ? (
           <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => void approve()}>
             {busy === "approve" ? "Approving…" : "Approve"}
           </Button>
-        </>
       ) : null}
       {detail && permissions.canWrite && status === "ACTIVE" ? (
         <>
@@ -558,7 +561,7 @@ function StructureDetailBody({
       {detail.status === "PENDING_APPROVAL" ? (
         <ProfileNotice tone="info">
           Waiting for approval{detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}.
-          {!permissions.canApproveStructures
+          {!(permissions.canApproveStructures || (permissions.canWrite && preparedByMe(permissions.membershipId, detail)))
             ? " You do not have permission to approve salary structures."
             : ""}
         </ProfileNotice>
