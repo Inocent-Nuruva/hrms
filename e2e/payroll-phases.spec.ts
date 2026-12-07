@@ -645,6 +645,94 @@ test("the salary and payroll tab is hidden without payroll access", async ({ pag
   expect(salaryRequests).toEqual([])
 })
 
+test("salary adjustment drafts show the legacy structure issue and preview automatically on save", async ({ page }) => {
+  await mockPayroll(page, ["employees:read", "employee_salary:read", "employee_movements:read", "employee_movements:create"], () => detail("DRAFT"))
+  const profile = {
+    id: employee.id, employee_no: employee.employeeNumber, first_name: "John",
+    last_name: "Mwakalinga", employment_status: "active", hire_date: effectiveFrom,
+  }
+  const compensation = {
+    id: 32, status: "ACTIVE", baseSalary: "2000000.00", currency: "TZS", salaryStructureCode: "STD-MONTHLY",
+    effectiveFrom, effectiveTo: null, componentOverrides: null, approval: {},
+  }
+  const structure = {
+    id: 3, code: "STR003", name: "Senior Officer Salary Structure", status: "ACTIVE", currency: "TZS",
+    versionNumber: 1, effectiveFrom: "2026-01-01", effectiveTo: null, lines: [],
+  }
+  const conflict = "An active movement already exists for this employee on the effective date."
+  const previews: Record<string, unknown>[] = []
+  const writes: { method: string; body: Record<string, unknown> }[] = []
+  let draft: Record<string, unknown> | null = null
+
+  await page.route("**/api/**", (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
+    if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    if (path === "/api/payroll/employees/125/salary") return route.fulfill({ json: {
+      as_of: effectiveFrom, compensation, pending_compensation: null, scheduled_compensation: [],
+      salary_structure: null, breakdown: null, warnings: ["SALARY_STRUCTURE_NOT_EFFECTIVE"],
+      history: [], history_total: 0, history_page_size: 20,
+    } })
+    if (path === "/api/payroll/setup/salary-structures") return route.fulfill({ json: [structure] })
+    if (path === "/api/payroll/setup/salary-structures/3") return route.fulfill({ json: structure })
+    if (path === "/api/payroll/employees/125/salary/preview") {
+      previews.push(request.postDataJSON() as Record<string, unknown>)
+      return route.fulfill({ json: {
+        currency: "TZS", breakdown: { gross_pay: "3100000.00", total_deductions: "650000.00", net_pay: "2450000.00" },
+      } })
+    }
+    if ((path === "/api/employee-movements" && request.method() === "POST") ||
+      (path === "/api/employee-movements/48" && request.method() === "PATCH")) {
+      const body = request.postDataJSON() as { salary_revision: { base_salary: string }; effective_date: string; title: string; reason: string }
+      writes.push({ method: request.method(), body })
+      if (writes.length === 1) return route.fulfill({ status: 409, json: { message: conflict } })
+      draft = {
+        id: 48, title: body.title, reason: body.reason, movementType: "SALARY_REVISION", status: "DRAFT", effectiveDate: body.effective_date,
+        changes: [{ field: "BASE_SALARY", oldValue: { amount: compensation.baseSalary }, newValue: {
+          ...body.salary_revision, amount: body.salary_revision.base_salary,
+        } }],
+      }
+      return route.fulfill({ status: request.method() === "POST" ? 201 : 200, json: draft })
+    }
+    if (path === "/api/employee-movements/48" && draft) return route.fulfill({ json: draft })
+    if (path === "/api/employee-movements/48/salary-documents") return route.fulfill({ json: [] })
+    if (path === "/api/employee-movements") return route.fulfill({ json: { data: draft ? [draft] : [] } })
+    return route.fallback()
+  })
+
+  await page.goto("/dashboard/employees/profile/AICL%2F125", { waitUntil: "domcontentloaded" })
+  await page.getByRole("tab", { name: "Salary & Payroll", exact: true }).click({ timeout: 60_000 })
+  await page.getByRole("button", { name: "New adjustment" }).click()
+  const drawer = page.getByRole("dialog", { name: "New salary adjustment" })
+  await expect(drawer.getByText(/STD-MONTHLY has no approved version/)).toBeVisible()
+  await expect(drawer.getByRole("button", { name: "Save draft" })).toBeDisabled()
+  await drawer.getByRole("combobox", { name: "Salary structure" }).click()
+  await page.getByRole("option", { name: /STR003/ }).click()
+  await drawer.getByRole("textbox", { name: "Title" }).fill("Salary review")
+  await drawer.getByRole("textbox", { name: "Reason" }).fill("Annual adjustment")
+  await drawer.getByRole("textbox", { name: "Proposed basic salary" }).fill("2,200,000.00")
+  await drawer.getByRole("button", { name: "Save draft" }).click()
+  await expect(drawer.getByRole("alert")).toHaveText(conflict)
+  await expect(drawer.getByText(/Estimated net/)).toBeVisible()
+  expect(previews).toHaveLength(1)
+  expect(writes[0]?.body).toMatchObject({
+    employee_id: employee.id, salary_revision: { salary_structure_code: "STR003", base_salary: "2200000.00", currency: "TZS" },
+  })
+  await drawer.getByRole("button", { name: "Save draft" }).click()
+  const review = page.getByRole("dialog", { name: "Salary review" })
+  await expect(review.getByRole("button", { name: "Edit draft" })).toBeVisible()
+  expect(previews).toHaveLength(1)
+  await review.getByRole("button", { name: "Edit draft" }).click()
+  const edit = page.getByRole("dialog", { name: "Edit salary adjustment" })
+  await edit.getByRole("textbox", { name: "Proposed basic salary" }).fill("2300000")
+  await edit.getByRole("button", { name: "Save draft" }).click()
+  await expect(review.getByText(/2,300,000/)).toBeVisible()
+  expect(previews).toHaveLength(2)
+  expect(writes[2]).toMatchObject({ method: "PATCH", body: { salary_revision: { base_salary: "2300000" } } })
+  await expect(page).toHaveURL(/\/dashboard\/employees\/profile\/AICL%2F125$/)
+})
+
 async function installMyFinanceFixture(page: Page, employeeProfile?: Record<string, unknown>) {
   const grants = ["payroll:payslips-self", "employee_finance:applications-self"]
   if (employeeProfile) grants.push("employees:read")

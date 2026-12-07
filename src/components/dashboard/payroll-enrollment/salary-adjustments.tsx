@@ -116,56 +116,80 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
   const [grade, setGrade] = React.useState(text(proposed.grade_id))
   const [position, setPosition] = React.useState(text(proposed.position_id))
   const [simulated, setSimulated] = React.useState<{ signature: string; gross: string; deductions: string; net: string; currency: string } | null>(null)
+  const [actionError, setActionError] = React.useState<string | null>(null)
   const structures = useSetupData((token) => payrollSetupApi.listStructures(token, "all"))
   const jobs = useSetupData((token) => listPositions(token, { page: 1, limit: 200 }), type === "PROMOTION" || type === "DEMOTION")
   const grades = useSetupData((token) => listEmployeeGrades(token), type !== "SALARY_REVISION")
   const activeStructures = (structures.data ?? []).filter((item) => item.status === "ACTIVE" &&
     item.effectiveFrom <= effectiveFrom && (!item.effectiveTo || item.effectiveTo >= effectiveFrom))
   const selected = activeStructures.find((item) => item.code === structure)
+  const enteredAmount = amount.trim()
+  const basic = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(enteredAmount) ? enteredAmount.replaceAll(",", "") : enteredAmount
   const payload: SalaryProposal = {
-    salary_structure_code: structure,
-    base_salary: amount.trim(),
+    salary_structure_code: selected?.code ?? "",
+    base_salary: basic,
     effective_from: effectiveFrom,
     ...(overrides?.overrides !== null && overrides?.overrides !== undefined
       ? { component_overrides: overrides.overrides } : {}),
   }
   const signature = JSON.stringify(payload)
   const preview = simulated?.signature === signature ? simulated : null
-  const valid = selected && Number(amount) > 0 && Boolean(effectiveFrom) &&
-    (!effectiveTo || (type === "SALARY_REVISION" && effectiveTo >= effectiveFrom)) && !overrides?.pending && !overrides?.error
-  const validTargets = type === "SALARY_REVISION" || (type === "GRADE_CHANGE" ? !!grade : !!grade || !!position)
+  const dateIssue = !effectiveFrom ? "Enter an effective date."
+    : effectiveTo && effectiveTo < effectiveFrom ? "Choose a temporary end date on or after the effective date."
+    : null
+  const structureIssue = selected || !effectiveFrom || structures.loading || structures.error ? null
+    : activeStructures.length
+      ? structure ? `${structure} has no approved version effective on this date. Choose an approved structure.`
+        : "Choose an approved salary structure."
+      : "No approved salary structures are effective on this date."
+  const amountIssue = !/^\d{1,16}(\.\d{1,2})?$/.test(basic) || Number(basic) <= 0
+    ? "Enter a positive basic salary with up to two decimal places."
+    : null
+  const previewBlocked = !selected || Boolean(dateIssue || amountIssue || overrides?.pending || overrides?.error || structures.error)
+  const targetsIssue = type === "GRADE_CHANGE" && !grade ? "Choose the new employment grade."
+    : (type === "PROMOTION" || type === "DEMOTION") && !grade && !position ? "Choose a new position or employment grade."
+    : null
+  const draftIssue = targetsIssue ?? (!title.trim() || !reason.trim() ? "Enter a title and reason to save the draft." : null)
   const money = preview?.currency ?? selected?.currency ?? current.currency
 
+  const calculate = async (token: string) => {
+    const result = await employeeSalaryApi.preview(token, employeeId, payload)
+    const estimate = { signature, gross: result.breakdown.gross_pay, deductions: result.breakdown.total_deductions,
+      net: result.breakdown.net_pay, currency: result.currency }
+    setSimulated(estimate)
+    return estimate
+  }
   const simulate = async () => {
-    if (!valid) return
-    const result = await run("preview", (token) => employeeSalaryApi.preview(token, employeeId, payload))
-    if (result?.breakdown) setSimulated({ signature, gross: result.breakdown.gross_pay,
-      deductions: result.breakdown.total_deductions, net: result.breakdown.net_pay, currency: result.currency })
+    if (previewBlocked) return
+    setActionError(null)
+    await run("preview", calculate, { onError: setActionError, failure: "The salary preview could not be calculated." })
   }
 
   const save = async () => {
-    if (!valid || !validTargets || !preview || !reason.trim() || !title.trim()) return
-    const data: AdminRecord = {
-      employee_id: employeeId,
-      movement_type: type,
-      title: title.trim(),
-      reason: reason.trim(),
-      effective_date: effectiveFrom,
-      ...(grade ? { new_grade_id: Number(grade) } : {}),
-      ...(position && type !== "GRADE_CHANGE" ? { new_position_id: Number(position) } : {}),
-      metadata: { ...record(existing?.metadata), salary_adjustment: true },
-      salary_revision: {
-        salary_structure_code: structure,
-        base_salary: payload.base_salary,
-        currency: money,
-        justification: reason.trim(),
-        effective_to: effectiveTo || null,
-        ...(payload.component_overrides !== undefined ? { component_overrides: payload.component_overrides } : {}),
-      },
-    }
-    const result = await run("save", (token) => existing
-      ? updateEmployeeMovement(token, Number(existing.id), data)
-      : createEmployeeMovement(token, data), { success: "Salary adjustment draft saved" })
+    if (previewBlocked || draftIssue) return
+    setActionError(null)
+    const result = await run("save", async (token) => {
+      const estimate = preview ?? await calculate(token)
+      const data: AdminRecord = {
+        employee_id: employeeId,
+        movement_type: type,
+        title: title.trim(),
+        reason: reason.trim(),
+        effective_date: effectiveFrom,
+        ...(grade ? { new_grade_id: Number(grade) } : {}),
+        ...(position && type !== "GRADE_CHANGE" ? { new_position_id: Number(position) } : {}),
+        metadata: { ...record(existing?.metadata), salary_adjustment: true },
+        salary_revision: {
+          salary_structure_code: payload.salary_structure_code,
+          base_salary: payload.base_salary,
+          currency: estimate.currency,
+          justification: reason.trim(),
+          effective_to: effectiveTo || null,
+          ...(payload.component_overrides !== undefined ? { component_overrides: payload.component_overrides } : {}),
+        },
+      }
+      return existing ? updateEmployeeMovement(token, Number(existing.id), data) : createEmployeeMovement(token, data)
+    }, { success: "Salary adjustment draft saved", failure: "The salary adjustment draft could not be saved.", onError: setActionError })
     if (result) onSaved(Number(existing?.id ?? record(result).id))
   }
 
@@ -174,17 +198,25 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
       description="Prepare a change for Employee Movements approval."
       onOpenChange={(open) => { if (!open) onClose() }} busy={busy !== null}
       dirty={Boolean(title || reason || amount !== current.baseSalary)}
-      footer={<div className="flex flex-wrap gap-2">
-        <Button appearance="secondary" onClick={() => void simulate()} disabled={!valid || busy !== null}>{busy === "preview" ? "Calculating…" : "Preview salary"}</Button>
-        <Button appearance="primary" onClick={() => void save()} disabled={!valid || !validTargets || !preview || !title.trim() || !reason.trim() || busy !== null}>Save draft</Button>
+      footer={<div className="space-y-2">
+        {actionError ? <p role="alert" className="text-sm text-destructive">{actionError}</p> : null}
+        {!previewBlocked && draftIssue ? <p className="text-sm text-muted-foreground">{draftIssue}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <Button appearance="secondary" onClick={() => void simulate()} disabled={previewBlocked || busy !== null}>{busy === "preview" ? "Calculating…" : "Preview salary"}</Button>
+          <Button appearance="primary" onClick={() => void save()} disabled={previewBlocked || Boolean(draftIssue) || busy !== null}>
+            {busy === "save" ? "Saving…" : "Save draft"}
+          </Button>
+        </div>
       </div>}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <fieldset disabled={busy !== null} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <FormField label="Adjustment type"><FluentSelect value={type} options={MOVEMENT_OPTIONS} onChange={(value) => {
           setType(value); setEffectiveTo(""); setGrade(""); setPosition("")
         }} /></FormField>
         <FormField label="Title" required><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></FormField>
-        <FormField label="Effective date" required><Input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} /></FormField>
-        {type === "SALARY_REVISION" ? <FormField label="Temporary end date">
+        <FormField label="Effective date" required error={!effectiveFrom ? dateIssue : null}>
+          <Input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+        </FormField>
+        {type === "SALARY_REVISION" ? <FormField label="Temporary end date" error={effectiveTo && effectiveFrom ? dateIssue : null}>
           <Input type="date" min={effectiveFrom} value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} />
         </FormField> : null}
         {type === "PROMOTION" || type === "DEMOTION" ? <FormField label="New position">
@@ -195,17 +227,27 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
           <FluentSelect value={grade} onChange={setGrade} options={[{ value: "", label: "Select grade" },
             ...(grades.data ?? []).map((row) => ({ value: text(row.id), label: text(row.name ?? row.code) }))]} />
         </FormField> : null}
-        <FormField label="Salary structure" required><FluentSelect value={structure} onChange={setStructure}
-          options={activeStructures.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} /></FormField>
-        <FormField label="Proposed basic salary" required><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></FormField>
-        <FormField className="sm:col-span-2" label="Reason" required><Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} /></FormField>
-        <MovementSalaryOverridesEditor employeeId={String(employeeId)} targetStructureCode={structure} effectiveDate={effectiveFrom}
-          structures={structures.data ?? []} initialOverrides={initialOverrides} onChange={setOverrides} />
+        <FormField label="Salary structure" required error={structureIssue}>
+          <FluentSelect value={selected?.code ?? ""} onChange={setStructure} disabled={structures.loading || busy !== null}
+            placeholder="Choose a salary structure"
+            options={activeStructures.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
+        </FormField>
+        {structures.error ? <div className="sm:col-span-2">
+          <ProfileErrorState message={structures.error} onRetry={() => void structures.reload()} />
+        </div> : null}
+        <FormField label="Proposed basic salary" required error={amountIssue}>
+          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </FormField>
+        <FormField className="sm:col-span-2" label="Reason" required>
+          <Textarea formatting={false} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} />
+        </FormField>
+        {selected ? <MovementSalaryOverridesEditor employeeId={String(employeeId)} targetStructureCode={selected.code} effectiveDate={effectiveFrom}
+          structures={structures.data ?? []} initialOverrides={initialOverrides} onChange={setOverrides} /> : null}
         <div className="space-y-2 sm:col-span-2">
-          <PayComparison previous={current.baseSalary} proposed={amount} currency={money} />
+          <PayComparison previous={current.baseSalary} proposed={basic} currency={money} />
           {preview ? <p className="text-sm">Estimated gross {formatMoney(preview.gross, money)} · Deductions {formatMoney(preview.deductions, money)} · Estimated net {formatMoney(preview.net, money)}</p> : null}
         </div>
-      </div>
+      </fieldset>
     </AppDrawer>
   )
 }

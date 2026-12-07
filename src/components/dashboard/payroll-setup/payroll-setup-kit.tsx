@@ -126,11 +126,13 @@ export function useSetupAction() {
     async <T,>(
       key: string,
       action: (token: string) => Promise<T>,
-      options: { success?: string; failure?: string } = {},
+      options: { success?: string; failure?: string; onError?: (message: string) => void } = {},
     ): Promise<T | undefined> => {
       const token = readToken()
       if (!token) {
-        toast.error("Your session has ended. Sign in again.")
+        const message = "Your session has ended. Sign in again."
+        if (options.onError) options.onError(message)
+        else toast.error(message)
         return undefined
       }
       setBusy(key)
@@ -139,11 +141,9 @@ export function useSetupAction() {
         if (options.success) toast.success(options.success)
         return result
       } catch (cause) {
-        toast.error(
-          isConflict(cause)
-            ? "Someone else changed this record. Reload it and apply your change again."
-            : errorMessage(cause, options.failure),
-        )
+        const message = errorMessage(cause, options.failure)
+        if (options.onError) options.onError(message)
+        else toast.error(isConflict(cause) ? "Someone else changed this record. Reload it and apply your change again." : message)
         return undefined
       } finally {
         setBusy(null)
