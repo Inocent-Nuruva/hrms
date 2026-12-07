@@ -72,6 +72,12 @@ export function FluentSelect({
         aria-label={ariaLabel ?? label}
         size={size}
         className="!w-full !min-w-0"
+        button={{
+          title: selected?.label,
+          className: "!min-w-0",
+          children: <span className="min-w-0 truncate">{selected?.label || placeholder}</span>,
+        }}
+        listbox={{ className: "!max-w-[calc(100vw-2rem)]" }}
         placeholder={placeholder}
         value={selected?.label ?? ""}
         selectedOptions={selected ? [selected.value] : []}
@@ -86,7 +92,7 @@ export function FluentSelect({
             disabled={option.disabled}
           >
             <span className="flex w-full items-center justify-between gap-2">
-              <span>{option.label}</span>
+              <span className="min-w-0 whitespace-normal wrap-anywhere">{option.label}</span>
               {option.description ? (
                 <Tooltip
                   content={option.description}

@@ -1412,6 +1412,7 @@ function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessi
           icon={<DocumentBulletList24Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My applications"
           data={applications}
           columns={columns}
@@ -1442,6 +1443,7 @@ function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessi
           icon={<Person20Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My guarantor requests"
           data={guarantorRequests}
           columns={guarantorColumns}
@@ -1472,6 +1474,7 @@ function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessi
           icon={<Wallet24Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My loans"
           data={accounts}
           columns={[
@@ -1788,14 +1791,14 @@ function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessi
               </p>
             ) : null}
             <fieldset disabled={saving} className="contents">
-              <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted/40 p-1 sm:gap-2">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/40 p-1 @lg/drawer:grid-cols-4 @lg/drawer:gap-2">
                 {wizardSteps.map((step, index) => (
                   <Button
                     key={step}
                     type="button"
                     appearance={wizardStep === index ? "primary" : "subtle"}
                     size="small"
-                    className="!min-w-0 !px-1 text-xs sm:!px-3"
+                    className="!min-w-0 !px-1 !whitespace-normal text-xs @lg/drawer:!px-3"
                     aria-current={wizardStep === index ? "step" : undefined}
                     disabled={
                       saving || (index > wizardStep && currentWizardStepBlocked)

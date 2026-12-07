@@ -405,7 +405,7 @@ function MonthRulesEditor({
       {rules.length ? (
         <div className="flex flex-col gap-3">
           {rules.map((rule, index) => (
-            <div key={rule.key} className="grid items-start gap-2 sm:grid-cols-[minmax(0,1.2fr)_5.5rem_5.5rem_minmax(0,2fr)_auto]">
+            <div key={rule.key} className="grid items-start gap-2 rounded-md border border-border p-3 @sm/drawer:grid-cols-2 @2xl/drawer:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_minmax(0,1.5fr)_auto]">
               <SelectField
                 label="Month"
                 value={rule.month}
@@ -425,7 +425,7 @@ function MonthRulesEditor({
               <Button
                 variant="ghost"
                 size="icon"
-                className="sm:mt-6"
+                className="justify-self-end @sm/drawer:col-span-2 @2xl/drawer:col-span-1 @2xl/drawer:mt-5"
                 aria-label={`Remove the ${MONTHS[Number(rule.month) - 1] ?? ""} rule`}
                 onClick={() => onChange(rules.filter((other) => other.key !== rule.key))}
               >
@@ -833,17 +833,18 @@ export function CalendarsStep({ permissions, onChanged }: StepProps) {
           {
             key: "name",
             header: "Calendar",
+            className: "min-w-40",
             cell: (row) => (
               <div className="min-w-0">
-                <div className="font-medium">
-                  {row.name}
-                  {row.isDefault ? <span className="ml-2 text-xs font-normal text-muted-foreground">Default</span> : null}
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="min-w-0 font-medium">{row.name}</span>
+                  {row.isDefault ? <span className="text-xs text-muted-foreground">Default</span> : null}
                 </div>
                 <div className="text-xs text-muted-foreground">{row.code}</div>
               </div>
             ),
           },
-          { key: "range", header: "Covers", cell: (row) => `${formatDate(row.startDate)} – ${formatDate(row.endDate)}` },
+          { key: "range", header: "Covers", className: "min-w-36", cell: (row) => <><span className="whitespace-nowrap">{formatDate(row.startDate)}</span>{" – "}<span className="whitespace-nowrap">{formatDate(row.endDate)}</span></> },
           { key: "periods", header: "Periods", numeric: true, cell: (row) => row.number_of_periods },
           { key: "payment", header: "Pay day", numeric: true, cell: (row) => row.paymentDay },
           { key: "cutoff", header: "Cutoff", numeric: true, cell: (row) => row.cutoffDay },

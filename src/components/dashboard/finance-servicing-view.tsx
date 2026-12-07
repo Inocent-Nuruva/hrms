@@ -1,5 +1,7 @@
 "use client";
 
+import { TableScrollContainer } from "@/components/common/table-scroll-container";
+
 import * as React from "react";
 import { Button, Card, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, TeachingPopover, TeachingPopoverTrigger, TeachingPopoverSurface, TeachingPopoverHeader, TeachingPopoverBody, TeachingPopoverTitle, TeachingPopoverFooter } from "@fluentui/react-components";
 import { Info20Regular, ArrowClockwise20Regular, Checkmark20Regular, Dismiss20Regular, Money20Regular, Settings20Regular, Wrench20Regular } from "@fluentui/react-icons";
@@ -97,9 +99,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="!gap-0 !p-0">
-      <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <Card className="min-w-0 !gap-0 !p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="min-w-0 flex-[1_1_20rem] wrap-anywhere">
           <div className="flex items-center gap-2"><h2 className="text-sm font-semibold">{title}</h2>{guide && description ? <PayrollGuide title={title}>{description}</PayrollGuide> : null}</div>
           {description && !guide ? (
             <p className="text-xs text-muted-foreground">{description}</p>
@@ -107,17 +109,19 @@ function Section({
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
       </div>
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </Card>
   );
 }
 
 function SimpleTable({
+  title,
   columns,
   rows,
   empty,
 }: {
-  columns: Array<{ key: string; label: string; render: (row: AdminRecord) => React.ReactNode }>;
+  title: string;
+  columns: Array<{ key: string; label: string; numeric?: boolean; render: (row: AdminRecord) => React.ReactNode }>;
   rows: AdminRecord[];
   empty: string;
 }) {
@@ -125,12 +129,12 @@ function SimpleTable({
     return <p className="text-sm text-muted-foreground">{empty}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <Table className="w-full text-left text-sm">
+    <TableScrollContainer responsive role="region" aria-label={`${title} scroll area`} tabIndex={0}>
+      <Table aria-label={title} className="min-w-[32rem] text-left text-sm">
         <TableHeader className="bg-muted text-xs text-muted-foreground">
           <TableRow>
             {columns.map((column) => (
-              <TableHeaderCell key={column.key} className="whitespace-nowrap px-3 py-2">
+              <TableHeaderCell key={column.key} scope="col" data-numeric={column.numeric || undefined}>
                 {column.label}
               </TableHeaderCell>
             ))}
@@ -140,7 +144,7 @@ function SimpleTable({
           {rows.map((row, index) => (
             <TableRow key={rowId(row) || index}>
               {columns.map((column) => (
-                <TableCell key={column.key} className="px-3 py-2 align-top">
+                <TableCell key={column.key} data-numeric={column.numeric || undefined}>
                   {column.render(row)}
                 </TableCell>
               ))}
@@ -148,7 +152,7 @@ function SimpleTable({
           ))}
         </TableBody>
       </Table>
-    </div>
+    </TableScrollContainer>
   );
 }
 
@@ -478,6 +482,7 @@ export function FinanceServicingView({
 
           <Section title="Deferment requests" description="Moving an instalment to after the last scheduled instalment.">
             <SimpleTable
+              title="Deferment requests"
               rows={deferments}
               empty="No deferments waiting."
               columns={[
@@ -485,13 +490,14 @@ export function FinanceServicingView({
                 { key: "due", label: "Current due date", render: (row) => readString(row, ["originalDueDate", "original_due_date"]) },
                 { key: "reason", label: "Reason", render: (row) => readString(row, ["reason"]) },
                 { key: "requested", label: "Requested", render: (row) => readString(row, ["createdAt", "created_at"]).slice(0, 10) },
-                { key: "actions", label: "", render: (row) => decisionButtons("deferment", row) },
+                { key: "actions", label: "Actions", render: (row) => decisionButtons("deferment", row) },
               ]}
             />
           </Section>
 
           <Section title="Reschedule requests" description="The approver sees the replacement schedule before anything changes.">
             <SimpleTable
+              title="Reschedule requests"
               rows={reschedules}
               empty="No reschedules waiting."
               columns={[
@@ -520,13 +526,14 @@ export function FinanceServicingView({
                   },
                 },
                 { key: "reason", label: "Reason", render: (row) => readString(row, ["reason"]) },
-                { key: "actions", label: "", render: (row) => decisionButtons("reschedule", row) },
+                { key: "actions", label: "Actions", render: (row) => decisionButtons("reschedule", row) },
               ]}
             />
           </Section>
 
           <Section title="Penalties, waivers, and write-offs" description="Raised by Finance or by the overdue rule; posted only after approval.">
             <SimpleTable
+              title="Pending adjustments"
               rows={pendingAdjustments}
               empty="No adjustments waiting."
               columns={[
@@ -547,7 +554,7 @@ export function FinanceServicingView({
                 },
                 { key: "source", label: "Source", render: (row) => prettify(readString(row, ["source"])) },
                 { key: "reason", label: "Reason", render: (row) => readString(row, ["reason"]) },
-                { key: "actions", label: "", render: (row) => decisionButtons("adjustment", row) },
+                { key: "actions", label: "Actions", render: (row) => decisionButtons("adjustment", row) },
               ]}
             />
             {decidedAdjustments.length ? (
@@ -557,6 +564,7 @@ export function FinanceServicingView({
                 </summary>
                 <div className="mt-2">
                   <SimpleTable
+                    title="Decided adjustments"
                     rows={decidedAdjustments}
                     empty=""
                     columns={[
@@ -573,17 +581,18 @@ export function FinanceServicingView({
 
           <Section title="Exit recoveries" description="Loans of leavers, recovered from the final settlement. Record what was actually deducted.">
             <SimpleTable
+              title="Exit recoveries"
               rows={recoveries}
               empty="No exit recoveries."
               columns={[
                 { key: "offboarding", label: "Offboarding", render: (row) => readString(row, ["offboardingRequestId", "offboarding_request_id"]) },
                 { key: "account", label: "Account", render: (row) => readString(asRecord(row.snapshot), ["account_no"], readString(row, ["accountId"])) },
-                { key: "due", label: "To recover", render: (row) => readString(row, ["recoveryAmount", "recovery_amount"]) },
-                { key: "done", label: "Recovered", render: (row) => readString(row, ["recoveredAmount", "recovered_amount"], "0.00") },
+                { key: "due", label: "To recover", numeric: true, render: (row) => readString(row, ["recoveryAmount", "recovery_amount"]) },
+                { key: "done", label: "Recovered", numeric: true, render: (row) => readString(row, ["recoveredAmount", "recovered_amount"], "0.00") },
                 { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "OPEN")} /> },
                 {
                   key: "actions",
-                  label: "",
+                  label: "Actions",
                   render: (row) =>
                     ["OPEN", "PARTIALLY_RECOVERED"].includes(readString(row, ["status"], "OPEN").toUpperCase()) ? (
                       <button
@@ -791,6 +800,7 @@ export function FinanceServicingView({
                 </button>
               </div>
               <SimpleTable
+                title="Delegations"
                 rows={delegations}
                 empty="No delegations."
                 columns={[
@@ -805,7 +815,7 @@ export function FinanceServicingView({
                   { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"])} /> },
                   {
                     key: "actions",
-                    label: "",
+                    label: "Actions",
                     render: (row) =>
                       readString(row, ["status"]) === "ACTIVE" ? (
                         <button

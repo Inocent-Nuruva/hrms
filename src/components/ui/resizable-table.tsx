@@ -58,6 +58,7 @@ export interface Column<T = Record<string, unknown>> {
   label: string;
   defaultWidth?: number;
   sortable?: boolean;
+  numeric?: boolean;
   render?: (item: T) => React.ReactNode;
   /** Optional explicit sort value. Prefer this when `key` does not match the API field. */
   sortValue?: (item: T) => unknown;
@@ -505,6 +506,8 @@ interface ResizableTableProps<T = Record<string, unknown>> {
   storageKey?: string;
   /** Render the data surface with Fluent UI table primitives. */
   fluent?: boolean;
+  /** Wrap record text within its column and keep column widths in a scroll area. */
+  wrapCells?: boolean;
   /** Roomier rows, muted uppercase header and rounded frame (employees section look). */
   modern?: boolean;
   /** Use a borderless Fluent icon button for the standalone Sort action. */
@@ -617,6 +620,7 @@ export function ResizableTable<T = Record<string, unknown>>({
   hiddenColumnKeys = [],
   storageKey,
   fluent = true,
+  wrapCells = false,
   modern = false,
   variant = "default",
   itemLabel,
@@ -1423,7 +1427,7 @@ export function ResizableTable<T = Record<string, unknown>>({
             toolbarClassName,
           )}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", wrapCells ? "flex-wrap" : "overflow-x-auto")}>
             {filterContent ? (
               <Popover open={showFilterMenu} onOpenChange={setShowFilterMenu}>
                 <PopoverTrigger
@@ -1704,6 +1708,7 @@ export function ResizableTable<T = Record<string, unknown>>({
                 key={rowId}
                 className={cn(
                   "cursor-pointer rounded-xl border border-border bg-background p-3 shadow-sm transition-colors active:bg-muted/40",
+                  wrapCells && "min-w-0 wrap-anywhere",
                   isSelected && "border-primary/50 bg-primary/5",
                 )}
                 onClick={(event) => {
@@ -1763,13 +1768,16 @@ export function ResizableTable<T = Record<string, unknown>>({
       >
         {fluent ? (
           <div
-            className="max-w-full overflow-x-auto overflow-y-clip overscroll-x-contain"
+            className="max-w-full overflow-x-auto overflow-y-clip overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+            role={wrapCells ? "region" : undefined}
+            aria-label={wrapCells ? `${title} scroll area` : undefined}
+            tabIndex={wrapCells ? 0 : undefined}
             ref={overflowRef}
           >
             <Table
               sortable
               aria-label={`${title} table`}
-              className="min-w-full"
+              className={wrapCells ? "[&_th]:wrap-anywhere [&_td]:wrap-anywhere" : "min-w-full"}
               style={{
                 minWidth: Math.max(tableContentWidth, 640),
                 width: "100%",
@@ -1809,6 +1817,7 @@ export function ResizableTable<T = Record<string, unknown>>({
                         key={col.key}
                         className={cn(
                           isActions && "text-right",
+                          (col.numeric || (wrapCells && isActions)) && "[&_.fui-TableHeaderCell__button]:!justify-end",
                           compact &&
                             "!h-8 !px-2 !py-1 !text-[10px] !font-semibold uppercase tracking-[0.08em]",
                           modern && "!h-10 !bg-muted/50 !px-3 !text-[11px] !text-muted-foreground",
@@ -1879,6 +1888,8 @@ export function ResizableTable<T = Record<string, unknown>>({
                                 "!h-9 !px-2 !py-1 !text-[11px] !leading-4",
                               modern && "!h-12 !px-3 !text-[13px] !leading-5",
                               isActions && "overflow-visible text-right",
+                              wrapCells && isActions && "[&>div]:justify-end",
+                              col.numeric && "text-right tabular-nums",
                             )}
                             style={{ width: getColumnWidth(col) }}
                             onClick={(event) => {

@@ -230,14 +230,14 @@ export function StructureLinesEditor({
               <li
                 key={line.key}
                 className={cn(
-                  "grid gap-3 rounded-lg border border-border bg-background p-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(9rem,1fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_auto] lg:items-start",
+                  "grid gap-3 rounded-lg border border-border bg-background p-3 @md/drawer:grid-cols-2 @min-[52rem]/drawer:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_auto] @min-[52rem]/drawer:items-start",
                   componentProblem && "border-rose-300 dark:border-rose-800",
                 )}
               >
                 <div className="min-w-0">
                   <div className="flex items-baseline gap-2">
                     <span className="text-xs tabular-nums text-muted-foreground">{index + 1}.</span>
-                    <span className="truncate text-sm font-medium text-foreground">{component?.name ?? line.componentCode}</span>
+                    <span className="min-w-0 wrap-anywhere text-sm font-medium text-foreground">{component?.name ?? line.componentCode}</span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {line.componentCode} · {component ? humanize(component.category) : "Unknown"}
@@ -346,7 +346,7 @@ export function StructureLinesEditor({
                   />
                 </FormField>
 
-                <div className="flex items-center gap-1 lg:pt-5">
+                <div className="flex flex-wrap items-center gap-1 @md/drawer:col-span-2 @md/drawer:justify-end @min-[52rem]/drawer:col-span-1 @min-[52rem]/drawer:pt-5">
                   <Button
                     appearance="subtle"
                     size="small"

@@ -108,7 +108,7 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
   const grades = query.data ?? []
 
   const columns: SetupColumn<SalaryGrade>[] = [
-    { key: "code", header: "Code", cell: (row) => <span className="font-medium">{row.code}</span> },
+    { key: "code", header: "Code", className: "min-w-20", cell: (row) => <span className="font-medium">{row.code}</span> },
     { key: "name", header: "Name", cell: (row) => row.name, className: "min-w-40" },
     { key: "min", header: "Minimum", numeric: true, cell: (row) => formatMoney(row.minimumAmount, row.currency) },
     { key: "mid", header: "Midpoint", numeric: true, cell: (row) => formatMoney(row.midpointAmount, row.currency) },

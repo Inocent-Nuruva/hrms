@@ -38,6 +38,7 @@ import {
 
 import type { DashboardSectionTabGroup } from "@/lib/dashboard-sections"
 import { useNotificationAttentionRoutes } from "@/hooks/use-notification-attention"
+import { useScrollSelectedTab } from "@/hooks/use-scroll-selected-tab"
 import { routesNeedAttention } from "@/lib/notification-attention"
 import { cn } from "@/lib/utils"
 
@@ -137,6 +138,7 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
   const selectedValue = tabs
     .filter((item) => isActivePath(currentPath, item.url))
     .sort((left, right) => right.url.length - left.url.length)[0]?.url ?? ""
+  const railRef = useScrollSelectedTab(selectedValue || null)
 
   const navigateToTab = (_event: unknown, data: SelectTabData) => {
     const url = String(data.value)
@@ -150,7 +152,7 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
         className,
       )}
     >
-      <div className="tab-rail-scroll min-w-0 flex-1">
+      <div ref={railRef} className="tab-rail-scroll min-w-0 flex-1">
         {showGroupNavigation && groups.length > 1 ? <TabList aria-label="Workspace areas" size="small" selectedValue={activeGroup?.items[0]?.url ?? ""} onTabSelect={navigateToTab} className={cn(styles.tabList, "border-b border-border/70")}>
           {groups.map((group) => {
             const first = group.items[0]

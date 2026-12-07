@@ -2,6 +2,7 @@
 
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
+import { TableScrollContainer } from "@/components/common/table-scroll-container"
 import { DateInput } from "@/components/ui/date-input"
 import { Textarea } from "@/components/ui/textarea"
 import * as React from "react";
@@ -1140,12 +1141,14 @@ export function FinanceOperationsView({
         {
           key: "amount",
           label: "Min amount",
+          numeric: true,
           render: (row) =>
             readString(row, ["minimumAmount", "minimum_amount"], "—"),
         },
         {
           key: "term",
           label: "Max term",
+          numeric: true,
           render: (row) =>
             readString(row, ["maximumTermMonths", "maximum_term_months"], "—"),
         },
@@ -1271,6 +1274,7 @@ export function FinanceOperationsView({
         {
           key: "balance",
           label: "Balance",
+          numeric: true,
           render: (row) =>
             readString(
               row,
@@ -1345,6 +1349,7 @@ export function FinanceOperationsView({
       {
         key: "amount",
         label: "Amount",
+        numeric: true,
         render: (row) =>
           readString(row, ["requestedAmount", "requested_amount"], "—"),
       },
@@ -1817,9 +1822,10 @@ export function FinanceOperationsView({
             )}
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,22.5rem)]">
             <div className="min-w-0 space-y-2">
               <ResizableTable
+                wrapCells
                 title={
                   financeReportTypes.find(
                     (report) => report.value === selectedReport,
@@ -1932,7 +1938,7 @@ export function FinanceOperationsView({
 
       {activeTab !== "overview" && activeTab !== "reports" ? (
         <div className="space-y-3">
-          <div className={activeTab === "products" ? "flex items-center justify-between gap-3" : undefined}>
+          <div className={activeTab === "products" ? "flex flex-wrap items-center justify-between gap-3" : undefined}>
             <SearchToggleField
               value={search}
               onChange={setSearch}
@@ -1949,6 +1955,7 @@ export function FinanceOperationsView({
             </div>
           ) : null}
           <ResizableTable
+            wrapCells
             title={activeTab === "products" ? "Finance products" : "Finance records"}
             data={visible}
             columns={columns}
@@ -2576,8 +2583,8 @@ export function FinanceOperationsView({
               ) : null}
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-[1.2fr_0.8fr]">
-              <div className="space-y-3">
+            <div className="grid gap-3 @min-[52rem]/drawer:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+              <div className="min-w-0 space-y-3">
                 <div className="rounded-lg border border-border bg-card">
                   <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
                     <h3 className="text-sm font-semibold">
@@ -2587,16 +2594,16 @@ export function FinanceOperationsView({
                       <FluentLoadingIndicator className="size-4 animate-spin text-muted-foreground" />
                     ) : null}
                   </div>
-                  <div className="max-h-80 overflow-auto">
-                    <StandardTable className="w-full text-left text-sm">
+                  <TableScrollContainer responsive role="region" aria-label="Installment schedule scroll area" tabIndex={0} className="max-h-80 overflow-auto">
+                    <StandardTable aria-label="Installment schedule" className="min-w-[32rem]">
                       <StandardTableHeader className="sticky top-0 bg-muted text-xs text-muted-foreground">
                         <StandardTableRow>
-                          <StandardTableHead className="px-3 py-2">#</StandardTableHead>
-                          <StandardTableHead className="px-3 py-2">Due</StandardTableHead>
-                          <StandardTableHead className="px-3 py-2">Amount</StandardTableHead>
-                          <StandardTableHead className="px-3 py-2">Paid</StandardTableHead>
-                          <StandardTableHead className="px-3 py-2">Status</StandardTableHead>
-                          <StandardTableHead className="px-3 py-2">Action</StandardTableHead>
+                          <StandardTableHead scope="col" data-numeric>#</StandardTableHead>
+                          <StandardTableHead scope="col">Due</StandardTableHead>
+                          <StandardTableHead scope="col" data-numeric>Amount</StandardTableHead>
+                          <StandardTableHead scope="col" data-numeric>Paid</StandardTableHead>
+                          <StandardTableHead scope="col">Status</StandardTableHead>
+                          <StandardTableHead scope="col">Action</StandardTableHead>
                         </StandardTableRow>
                       </StandardTableHeader>
                       <StandardTableBody className="divide-y divide-border">
@@ -2610,28 +2617,28 @@ export function FinanceOperationsView({
                             ).toUpperCase();
                             return (
                               <StandardTableRow key={id}>
-                                <StandardTableCell className="px-3 py-2">
+                                <StandardTableCell data-numeric>
                                   {readString(
                                     installment,
                                     ["installmentNumber", "installment_number"],
                                     id,
                                   )}
                                 </StandardTableCell>
-                                <StandardTableCell className="px-3 py-2">
+                                <StandardTableCell className="whitespace-nowrap">
                                   {readString(
                                     installment,
                                     ["dueDate", "due_date"],
                                     "",
                                   )}
                                 </StandardTableCell>
-                                <StandardTableCell className="px-3 py-2">
+                                <StandardTableCell data-numeric>
                                   {readString(
                                     installment,
                                     ["totalDue", "total_due"],
                                     "0.00",
                                   )}
                                 </StandardTableCell>
-                                <StandardTableCell className="px-3 py-2">
+                                <StandardTableCell data-numeric>
                                   {readString(
                                     installment,
                                     ["paidAmount", "paid_amount"],
@@ -2675,7 +2682,7 @@ export function FinanceOperationsView({
                         )}
                       </StandardTableBody>
                     </StandardTable>
-                  </div>
+                  </TableScrollContainer>
                 </div>
 
                 <div className="rounded-lg border border-border bg-card">

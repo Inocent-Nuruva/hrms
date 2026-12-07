@@ -141,7 +141,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
   }, [reload, onChanged])
 
   const columns: SetupColumn<SalaryStructureSummary>[] = [
-    { key: "code", header: "Code", cell: (row) => <span className="font-medium">{row.code}</span> },
+    { key: "code", header: "Code", className: "min-w-20", cell: (row) => <span className="font-medium">{row.code}</span> },
     { key: "name", header: "Name", cell: (row) => row.name, className: "min-w-48" },
     { key: "grade", header: "Grade", cell: (row) => row.salaryGrade?.code ?? "—" },
     {

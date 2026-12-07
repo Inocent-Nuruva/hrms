@@ -573,6 +573,7 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
             {
               key: "item",
               header: "Component",
+              className: "min-w-40",
               cell: (row) => (
                 <div className="min-w-0">
                   <div className="font-medium">{row.label}</div>
@@ -583,11 +584,13 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
             {
               key: "debit",
               header: "Debit",
+              className: "min-w-32",
               cell: (row) => (row.mapping ? `${row.mapping.debitAccount.code} · ${row.mapping.debitAccount.name}` : <span className="text-amber-700 dark:text-amber-300">Not mapped</span>),
             },
             {
               key: "credit",
               header: "Credit",
+              className: "min-w-32",
               cell: (row) => (row.mapping ? `${row.mapping.creditAccount.code} · ${row.mapping.creditAccount.name}` : "—"),
             },
           ]}

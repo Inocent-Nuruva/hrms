@@ -237,7 +237,7 @@ export function PayrollEnrollmentView({ approvalsOnly = false }: { approvalsOnly
       cell: (row) => (
         <div className="min-w-0">
           <div className="font-medium">{row.employee.fullName}</div>
-          <div className="truncate text-xs text-muted-foreground">{employeeSubtitle(row.employee) || "—"}</div>
+          <div className="text-xs text-muted-foreground">{employeeSubtitle(row.employee) || "—"}</div>
         </div>
       ),
     },

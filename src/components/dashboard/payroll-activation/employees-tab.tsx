@@ -123,7 +123,7 @@ export function EmployeesTab({
       cell: (row) => (
         <div className="min-w-0">
           <div className="font-medium">{row.employee.fullName}</div>
-          <div className="truncate text-xs text-muted-foreground">{employeeLine(row.employee) || "—"}</div>
+          <div className="text-xs text-muted-foreground">{employeeLine(row.employee) || "—"}</div>
         </div>
       ),
     },
@@ -194,11 +194,12 @@ export function EmployeesTab({
         </ProfileNotice>
       ) : null}
 
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_12rem]">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,12rem)]">
         <Input
           type="search"
           placeholder="Search name or employee number"
           aria-label="Search enrollments"
+          className="sm:col-span-2 xl:col-span-1"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

@@ -307,12 +307,12 @@ export function StepSection({
 }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-3", className)}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_24rem] wrap-anywhere">
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
           {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
         </div>
-        {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
+        {actions ? <div className="flex min-w-0 max-w-full flex-wrap gap-2">{actions}</div> : null}
       </div>
       {children}
     </section>
@@ -375,13 +375,13 @@ export function SetupTable<T>({
 }) {
   if (!rows.length && empty) return <>{empty}</>
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <TableScrollContainer>
+    <div className="min-w-0 overflow-hidden rounded-lg border border-border">
+      <TableScrollContainer responsive role="region" aria-label={`${ariaLabel} scroll area`} tabIndex={0}>
         <StandardTable aria-label={ariaLabel} className={tableClassName}>
           <StandardTableHeader>
             <StandardTableRow>
               {columns.map((column) => (
-                <StandardTableHead key={column.key} className={cn(column.numeric && "text-right", column.className)}>
+                <StandardTableHead key={column.key} scope="col" data-numeric={column.numeric || undefined} className={column.className}>
                   {column.header}
                 </StandardTableHead>
               ))}
@@ -398,7 +398,7 @@ export function SetupTable<T>({
                   onKeyDown={
                     openRow
                       ? (event) => {
-                          if (event.key === "Enter" || event.key === " ") {
+                          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                             event.preventDefault()
                             openRow()
                           }
@@ -410,7 +410,8 @@ export function SetupTable<T>({
                   {columns.map((column) => (
                     <StandardTableCell
                       key={column.key}
-                      className={cn(column.numeric && "text-right tabular-nums", column.className)}
+                      data-numeric={column.numeric || undefined}
+                      className={column.className}
                     >
                       {column.cell(row)}
                     </StandardTableCell>
@@ -439,7 +440,7 @@ export function DetailGrid({ items, columns = 2 }: { items: Array<{ label: strin
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
           <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
-          <dd className="mt-0.5 break-words text-sm text-foreground">{item.value}</dd>
+          <dd className="mt-0.5 wrap-anywhere text-sm text-foreground">{item.value}</dd>
         </div>
       ))}
     </dl>

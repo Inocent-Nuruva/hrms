@@ -306,7 +306,8 @@ input:focus {
 }
 
 @media (max-width: 640px) {
-  .fui-OverlayDrawer[data-app-drawer="true"] {
+  .fui-OverlayDrawer[data-app-drawer="true"],
+  .fui-OverlayDrawer[data-app-drawer="true"][data-size="medium"] {
     width: 100vw !important;
   }
 
@@ -440,6 +441,35 @@ a.dashboard-metric-card:focus-visible {
   border-radius: 0 !important;
   scrollbar-gutter: stable both-edges;
   padding: 0 !important;
+}
+
+/* Let content determine column widths in scrollable record tables. */
+[data-responsive-table] > .fui-Table {
+  table-layout: auto;
+}
+
+[data-responsive-table] > .fui-Table > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+  padding: 0.625rem 0.75rem;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+[data-responsive-table] > .fui-Table > thead > tr > th {
+  white-space: nowrap;
+}
+
+[data-responsive-table] > .fui-Table .fui-TableHeaderCell__button {
+  min-height: 0;
+}
+
+[data-responsive-table] > .fui-Table [data-numeric] {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-responsive-table] > .fui-Table th[data-numeric] .fui-TableHeaderCell__button {
+  justify-content: flex-end;
 }
 
 .dashboard-table-shell table,

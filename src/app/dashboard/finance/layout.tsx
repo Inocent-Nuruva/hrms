@@ -7,7 +7,7 @@ export default function FinanceLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-0">
+    <div className="flex min-w-0 flex-col">
       <DashboardSectionTabs groups={financeSectionTabGroups} />
       <div className="min-w-0">{children}</div>
     </div>

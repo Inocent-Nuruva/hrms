@@ -41,32 +41,30 @@ export function PageHeader({
   as?: "h1" | "h2" | "h3"
 }) {
   return (
-    <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between", className)}>
-      <div className="flex min-w-0 items-start gap-3">
-        {icon ? <IconBadge icon={icon} size="md" /> : null}
-        <div className="min-w-0">
-          <div className="flex items-center gap-1">
-            <Heading className="truncate text-base font-semibold tracking-tight text-foreground">{title}</Heading>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3", className)}>
+      <div className="flex min-w-0 flex-[1_1_24rem] items-start gap-3">
+        {icon ? <IconBadge icon={icon} size="md" className="shrink-0" /> : null}
+        <div className="min-w-0 wrap-anywhere">
+          <div className="flex flex-wrap items-center gap-1">
+            <Heading className="min-w-0 text-base font-semibold tracking-tight text-foreground">{title}</Heading>
             {titleAddon}
           </div>
           {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
         </div>
       </div>
       {stats?.length || actions ? (
-        <div className="flex min-w-0 max-w-full flex-col gap-2 sm:items-end">
+        <div className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-2", (stats?.length ?? 0) > 1 && "max-sm:w-full")}>
           {stats?.length ? (
-            <div
-              className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
-            >
+            <div className={cn("min-w-0 gap-2", stats.length > 1 ? "grid w-full grid-cols-2 sm:flex sm:w-auto sm:flex-wrap" : "flex")}>
               {stats.map((stat) => (
-                <div key={stat.label} className="min-w-20 rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-center">
+                <div key={stat.label} className="min-w-20 max-w-full rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-center wrap-anywhere">
                   <div className={cn("text-lg font-semibold tabular-nums", toneClass[stat.tone ?? "default"])}>{stat.value}</div>
                   <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{stat.label}</div>
                 </div>
               ))}
             </div>
           ) : null}
-          {actions ? <div className="order-first flex flex-wrap items-center gap-2 sm:order-last sm:justify-end">{actions}</div> : null}
+          {actions ? <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       ) : null}
     </div>

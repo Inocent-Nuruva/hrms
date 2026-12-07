@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { PageHeader } from "@/components/ui/page-header"
+import { useScrollSelectedTab } from "@/hooks/use-scroll-selected-tab"
 import { cn } from "@/lib/utils"
 
 /**
@@ -96,12 +97,15 @@ export function PageShellTabs<T extends string>({
   idPrefix: string
   hidden?: boolean
 }) {
+  const railRef = useScrollSelectedTab(hidden ? null : active)
+
   return (
     <div
+      ref={railRef}
       hidden={hidden}
       role="tablist"
       aria-label={ariaLabel}
-      className="mt-3 flex gap-1 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] sm:px-6"
+      className="mt-3 flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border px-2 sm:px-6"
     >
       {tabs.map((tab, index) => {
         const selected = tab.id === active
@@ -121,10 +125,10 @@ export function PageShellTabs<T extends string>({
               event.preventDefault()
               const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]
               onChange(next.id)
-              document.getElementById(`${idPrefix}-tab-${next.id}`)?.focus()
+              document.getElementById(`${idPrefix}-tab-${next.id}`)?.focus({ preventScroll: true })
             }}
             className={cn(
-              "-mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+              "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:px-3",
               selected
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",

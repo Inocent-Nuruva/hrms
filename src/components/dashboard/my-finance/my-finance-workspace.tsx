@@ -6,7 +6,7 @@ import { CircleDollarSignIcon, WalletIcon } from "lucide-react"
 import { ProfileErrorState, ProfileLoadingState, ProfileNotice } from "@/components/dashboard/employee-profile/profile-kit"
 import { ProfileRecordEmpty, ProfileSectionHeader, RecordTag } from "@/components/dashboard/employee-profile/profile-record-views"
 import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SetupTable } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { getServerSessionSnapshot, getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store"
 import { FINANCE_EARNING_CATEGORIES, formatFinanceMoney, formatFinancePeriod, myFinanceApi, type FinancePayrollOverview, type FinanceSalaryLine } from "@/lib/my-finance-api"
@@ -58,26 +58,16 @@ function SalaryLines({ title, lines, currency, empty }: {
     <section className="min-w-0">
       <ProfileSectionHeader title={title} />
       {lines.length ? (
-        <div className="overflow-hidden rounded-lg border border-border bg-background">
-          <Table aria-label={title} className="!min-w-[26rem]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {lines.map((line, index) => (
-                <TableRow key={`${line.category}:${line.code}:${index}`}>
-                  <TableCell className="!whitespace-normal font-medium">{line.label}</TableCell>
-                  <TableCell className="!whitespace-normal">{categories[line.category]}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatFinanceMoney(line.amount, currency)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <SetupTable
+          ariaLabel={title}
+          rows={lines.map((line, index) => ({ ...line, key: `${line.category}:${line.code}:${index}` }))}
+          rowKey={(line) => line.key}
+          columns={[
+            { key: "item", header: "Item", className: "min-w-24 font-medium", cell: (line) => line.label },
+            { key: "category", header: "Category", className: "min-w-24", cell: (line) => categories[line.category] },
+            { key: "amount", header: "Amount", numeric: true, cell: (line) => formatFinanceMoney(line.amount, currency) },
+          ]}
+        />
       ) : <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">{empty}</p>}
     </section>
   )

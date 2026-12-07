@@ -22,6 +22,7 @@ import {
 } from "@/components/dashboard/employee-profile/profile-kit"
 import {
   DetailGrid,
+  SetupTable,
   StepSection,
   formatDate,
   formatDateTime,
@@ -486,14 +487,14 @@ function PreviewSection({
   const negative = Number(preview.netPay) < 0
   return (
     <StepSection title="Net pay preview" description="A dry run of one month at the effective date. Nothing is paid or posted.">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 @lg/drawer:grid-cols-3 @3xl/drawer:grid-cols-5">
         <MetricTile label="Gross pay" value={formatMoney(preview.grossPay, currency)} />
         <MetricTile label="Taxable income" value={formatMoney(preview.taxableIncome, currency)} />
         <MetricTile label="Deductions" value={formatMoney(preview.totalDeductions, currency)} />
         <MetricTile label="Net pay" value={formatMoney(preview.netPay, currency)} tone={negative ? "danger" : "success"} />
         <MetricTile label="Employer cost" value={formatMoney(preview.employerCost, currency)} />
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 @3xl/drawer:grid-cols-2">
         {linesByCategory(preview.lines).map((group) => (
           <AmountList
             key={group.category}
@@ -503,28 +504,20 @@ function PreviewSection({
           />
         ))}
         {preview.statutory.length ? (
-          <div className="min-w-0 rounded-lg border border-border">
-            <h4 className="border-b border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="min-w-0 space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Statutory
             </h4>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-xs text-muted-foreground">
-                  <th scope="col" className="px-3 py-1.5 text-left font-medium">Scheme</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Employee</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Employer</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {preview.statutory.map((line) => (
-                  <tr key={line.schemeCode}>
-                    <td className="px-3 py-2">{line.schemeCode}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.employeeAmount, currency)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(line.employerAmount, currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <SetupTable
+              ariaLabel="Statutory contributions"
+              rows={preview.statutory}
+              rowKey={(line) => line.schemeCode}
+              columns={[
+                { key: "scheme", header: "Scheme", cell: (line) => line.schemeCode },
+                { key: "employee", header: "Employee", numeric: true, cell: (line) => formatMoney(line.employeeAmount, currency) },
+                { key: "employer", header: "Employer", numeric: true, cell: (line) => formatMoney(line.employerAmount, currency) },
+              ]}
+            />
           </div>
         ) : null}
       </div>

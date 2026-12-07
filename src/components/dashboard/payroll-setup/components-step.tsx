@@ -334,6 +334,7 @@ export function ComponentsStep({ permissions, onChanged }: StepProps) {
     {
       key: "code",
       header: "Code",
+      className: "min-w-32",
       cell: (row) => (
         <span className="inline-flex items-center gap-1 font-medium">
           {row.code}
@@ -345,7 +346,8 @@ export function ComponentsStep({ permissions, onChanged }: StepProps) {
     {
       key: "calculation",
       header: "Calculation",
-      cell: (row) => <span className="whitespace-nowrap">{describeCalculation(row)}</span>,
+      className: "min-w-36",
+      cell: (row) => describeCalculation(row),
     },
     { key: "flags", header: "Included in", cell: (row) => <FlagChips component={row} />, className: "min-w-52" },
     { key: "override", header: "Override", cell: (row) => yesNo(row.allowEmployeeOverride) },

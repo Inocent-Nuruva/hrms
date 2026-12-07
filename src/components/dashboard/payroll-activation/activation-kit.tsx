@@ -135,7 +135,7 @@ export function MetricTile({
   return (
     <div className="min-w-0 rounded-lg border border-border px-3 py-2.5">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className={`mt-0.5 truncate text-base font-semibold tabular-nums ${toneClass}`}>{value}</div>
+      <div className={`mt-0.5 wrap-anywhere text-base font-semibold tabular-nums ${toneClass}`}>{value}</div>
     </div>
   )
 }

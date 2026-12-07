@@ -91,18 +91,18 @@ export function PoliciesStep({ permissions, onChanged }: StepProps) {
     {
       key: "policy",
       header: "Policy",
-      className: "!whitespace-normal min-w-[16rem] max-w-[28rem]",
+      className: "min-w-52",
       cell: ({ definition }) => (
         <div className="min-w-0">
           <div className="font-medium text-foreground">{definition.label}</div>
-          <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{definition.description}</div>
+          <div className="mt-0.5 max-w-md text-xs text-muted-foreground">{definition.description}</div>
         </div>
       ),
     },
     {
       key: "treatment",
       header: "Treatment",
-      className: "!whitespace-normal min-w-[12rem]",
+      className: "min-w-40",
       cell: ({ definition, policy }) =>
         policy ? (
           treatmentLabel(definition, policy.treatment)
@@ -113,7 +113,7 @@ export function PoliciesStep({ permissions, onChanged }: StepProps) {
     {
       key: "parameters",
       header: "Key parameters",
-      className: "!whitespace-normal min-w-[12rem]",
+      className: "min-w-40",
       cell: ({ definition, policy }) =>
         definition.parameters?.length ? (
           <ul className="flex flex-col gap-0.5 text-xs">
@@ -128,7 +128,7 @@ export function PoliciesStep({ permissions, onChanged }: StepProps) {
           <span className="text-muted-foreground">—</span>
         ),
     },
-    { key: "from", header: "Effective from", cell: ({ policy }) => formatDate(policy?.effectiveFrom) },
+    { key: "from", header: "Effective from", cell: ({ policy }) => <span className="whitespace-nowrap">{formatDate(policy?.effectiveFrom)}</span> },
     {
       key: "status",
       header: "Status",

@@ -571,6 +571,7 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
     {
       key: "code",
       header: "Scheme",
+      className: "min-w-44",
       cell: (scheme) => (
         <div className="min-w-0">
           <div className="font-semibold text-foreground">{scheme.code}</div>
@@ -578,19 +579,20 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
         </div>
       ),
     },
-    { key: "type", header: "Type", cell: (scheme) => humanize(scheme.schemeType) },
-    { key: "rate", header: "Rate", cell: (scheme) => rateSummary(displayVersion(scheme)) },
+    { key: "type", header: "Type", className: "min-w-32", cell: (scheme) => humanize(scheme.schemeType) },
+    { key: "rate", header: "Rate", className: "min-w-40", cell: (scheme) => rateSummary(displayVersion(scheme)) },
     {
       key: "from",
       header: "Effective from",
       cell: (scheme) => {
         const version = displayVersion(scheme)
-        return version ? formatDate(version.effectiveFrom) : "—"
+        return version ? <span className="whitespace-nowrap">{formatDate(version.effectiveFrom)}</span> : "—"
       },
     },
     {
       key: "status",
       header: "Latest version",
+      className: "min-w-32",
       cell: (scheme) => {
         const version = latestVersion(scheme)
         if (!version) return <span className="text-muted-foreground">None</span>
@@ -1466,7 +1468,7 @@ function VersionEditorDrawer({
         </EditorSection>
 
         <EditorSection title="Options">
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 @xl/drawer:grid-cols-3">
             <ToggleRow
               label="Deduct before PAYE"
               description="The employee contribution reduces taxable income."
@@ -1575,7 +1577,7 @@ function TaxBandEditor({
                   disabled={bands.length <= 1}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="grid gap-3 @xs/drawer:grid-cols-2 @2xl/drawer:grid-cols-4">
                 <FormField label="Lower bound">
                   <Input aria-label={`${label} lower bound`} inputMode="decimal" value={band.lower} onChange={(_, data) => onChange(index, { lower: data.value })} />
                 </FormField>
@@ -1993,7 +1995,7 @@ function PreviewDrawer({
             onChange={setIncludeDraft}
           />
         ) : null}
-        <FormGrid className="lg:grid-cols-3">
+        <FormGrid className="@2xl/drawer:grid-cols-3">
           <FormField label="Gross pay" required error={errors.gross} hint="e.g. 2,300,000">
             <Input inputMode="decimal" value={gross} onChange={(_, data) => setGross(data.value)} />
           </FormField>

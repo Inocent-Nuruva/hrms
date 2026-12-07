@@ -409,6 +409,125 @@ test("payroll calendar keeps locked periods read-only and resets scheduled perio
   expect(resetRequest).toEqual({ expected_version: 3, reset: true })
 })
 
+test("populated payroll setup tables stay aligned across desktop, laptop, tablet and phone", async ({ page }) => {
+  test.setTimeout(240_000)
+  await mockPayroll(page, ["payroll:config-read", "payroll:config"], () => detail("DRAFT"))
+  const longName = "Regional compensation and payroll for finance and operations employees"
+  const reference = "REGIONAL_COMPENSATION_AND_PAYROLL_REFERENCE_WITHOUT_SPACES"
+  const grade = {
+    id: 1, code: "G08", name: longName, currency: "TZS", minimumAmount: "350000.00",
+    midpointAmount: "600000.00", maximumAmount: "2500000.00", status: "ACTIVE",
+  }
+  const account = { id: 1, code: reference, name: longName, accountType: "EXPENSE", status: "ACTIVE" }
+  const fixture: Record<string, unknown> = {
+    calendars: [{
+      id: 1, code: "MONTHLY", name: longName, frequency: "MONTHLY", startDate: effectiveFrom, endDate: "2027-12-31",
+      paymentDay: 25, cutoffDay: 20, status: "ACTIVE", isDefault: true, number_of_periods: 12,
+    }],
+    "statutory/schemes": [{
+      id: 1, code: "NSSF", name: longName, schemeType: "WORKERS_COMPENSATION", isActive: true, current_version_id: 2,
+      versions: [{ id: 2, versionNumber: 1, status: "APPROVED", effectiveFrom, calculationMethod: "PERCENTAGE", calculationBase: "PENSIONABLE", employeeRate: "15.25", employerRate: "20.50" }],
+    }],
+    components: [{
+      id: 1, code: "TRANSPORT", name: longName, category: "EARNING", calculationMethod: "EMPLOYEE_SPECIFIC",
+      includeInGross: true, includeInPaye: true, includeInPension: true, includeInSdl: true, includeInWcf: true,
+      allowEmployeeOverride: true, prorate: true, showOnPayslip: true, status: "ACTIVE", displayOrder: 1,
+    }],
+    grades: [grade],
+    "salary-structures": [{
+      id: 1, code: "STR003", name: longName, salaryGrade: grade, currency: "TZS", versionNumber: 1, effectiveFrom,
+      minimumBasic: "900000.00", maximumBasic: "2500000.00", status: "ACTIVE", is_current: true, component_count: 14,
+    }],
+    policies: [{
+      definition: { key: "SICK_LEAVE", label: "Sick leave", description: longName, treatments: [{ value: "PAID", label: longName }], defaultTreatment: "PAID" },
+      policy: { treatment: "PAID", effectiveFrom, isActive: true },
+    }],
+    "gl-accounts": [account],
+    "accounting-mappings": { mappings: [{ componentId: 1, debitAccount: account, creditAccount: account }] },
+    "approval-workflows/EMPLOYEE_ENROLLMENT": null,
+    "approval-workflows/approver-options": { roles: [], users: [] },
+  }
+  await page.route("**/api/payroll/setup/**", async (route) => {
+    const key = new URL(route.request().url()).pathname.split("/api/payroll/setup/")[1]
+    if (!Object.hasOwn(fixture, key)) return route.fallback()
+    return route.fulfill({ json: fixture[key] })
+  })
+
+  const steps = [
+    ["2. Calendars", "Payroll calendars"],
+    ["3. Statutory", "Statutory schemes"],
+    ["4. Components", "Earnings components"],
+    ["5. Grades", "Salary grades"],
+    ["6. Structures", "Salary structures"],
+    ["7. Policies", "Payroll policies"],
+    ["8. Accounting & approvals", "GL posting rules"],
+    ["8. Accounting & approvals", "GL accounts"],
+  ]
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto("/dashboard/payroll/setup?step=accounting", { waitUntil: "domcontentloaded" })
+  const rail = page.getByRole("tablist", { name: "Payroll setup steps" })
+  const accounting = rail.getByRole("tab", { name: "8. Accounting & approvals" })
+  await expect(accounting).toHaveAttribute("aria-selected", "true", { timeout: 60_000 })
+  await expect.poll(() => accounting.evaluate((tab) => tab.getBoundingClientRect().right <= tab.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
+
+  for (const [width, height] of [[360, 740], [768, 1024], [1280, 800], [1600, 1000]]) {
+    await page.setViewportSize({ width, height })
+
+    for (const [tab, tableName] of steps) {
+      await rail.getByRole("tab", { name: tab, exact: true }).click()
+      const table = page.getByRole("table", { name: tableName, exact: true })
+      await expect(table.getByRole("row").nth(1)).toBeVisible()
+      const measurements = await table.evaluate((element: HTMLTableElement) => {
+        const region = element.parentElement!
+        const panel = element.closest<HTMLElement>('[role="tabpanel"]')!
+        const header = element.tHead!.rows[0].cells
+        const range = document.createRange()
+        const clipped = Array.from(element.tBodies[0].rows).flatMap((row) => Array.from(row.cells).flatMap((cell, index) => {
+          const bounds = cell.getBoundingClientRect()
+          const heading = header[index].getBoundingClientRect()
+          if (Math.abs(bounds.left - heading.left) > 1 || Math.abs(bounds.width - heading.width) > 1) return ["misaligned header"]
+          const nodes = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+          for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+            if (!node.textContent?.trim() || node.parentElement?.getAttribute("aria-hidden") === "true") continue
+            range.selectNodeContents(node)
+            if ([...range.getClientRects()].some((rect) => rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1))) {
+              return [node.textContent]
+            }
+          }
+          return []
+        }))
+        return { clipped, tableOverflow: region.scrollWidth - region.clientWidth, pageOverflow: panel.scrollWidth - panel.clientWidth }
+      })
+      expect(measurements.clipped, `${width}px ${tableName}`).toEqual([])
+      expect(measurements.pageOverflow, `${width}px ${tableName}`).toBeLessThanOrEqual(1)
+      if (width === 360 && tableName === "Salary structures") {
+        expect(measurements.tableOverflow).toBeGreaterThan(0)
+        const scrollArea = page.getByRole("region", { name: "Salary structures scroll area" })
+        await scrollArea.focus()
+        await page.keyboard.press("ArrowRight")
+        await expect.poll(() => scrollArea.evaluate((region) => region.scrollLeft)).toBeGreaterThan(0)
+      }
+      if (width === 1600) expect(measurements.tableOverflow, tableName).toBeLessThanOrEqual(1)
+    }
+
+    await rail.getByRole("tab", { name: "2. Calendars" }).click()
+    await page.getByRole("button", { name: "New calendar" }).click()
+    const drawer = page.getByRole("dialog", { name: "New payroll calendar" })
+    await expect(drawer).toBeVisible()
+    await drawer.getByRole("button", { name: "Add month rule" }).click()
+    const month = drawer.getByRole("combobox", { name: "Month", exact: true })
+    await month.click()
+    await expect(page.getByRole("option", { name: "December", exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    const body = drawer.locator('[data-slot="app-drawer-body"]')
+    expect(await body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    if (width === 360) expect((await drawer.boundingBox())?.width).toBeCloseTo(width, 0)
+    await expect(drawer.getByRole("button", { name: "Create calendar" })).toBeInViewport()
+    await drawer.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(drawer).toBeHidden()
+  }
+})
+
 test("assigned reviewer can review their submitted simulation when self-approval is allowed", async ({ page }) => {
   let enrollment = detail("PENDING_APPROVAL", true)
   const actor = await mockPayroll(page, [], () => enrollment)
