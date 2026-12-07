@@ -46,7 +46,6 @@ import { cn } from "@/lib/utils"
 import {
   DetailGrid,
   FormGrid,
-  PREPARED_BY_ME_NOTE,
   SelectField,
   SetupEmptyState,
   SetupStatusTag,
@@ -60,7 +59,6 @@ import {
   hasErrors,
   humanize,
   isDecimal,
-  needsAnotherApprover,
   todayIso,
   useSetupAction,
   useSetupData,
@@ -439,15 +437,15 @@ function StructureDetailDrawer({
       <Button appearance="secondary" onClick={onClose} disabled={isBusy}>
         Close
       </Button>
-      {detail && permissions.canWrite && editable ? (
-        <>
+      {detail && permissions.canWrite && (editable || status === "PENDING_APPROVAL") ? (
           <Button appearance="secondary" icon={<Delete20Regular />} disabled={isBusy} onClick={() => void remove()}>
             {busy === "delete" ? "Deleting…" : "Delete"}
           </Button>
+      ) : null}
+      {detail && permissions.canWrite && editable ? (
           <Button appearance="secondary" icon={<Edit20Regular />} disabled={isBusy} onClick={() => onEdit(detail)}>
             Edit
           </Button>
-        </>
       ) : null}
       {detail && permissions.canWrite && status === "DRAFT" ? (
         <Button appearance="primary" icon={<Send20Regular />} disabled={isBusy} onClick={() => void submit()}>
@@ -459,7 +457,7 @@ function StructureDetailDrawer({
           {busy === "withdraw" ? "Withdrawing…" : "Withdraw"}
         </Button>
       ) : null}
-      {detail && permissions.canApproveStructures && status === "PENDING_APPROVAL" && !needsAnotherApprover(permissions, detail) ? (
+      {detail && permissions.canApproveStructures && status === "PENDING_APPROVAL" ? (
         <>
           <Button appearance="secondary" icon={<DismissCircle20Regular />} disabled={isBusy} onClick={() => void reject()}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
@@ -560,12 +558,9 @@ function StructureDetailBody({
       {detail.status === "PENDING_APPROVAL" ? (
         <ProfileNotice tone="info">
           Waiting for approval{detail.submittedAt ? ` since ${formatDateTime(detail.submittedAt)}` : ""}.
-          {permissions.allowSelfApproval ? "" : " The approver must be someone other than the person who prepared or submitted it."}
           {!permissions.canApproveStructures
             ? " You do not have permission to approve salary structures."
-            : needsAnotherApprover(permissions, detail)
-              ? ` ${PREPARED_BY_ME_NOTE}`
-              : ""}
+            : ""}
         </ProfileNotice>
       ) : null}
       {unapprovedSchemes.length ? (

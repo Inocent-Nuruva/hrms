@@ -4,9 +4,9 @@
  * Payroll → Setup → Step 3: statutory configuration.
  *
  * Schemes (PAYE, NSSF, PSSSF, NHIF, HESLB, SDL, WCF …) carry effective-dated
- * versions. A version is prepared as a draft, submitted, and approved by a
- * different person who confirms the rates were verified against the law
- * (maker-checker). Only approved versions are used by payroll. The server is
+ * versions. A version is prepared as a draft, submitted, and approved by an
+ * authorized user who confirms the rates were verified against the law.
+ * Only approved versions are used by payroll. The server is
  * authoritative for every rule; the hints here only mirror it.
  */
 import * as React from "react"
@@ -66,7 +66,6 @@ import { cn } from "@/lib/utils"
 import {
   DetailGrid,
   FormGrid,
-  PREPARED_BY_ME_NOTE,
   SelectField,
   SetupEmptyState,
   SetupStatusTag,
@@ -83,7 +82,6 @@ import {
   humanize,
   isConflict,
   isDecimal,
-  needsAnotherApprover,
   readToken,
   todayIso,
   toOptions,
@@ -1068,7 +1066,7 @@ function VersionCard({
               {busy === `submit-${version.id}` ? "Submitting…" : "Submit for approval"}
             </Button>
           ) : null}
-          {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && !needsAnotherApprover(permissions, version) ? (
+          {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" ? (
             <>
               <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy} onClick={() => onApproveVersion(scheme, version)}>
                 Approve
@@ -1100,7 +1098,7 @@ function VersionCard({
               Test this version
             </Button>
           ) : null}
-          {permissions.canWrite && editable ? (
+          {permissions.canWrite && (editable || version.status === "PENDING_APPROVAL") ? (
             <Button
               size="small"
               variant="ghost"
@@ -1115,9 +1113,6 @@ function VersionCard({
         </div>
         {permissions.canWrite && version.status === "REJECTED" ? (
           <p className="text-xs text-muted-foreground">Edit the version to correct it; saving returns it to draft so it can be submitted again.</p>
-        ) : null}
-        {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" && needsAnotherApprover(permissions, version) ? (
-          <p className="text-xs text-muted-foreground">{PREPARED_BY_ME_NOTE}</p>
         ) : null}
       </div>
     </li>
