@@ -403,7 +403,8 @@ export function HrProfileFieldRequests({
     ) || employeeAvatarUrl(detail)
   const detailStatus = requestStatus(detail)
   const detailIsOpen = detailStatus === "PENDING_REVIEW" || detailStatus === "UNDER_REVIEW"
-  const ownRequest = user?.id != null && String(detail?.requested_by_user_id) === String(user.id)
+  const requiresDifferentReviewer = detail?.requires_different_reviewer ??
+    (user?.id != null && String(detail?.requested_by_user_id) === String(user.id))
   const canApprove = canPerformPermission(permissionLabels, "profile_change_request:approve")
   const canReject = canPerformPermission(permissionLabels, "profile_change_request:reject")
   const canReturn = canPerformPermission(permissionLabels, "profile_change_request:request_correction")
@@ -773,7 +774,7 @@ export function HrProfileFieldRequests({
           detail ? (
             <div className="space-y-6">
               {detailContent}
-              {detailIsOpen && !ownRequest ? (
+              {detailIsOpen && !requiresDifferentReviewer ? (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {canReject ? <button type="button" className={declineButtonClass} onClick={() => openDecision(detail, "reject")}>
                     <XIcon className="size-4" /> Decline
@@ -785,7 +786,7 @@ export function HrProfileFieldRequests({
                     <CheckIcon className="size-4" /> Approve
                   </button> : null}
                 </div>
-              ) : detailIsOpen && ownRequest ? <p className="text-sm text-muted-foreground">Requires another reviewer</p> : null}
+              ) : detailIsOpen ? <p className="text-sm text-muted-foreground">Requires another reviewer</p> : null}
             </div>
           ) : undefined
         }
@@ -822,7 +823,7 @@ export function HrProfileFieldRequests({
                   Download {fileItem.mimeType.startsWith("image/") ? "photo" : fileItem.name}
                 </button>
               ))}
-              {canStart && !ownRequest && detailIsOpen && detailStatus === "PENDING_REVIEW" ? (
+              {canStart && !requiresDifferentReviewer && detailStatus === "PENDING_REVIEW" ? (
                 <button
                   type="button"
                   className={actionButtonClass}

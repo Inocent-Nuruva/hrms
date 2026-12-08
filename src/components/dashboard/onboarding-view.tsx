@@ -8756,9 +8756,8 @@ export function OnboardingView() {
                               Verify bank account
                             </h2>
                             <p className="mt-1 text-sm text-muted-foreground">
-                              This is the exact payroll requirement blocking
-                              activation. Review the account below and verify it
-                              independently.
+                              Review and verify the bank account to meet the
+                              payroll activation requirement.
                             </p>
                           </div>
                           <FluentButton
@@ -8871,11 +8870,6 @@ export function OnboardingView() {
                             </AlertDescription>
                           </Alert>
                         )}
-                        <p className="mt-3 text-xs text-muted-foreground">
-                          For separation of duties, the user who created the
-                          bank account cannot verify it. Another authorized user
-                          must complete verification.
-                        </p>
                       </div>
                     ) : null}
                     {workspaceTab === "contracts" &&

@@ -707,7 +707,8 @@ export function HrProfileRecordApprovals({
           <ul className="divide-y divide-border/50">
             {rows.map((change) => {
               const s = String(change.status ?? "")
-              const ownRequest = user?.id != null && String(change.requested_by_user_id) === String(user.id)
+              const requiresDifferentReviewer = change.requires_different_reviewer ??
+                (user?.id != null && String(change.requested_by_user_id) === String(user.id))
               return (
                 <li key={String(change.id)} className="flex flex-col gap-2 px-3 py-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
@@ -733,7 +734,7 @@ export function HrProfileRecordApprovals({
                     <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide", STATUS_STYLE[s])}>
                       {STATUS_LABEL[s] ?? s}
                     </span>
-                    {s === "PENDING_HR" && !ownRequest ? (
+                    {s === "PENDING_HR" && !requiresDifferentReviewer ? (
                       <>
                         <button
                           type="button"
@@ -752,7 +753,7 @@ export function HrProfileRecordApprovals({
                           Approve
                         </button>
                       </>
-                    ) : s === "PENDING_HR" && ownRequest ? <span className="text-xs text-muted-foreground">Requires another reviewer</span> : null}
+                    ) : s === "PENDING_HR" ? <span className="text-xs text-muted-foreground">Requires another reviewer</span> : null}
                   </div>
                 </li>
               )
