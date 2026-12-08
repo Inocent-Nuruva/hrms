@@ -129,9 +129,16 @@ export function clampScore(value: number | null | undefined, max = 100) {
 export function employeeLabel(row: AdminRecord | null | undefined) {
   if (!row) return "—"
   const nested = asRecord(row.employee ?? row.employeeSnapshot ?? row.employee_snapshot)
+  const employee = nested ?? row
+  const nameFromParts = [
+    readString(employee, ["first_name", "firstName"]),
+    readString(employee, ["middle_name", "middleName"]),
+    readString(employee, ["last_name", "lastName"]),
+  ].filter(Boolean).join(" ")
   return (
     readString(row, ["employee_name", "employeeName", "full_name", "fullName", "name"]) ||
     readString(nested, ["full_name", "fullName", "name"]) ||
+    nameFromParts ||
     (readNumber(row, ["employee_id", "employeeId"]) !== null
       ? `Employee #${readNumber(row, ["employee_id", "employeeId"])}`
       : "—")

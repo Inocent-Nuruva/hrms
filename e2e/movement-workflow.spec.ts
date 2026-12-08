@@ -61,40 +61,65 @@ async function workspace(
   return requests
 }
 
-test("HR can complete primary salary approval from Movement cases", async ({ page }) => {
+for (const scenario of [
+  {
+    name: "primary salary approval",
+    permission: "employee_movements:salary-primary-override",
+    capability: "canOverrideSalaryPrimary",
+    endpoint: "approve-salary-primary-override",
+    action: "Approve primary as HR",
+    confirm: "Approve primary",
+    status: "PENDING_APPROVAL",
+    statusLabel: "Pending Approval",
+  },
+  {
+    name: "remaining salary approvals after primary approval",
+    permission: "employee_movements:salary-approval-override",
+    capability: "canOverrideSalaryApproval",
+    endpoint: "approve-salary-override",
+    action: "Override salary approval",
+    confirm: "Approve movement",
+    status: "APPROVED",
+    statusLabel: "Approved",
+  },
+]) test(`HR can complete ${scenario.name} from Movement cases`, async ({ page }) => {
   await workspace(page, "company", [
     "employee_movements:read",
-    "employee_movements:salary-primary-override",
+    scenario.permission,
     "employee_salary:read",
   ])
   const salaryCase = {
     ...movement(3, "Salary review", "PENDING_APPROVAL"),
     movement_type: "SALARY_REVISION",
     employeeId: 7,
-    employee: { full_name: "Taylor Test" },
-    canOverrideSalaryPrimary: true,
+    employee: { first_name: "Taylor", middle_name: "Rose", last_name: "Test" },
+    [scenario.capability]: true,
   }
   await page.route("**/api/employee-movements", (route) => route.fulfill({ json: [salaryCase] }))
-  await page.route("**/api/employee-movements/3/approve-salary-primary-override", (route) => {
-    salaryCase.canOverrideSalaryPrimary = false
+  await page.route(`**/api/employee-movements/3/${scenario.endpoint}`, (route) => {
+    salaryCase[scenario.capability] = false
+    salaryCase.status = scenario.status
     return route.fulfill({ status: 201, json: salaryCase })
   })
 
   await page.goto("/dashboard/movements/cases")
-  const override = page.getByRole("button", { name: "Approve primary as HR", exact: true })
+  const salaryRow = page.getByRole("row", { name: /Salary review/ })
+  await expect(salaryRow.getByText(/Taylor Rose Test/)).toBeVisible()
+  const override = salaryRow.getByRole("button", { name: scenario.action, exact: true })
   await override.click()
   const drawer = page.getByRole("dialog").filter({
-    has: page.getByRole("heading", { name: "Approve primary as HR", exact: true }),
+    has: page.getByRole("heading", { name: scenario.action, exact: true }),
   })
+  await expect(drawer.getByText(/Taylor Rose Test/)).toBeVisible()
   await drawer.getByRole("textbox", { name: "Comments" }).fill("Reviewed by HR")
   const approval = page.waitForRequest((request) =>
-    request.method() === "POST" && request.url().endsWith("/3/approve-salary-primary-override"),
+    request.method() === "POST" && request.url().endsWith(`/3/${scenario.endpoint}`),
   )
-  await drawer.getByRole("button", { name: "Approve primary", exact: true }).click()
+  await drawer.getByRole("button", { name: scenario.confirm, exact: true }).click()
   expect((await approval).postDataJSON()).toEqual({ comments: "Reviewed by HR" })
   await expect(drawer).toHaveCount(0)
   await expect(override).toHaveCount(0)
-  await expect(page.getByRole("row", { name: /Salary review/ }).getByText("Pending Approval")).toBeVisible()
+  await expect(salaryRow.getByText(scenario.statusLabel, { exact: true })).toBeVisible()
 })
 
 for (const [device, width, height] of [

@@ -16,7 +16,7 @@ import {
   adminRequest, applyEmployeeMovement, approveEmployeeMovement,
   createEmployeeMovement, downloadAdminBlob, fileToBase64UploadDto, getEmployeeMovement,
   listEmployeeGrades, listEmployeeMovements, listPositions, overridePrimarySalaryApproval,
-  rejectEmployeeMovement, returnEmployeeMovement, submitEmployeeMovement,
+  overrideSalaryApproval, rejectEmployeeMovement, returnEmployeeMovement, submitEmployeeMovement,
   updateEmployeeMovement, type AdminRecord,
 } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
@@ -284,6 +284,9 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
   const next = (Array.isArray(metadata.approval_steps) ? metadata.approval_steps : ["PRIMARY", "FINANCE"]).find((step) => !completed.includes(step))
   const canApprove = status === "PENDING_APPROVAL" && has("employee_movements:approve") &&
     (next === "FINANCE" ? has("employee_movements:finance-approve") : next !== "MANAGEMENT" || has("employee_movements:management-approve"))
+  const canOverrideAll = row?.canOverrideSalaryApproval === true
+  const overrideLabel = canOverrideAll ? "Override salary approval" : "Approve primary as HR"
+  const overrideApproval = canOverrideAll ? overrideSalaryApproval : overridePrimarySalaryApproval
   const change = row ? salaryChange(row) : undefined
   const before = record(change?.oldValue)
   const after = record(change?.newValue)
@@ -299,9 +302,9 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
       const decision = await fluentForm(
         [{ name: "comments", label: "Comments (optional)", type: "textarea" }],
         {
-          title: "Approve primary as HR",
-          message: "Finance review follows this approval.",
-          confirmLabel: "Approve primary",
+          title: overrideLabel,
+          message: canOverrideAll ? "Approve all remaining steps for this salary adjustment." : "Finance review follows this approval.",
+          confirmLabel: canOverrideAll ? "Approve movement" : "Approve primary",
         },
       )
       if (!decision) return
@@ -310,11 +313,13 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
     const result = await run(action, (token) => ({
       submit: () => submitEmployeeMovement(token, id),
       approve: () => approveEmployeeMovement(token, id),
-      override: () => overridePrimarySalaryApproval(token, id, reason || undefined),
+      override: () => overrideApproval(token, id, reason || undefined),
       return: () => returnEmployeeMovement(token, id, { comments: reason }),
       reject: () => rejectEmployeeMovement(token, id, { comments: reason }),
       apply: () => applyEmployeeMovement(token, id),
-    })[action](), action === "override" ? { success: "Primary approval recorded. Waiting for Finance review." } : undefined)
+    })[action](), action === "override" ? {
+      success: canOverrideAll ? "Salary movement approved." : "Primary approval recorded. Waiting for Finance review.",
+    } : undefined)
     if (result) refresh()
   }
 
@@ -332,8 +337,8 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
           <Button appearance="secondary" onClick={() => void act("reject")}>Reject</Button>
           <Button appearance="primary" onClick={() => void act("approve")}>Approve</Button>
         </> : null}
-        {row.canOverrideSalaryPrimary === true ? (
-          <Button appearance={canApprove ? "secondary" : "primary"} onClick={() => void act("override")}>Approve primary as HR</Button>
+        {canOverrideAll || row.canOverrideSalaryPrimary === true ? (
+          <Button appearance={canApprove ? "secondary" : "primary"} onClick={() => void act("override")}>{overrideLabel}</Button>
         ) : null}
         {["APPROVED", "APPLICATION_FAILED"].includes(status) && has("employee_movements:apply") ? <Button appearance="primary" onClick={() => void act("apply")}>Apply adjustment</Button> : null}
       </div> : null}>
@@ -348,7 +353,7 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
               {metadata.approval_history.map((event, index) => {
                 const item = record(event)
                 return <li className="py-2" key={index}>
-                  {item.approved_via === "HR_OVERRIDE" ? "Primary approved by HR override" : `${text(item.step)} approved`} · {formatDate(text(item.approved_at))}
+                  {text(item.step)} approved{item.approved_via === "HR_OVERRIDE" ? " by HR override" : ""} · {formatDate(text(item.approved_at))}
                 </li>
               })}
             </ol> : null}

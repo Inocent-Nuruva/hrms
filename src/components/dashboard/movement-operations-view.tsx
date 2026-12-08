@@ -53,6 +53,7 @@ import {
   fetchPayrollSalaryStructures,
   listPositions,
   overridePrimarySalaryApproval,
+  overrideSalaryApproval,
   rejectEmployeeMovement,
   retryEmployeeMovementOperation,
   returnEmployeeMovement,
@@ -352,9 +353,11 @@ export function MovementOperationsView({
   const [detail, setDetail] = React.useState<AdminRecord | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [createMode, setCreateMode] = React.useState<
-    "create" | "edit" | "decide" | "salary-primary-override"
+    "create" | "edit" | "decide" | "salary-override"
   >("create");
   const [form, setForm] = React.useState<Record<string, string>>({});
+  const isSalaryOverride = createMode === "salary-override";
+  const overrideAllSalarySteps = form.approval_scope === "all";
   const [formError, setFormError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [busyId, setBusyId] = React.useState("");
@@ -636,13 +639,12 @@ export function MovementOperationsView({
         } else {
           await createEmployeeMovement(token, payload);
         }
-      } else if (createMode === "salary-primary-override") {
+      } else if (isSalaryOverride) {
         if (!form.id) throw new Error("Movement id is required.");
-        await overridePrimarySalaryApproval(
-          token,
-          form.id,
-          form.comments?.trim() || undefined,
-        );
+        const override = overrideAllSalarySteps
+          ? overrideSalaryApproval
+          : overridePrimarySalaryApproval;
+        await override(token, form.id, form.comments?.trim() || undefined);
       } else {
         if (!form.id || !form.decision)
           throw new Error("A decision is required.");
@@ -662,8 +664,10 @@ export function MovementOperationsView({
           });
       }
       toast.success(
-        createMode === "salary-primary-override"
-          ? "Primary approval recorded. Waiting for Finance review."
+        isSalaryOverride
+          ? overrideAllSalarySteps
+            ? "Salary movement approved."
+            : "Primary approval recorded. Waiting for Finance review."
           : "Saved.",
       );
       setCreateOpen(false);
@@ -677,10 +681,12 @@ export function MovementOperationsView({
     }
   }
 
+  const searchTerm = search.trim().toLowerCase();
   const visible = rows.filter(
     (row) =>
-      !search ||
-      JSON.stringify(row).toLowerCase().includes(search.toLowerCase()),
+      !searchTerm ||
+      employeeLabel(row).toLowerCase().includes(searchTerm) ||
+      JSON.stringify(row).toLowerCase().includes(searchTerm),
   );
   const awaiting = rows.filter((row) =>
     ["SUBMITTED", "PENDING_APPROVAL"].includes(statusOf(row)),
@@ -814,22 +820,23 @@ export function MovementOperationsView({
                   Decide
                 </button>
               ) : null}
-              {row.canOverrideSalaryPrimary === true ? (
+              {row.canOverrideSalaryApproval === true || row.canOverrideSalaryPrimary === true ? (
                 <button
                   type="button"
                   className={actionButtonClass}
                   onClick={() => {
-                    setCreateMode("salary-primary-override");
+                    setCreateMode("salary-override");
                     setForm({
                       id,
                       employee_name: employeeLabel(row),
+                      approval_scope: row.canOverrideSalaryApproval === true ? "all" : "primary",
                       comments: "",
                     });
                     setFormError(null);
                     setCreateOpen(true);
                   }}
                 >
-                  Approve primary as HR
+                  {row.canOverrideSalaryApproval === true ? "Override salary approval" : "Approve primary as HR"}
                 </button>
               ) : null}
               {canApplyMovement && status === "APPROVED" ? (
@@ -1150,15 +1157,17 @@ export function MovementOperationsView({
             ? "New movement"
             : createMode === "edit"
               ? "Edit movement"
-              : createMode === "salary-primary-override"
-                ? "Approve primary as HR"
+              : isSalaryOverride
+                ? overrideAllSalarySteps ? "Override salary approval" : "Approve primary as HR"
                 : "Decide movement"
         }
         description={
           createMode === "decide"
             ? "Record your approval decision."
-            : createMode === "salary-primary-override"
-              ? `Complete primary approval for ${form.employee_name}. Finance review follows.`
+            : isSalaryOverride
+              ? overrideAllSalarySteps
+                ? `Approve all remaining steps for ${form.employee_name}.`
+                : `Complete primary approval for ${form.employee_name}. Finance review follows.`
               : "Record the employee, effective date, and proposed changes."
         }
         footer={
@@ -1176,8 +1185,8 @@ export function MovementOperationsView({
             >
               {saving ? (
                 <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : createMode === "salary-primary-override" ? (
-                "Approve primary"
+              ) : isSalaryOverride ? (
+                overrideAllSalarySteps ? "Approve movement" : "Approve primary"
               ) : "Save"}
             </FluentButton>
           </>
@@ -1570,8 +1579,8 @@ export function MovementOperationsView({
                   <FormField label="Comments">
                     <Textarea
                       className={textareaClass}
-                      formatting={createMode !== "salary-primary-override"}
-                      maxLength={createMode === "salary-primary-override" ? 2000 : undefined}
+                      formatting={!isSalaryOverride}
+                      maxLength={isSalaryOverride ? 2000 : undefined}
                       value={form.comments ?? ""}
                       onChange={(event) =>
                         setForm((current) => ({
