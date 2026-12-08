@@ -84,6 +84,7 @@ export const employeeSectionTabGroups: DashboardSectionTabGroup[] = [
 
 export const toDoQueues: DashboardSectionTab[] = [
   { title: "Requests Awaiting My Action", url: "/dashboard/me/requests/actions" },
+  { title: "My payroll approvals", url: "/dashboard/payroll/approvals" },
   { title: "Correction Requests", url: "/dashboard/attendance/correction-requests" },
   { title: "Profile Update Approvals", url: "/dashboard/employees/profile-update-approvals" },
   { title: "Review recommendations", url: "/dashboard/to-do/recommendations" },

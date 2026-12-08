@@ -111,6 +111,22 @@ describe("sidebar module names are role-independent", () => {
     expect(titles).toContain("Employees")
   })
 
+  it("shows payroll approvals in To do for a reviewer without payroll management permissions", async () => {
+    const permissionLabels = ["data_scope:self"]
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="employee" scope="company" permissionLabels={permissionLabels} identityReady />)
+    })
+    const url = "/dashboard/payroll/approvals"
+    expect(capture.items.find((item) => item.title === "To do")?.items).toContainEqual({
+      title: "My payroll approvals",
+      url,
+    })
+    const search = resolveDashboardSearchItems({ scope: "company", accessMode: "employee", permissionLabels })
+    expect(search).toContainEqual(expect.objectContaining({ title: "To do / My payroll approvals", url }))
+    expect(search).not.toContainEqual(expect.objectContaining({ url: "/dashboard/payroll/enrollment" }))
+  })
+
   it("shows Official Duty to employees with Business Trips access", async () => {
     const titles = await topLevelTitles(
       "EMPLOYEE",
