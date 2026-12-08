@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/fluent-dialog-service";
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Button as FluentButton,
   Avatar as FluentAvatar,
@@ -1600,6 +1600,7 @@ function MultiSelectChecklist({
 }
 
 export function OnboardingView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const highlightedRequestId = React.useMemo(
     () =>
@@ -5027,9 +5028,10 @@ export function OnboardingView() {
   }
 
   function openWorkspaceRequirement(action: OnboardingReadinessRequirement["action"], requirementId: string) {
-    if (requirementId === "employee-profile") {
+    if (requirementId === "employee-profile" || requirementId === "TIN") {
       const employeeNo = readString(toRecord(selectedRequestDetails?.employee) ?? {}, ["employee_no"], "");
-      if (employeeNo) window.location.assign(`/dashboard/employees/profile/${encodeURIComponent(employeeNo)}`);
+      const section = requirementId === "TIN" ? "?missing=identifications" : "";
+      if (employeeNo) router.push(`/dashboard/employees/profile/${encodeURIComponent(employeeNo)}${section}`);
       else setWorkspaceTab("details");
       return;
     }

@@ -23,11 +23,6 @@ const fields = [
   ["payroll_number", "payrollNumber", "Payroll number"],
   ["effective_from", "effectiveFrom", "Effective from"],
   [
-    "taxpayer_identification_number",
-    "taxpayerIdentificationNumber",
-    "Tax identification number",
-  ],
-  [
     "social_security_scheme_code",
     "socialSecuritySchemeCode",
     "Pension scheme code",
@@ -176,7 +171,6 @@ export function OnboardingPayrollDrawer({
         ),
       );
       const identifiers = [
-        "taxpayer_identification_number",
         "social_security_number",
         "health_insurance_number",
       ];
@@ -268,10 +262,8 @@ export function OnboardingPayrollDrawer({
         ) : (
           <>
             <p className="text-sm">
-              Payroll owns these activation requirements. Salary approval and
-              bank verification remain separate checks. Existing private
-              identifiers are not displayed; leave their fields blank to keep
-              them, or enter the full new value to replace them.
+              Leave membership numbers blank to keep the existing values.
+              Manage the TIN under Identifications in the employee profile.
             </p>
             {fields.map(([key, , label]) => (
               <Field

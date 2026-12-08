@@ -248,7 +248,6 @@ type EnrollmentForm = {
   deductions: DeductionDraft[]
   notes: string
   payrollNumber: string
-  tin: string
   taxResidencyCode: string
   employmentTaxCategory: string
   memberships: MembershipDraft[]
@@ -274,7 +273,6 @@ function initialForm(detail: EnrollmentDetail): EnrollmentForm {
     })),
     notes: detail.notes ?? "",
     payrollNumber: detail.profile?.payrollNumber ?? detail.employee.employeeNumber ?? "",
-    tin: detail.profile?.taxpayerIdentificationNumber ?? "",
     taxResidencyCode: detail.profile?.taxResidencyCode ?? "RESIDENT",
     employmentTaxCategory: detail.profile?.employmentTaxCategory ?? "PRIMARY_EMPLOYMENT",
     memberships: detail.memberships
@@ -304,7 +302,6 @@ function validate(form: EnrollmentForm) {
   const errors: Record<string, string | undefined> = {}
   if (!ISO_DATE.test(form.effectiveFrom)) errors.effectiveFrom = "Choose the date payroll starts."
   if (form.payrollNumber.trim().length > 50) errors.payrollNumber = "Use at most 50 characters."
-  if (form.tin.trim().length > 50) errors.tin = "Use at most 50 characters."
   const seen = new Set<string>()
   for (const row of form.memberships) {
     const code = row.schemeCode.trim()
@@ -472,15 +469,12 @@ function EnrollmentWorkspace({
     }
     const profileChanged =
       form.payrollNumber !== initial.payrollNumber ||
-      form.tin !== initial.tin ||
       form.taxResidencyCode !== initial.taxResidencyCode ||
       form.employmentTaxCategory !== initial.employmentTaxCategory ||
       !detail.profile
     if (profileChanged) {
       body.profile = {
         ...(form.payrollNumber.trim() ? { payroll_number: form.payrollNumber.trim() } : {}),
-        // A masked TIN is sent back only when HR typed a new one.
-        ...(form.tin !== initial.tin ? { taxpayer_identification_number: form.tin.trim() || null } : {}),
         tax_residency_code: form.taxResidencyCode,
         employment_tax_category: form.employmentTaxCategory,
       }
@@ -503,10 +497,6 @@ function EnrollmentWorkspace({
     setShowErrors(true)
     if (hasFieldErrors) {
       toast.error("Fix the highlighted fields before saving.")
-      return undefined
-    }
-    if (form.tin.includes("*") && form.tin !== initial.tin) {
-      toast.error("Enter the full tax identification number, not a masked value.")
       return undefined
     }
     const saved = await run("save", (token) => payrollEnrollmentApi.update(token, detail.id, buildBody()), {
@@ -1172,16 +1162,25 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
 }
 
 function ProfileSection({ detail, editable, form, set, fieldError }: SectionProps & { fieldError: (key: string) => string | null }) {
+  const profile = detail.profile
+  const tin = profile?.taxpayerIdentificationNumber
+  const taxIdLink = detail.employee.employeeNumber ? (
+    <Link
+      className="text-sm text-primary underline"
+      href={`/dashboard/employees/profile/${encodeURIComponent(detail.employee.employeeNumber)}?missing=identifications`}
+    >
+      Open employee identifications
+    </Link>
+  ) : null
   if (!editable) {
-    const profile = detail.profile
     return (
-      <StepSection title="Payroll profile">
+      <StepSection title="Payroll profile" actions={taxIdLink}>
         {profile ? (
           <DetailGrid
             columns={4}
             items={[
               { label: "Payroll number", value: profile.payrollNumber || "—" },
-              { label: "Tax identification number", value: profile.taxpayerIdentificationNumber || "—" },
+              { label: "Verified tax ID", value: tin || "—" },
               { label: "Tax residency", value: humanize(profile.taxResidencyCode) },
               { label: "Tax category", value: humanize(profile.employmentTaxCategory) },
             ]}
@@ -1195,7 +1194,7 @@ function ProfileSection({ detail, editable, form, set, fieldError }: SectionProp
   return (
     <StepSection
       title="Payroll profile"
-      description="Tax details for this payroll enrollment."
+      actions={taxIdLink}
     >
       <FormGrid>
         <FormField
@@ -1207,11 +1206,10 @@ function ProfileSection({ detail, editable, form, set, fieldError }: SectionProp
           <Input value={form.payrollNumber} maxLength={50} onChange={(_event, data) => set("payrollNumber", data.value)} />
         </FormField>
         <FormField
-          label="Tax identification number (TIN)"
-          error={fieldError("tin")}
-          hint={initialMasked(detail) ? "Shown masked. Type a new number only to replace it." : "Required when PAYE applies."}
+          label="Verified tax ID (TIN)"
+          hint={tin ? "From the employee profile." : "No verified tax ID is valid on the enrollment date."}
         >
-          <Input value={form.tin} maxLength={50} onChange={(_event, data) => set("tin", data.value)} />
+          <Input value={tin ?? ""} readOnly />
         </FormField>
         <SelectField
           label="Tax residency"
@@ -1228,10 +1226,6 @@ function ProfileSection({ detail, editable, form, set, fieldError }: SectionProp
       </FormGrid>
     </StepSection>
   )
-}
-
-function initialMasked(detail: EnrollmentDetail) {
-  return Boolean(detail.profile?.taxpayerIdentificationNumber?.includes("*"))
 }
 
 function bankLabel(option: { bankName: string | null; accountName: string | null; accountNumber: string | null; isPrimary?: boolean }) {

@@ -290,7 +290,6 @@ export type SaveEnrollmentInput = {
   profile?: {
     /** Unique per company; default: the employee number. */
     payroll_number?: string
-    taxpayer_identification_number?: string | null
     tax_residency_code?: string
     employment_tax_category?: string
   }

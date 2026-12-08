@@ -3690,16 +3690,16 @@ export function AttendanceActivityView({ section }: { section: string }) {
         const employeeNameByNumber = new Map(
           employeeDirectory.flatMap((employee) => {
             const employeeNo = readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NO_KEYS)
+            const firstName = readStringFromRow(employee, ["first_name", "firstName"])
+            const middleName = readStringFromRow(employee, ["middle_name", "middleName"])
+            const lastName = readStringFromRow(employee, ["last_name", "lastName"])
+            const preferredName = readStringFromRow(employee, ["preferred_name", "preferredName"])
+            const legalName = [firstName, middleName, lastName].filter(Boolean).join(" ")
             const employeeName =
               readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NAME_KEYS) ||
-              [
-                readStringFromRow(employee, ["preferred_name", "preferredName", "first_name", "firstName"]),
-                readStringFromRow(employee, ["middle_name", "middleName"]),
-                readStringFromRow(employee, ["last_name", "lastName"]),
-              ]
-                .filter(Boolean)
-                .join(" ")
-                .trim()
+              (preferredName && preferredName !== legalName
+                ? [preferredName, middleName, lastName].filter(Boolean).join(" ")
+                : legalName)
             return employeeNo && employeeName
               ? [[employeeNo.trim().toLowerCase(), employeeName] as const]
               : []

@@ -107,6 +107,47 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await expect(page.getByText("1 of 1 open requests", { exact: false })).toBeVisible()
   })
 
+  test("derives the preferred name and lets HR select probation independently of employment type", async ({ page }) => {
+    await prepareWorkspace(page, true, ["employees:create"])
+    await page.addInitScript(() => {
+      sessionStorage.setItem("hrms.employee.register.draft.v3", JSON.stringify({
+        form: { firstName: "Amina", lastName: "Juma", employmentType: "full_time" },
+        hireDate: "2026-01-31T00:00:00.000Z",
+      }))
+    })
+    await page.goto("/dashboard/employees/registration")
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
+
+    const preferredName = page.getByLabel("Preferred Name")
+    await expect(preferredName).toHaveValue("Amina Juma")
+    await expect(preferredName).toHaveAttribute("readonly", "")
+    await page.getByLabel("Middle Name").fill(" Rose ")
+    await expect(preferredName).toHaveValue("Amina Rose Juma")
+
+    const employmentType = page.locator("#employmentType")
+    await employmentType.click()
+    await expect(page.getByRole("option", { name: "Permanent", exact: true })).toBeVisible()
+    await expect(page.getByRole("option", { name: "Probation", exact: true })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+
+    const probationPeriod = page.locator("#probation-period")
+    const probationEnd = page.locator("#probation-end-date")
+    await expect(probationPeriod).toHaveText("No probation")
+    await expect(probationEnd).toHaveCount(0)
+    for (const [period, endDate] of [["3 months", "2026-04-30"], ["6 months", "2026-07-31"]]) {
+      await probationPeriod.click()
+      await page.getByRole("option", { name: period, exact: true }).click()
+      await expect(probationEnd).toHaveValue(endDate)
+    }
+    await probationPeriod.click()
+    await page.getByRole("option", { name: "Custom date range" }).click()
+    await expect(page.locator("#probation-start-date")).toBeVisible()
+    await expect(probationEnd).toBeVisible()
+    await probationPeriod.click()
+    await page.getByRole("option", { name: "No probation" }).click()
+    await expect(probationEnd).toHaveCount(0)
+  })
+
   for (const viewport of [{ width: 2560, height: 1440 }, { width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`filters and reviews employee readiness at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport)
@@ -223,7 +264,7 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
 
   test("preserves masked payroll identifiers when editing payroll setup", async ({ page }) => {
     await prepareWorkspace(page, true, ["payroll:profiles-read", "payroll:profiles"])
-    const requirement = { id: "TIN", label: "Tax identification number", group: "Employment & payroll", owner: "Payroll", required: true, status: "pending", action: "payroll" }
+    const requirement = { id: "payroll profile", label: "Payroll enabled and not on hold", group: "Employment & payroll", owner: "Payroll", required: true, status: "pending", action: "payroll" }
     await page.route("**/api/onboarding/requests/55/readiness", (route) => route.fulfill({ json: { employee_id: 501, employee_status: "onboarding", request_status: "in_progress", closed: false, ready_to_activate: false, blocker_count: 1, completed_required: 0, total_required: 1, next_action: requirement, requirements: [requirement] } }))
     let submitted: Record<string, unknown> | null = null
     await page.route("**/api/payroll/employees/profiles*", async (route) => {
@@ -234,9 +275,9 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
       return route.fulfill({ json: { data: [{ employeeId: 501, payrollNumber: "PAY-501", effectiveFrom: "2026-10-01", taxpayerIdentificationNumber: "*****6789", socialSecurityNumber: "*****3456", healthInsuranceNumber: "*****1234", version: 4 }] } })
     })
     await page.goto("/dashboard/employees/onboarding?request_id=55")
-    await page.getByRole("button", { name: "Open payroll for Tax identification number", exact: true }).click()
+    await page.getByRole("button", { name: "Open payroll for Payroll enabled and not on hold", exact: true }).click()
     const drawer = page.getByRole("dialog", { name: "Payroll setup", exact: true })
-    await expect(drawer.getByLabel("Tax identification number", { exact: true })).toHaveValue("")
+    await expect(drawer.getByRole("textbox", { name: /Tax identification number/i })).toHaveCount(0)
     await drawer.getByRole("textbox", { name: /^Payroll number/ }).fill("PAY-502")
     await drawer.getByRole("button", { name: "Save payroll setup", exact: true }).click()
     await expect(drawer).not.toBeVisible()

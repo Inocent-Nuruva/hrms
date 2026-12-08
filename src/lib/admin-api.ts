@@ -826,6 +826,8 @@ export interface CreateEmployeePayload {
     | "consultant"
     | "temporary";
   hire_date?: string;
+  probation_required?: boolean;
+  probation_start_date?: string;
   probation_end_date?: string;
   confirmation_date?: string;
   exit_date?: string;
@@ -14265,6 +14267,8 @@ export async function updateMyEmployeeProfile(
     | "employment_status"
     | "employment_type"
     | "hire_date"
+    | "probation_required"
+    | "probation_start_date"
     | "probation_end_date"
     | "reports_to"
     | "departments"

@@ -9,6 +9,7 @@ import { extractProfilePhotoUrl, getOnboardingReadiness, type AdminRecord, type 
 import { personDisplayName } from "@/lib/onboarding-activity-labels"
 
 function requirementGuidance(requirement: OnboardingReadinessRequirement) {
+  if (requirement.id === "TIN") return "Add and verify the tax ID under Identifications in the employee profile."
   if (requirement.id === "bank account") return "Open payroll setup, review the employee bank details, select the verified account, and save the payroll profile."
   if (requirement.id === "independently approved starting salary") return "Open Salary approvals. The assigned approver—not the person who submitted the salary—must review and approve it."
   if (requirement.id === "signed employment contract") return "HR must issue and attach the contract PDF. The employee must then sign it from their onboarding dashboard."
@@ -16,6 +17,7 @@ function requirementGuidance(requirement: OnboardingReadinessRequirement) {
 }
 
 export function requirementActionLabel(requirement: OnboardingReadinessRequirement) {
+  if (requirement.id === "TIN") return "Open employee identifications"
   if (requirement.id === "bank account") return "Open payroll setup"
   if (requirement.id === "independently approved starting salary") return "Open salary approvals"
   if (requirement.id === "signed employment contract") return "Manage contract"
