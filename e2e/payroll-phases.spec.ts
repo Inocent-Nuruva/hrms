@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payroll-enrollment-api"
 import type { FinancePayrollOverview, FinancePayslip } from "../src/lib/my-finance-api"
+import type { PeriodReadiness } from "../src/lib/payroll-activation-api"
+import type { PayrollRun } from "../src/lib/payroll-run-api"
 import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput, UpdatePayrollPeriodDatesInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
@@ -461,7 +463,11 @@ test("populated payroll setup tables stay aligned across desktop, laptop, tablet
     "gl-accounts": [account],
     "accounting-mappings": { mappings: [{ componentId: 1, debitAccount: account, creditAccount: account }] },
     "approval-workflows/EMPLOYEE_ENROLLMENT": null,
-    "approval-workflows/approver-options": { roles: [], users: [] },
+    "approval-workflows/PAYROLL_RUN": {
+      id: 1, version: 1, isActive: true,
+      levels: [{ id: 1, level_order: 1, name: "Review", approver_type: "ROLE", role_id: 6, company_user_id: null }],
+    },
+    "approval-workflows/approver-options": { roles: [{ id: 6, name: "PAYROLL_REVIEWER", display_name: "Payroll Reviewer", can_review_run: true }], users: [] },
   }
   await page.route("**/api/payroll/setup/**", async (route) => {
     const key = new URL(route.request().url()).pathname.split("/api/payroll/setup/")[1]
@@ -484,6 +490,8 @@ test("populated payroll setup tables stay aligned across desktop, laptop, tablet
   const rail = page.getByRole("tablist", { name: "Payroll setup steps" })
   const accounting = rail.getByRole("tab", { name: "8. Accounting & approvals" })
   await expect(accounting).toHaveAttribute("aria-selected", "true", { timeout: 60_000 })
+  await expect(page.getByRole("combobox", { name: "Reviewer" })).toHaveText(/Payroll Reviewer/)
+  await expect(page.getByRole("combobox", { name: "Approver" })).toHaveText("Unassigned")
   await expect.poll(() => accounting.evaluate((tab) => tab.getBoundingClientRect().right <= tab.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
 
   for (const [width, height] of [[360, 740], [768, 1024], [1280, 800], [1600, 1000]]) {
@@ -567,6 +575,54 @@ test("activation shows a future approval as scheduled", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Payroll activation" })).toBeVisible()
   const row = page.getByRole("row").filter({ hasText: employee.fullName })
   await expect(row).toContainText("Scheduled")
+})
+
+test("HR records a reason when overriding the assigned payroll review", async ({ page }) => {
+  const actor = await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:workflow-manage", "payroll:workflow-override"], () => detail("ACTIVE"))
+  const period: PeriodReadiness = {
+    id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "PROCESSING", version: 3,
+    startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25", openedAt: stamp,
+    ready: false, blockingIssues: [], setup: { complete: true, incompleteSteps: [] },
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0, onHold: 0, awaitingActivation: 0, activeEmployeesNotEnrolled: 0 },
+    employees: [{ employee, enrollmentId: 17, status: "ACTIVE", ready: true, errorCount: 0, warningCount: 0, onHold: false, firstError: null, contractWarning: null }],
+    notEnrolled: [],
+  }
+  const batch: PayrollRun & { workflow: NonNullable<PayrollRun["workflow"]> } = {
+    id: 16, version: 7, preparedBy: actor.companyMembershipId ?? 19, status: "CALCULATED",
+    results: [{ employeeId: employee.id, currency: "TZS", netSalary: "1495000.00", journal: [], recoveries: [] }],
+    workflow: { levels: [{ levelOrder: 1, name: "Review" }], canReview: false, canApprove: false, canOverride: true, canLock: false, overrides: [] },
+  }
+  await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
+  await page.route("**/api/payroll/activation/periods/4/readiness", (route) => route.fulfill({ json: period }))
+  await page.route("**/api/payroll/runs/periods/4", (route) => route.fulfill({ json: batch }))
+  await page.route("**/api/payroll/runs/periods/4/override", (route) => {
+    const { reason } = route.request().postDataJSON() as { reason: string }
+    batch.version++
+    const override = { actorCompanyUserId: batch.preparedBy, at: stamp, id: 1, reason, stage: "Review", version: 7 }
+    batch.workflow.levels[0].decision = { companyUserId: batch.preparedBy, at: stamp, overrideReason: reason }
+    batch.workflow.overrides.push(override)
+    batch.workflow.canOverride = false
+    batch.workflow.canLock = true
+    return route.fulfill({ status: 201, json: batch })
+  })
+
+  await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row").filter({ hasText: period.name }).click()
+  await expect(page.getByText(new RegExp(`${employee.fullName}.*1,495,000`))).toBeVisible()
+  await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Override review" }).click()
+  const dialog = page.getByRole("dialog", { name: period.name })
+  const confirm = dialog.getByRole("button", { name: "Confirm override" })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("The assigned reviewer is unavailable.")
+  const [overrideRequest] = await Promise.all([
+    page.waitForRequest("**/api/payroll/runs/periods/4/override"),
+    confirm.click(),
+  ])
+  expect(overrideRequest.postDataJSON()).toEqual({ expected_version: 7, stage: "Review", reason: "The assigned reviewer is unavailable." })
+  await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toBeVisible()
+  await page.getByText("Override history", { exact: true }).click()
+  await expect(page.getByText("The assigned reviewer is unavailable.", { exact: true })).toBeVisible()
 })
 
 test("the salary and payroll tab starts enrollment without leaving the employee profile", async ({ page }) => {

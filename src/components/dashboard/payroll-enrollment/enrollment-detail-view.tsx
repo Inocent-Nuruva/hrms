@@ -39,7 +39,7 @@ import {
 } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { Button } from "@/components/ui/button"
 import { DateInput } from "@/components/ui/date-input"
-import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
+import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { toast } from "@/components/ui/fluent-toast-store"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
@@ -542,6 +542,18 @@ function EnrollmentWorkspace({
     if (result) setDetail(result)
   }
 
+  async function onOverride() {
+    const form = await fluentForm([{ name: "reason", label: "Reason", type: "textarea", required: true }], {
+      title: "Override enrollment stage", confirmLabel: "Override stage",
+      message: "The reason will be recorded in enrollment history.",
+    })
+    if (!form?.reason) return
+    const result = await run("override", (token) => payrollEnrollmentApi.override(token, detail.id, detail.version, form.reason), {
+      success: "Enrollment stage overridden",
+    })
+    if (result) setDetail(result)
+  }
+
   async function giveReason(action: "return" | "cancel") {
     const title = action === "return" ? "Return for correction" : "Cancel enrollment"
     const reason = await fluentPrompt("Enter the reason to record in enrollment history.", "", { title, confirmLabel: title })
@@ -606,6 +618,9 @@ function EnrollmentWorkspace({
         <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => void onApprove()}>
           {busy === "approve" ? "Approving…" : "Approve"}
         </Button>
+      ) : null}
+      {detail.canOverride ? (
+        <Button appearance="secondary" disabled={isBusy} onClick={() => void onOverride()}>Override stage</Button>
       ) : null}
     </div>
   )

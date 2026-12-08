@@ -22,7 +22,8 @@ export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING
   const has = (permission: string) => canPerformPermission(actor.permissionLabels, permission)
   const canCreate = has("payroll:inputs")
   const canApprove = has("payroll:inputs-approve")
-  const canRead = actor.ready && (canCreate || canApprove || has("payroll:inputs-read"))
+  const managesPayroll = has("payroll:workflow-manage")
+  const canRead = actor.ready && (canCreate || canApprove || managesPayroll || has("payroll:inputs-read"))
   const query = useSetupData((token) => payrollRunApi.inputs(token, employeeId), canRead)
   const { busy, run } = useSetupAction()
   const [open, setOpen] = React.useState(false)
@@ -58,7 +59,7 @@ export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <RecordStatusTag status={input.status} />
-              {input.status === "DRAFT" && canApprove && input.requestedBy !== membershipId ? (
+              {input.status === "DRAFT" && (managesPayroll || (canApprove && input.requestedBy !== membershipId)) ? (
                 <Button appearance="secondary" disabled={busy !== null} onClick={() => void decide(input, "approve")}>Approve</Button>
               ) : null}
               {input.status === "DRAFT" && canCreate && input.requestedBy === membershipId ? (

@@ -39,8 +39,10 @@ import {
   type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
-import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
+import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 import { employeeSalaryApi } from "@/lib/employee-salary-api";
+import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { canPerformPermission } from "@/lib/dashboard-permissions";
 
 const WARNING_LABELS: Record<string, string> = {
   NO_COMPENSATION:
@@ -142,6 +144,9 @@ export function PayrollEmployeeSalaryDialog({
   drawer?: boolean;
 }) {
   const router = useRouter();
+  const actor = useDashboardActor();
+  const managesPayroll = canPerformPermission(actor.permissionLabels, "payroll:workflow-manage");
+  const canOverride = canPerformPermission(actor.permissionLabels, "payroll:workflow-override");
   const [dirty, setDirty] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [salary, setSalary] = React.useState<AdminRecord | null>(null);
@@ -313,10 +318,11 @@ export function PayrollEmployeeSalaryDialog({
       !structureCode ||
       !baseSalary.trim() ||
       !effectiveFrom ||
-      !assignedApproverId
+      (!assignedApproverId && !managesPayroll)
     ) {
       setError(
-        "Structure, base salary, effective date and salary approver are required.",
+        managesPayroll ? "Structure, base salary and effective date are required."
+          : "Structure, base salary, effective date and salary approver are required.",
       );
       return;
     }
@@ -347,7 +353,7 @@ export function PayrollEmployeeSalaryDialog({
         salary_structure_code: structureCode,
         base_salary: baseSalary.trim(),
         effective_from: effectiveFrom,
-        assigned_approver_company_user_id: Number(assignedApproverId),
+        ...(assignedApproverId && { assigned_approver_company_user_id: Number(assignedApproverId) }),
         justification: justification.trim() || undefined,
         component_overrides: componentOverrides.length
           ? componentOverrides
@@ -407,6 +413,30 @@ export function PayrollEmployeeSalaryDialog({
       onChanged?.();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Failed to reject salary.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onOverride() {
+    const token = readStoredSessionTokens().accessToken.trim();
+    const id = str(compensation, "id");
+    const version = Number(compensation?.version);
+    if (!token || !id || !Number.isInteger(version)) return;
+    const form = await fluentForm([{ name: "reason", label: "Reason", type: "textarea", required: true }], {
+      title: "Override starting salary approval", confirmLabel: "Override approval",
+      message: "The reason will be recorded in the salary approval history.",
+    });
+    if (!form?.reason) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await employeeSalaryApi.override(token, employeeId, id, version, form.reason);
+      await load();
+      toast.success("Starting salary approval overridden.");
+      onChanged?.();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Failed to override salary approval.");
     } finally {
       setSaving(false);
     }
@@ -641,16 +671,16 @@ export function PayrollEmployeeSalaryDialog({
               </div>
               <Field
                 label="Salary approver"
-                hint="Only users granted “Approve starting salaries” can be selected. They are notified immediately."
+                hint={managesPayroll ? "Leave unassigned to complete the salary in HR. Assigned approvers are notified." : "Only users granted “Approve starting salaries” can be selected. They are notified immediately."}
               >
                 <FluentSelect
                   ariaLabel="Salary approver"
                   className="w-full"
                   value={assignedApproverId}
                   onChange={setAssignedApproverId}
-                  placeholder="Select the independent approver"
+                  placeholder={managesPayroll ? "Unassigned" : "Select the independent approver"}
                   options={[
-                    { value: "", label: "Select the independent approver" },
+                    { value: "", label: managesPayroll ? "Unassigned" : "Select the independent approver" },
                     ...approvers.map((row) => ({
                       value: str(row, "company_user_id"),
                       label: str(row, "name") || str(row, "email"),
@@ -759,8 +789,9 @@ export function PayrollEmployeeSalaryDialog({
             </Card>
           ) : null}
           {str(compensation, "status").toUpperCase() === "PENDING_APPROVAL" &&
-          canApprove ? (
+          (canApprove || canOverride) ? (
             <div className="flex flex-wrap gap-2">
+            {canApprove ? <>
             <Button appearance="secondary" disabled={saving} onClick={() => void onReject()}>Reject starting salary</Button>
             <Button
               appearance="primary"
@@ -772,6 +803,8 @@ export function PayrollEmployeeSalaryDialog({
               ) : null}
               Approve starting salary
             </Button>
+            </> : null}
+            {canOverride ? <Button appearance="secondary" disabled={saving} onClick={() => void onOverride()}>Override approval</Button> : null}
             </div>
           ) : null}
 

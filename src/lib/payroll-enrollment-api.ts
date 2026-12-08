@@ -228,6 +228,7 @@ export type EnrollmentDetail = EnrollmentSummary & {
   history: EnrollmentHistoryEntry[]
   /** The actor may approve the current level. */
   canApprove: boolean
+  canOverride?: boolean
   /** The actor may reject or return the current level. */
   canReject?: boolean
   /** DRAFT/REJECTED and the actor has payroll:profiles. */
@@ -339,6 +340,8 @@ export const payrollEnrollmentApi = {
     send<EnrollmentDetail>(token, "POST", `/${id}/withdraw`, versionBody(expectedVersion)),
   approve: (token: string, id: Id, note?: string) =>
     send<EnrollmentDetail>(token, "POST", `/${id}/approve`, note ? { note } : {}),
+  override: (token: string, id: Id, expectedVersion: number, reason: string) =>
+    send<EnrollmentDetail>(token, "POST", `/${id}/override`, { expected_version: expectedVersion, reason }),
   reject: (token: string, id: Id, reason: string) => send<EnrollmentDetail>(token, "POST", `/${id}/reject`, { reason }),
   returnForCorrection: (token: string, id: Id, reason: string) => send<EnrollmentDetail>(token, "POST", `/${id}/return`, { reason }),
   cancel: (token: string, id: Id, reason: string) => send<EnrollmentDetail>(token, "POST", `/${id}/cancel`, { reason }),

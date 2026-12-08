@@ -301,13 +301,6 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
       <StepSection title="Controls" description="Approvals and enrollment.">
         <div className="grid gap-3 lg:grid-cols-3">
           <ToggleRow
-            label="Payroll approval required"
-            description="Each payroll run needs an independent approval before payment."
-            checked={form.payroll_approval_required}
-            onChange={(value) => set("payroll_approval_required", value)}
-            disabled={readOnly}
-          />
-          <ToggleRow
             label="Salary structure approval required"
             description="Structure versions become active after approval."
             checked={form.salary_structure_approval_required}

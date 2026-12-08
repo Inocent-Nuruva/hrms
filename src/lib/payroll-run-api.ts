@@ -26,6 +26,18 @@ export type PayrollRun = {
   version: number
   preparedBy: number
   status: "CALCULATED" | "APPROVED" | "LOCKED"
+  workflow?: {
+    levels: Array<{
+      levelOrder: number
+      name: "Review" | "Approval"
+      decision?: { at: string; companyUserId: number; overrideReason?: string }
+    }>
+    canReview: boolean
+    canApprove: boolean
+    canOverride: boolean
+    canLock: boolean
+    overrides: Array<{ id: number; stage: string; reason: string; at: string; actorCompanyUserId: number | null; version: number }>
+  }
   results: {
     employeeId: number
     currency: string
@@ -43,8 +55,8 @@ const periodPath = (periodId: number) => `${base}/periods/${periodId}`
 
 export const payrollRunApi = {
   get: (token: string, periodId: number) => adminRequest<PayrollRun | null>(periodPath(periodId), { token }),
-  transition: (token: string, periodId: number, action: "calculate" | "approve" | "lock" | "close", version: number) =>
-    adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version } }),
+  transition: (token: string, periodId: number, action: "calculate" | "review" | "approve" | "override" | "lock" | "close", version: number, override?: { stage: "Review" | "Approval"; reason: string }) =>
+    adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version, ...override } }),
   inputs: (token: string, employeeId: number) => adminRequest<PeriodInputWorkspace>(inputPath(employeeId), { token }),
   inputHistory: (token: string, employeeId: number, page: number) =>
     adminRequest<{ total: number; pageSize: number; entries: (PeriodInput & { periodName: string; componentName: string; updatedAt: string })[] }>(

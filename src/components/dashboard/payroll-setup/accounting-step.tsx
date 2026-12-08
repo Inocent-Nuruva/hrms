@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
 import {
   GL_ACCOUNT_TYPES,
   payrollSetupApi,
@@ -307,14 +309,14 @@ const DEFAULT_LEVEL_NAMES = ["HR Officer", "HR Manager", "Finance Manager", "Fin
 
 function toLevelForms(workflow: ApprovalWorkflow | null): LevelForm[] {
   return [...(workflow?.levels ?? [])]
-    .sort((a, b) => a.levelOrder - b.levelOrder)
+    .sort((a, b) => a.level_order - b.level_order)
     .map((level) => ({
       key: newLevelKey(),
       name: level.name,
       responsibility: level.responsibility ?? "",
-      approver_type: level.approverType,
-      role_id: level.roleId ? String(level.roleId) : "",
-      company_user_id: level.companyUserId ? String(level.companyUserId) : "",
+      approver_type: level.approver_type,
+      role_id: level.role_id ? String(level.role_id) : "",
+      company_user_id: level.company_user_id ? String(level.company_user_id) : "",
     }))
 }
 
@@ -521,23 +523,78 @@ type AccountingData = {
   components: SalaryComponent[]
   mappings: Awaited<ReturnType<typeof payrollSetupApi.listMappings>>
   workflow: ApprovalWorkflow | null
+  runWorkflow: ApprovalWorkflow | null
   approvers: ApproverOptions
 }
 
 async function loadAccounting(token: string): Promise<AccountingData> {
-  const [accounts, components, mappings, workflow, approvers] = await Promise.all([
+  const [accounts, components, mappings, workflow, runWorkflow, approvers] = await Promise.all([
     payrollSetupApi.listGlAccounts(token),
     payrollSetupApi.listComponents(token),
     payrollSetupApi.listMappings(token),
     payrollSetupApi.getWorkflow(token, "EMPLOYEE_ENROLLMENT"),
+    payrollSetupApi.getWorkflow(token, "PAYROLL_RUN"),
     payrollSetupApi.approverOptions(token),
   ])
-  return { accounts, components, mappings, workflow, approvers }
+  return { accounts, components, mappings, workflow, runWorkflow, approvers }
+}
+
+const RUN_STAGES = [{ name: "Review", label: "Reviewer" }, { name: "Approval", label: "Approver" }] as const
+
+function RunWorkflowEditor({ workflow, options, canWrite, onSaved }: {
+  workflow: ApprovalWorkflow | null
+  options: ApproverOptions
+  canWrite: boolean
+  onSaved: () => void
+}) {
+  const action = useSetupAction()
+  const [assignments, setAssignments] = React.useState<Record<string, string>>(() => Object.fromEntries(
+    (workflow?.levels ?? []).map((level) => [level.name, `${level.approver_type}:${level.role_id ?? level.company_user_id}`]),
+  ))
+
+  async function save() {
+    const levels = RUN_STAGES.flatMap(({ name }) => {
+      const [type, id] = (assignments[name] ?? "").split(":")
+      if (!id) return []
+      const approver_type = type === "ROLE" ? "ROLE" as const : "USER" as const
+      return [{ name, approver_type, role_id: type === "ROLE" ? Number(id) : null,
+        company_user_id: type === "USER" ? Number(id) : null }]
+    })
+    const saved = await action.run("save", (token) => payrollSetupApi.saveWorkflow(token, "PAYROLL_RUN", {
+      expected_version: workflow?.version,
+      name: "Internal payroll run",
+      is_active: levels.length > 0,
+      levels,
+    }), { success: "Payroll run workflow saved" })
+    if (saved) onSaved()
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FormGrid>
+        {RUN_STAGES.map(({ name, label }) => {
+          const permission = name === "Review" ? "can_review_run" : "can_approve_run"
+          return <SelectField key={name} label={label} value={assignments[name] ?? "none"}
+            disabled={!canWrite || action.busy !== null}
+            options={[
+              { value: "none", label: "Unassigned" },
+              ...options.roles.filter((role) => role[permission] || assignments[name] === `ROLE:${role.id}`)
+                .map((role) => ({ value: `ROLE:${role.id}`, label: `Role · ${role.display_name ?? humanize(role.name)}` })),
+              ...options.users.filter((user) => user[permission] || assignments[name] === `USER:${user.id}`)
+                .map((user) => ({ value: `USER:${user.id}`, label: `User · ${user.name || user.email}` })),
+            ]}
+            onChange={(value) => setAssignments((current) => ({ ...current, [name]: value }))} />
+        })}
+      </FormGrid>
+      {canWrite ? <div><Button disabled={action.busy !== null} onClick={() => void save()}>Save payroll workflow</Button></div> : null}
+    </div>
+  )
 }
 
 /** Step 8: GL accounts, component postings and the enrollment approval chain. */
 export function AccountingStep({ permissions, onChanged }: StepProps) {
   const query = useSetupData(loadAccounting)
+  const actor = useDashboardActor()
   const [accountEditor, setAccountEditor] = React.useState<GlAccount | null | "new">(null)
   const [mappingRow, setMappingRow] = React.useState<MappingRow | null>(null)
 
@@ -549,7 +606,7 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
   if (query.error) return <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
   if (!query.data) return <ProfileLoadingState label="Loading accounting and approvals…" />
 
-  const { accounts, components, mappings, workflow, approvers } = query.data
+  const { accounts, components, mappings, workflow, runWorkflow, approvers } = query.data
   const rows = mappingRows(components, mappings.mappings)
   const unmapped = rows.filter((row) => !row.mapping).length
 
@@ -624,6 +681,19 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
       </StepSection>
 
       <StepSection
+        title="Payroll run workflow"
+        description="Assign a reviewer, an approver, or both. HR can finish the run after any assigned stages are complete."
+      >
+        <RunWorkflowEditor
+          key={runWorkflow?.version ?? "new-run-workflow"}
+          workflow={runWorkflow}
+          options={approvers}
+          canWrite={permissions.canWrite && canPerformPermission(actor.permissionLabels, "payroll:workflow-manage")}
+          onSaved={() => void refresh()}
+        />
+      </StepSection>
+
+      <StepSection
         title="Salary enrollment approvals"
         description="Who approves an employee's payroll enrollment, in order. Levels use roles or named users, so the chain can change without code."
       >
@@ -640,7 +710,7 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
         {!workflow?.isActive ? (
           <p className="text-xs text-muted-foreground">
             <People20Regular className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />
-            The workflow is inactive: enrollments will not pass an approval chain until it is switched on.
+            Validated enrollments are approved on submission while this workflow is inactive.
           </p>
         ) : null}
       </StepSection>

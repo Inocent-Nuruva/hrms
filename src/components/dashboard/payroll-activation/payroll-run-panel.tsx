@@ -7,48 +7,65 @@ import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { ProfileErrorState, ProfileInfoCard, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
-import { formatMoney, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
+import { formatDateTime, formatMoney, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
-import { type PayrollPeriodStatus } from "@/lib/payroll-activation-api"
+import { type PayrollPeriodStatus, type PeriodReadinessEmployee } from "@/lib/payroll-activation-api"
 import { payrollRunApi, type PayrollRun } from "@/lib/payroll-run-api"
-import { useEnrollmentPermissions } from "../payroll-enrollment/payroll-enrollment-kit"
 
-type RunAction = "calculate" | "approve" | "lock" | "close"
+type RunAction = "calculate" | "review" | "approve" | "override" | "lock" | "close"
 type RunResult = PayrollRun["results"][number]
 
-export function PayrollRunPanel({ periodId, status, onChanged }: {
-  periodId: number; status: PayrollPeriodStatus; onChanged: () => void
+export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
+  periodId: number
+  status: PayrollPeriodStatus
+  employees: readonly PeriodReadinessEmployee[]
+  onChanged: () => void
 }) {
   const actor = useDashboardActor()
-  const { membershipId } = useEnrollmentPermissions()
   const has = (permission: string) => canPerformPermission(actor.permissionLabels, permission)
   const visible = actor.ready && has("payroll:runs-read") && status !== "SCHEDULED"
   const query = useSetupData((token) => payrollRunApi.get(token, periodId), visible, String(periodId))
   const { busy, run } = useSetupAction()
   const [payment, setPayment] = React.useState<RunResult | null>(null)
+  const [overrideReason, setOverrideReason] = React.useState<string | null>(null)
   if (!visible) return null
   const batch = query.data
-  const anotherPreparer = batch && batch.preparedBy !== membershipId
+  const employeeNames = new Map(employees.map(({ employee }) => [employee.id, employee.fullName]))
+  const workflow = batch?.workflow
+  const pending = workflow?.levels.find((level) => !level.decision)
+  const managesWorkflow = has("payroll:workflow-manage")
   const actions: { id: RunAction; label: string }[] = []
   if (has("payroll:runs-process") && ["OPEN", "PROCESSING"].includes(status))
     actions.push({ id: "calculate", label: batch ? "Recalculate payroll" : "Calculate payroll" })
-  if (has("payroll:runs-approve") && anotherPreparer && batch.status === "CALCULATED")
+  if (workflow?.canReview)
+    actions.push({ id: "review", label: "Complete review" })
+  if (workflow?.canApprove)
     actions.push({ id: "approve", label: "Approve calculation" })
-  if (has("payroll:runs-lock") && anotherPreparer && batch.status === "APPROVED")
+  if (workflow?.canOverride && pending)
+    actions.push({ id: "override", label: `Override ${pending.name.toLowerCase()}` })
+  if (workflow?.canLock)
     actions.push({ id: "lock", label: "Lock and publish payslips" })
-  if (has("payroll:runs-close") && status === "LOCKED" && batch?.status === "LOCKED")
+  if ((has("payroll:runs-close") || managesWorkflow) && status === "LOCKED" && batch?.status === "LOCKED")
     actions.push({ id: "close", label: "Close period" })
 
   const transition = async ({ id, label }: { id: RunAction; label: string }) => {
+    let override: { stage: "Review" | "Approval"; reason: string } | undefined
+    if (id === "override") {
+      const reason = overrideReason?.trim()
+      if (!pending || !reason) return
+      override = { stage: pending.name, reason }
+    }
     if ((id === "lock" || id === "close" || (id === "calculate" && !!batch)) &&
       !(await fluentConfirm(id === "lock"
         ? "Lock these payroll amounts and publish payslips as pending payment?"
         : id === "close" ? "Close this payroll period after reconciling payments and Staff Finance recoveries?"
-          : "Calculate again and reset the current payroll approval?", { title: label, confirmLabel: label }))) return
-    const result = await run(id, (token) => payrollRunApi.transition(token, periodId, id, batch?.version ?? 0))
+          : "Calculate again and reset decisions for the current payroll stages?", { title: label, confirmLabel: label }))) return
+    const result = await run(id, (token) => payrollRunApi.transition(token, periodId, id, batch?.version ?? 0, override))
     if (result) {
+      setOverrideReason(null)
       query.setData(result)
       void query.reload()
       onChanged()
@@ -61,14 +78,34 @@ export function PayrollRunPanel({ periodId, status, onChanged }: {
       {batch ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">{batch.results.length} employee{batch.results.length === 1 ? "" : "s"}</p>
+          {workflow?.levels.length ? (
+            <ul className="space-y-1 text-sm" aria-label="Payroll workflow stages">
+              {workflow.levels.map(({ name, decision }) => (
+                <li key={name}>{name} · {decision?.overrideReason ? "Overridden" : decision ? "Complete" : "Pending"}</li>
+              ))}
+            </ul>
+          ) : null}
+          {workflow?.overrides.length ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">Override history</summary>
+              <ul className="mt-2 space-y-2">
+                {workflow.overrides.map((entry) => (
+                  <li key={entry.id}>
+                    <span>{entry.stage} · {formatDateTime(entry.at)}{entry.actorCompanyUserId && ` · Member #${entry.actorCompanyUserId}`}</span>
+                    <p className="text-muted-foreground">{entry.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           <ul className="divide-y divide-border">
             {batch.results.map((row) => (
               <li key={row.employeeId} className="py-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Employee #{row.employeeId} · {formatMoney(row.netSalary, row.currency)} net</span>
+                  <span>{employeeNames.get(row.employeeId) || `Employee #${row.employeeId}`} · {formatMoney(row.netSalary, row.currency)} net</span>
                   <div className="flex flex-wrap items-center gap-2">
                     {row.paymentStatus ? <RecordStatusTag status={row.paymentStatus} /> : null}
-                    {row.publishedPayslipId && row.paymentStatus !== "PAID" && has("payroll:payments-confirm") ? (
+                    {row.publishedPayslipId && row.paymentStatus !== "PAID" && (has("payroll:payments-confirm") || managesWorkflow) ? (
                       <Button appearance="secondary" onClick={() => setPayment(row)}>Record payment outcome</Button>
                     ) : null}
                   </div>
@@ -85,9 +122,23 @@ export function PayrollRunPanel({ periodId, status, onChanged }: {
       ) : <p className="text-sm text-muted-foreground">{query.loading ? "Loading payroll run…" : "Payroll has yet to be calculated."}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {actions.map((action) => <Button key={action.id} appearance={action.id === "lock" ? "primary" : "secondary"}
-          disabled={busy !== null || query.loading || Boolean(query.error)} onClick={() => void transition(action)}>{action.label}</Button>)}
+          disabled={busy !== null || query.loading || Boolean(query.error) || overrideReason !== null}
+          onClick={() => action.id === "override" ? setOverrideReason("") : void transition(action)}>{action.label}</Button>)}
         {batch?.status === "LOCKED" ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
       </div>
+      {overrideReason !== null && pending && workflow?.canOverride ? (
+        <div className="mt-4 space-y-3 rounded-lg border border-border p-3">
+          <FormField label="Reason" htmlFor="payroll-run-override-reason" required hint="The reason will be recorded in the payroll audit trail.">
+            <Textarea id="payroll-run-override-reason" formatting={false} autoFocus rows={3} maxLength={2000}
+              value={overrideReason} disabled={busy !== null} onChange={(event) => setOverrideReason(event.target.value)} />
+          </FormField>
+          <div className="flex flex-wrap gap-2">
+            <Button appearance="secondary" disabled={busy !== null} onClick={() => setOverrideReason(null)}>Cancel</Button>
+            <Button appearance="primary" disabled={busy !== null || query.loading || Boolean(query.error) || !overrideReason.trim()}
+              onClick={() => void transition({ id: "override", label: "Confirm override" })}>Confirm override</Button>
+          </div>
+        </div>
+      ) : null}
       {payment?.publishedPayslipId ? (
         <PaymentForm id={payment.publishedPayslipId} onClose={() => setPayment(null)}
           onSaved={() => { setPayment(null); void query.reload(); onChanged() }} />

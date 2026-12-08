@@ -57,4 +57,8 @@ export const employeeSalaryApi = {
     }),
   reject: (token: string, employeeId: string, reason: string) =>
     adminRequest(`/api/payroll/employees/${employeeId}/salary/reject`, { token, method: "POST", body: { reason } }),
+  override: (token: string, employeeId: string, compensationId: string, version: number, reason: string) =>
+    adminRequest(`/api/payroll/employees/${employeeId}/salary/${compensationId}/override`, {
+      token, method: "POST", body: { expected_version: version, reason },
+    }),
 }

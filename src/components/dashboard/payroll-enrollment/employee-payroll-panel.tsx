@@ -40,7 +40,8 @@ export function EmployeePayrollPanel({ employeeId, employeeName, employeeNumber,
   const readSalary = actor.ready && (has("employee_salary:read") || has("payroll:profiles-read"))
   const readEnrollment = enrollmentPermissions.ready && (enrollmentPermissions.canRead || activationPermissions.canActivate)
   const canEditInputs = has("payroll:inputs")
-  const canApproveInputs = has("payroll:inputs-approve")
+  const managesPayroll = has("payroll:workflow-manage")
+  const canApproveInputs = has("payroll:inputs-approve") || managesPayroll
   const readInputs = actor.ready && (canEditInputs || canApproveInputs || has("payroll:inputs-read"))
   const readFinance = actor.ready && has("employee_finance:accounts-read")
   const reviewOvertime = actor.ready && has("overtime_requests:hr-review")
@@ -122,7 +123,7 @@ export function EmployeePayrollPanel({ employeeId, employeeName, employeeNumber,
   ])).values()]
   const canAdjust = Boolean(compensation) && has("employee_movements:read") && has("employee_movements:create")
   const assignmentProps = {
-    employeeId, currency, canCreate: canEditInputs, canApprove: canApproveInputs,
+    employeeId, currency, canCreate: canEditInputs, canApprove: canApproveInputs, managesPayroll,
     data: components.data, error: components.error, loading: components.loading, onChanged: refresh, documents,
   }
   const activeAssignments = readInputs ? components.data?.current ?? [] : []

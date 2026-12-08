@@ -207,7 +207,12 @@ export function PeriodReadinessDrawer({
             </div>
           </StepSection>
 
-          <PayrollRunPanel periodId={period.id} status={status} onChanged={() => { void query.reload(); onChanged() }} />
+          <PayrollRunPanel
+            periodId={period.id}
+            status={status}
+            employees={readiness.employees}
+            onChanged={() => { void query.reload(); onChanged() }}
+          />
           <ReadinessEmployees employees={readiness.employees} />
           <NotEnrolled employees={readiness.notEnrolled} />
         </div>

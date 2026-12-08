@@ -26,6 +26,7 @@ type AssignmentsProps = {
   error: string | null
   canCreate: boolean
   canApprove: boolean
+  managesPayroll: boolean
   onChanged: () => void
   documents?: { id: number; name: string }[]
 }
@@ -171,13 +172,13 @@ function AssignmentForm({ data, previous, stop, section, employeeId, documents, 
   </AppDrawer>
 }
 
-function AssignmentReview({ row, employeeId, data, canApprove, canCreate, currency, onClose, onSaved }: AssignmentsProps & {
+function AssignmentReview({ row, employeeId, data, canApprove, canCreate, managesPayroll, currency, onClose, onSaved }: AssignmentsProps & {
   row: PayrollComponentChange; onClose: () => void; onSaved: () => void
 }) {
   const { membershipId } = useEnrollmentPermissions()
   const { busy, run } = useSetupAction()
   const [reason, setReason] = React.useState("")
-  const reviewer = canApprove && row.requestedBy !== membershipId
+  const reviewer = canApprove && (row.requestedBy !== membershipId || managesPayroll)
   const decide = async (action: "approve" | "reject" | "cancel") => {
     if (await run(action, (token) => employeePayrollComponentsApi.decide(token, employeeId, row, action, reason.trim() || undefined)))
       onSaved()
@@ -188,7 +189,8 @@ function AssignmentReview({ row, employeeId, data, canApprove, canCreate, curren
       {reviewer ? <>
         <Button appearance="secondary" disabled={busy !== null || !reason.trim()} onClick={() => void decide("reject")}>Reject</Button>
         <Button appearance="primary" disabled={busy !== null} onClick={() => void decide("approve")}>Approve</Button>
-      </> : canCreate && row.requestedBy === membershipId
+      </> : null}
+      {canCreate && row.requestedBy === membershipId
         ? <Button appearance="secondary" disabled={busy !== null} onClick={() => void decide("cancel")}>Cancel draft</Button> : null}
     </div>}>
     <ChangeSummary row={row} currency={currency} />

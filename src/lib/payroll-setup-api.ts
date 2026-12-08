@@ -681,18 +681,16 @@ export type AccountingMappingInput = {
   credit_account_code: string
 }
 
-export type ApprovalWorkflowType = "EMPLOYEE_ENROLLMENT"
+export type ApprovalWorkflowType = "EMPLOYEE_ENROLLMENT" | "PAYROLL_RUN"
 
 export type ApprovalLevel = {
   id: Id
-  levelOrder: number
+  level_order: number
   name: string
   responsibility: string | null
-  approverType: "ROLE" | "USER"
-  roleId: Id | null
-  companyUserId: Id | null
-  role?: { id: Id; name: string; display_name?: string | null } | null
-  companyUser?: { id: Id; user?: { first_name?: string; last_name?: string; email?: string } | null } | null
+  approver_type: "ROLE" | "USER"
+  role_id: Id | null
+  company_user_id: Id | null
 }
 
 export type ApprovalWorkflow = Versioned & {
@@ -704,8 +702,8 @@ export type ApprovalWorkflow = Versioned & {
 }
 
 export type ApproverOptions = {
-  roles: Array<{ id: Id; name: string; display_name?: string; displayName?: string; [key: string]: unknown }>
-  users: Array<{ id: Id; name: string; email?: string | null }>
+  roles: Array<{ id: Id; name: string; display_name?: string; displayName?: string; can_review_run?: boolean; can_approve_run?: boolean; [key: string]: unknown }>
+  users: Array<{ id: Id; name: string; email?: string | null; can_review_run?: boolean; can_approve_run?: boolean }>
 }
 
 export type SaveApprovalWorkflowInput = {
