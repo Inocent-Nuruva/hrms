@@ -10,7 +10,9 @@ import { personDisplayName } from "@/lib/onboarding-activity-labels"
 
 function requirementGuidance(requirement: OnboardingReadinessRequirement) {
   if (requirement.id === "TIN") return "Add and verify the tax ID under Identifications in the employee profile."
-  if (requirement.id === "bank account") return "Open payroll setup, review the employee bank details, select the verified account, and save the payroll profile."
+  if (requirement.id === "bank account") return "Verify the preferred payment account in the employee profile."
+  if (requirement.id === "tax details") return "Record the employee's effective tax residency and employment tax category."
+  if (isStatutoryRequirement(requirement.id)) return "Add or verify the applicable membership on the employee profile."
   if (requirement.id === "independently approved starting salary") return "Open Salary approvals. The assigned approver—not the person who submitted the salary—must review and approve it."
   if (requirement.id === "signed employment contract") return "HR must issue and attach the contract PDF. The employee must then sign it from their onboarding dashboard."
   return requirement.actionable ? "Ready for the assigned owner to act." : "Open the relevant workspace to complete this requirement."
@@ -18,7 +20,9 @@ function requirementGuidance(requirement: OnboardingReadinessRequirement) {
 
 export function requirementActionLabel(requirement: OnboardingReadinessRequirement) {
   if (requirement.id === "TIN") return "Open employee identifications"
-  if (requirement.id === "bank account") return "Open payroll setup"
+  if (requirement.id === "bank account") return "Open employee bank accounts"
+  if (requirement.id === "tax details") return "Open employee tax details"
+  if (isStatutoryRequirement(requirement.id)) return "Open employee memberships"
   if (requirement.id === "independently approved starting salary") return "Open salary approvals"
   if (requirement.id === "signed employment contract") return "Manage contract"
   if (requirement.action === "details") return "Open employee details"
@@ -26,6 +30,10 @@ export function requirementActionLabel(requirement: OnboardingReadinessRequireme
   if (requirement.action === "approvals") return "Open approvals"
   if (requirement.action === "payroll") return "Open payroll"
   return "Open contracts"
+}
+
+export function isStatutoryRequirement(id: string) {
+  return ["pension enrollment", "health enrollment", "statutory memberships"].includes(id)
 }
 
 export function OnboardingReadinessOverview({ token, requestId, employeeName, ownerDirectory = [], canActivate, canViewPayroll = false, canViewContracts = false, saving, onActivate, onNavigate, refreshKey, onDiscuss, summaryTargetId }: {

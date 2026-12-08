@@ -20,28 +20,7 @@ import {
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 
 const fields = [
-  ["payroll_number", "payrollNumber", "Payroll number"],
   ["effective_from", "effectiveFrom", "Effective from"],
-  [
-    "social_security_scheme_code",
-    "socialSecuritySchemeCode",
-    "Pension scheme code",
-  ],
-  [
-    "social_security_number",
-    "socialSecurityNumber",
-    "Pension membership number",
-  ],
-  [
-    "health_insurance_scheme_code",
-    "healthInsuranceSchemeCode",
-    "Health insurance scheme code",
-  ],
-  [
-    "health_insurance_number",
-    "healthInsuranceNumber",
-    "Health insurance number",
-  ],
 ] as const;
 
 function value(row: AdminRecord, snake: string, camel: string) {
@@ -146,8 +125,8 @@ export function OnboardingPayrollDrawer({
     setSaving(true);
     setError("");
     try {
-      if (!form.payroll_number?.trim() || !form.effective_from)
-        throw new Error("Payroll number and effective date are required.");
+      if (!form.effective_from)
+        throw new Error("The effective date is required.");
       if (hold && !reason.trim())
         throw new Error("Explain why payroll is on hold.");
       const latest = await read();
@@ -157,10 +136,7 @@ export function OnboardingPayrollDrawer({
         );
       const preserved = Object.fromEntries(
         [
-          ["tax_residency_code", "taxResidencyCode"],
-          ["employment_tax_category", "employmentTaxCategory"],
           ["payment_method", "paymentMethod"],
-          ["primary_bank_account_id", "primaryBankAccountId"],
           ["currency", "currency"],
           ["pay_frequency", "payFrequency"],
           ["effective_to", "effectiveTo"],
@@ -170,27 +146,11 @@ export function OnboardingPayrollDrawer({
             : [],
         ),
       );
-      const identifiers = [
-        "social_security_number",
-        "health_insurance_number",
-      ];
-      const values = Object.fromEntries(
-        Object.entries(form)
-          .filter(
-            ([key, fieldValue]) =>
-              !identifiers.includes(key) || fieldValue.trim(),
-          )
-          .map(([key, fieldValue]) => [key, fieldValue.trim()]),
-      );
-      if (identifiers.some((key) => form[key]?.includes("*")))
-        throw new Error(
-          "Enter full identifiers, not masked values. Leave an identifier blank to keep the existing value.",
-        );
+      const values = Object.fromEntries(Object.entries(form).map(([key, fieldValue]) => [key, fieldValue.trim()]));
       await upsertEmployeePayrollProfile(token, {
         ...preserved,
         ...values,
         expected_version: Number(original?.version ?? 0),
-        preserve_existing_identifiers: true,
         employee_id: employeeId,
         payroll_hold: hold,
         payroll_hold_reason: reason.trim() || undefined,
@@ -262,14 +222,13 @@ export function OnboardingPayrollDrawer({
         ) : (
           <>
             <p className="text-sm">
-              Leave membership numbers blank to keep the existing values.
-              Manage the TIN under Identifications in the employee profile.
+              Manage employee tax details, statutory memberships, and preferred bank accounts from the employee profile.
             </p>
             {fields.map(([key, , label]) => (
               <Field
                 key={key}
                 label={label}
-                required={key === "payroll_number" || key === "effective_from"}
+                required={key === "effective_from"}
               >
                 {key === "effective_from" ? (
                   <DateInput

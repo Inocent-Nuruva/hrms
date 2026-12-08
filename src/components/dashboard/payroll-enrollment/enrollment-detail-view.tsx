@@ -56,8 +56,6 @@ import {
   type PayrollCalendar,
   type PayrollSettingsResponse,
   type SalaryGrade,
-  type SalaryStructureSummary,
-  type StatutoryScheme,
 } from "@/lib/payroll-setup-api"
 import { cn } from "@/lib/utils"
 
@@ -67,17 +65,14 @@ import {
   SalaryBreakdownSection,
   ValidationSection,
   newMembershipKey,
-  type MembershipDraft,
 } from "./enrollment-sections"
 import { AccountingSection, DeductionsSection, SimulationSection, type AllocationDraft, type DeductionDraft } from "./enrollment-wizard-sections"
 import {
   ACTIVATION_URL,
-  EMPLOYMENT_TAX_CATEGORIES,
   ENROLLMENT_LIST_URL,
   EnrollmentStatusTag,
   OnHoldTag,
   PAYMENT_METHODS,
-  TAX_RESIDENCY_CODES,
   baseSalaryText,
   employeeSubtitle,
   optionsWith,
@@ -111,23 +106,19 @@ function isEditableStatus(status: EnrollmentDetail["status"]) {
 /** Lists the editor chooses from. `null` means not available to this user (403) — the field falls back to text. */
 type ReferenceData = {
   calendars: PayrollCalendar[] | null
-  structures: SalaryStructureSummary[] | null
   grades: SalaryGrade[] | null
-  schemes: StatutoryScheme[] | null
   settings: PayrollSettingsResponse["settings"] | null
 }
 
 const orNull = <T,>(promise: Promise<T>) => promise.catch(() => null)
 
 async function loadReferences(token: string): Promise<ReferenceData> {
-  const [calendars, structures, grades, schemes, settings] = await Promise.all([
+  const [calendars, grades, settings] = await Promise.all([
     orNull(payrollSetupApi.listCalendars(token)),
-    orNull(payrollSetupApi.listStructures(token, "all")),
     orNull(payrollSetupApi.listGrades(token)),
-    orNull(payrollSetupApi.listSchemes(token)),
     orNull(payrollSetupApi.getSettings(token)),
   ])
-  return { calendars, structures, grades, schemes, settings: settings?.settings ?? null }
+  return { calendars, grades, settings: settings?.settings ?? null }
 }
 
 /**
@@ -239,18 +230,12 @@ type EnrollmentForm = {
   effectiveFrom: string
   salaryStructureCode: string
   compensationVersionId: string
-  gradeCode: string
   paymentMethod: string
-  bankAccountId: string
   costCenter: string
   payrollGroup: string
   expenseAllocations: AllocationDraft[]
   deductions: DeductionDraft[]
   notes: string
-  payrollNumber: string
-  taxResidencyCode: string
-  employmentTaxCategory: string
-  memberships: MembershipDraft[]
 }
 
 function initialForm(detail: EnrollmentDetail): EnrollmentForm {
@@ -259,10 +244,8 @@ function initialForm(detail: EnrollmentDetail): EnrollmentForm {
     effectiveFrom: detail.effectiveFrom,
     salaryStructureCode: detail.salaryStructureCode ?? "",
     compensationVersionId: detail.salary.compensationVersionId === null ? NO_VALUE : String(detail.salary.compensationVersionId),
-    gradeCode: detail.gradeCode ?? NO_VALUE,
     paymentMethod: detail.paymentMethod || "BANK_TRANSFER",
-    bankAccountId: detail.bankAccount ? String(detail.bankAccount.id) : NO_VALUE,
-    costCenter: detail.costCenter ?? "",
+    costCenter: detail.costCenterOverride ? detail.costCenter ?? "" : "",
     payrollGroup: detail.payrollGroup ?? "",
     expenseAllocations: (detail.expenseAllocations ?? []).map((row) => ({ ...row, key: newMembershipKey() })),
     deductions: (detail.deductions ?? []).map((row) => ({
@@ -272,46 +255,16 @@ function initialForm(detail: EnrollmentDetail): EnrollmentForm {
       maximumAmount: row.maximumAmount ?? "",
     })),
     notes: detail.notes ?? "",
-    payrollNumber: detail.profile?.payrollNumber ?? detail.employee.employeeNumber ?? "",
-    taxResidencyCode: detail.profile?.taxResidencyCode ?? "RESIDENT",
-    employmentTaxCategory: detail.profile?.employmentTaxCategory ?? "PRIMARY_EMPLOYMENT",
-    memberships: detail.memberships
-      .filter((row) => !row.effectiveTo || row.effectiveTo >= detail.effectiveFrom)
-      .map((row) => ({
-        key: newMembershipKey(),
-        schemeCode: row.schemeCode,
-        membershipNumber: row.membershipNumber ?? "",
-        effectiveFrom: row.effectiveFrom,
-        effectiveTo: row.effectiveTo ?? "",
-        verificationReference: row.verificationReference ?? "",
-        exceptionReference: row.exceptionReference ?? "",
-      })),
   }
 }
 
-function membershipSignature(rows: MembershipDraft[]) {
-  return JSON.stringify(rows.map((row) => [row.schemeCode.trim(), row.membershipNumber.trim(), row.effectiveFrom,
-    row.effectiveTo, row.verificationReference.trim(), row.exceptionReference.trim()]))
-}
-
 function formSignature(form: EnrollmentForm) {
-  return JSON.stringify({ ...form, memberships: membershipSignature(form.memberships) })
+  return JSON.stringify(form)
 }
 
 function validate(form: EnrollmentForm) {
   const errors: Record<string, string | undefined> = {}
   if (!ISO_DATE.test(form.effectiveFrom)) errors.effectiveFrom = "Choose the date payroll starts."
-  if (form.payrollNumber.trim().length > 50) errors.payrollNumber = "Use at most 50 characters."
-  const seen = new Set<string>()
-  for (const row of form.memberships) {
-    const code = row.schemeCode.trim()
-    if (!code) errors[`${row.key}.scheme`] = "Choose a scheme."
-    else if (seen.has(code)) errors[`${row.key}.scheme`] = "This scheme is listed twice."
-    seen.add(code)
-    if (row.effectiveFrom && !ISO_DATE.test(row.effectiveFrom)) errors[`${row.key}.date`] = "Enter a valid date."
-    if (row.effectiveTo && (!ISO_DATE.test(row.effectiveTo) || row.effectiveTo < row.effectiveFrom))
-      errors[`${row.key}.endDate`] = "Enter an end date on or after the start date."
-  }
   for (const row of form.deductions) {
     if (!row.componentCode.trim()) errors[`${row.key}.component`] = "Choose a deduction component."
     if (!validPositiveDecimal(row.amount)) errors[`${row.key}.amount`] = "Enter a positive amount."
@@ -336,12 +289,9 @@ function validPositiveDecimal(value: string) {
 /** What submit checks on the server, shown up front so HR can fix it first. */
 function completenessIssues(form: EnrollmentForm) {
   const issues: string[] = []
-  if (!form.salaryStructureCode.trim()) issues.push("Choose a salary structure.")
+  if (!form.salaryStructureCode.trim()) issues.push("Approve a salary with a structure on the employee’s salary record.")
   if (form.compensationVersionId === NO_VALUE)
     issues.push("The employee has no approved salary effective on the enrollment date. Approve a salary first.")
-  if (!form.payrollNumber.trim()) issues.push("Enter a payroll number.")
-  if (form.paymentMethod === "BANK_TRANSFER" && form.bankAccountId === NO_VALUE)
-    issues.push("Choose the bank account for bank transfer payments.")
   return issues
 }
 
@@ -442,9 +392,7 @@ function EnrollmentWorkspace({
       salary_structure_code: options?.compensationOptions.find((item) =>
         String(item.id) === form.compensationVersionId)?.salaryStructureCode ?? (form.salaryStructureCode.trim() || undefined),
       ...(form.compensationVersionId !== NO_VALUE ? { compensation_version_id: Number(form.compensationVersionId) } : {}),
-      grade_code: form.gradeCode === NO_VALUE ? null : form.gradeCode.trim() || null,
       payment_method: form.paymentMethod,
-      bank_account_id: form.bankAccountId === NO_VALUE ? null : Number(form.bankAccountId),
       cost_center: form.costCenter.trim() || null,
       payroll_group: form.payrollGroup.trim() || null,
       notes: form.notes.trim() || null,
@@ -465,28 +413,6 @@ function EnrollmentWorkspace({
         effective_from: row.effectiveFrom,
         effective_to: row.effectiveTo || null,
         maximum_amount: row.maximumAmount.trim() || null,
-      }))
-    }
-    const profileChanged =
-      form.payrollNumber !== initial.payrollNumber ||
-      form.taxResidencyCode !== initial.taxResidencyCode ||
-      form.employmentTaxCategory !== initial.employmentTaxCategory ||
-      !detail.profile
-    if (profileChanged) {
-      body.profile = {
-        ...(form.payrollNumber.trim() ? { payroll_number: form.payrollNumber.trim() } : {}),
-        tax_residency_code: form.taxResidencyCode,
-        employment_tax_category: form.employmentTaxCategory,
-      }
-    }
-    if (membershipSignature(form.memberships) !== membershipSignature(initial.memberships)) {
-      body.memberships = form.memberships.map((row) => ({
-        scheme_code: row.schemeCode.trim(),
-        membership_number: row.membershipNumber.trim() || null,
-        ...(row.effectiveFrom ? { effective_from: row.effectiveFrom } : {}),
-        effective_to: row.effectiveTo || null,
-        verification_reference: row.verificationReference.trim() || null,
-        exception_reference: row.exceptionReference.trim() || null,
       }))
     }
     return body
@@ -701,6 +627,7 @@ function EnrollmentWorkspace({
               { label: "Employment type", value: employee.employmentType ? humanize(employee.employmentType) : "—" },
               { label: "Employment status", value: humanize(employee.employmentStatus) },
               { label: "Employment start date", value: formatDate(employee.hireDate) },
+              ...(employee.exitDate ? [{ label: "Employment end date", value: formatDate(employee.exitDate) }] : []),
             ]} />
           </StepSection>
         )
@@ -713,16 +640,8 @@ function EnrollmentWorkspace({
       case "statutory":
         return (
           <div className="flex flex-col gap-6">
-            <ProfileSection detail={detail} editable={editable} form={form} set={set} fieldError={fieldError} />
-            <MembershipsSection
-              detail={detail}
-              editable={editable}
-              rows={form.memberships}
-              onChange={(rows) => set("memberships", rows)}
-              schemes={refs?.schemes ?? null}
-              defaultEffectiveFrom={form.effectiveFrom}
-              errors={showErrors ? errors : {}}
-            />
+            <ProfileSection detail={detail} editable={editable} />
+            <MembershipsSection detail={detail} />
           </div>
         )
       case "deductions":
@@ -735,7 +654,7 @@ function EnrollmentWorkspace({
       case "payment":
         return (
           <div className="flex flex-col gap-6">
-            <PaymentSection detail={detail} editable={editable} form={form} set={set} options={options} />
+            <PaymentSection detail={detail} editable={editable} form={form} set={set} />
             <AccountingSection
               costCenter={form.costCenter} onCostCenterChange={(value) => set("costCenter", value)}
               employee={employee} editable={editable} rows={form.expenseAllocations}
@@ -1038,7 +957,7 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
   optionsFailed: boolean
 }) {
   const selectedSalary = options?.compensationOptions.find((row) => String(row.id) === form.compensationVersionId)
-  const grade = refs?.grades?.find((row) => row.code === form.gradeCode)
+  const grade = refs?.grades?.find((row) => row.code === detail.gradeCode)
   const selectedBasic = selectedSalary?.baseSalary ?? (detail.salary.compensationVersionId !== null
     && String(detail.salary.compensationVersionId) === form.compensationVersionId ? detail.salary.baseSalary : null)
   const salaryItems = [
@@ -1063,35 +982,6 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
       </StepSection>
     )
   }
-  const structures = refs?.structures ?? null
-  const grades = refs?.grades ?? null
-  const structureOptions = [
-    ...new Map(
-      (structures ?? [])
-        .filter((row) => row.status === "ACTIVE" && row.effectiveFrom <= form.effectiveFrom && (!row.effectiveTo || row.effectiveTo >= form.effectiveFrom))
-        .map((row) => [row.code, { value: row.code, label: `${row.code} — ${row.name}` }]),
-    ).values(),
-  ]
-  if (form.salaryStructureCode && !structureOptions.some((option) => option.value === form.salaryStructureCode)) {
-    structureOptions.push({ value: form.salaryStructureCode, label: `${form.salaryStructureCode} (current selection)` })
-  }
-  const gradeOptions = [
-    { value: NO_VALUE, label: "No grade" },
-    ...(grades ?? [])
-      .filter((row) => row.status === "ACTIVE" || row.code === form.gradeCode)
-      .map((row) => ({ value: row.code, label: `${row.code} — ${row.name}` })),
-  ]
-  if (form.gradeCode !== NO_VALUE && !gradeOptions.some((option) => option.value === form.gradeCode))
-    gradeOptions.push({ value: form.gradeCode, label: form.gradeCode })
-
-  function chooseStructure(value: string) {
-    set("salaryStructureCode", value)
-    const structure = structures?.find((row) => row.code === value && row.status === "ACTIVE" && row.effectiveFrom <= form.effectiveFrom
-      && (!row.effectiveTo || row.effectiveTo >= form.effectiveFrom))
-    const structureGrade = grades?.find((row) => row.id === structure?.salaryGradeId)
-    if (structureGrade) set("gradeCode", structureGrade.code)
-  }
-
   const salaryOptions = (options?.compensationOptions ?? []).map((row) => ({
     value: String(row.id),
     label: `${formatMoney(row.baseSalary, row.currency)} · ${formatDate(row.effectiveFrom)}`,
@@ -1119,49 +1009,17 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
             set("compensationVersionId", value)
             const salary = options?.compensationOptions.find((row) => String(row.id) === value)
             if (salary?.salaryStructureCode)
-              chooseStructure(salary.salaryStructureCode)
+              set("salaryStructureCode", salary.salaryStructureCode)
           }} />
-        {selectedSalary?.salaryStructureCode ? (
-          <FormField label="Salary structure">
-            <Input value={selectedSalary.salaryStructureCode} readOnly />
-          </FormField>
-        ) : structures === null ? (
-          <FormField label="Salary structure code" required>
-            <Input
-              value={form.salaryStructureCode}
-              maxLength={40}
-              onChange={(_event, data) => set("salaryStructureCode", data.value.toUpperCase())}
-            />
-          </FormField>
-        ) : (
-          <SelectField
-            label="Salary structure"
-            required
-            value={form.salaryStructureCode}
-            onChange={chooseStructure}
-            options={structureOptions}
-            placeholder="Choose a structure"
-            hint="Active structures only."
-          />
-        )}
-        {grades === null ? (
-          <FormField label="Grade code">
-            <Input
-              value={form.gradeCode === NO_VALUE ? "" : form.gradeCode}
-              maxLength={20}
-              onChange={(_event, data) => set("gradeCode", data.value.trim() ? data.value.toUpperCase() : NO_VALUE)}
-            />
-          </FormField>
-        ) : (
-          <SelectField label="Grade" value={form.gradeCode} onChange={(value) => set("gradeCode", value)} options={gradeOptions} />
-        )}
+        <FormField label="Salary structure"><Input value={selectedSalary?.salaryStructureCode ?? form.salaryStructureCode} readOnly /></FormField>
+        <FormField label="Position-linked grade"><Input value={detail.gradeCode ?? ""} readOnly /></FormField>
       </FormGrid>
       <DetailGrid items={salaryItems} />
     </StepSection>
   )
 }
 
-function ProfileSection({ detail, editable, form, set, fieldError }: SectionProps & { fieldError: (key: string) => string | null }) {
+function ProfileSection({ detail, editable }: Pick<SectionProps, "detail" | "editable">) {
   const profile = detail.profile
   const tin = profile?.taxpayerIdentificationNumber
   const taxIdLink = detail.employee.employeeNumber ? (
@@ -1194,16 +1052,11 @@ function ProfileSection({ detail, editable, form, set, fieldError }: SectionProp
   return (
     <StepSection
       title="Payroll profile"
-      actions={taxIdLink}
+      actions={<div className="flex flex-wrap gap-3">{taxIdLink}{detail.employee.employeeNumber ? <Link className="text-sm text-primary underline" href={`/dashboard/employees/profile/${encodeURIComponent(detail.employee.employeeNumber)}?missing=tax-details`}>Open employee tax details</Link> : null}</div>}
     >
       <FormGrid>
-        <FormField
-          label="Payroll number"
-          required
-          error={fieldError("payrollNumber")}
-          hint="Unique in the company. Defaults to the employee number."
-        >
-          <Input value={form.payrollNumber} maxLength={50} onChange={(_event, data) => set("payrollNumber", data.value)} />
+        <FormField label="Payroll number" hint="From the employee profile or its external payroll identifier.">
+          <Input value={profile?.payrollNumber ?? detail.employee.employeeNumber ?? ""} readOnly />
         </FormField>
         <FormField
           label="Verified tax ID (TIN)"
@@ -1211,18 +1064,8 @@ function ProfileSection({ detail, editable, form, set, fieldError }: SectionProp
         >
           <Input value={tin ?? ""} readOnly />
         </FormField>
-        <SelectField
-          label="Tax residency"
-          value={form.taxResidencyCode}
-          onChange={(value) => set("taxResidencyCode", value)}
-          options={optionsWith(TAX_RESIDENCY_CODES, form.taxResidencyCode)}
-        />
-        <SelectField
-          label="Employment tax category"
-          value={form.employmentTaxCategory}
-          onChange={(value) => set("employmentTaxCategory", value)}
-          options={optionsWith(EMPLOYMENT_TAX_CATEGORIES, form.employmentTaxCategory)}
-        />
+        <FormField label="Tax residency"><Input value={humanize(profile?.taxResidencyCode)} readOnly /></FormField>
+        <FormField label="Employment tax category"><Input value={humanize(profile?.employmentTaxCategory)} readOnly /></FormField>
       </FormGrid>
     </StepSection>
   )
@@ -1232,7 +1075,7 @@ function bankLabel(option: { bankName: string | null; accountName: string | null
   return [option.bankName, option.accountNumber, option.accountName].filter(Boolean).join(" · ") + (option.isPrimary ? " (primary)" : "")
 }
 
-function PaymentSection({ detail, editable, form, set, options: employeeOptions }: SectionProps & { options: EnrollmentEmployeeOptions | null }) {
+function PaymentSection({ detail, editable, form, set }: SectionProps) {
   if (!editable) {
     return (
       <StepSection title="Payment">
@@ -1252,23 +1095,8 @@ function PaymentSection({ detail, editable, form, set, options: employeeOptions 
       </StepSection>
     )
   }
-  const accounts = employeeOptions?.bankAccounts ?? null
-  const options = [
-    { value: NO_VALUE, label: "No bank account" },
-    ...(accounts ?? []).map((row) => ({
-      value: String(row.id),
-      label: `${bankLabel({ ...row, accountNumber: row.accountNumberMasked })} · ${humanize(row.verificationStatus)} · ${row.accountCurrency}`,
-    })),
-  ]
-  if (detail.bankAccount && !options.some((option) => option.value === String(detail.bankAccount?.id)))
-    options.push({
-      value: String(detail.bankAccount.id),
-      label: bankLabel({ ...detail.bankAccount, accountNumber: detail.bankAccount.accountNumberMasked }),
-    })
-  const needsBank = form.paymentMethod === "BANK_TRANSFER"
-
   return (
-    <StepSection title="Payment" description="How net pay is paid. Bank accounts come from the employee's profile.">
+    <StepSection title="Payment" actions={detail.employee.employeeNumber ? <Link className="text-sm text-primary underline" href={`/dashboard/employees/profile/${encodeURIComponent(detail.employee.employeeNumber)}?missing=bank-accounts`}>Open employee bank accounts</Link> : null}>
       <FormGrid>
         <SelectField
           label="Payment method"
@@ -1277,20 +1105,11 @@ function PaymentSection({ detail, editable, form, set, options: employeeOptions 
           onChange={(value) => set("paymentMethod", value)}
           options={optionsWith(PAYMENT_METHODS, form.paymentMethod)}
         />
-        <SelectField
-          label="Bank account"
-          required={needsBank}
-          value={form.bankAccountId}
-          onChange={(value) => set("bankAccountId", value)}
-          options={options}
-          hint={
-            accounts !== null && !accounts.length
-              ? "The employee has no bank account on file. Add one in the employee profile."
-              : needsBank
-                ? "Required for bank transfer."
-                : "Not used for this payment method."
-          }
-        />
+        {form.paymentMethod === "BANK_TRANSFER" ? (
+          <FormField label="Verified preferred bank account" hint="Payroll uses the eligible account on the employee profile.">
+            <Input value={detail.bankAccount ? bankLabel({ ...detail.bankAccount, accountNumber: detail.bankAccount.accountNumberMasked }) : ""} readOnly />
+          </FormField>
+        ) : null}
       </FormGrid>
     </StepSection>
   )

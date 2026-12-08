@@ -10,6 +10,7 @@ import { CountrySelect } from "@/components/ui/country-select"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   isEmployeeStatusValue,
@@ -1263,6 +1264,10 @@ export function renderEntryInput({
     return <BankSelect value={value} onChange={onChange} />
   }
 
+  if (entry.key === "effective_from" || entry.key === "effective_to") {
+    return <DateInput value={value} onValueChange={onChange} />
+  }
+
   if (entry.key === "phone" || entry.key === "phone_number") {
     return <PhoneWithCountryCodeInput value={value} onChange={onChange} />
   }
@@ -1353,12 +1358,15 @@ export function sectionSchema(sectionTitle: string): SectionEntry[] {
   }
   if (name === "bank accounts") {
     return [
-      { key: "is_primary", label: "Primary Account", value: "false", kind: "boolean" },
+      { key: "is_primary", label: "Preferred account", value: "false", kind: "boolean" },
       { key: "bank_name", label: "Bank Name", value: "", kind: "text" },
       { key: "account_name", label: "Account Name", value: "", kind: "text" },
       { key: "account_number", label: "Account Number", value: "", kind: "text" },
       { key: "branch_name", label: "Branch Name", value: "", kind: "text" },
       { key: "swift_code", label: "Swift Code", value: "", kind: "text" },
+      { key: "account_currency", label: "Account currency", value: "TZS", kind: "text" },
+      { key: "effective_from", label: "Effective from", value: "", kind: "text" },
+      { key: "effective_to", label: "Effective to", value: "", kind: "text" },
       { key: "mobile_money_provider", label: "Mobile Money Provider", value: "", kind: "text" },
     ]
   }
@@ -1459,11 +1467,15 @@ export function validateRecordForm(
   if (name === "bank accounts" && !value("bank_name") && !value("mobile_money_provider")) {
     errors.bank_name = "Enter the bank name (or a mobile money provider)."
   }
+  if (name === "bank accounts" && value("account_currency") && !/^[A-Za-z]{3}$/.test(value("account_currency"))) {
+    errors.account_currency = "Enter a three-letter currency code."
+  }
 
   // Date ranges: end/expiry cannot be before start/issue.
   const ranges: Array<[string, string, string]> = [
     ["start_date", "end_date", "End date cannot be before the start date."],
     ["issue_date", "expiry_date", "Expiry date cannot be before the issue date."],
+    ["effective_from", "effective_to", "Effective to must be on or after the start date."],
   ]
   for (const [fromKey, toKey, message] of ranges) {
     if (present.has(fromKey) && present.has(toKey) && value(fromKey) && value(toKey) && value(toKey) < value(fromKey)) {

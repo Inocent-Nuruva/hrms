@@ -344,6 +344,10 @@ function ProfileSectionsTabs({
 
   React.useEffect(() => {
     if (!canViewPayroll) return
+    if (requestedRouteKey === "tax-details" || requestedRouteKey === "statutory-memberships") {
+      setActiveGroup("payroll")
+      return
+    }
     const openPayroll = () => {
       if (["#payroll-compensation", "#salary-payroll"].includes(window.location.hash))
         setActiveGroup("payroll")
@@ -351,7 +355,7 @@ function ProfileSectionsTabs({
     openPayroll()
     window.addEventListener("hashchange", openPayroll)
     return () => window.removeEventListener("hashchange", openPayroll)
-  }, [canViewPayroll])
+  }, [canViewPayroll, requestedRouteKey])
 
   const motionPreset = useDashboardMotion()
   const groupOrder: ProfileGroupKey[] = ["overview", "approvals", "payroll", ...PROFILE_GROUPS.map((group) => group.key)]
@@ -578,6 +582,8 @@ function ProfileSectionsTabs({
           >
             {payrollSelected && employeeId ? (
               <EmployeePayrollPanel key={employeeId} employeeId={employeeId}
+                employeeNumber={String(employee.employee_no ?? "")}
+                sourceSection={requestedRouteKey === "tax-details" || requestedRouteKey === "statutory-memberships" ? requestedRouteKey : null}
                 employeeName={fullName || employeeDisplayNameFromLinkedUser(employee)}
                 documents={(sectionByTitle.get("Documents")?.items ?? []).flatMap((document) =>
                   "id" in document && Number(document.id) > 0 ? [{ id: Number(document.id),

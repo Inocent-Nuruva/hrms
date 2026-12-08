@@ -24,13 +24,14 @@ import { EmployeePeriodInputHistory, EmployeePeriodInputs } from "./employee-per
 import { EmployeeComponentAssignments, EmployeeComponentHistory } from "./employee-component-assignments"
 import { EmployeeFinanceAccounts } from "./employee-finance-accounts"
 import { EmployeeOvertimeRequests } from "./employee-overtime-requests"
+import { EmployeePayrollSourcePanel } from "./employee-payroll-source-panel"
 
 type SalaryLine = { code: string; name: string; amount?: string; source?: string }
 
 const todayInPayroll = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dar_es_Salaam" }).format(new Date())
 
-export function EmployeePayrollPanel({ employeeId, employeeName, bankAccounts, documents }: {
-  employeeId: number; employeeName: string; bankAccounts?: React.ReactNode; documents?: { id: number; name: string }[]
+export function EmployeePayrollPanel({ employeeId, employeeName, employeeNumber, sourceSection, bankAccounts, documents }: {
+  employeeId: number; employeeName: string; employeeNumber?: string; sourceSection?: string | null; bankAccounts?: React.ReactNode; documents?: { id: number; name: string }[]
 }) {
   const enrollmentPermissions = useEnrollmentPermissions()
   const activationPermissions = usePayrollActivationPermissions()
@@ -136,6 +137,7 @@ export function EmployeePayrollPanel({ employeeId, employeeName, bankAccounts, d
 
   return (
     <div id="payroll-compensation" className="space-y-4" role="tabpanel" aria-label="Salary & Payroll">
+      {enrollmentPermissions.canRead ? <EmployeePayrollSourcePanel employeeId={employeeId} employeeNumber={employeeNumber} sourceSection={sourceSection} canEdit={enrollmentPermissions.canWrite} onChanged={refresh} /> : null}
       {distinctContractWarnings.length ? <ProfileNotice tone="warning">
         <div className="space-y-3">
           {distinctContractWarnings.map((warning) => <ContractWarningNotice key={`${warning.periodStart}:${warning.periodEnd}`} warning={warning} />)}

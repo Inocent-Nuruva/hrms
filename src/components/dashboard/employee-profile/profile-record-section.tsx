@@ -608,7 +608,11 @@ export function Section({
                 const payload: AdminRecord = {}
                 for (const entry of editEntries) {
                   const raw = editValues[entry.key]
-                  if (isIdentificationSection && raw === entry.value) continue
+                  if ((isIdentificationSection || isBankSection) && raw === entry.value) continue
+                  if (isBankSection && (entry.key === "effective_from" || entry.key === "effective_to") && !raw) {
+                    payload[entry.key] = null
+                    continue
+                  }
                   if (isIdentificationSection && entry.key === "expiry_date" && !raw) {
                     payload.expiry_date = null
                     continue

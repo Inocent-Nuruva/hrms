@@ -8,7 +8,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Add20Regular, Delete20Regular, Open16Regular } from "@fluentui/react-icons"
+import { Open16Regular } from "@fluentui/react-icons"
 
 import {
   ProfileNotice,
@@ -18,7 +18,6 @@ import {
 } from "@/components/dashboard/employee-profile/profile-kit"
 import {
   DetailGrid,
-  SelectField,
   SetupTable,
   StepSection,
   formatDate,
@@ -28,16 +27,13 @@ import {
   type SetupColumn,
 } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { Button } from "@/components/ui/button"
-import { DateInput } from "@/components/ui/date-input"
-import { FormField } from "@/components/ui/form-field"
-import { Input } from "@/components/ui/input"
 import type {
   EnrollmentApprovalStep,
   EnrollmentDetail,
   EnrollmentValidationCheck,
   EnrollmentValidationSummary,
 } from "@/lib/payroll-enrollment-api"
-import type { SalaryBreakdownItem, StatutoryScheme } from "@/lib/payroll-setup-api"
+import type { SalaryBreakdownItem } from "@/lib/payroll-setup-api"
 
 import { ACTIVATION_URL, plural } from "./payroll-enrollment-kit"
 import { ContractWarningNotice } from "./contract-warning"
@@ -148,204 +144,27 @@ export function SalaryBreakdownSection({ detail, dirty, group }: {
 
 /* ---------- Statutory memberships ---------- */
 
-export type MembershipDraft = {
-  key: string
-  schemeCode: string
-  membershipNumber: string
-  effectiveFrom: string
-  effectiveTo: string
-  verificationReference: string
-  exceptionReference: string
-}
-
 let membershipKey = 0
 export function newMembershipKey() {
   membershipKey += 1
   return `m-${membershipKey}`
 }
 
-export function MembershipsSection({
-  detail,
-  editable,
-  rows,
-  onChange,
-  schemes,
-  defaultEffectiveFrom,
-  errors,
-}: {
-  detail: EnrollmentDetail
-  editable: boolean
-  rows: MembershipDraft[]
-  onChange: (rows: MembershipDraft[]) => void
-  /** Statutory schemes from Payroll → Setup; null when not available to this user. */
-  schemes: StatutoryScheme[] | null
-  defaultEffectiveFrom: string
-  errors: Record<string, string | undefined>
-}) {
-  const closed = detail.memberships.filter((row) => row.effectiveTo && row.effectiveTo < detail.effectiveFrom)
-  const heslbNote = (
-    <ProfileNotice tone="info">
-      Add HESLB only when the repayment obligation is confirmed. Record the verification reference for each applicable membership.
-    </ProfileNotice>
-  )
-
-  if (!editable) {
-    const open = detail.memberships.filter((row) => !row.effectiveTo || row.effectiveTo >= detail.effectiveFrom)
-    return (
-      <StepSection title="Statutory memberships" description="Schemes the employee is a member of, with membership numbers.">
-        {heslbNote}
-        {open.length ? (
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {open.map((row) => (
-              <li key={row.id} className="flex flex-col gap-0.5 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                <span className="min-w-0">
-                  <span className="font-medium">{row.schemeCode}</span>
-                  {row.schemeName ? <span className="text-muted-foreground"> · {row.schemeName}</span> : null}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {row.membershipNumber || "No number"} · from {formatDate(row.effectiveFrom)}
-                  {row.effectiveTo ? ` to ${formatDate(row.effectiveTo)}` : ""}
-                  {row.verificationReference ? ` · Verified: ${row.verificationReference}` : ""}
-                  {row.exceptionReference ? ` · Exception: ${row.exceptionReference}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">No statutory memberships recorded.</p>
-        )}
-        <ClosedMemberships rows={closed} />
-      </StepSection>
-    )
-  }
-
-  const schemeOptions = (current: string) => {
-    const list = (schemes ?? [])
-      .filter((scheme) => scheme.isActive || scheme.code === current)
-      .map((scheme) => ({ value: scheme.code, label: `${scheme.code} — ${scheme.name}` }))
-    if (current && !list.some((option) => option.value === current)) list.push({ value: current, label: current })
-    return list
-  }
-
-  const update = (key: string, patch: Partial<MembershipDraft>) =>
-    onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
-
+export function MembershipsSection({ detail }: { detail: EnrollmentDetail }) {
+  const employeeNumber = detail.employee.employeeNumber
   return (
-    <StepSection
-      title="Statutory memberships"
-      description="These proposed memberships take effect when the enrollment activates."
-      actions={
-        <Button
-          appearance="secondary"
-          icon={<Add20Regular />}
-          onClick={() =>
-            onChange([...rows, {
-              key: newMembershipKey(), schemeCode: "", membershipNumber: "", effectiveFrom: defaultEffectiveFrom,
-              effectiveTo: "", verificationReference: "", exceptionReference: "",
-            }])
-          }
-        >
-          Add membership
-        </Button>
-      }
-    >
-      {heslbNote}
-      {schemes === null ? (
-        <ProfileNotice tone="warning">
-          The statutory scheme list is not available to you; type the scheme code (for example NSSF, NHIF or HESLB).
-        </ProfileNotice>
-      ) : null}
-      {rows.length ? (
-        <ul className="flex flex-col gap-3" aria-label="Statutory memberships">
-          {rows.map((row, index) => (
-            <li key={row.key} className="rounded-lg border border-border p-3">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_auto] sm:items-start">
-                {schemes === null ? (
-                  <FormField label="Scheme code" required error={errors[`${row.key}.scheme`] ?? null}>
-                    <Input
-                      value={row.schemeCode}
-                      maxLength={30}
-                      onChange={(_event, data) => update(row.key, { schemeCode: data.value.toUpperCase() })}
-                    />
-                  </FormField>
-                ) : (
-                  <SelectField
-                    label="Scheme"
-                    required
-                    value={row.schemeCode}
-                    onChange={(value) => update(row.key, { schemeCode: value })}
-                    options={schemeOptions(row.schemeCode)}
-                    placeholder="Choose a scheme"
-                    error={errors[`${row.key}.scheme`] ?? null}
-                  />
-                )}
-                <FormField label="Membership number" error={errors[`${row.key}.number`] ?? null}>
-                  <Input
-                    value={row.membershipNumber}
-                    maxLength={100}
-                    onChange={(_event, data) => update(row.key, { membershipNumber: data.value })}
-                  />
-                </FormField>
-                <FormField label="Effective from" error={errors[`${row.key}.date`] ?? null}>
-                  <DateInput
-                    value={row.effectiveFrom}
-                    onValueChange={(value) => update(row.key, { effectiveFrom: value })}
-                    className="!max-w-none"
-                  />
-                </FormField>
-                <Button
-                  appearance="subtle"
-                  icon={<Delete20Regular />}
-                  aria-label={`Remove membership ${index + 1}`}
-                  className="sm:mt-6"
-                  onClick={() => onChange(rows.filter((item) => item.key !== row.key))}
-                />
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <FormField label="Effective to" error={errors[`${row.key}.endDate`] ?? null}>
-                  <DateInput value={row.effectiveTo} onValueChange={(value) => update(row.key, { effectiveTo: value })} className="!max-w-none" />
-                </FormField>
-                <FormField label="Verification reference">
-                  <Input value={row.verificationReference} maxLength={160}
-                    onChange={(_, data) => update(row.key, { verificationReference: data.value })} />
-                </FormField>
-                <FormField label="Approved exception reference">
-                  <Input value={row.exceptionReference} maxLength={160}
-                    onChange={(_, data) => update(row.key, { exceptionReference: data.value })} />
-                </FormField>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          No memberships. Add the pension, health insurance and HESLB schemes the employee belongs to.
-        </p>
-      )}
-      <ClosedMemberships rows={closed} />
-    </StepSection>
-  )
-}
-
-function ClosedMemberships({ rows }: { rows: EnrollmentDetail["memberships"] }) {
-  if (!rows.length) return null
-  return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Ended memberships ({rows.length})</summary>
-      <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
-        {rows.map((row) => (
-          <li key={row.id} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              <span className="font-medium">{row.schemeCode}</span>
-              {row.membershipNumber ? <span className="text-muted-foreground"> · {row.membershipNumber}</span> : null}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {formatDate(row.effectiveFrom)} – {formatDate(row.effectiveTo)}
-            </span>
+    <StepSection title="Statutory memberships" actions={employeeNumber ? (
+      <Link className="text-sm text-primary underline" href={`/dashboard/employees/profile/${encodeURIComponent(employeeNumber)}?missing=statutory-memberships`}>Open employee memberships</Link>
+    ) : null}>
+      {detail.memberships.length ? <ul className="divide-y divide-border rounded-lg border border-border">
+        {detail.memberships.map((row) => (
+          <li key={row.id} className="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm">
+            <span>{row.schemeName ?? row.schemeCode} ? {row.membershipNumber ?? "No number"}</span>
+            <span className="text-muted-foreground">{row.verificationReference ? "Verified" : "Awaiting verification"} ? {formatDate(row.effectiveFrom)}{row.effectiveTo ? ` to ${formatDate(row.effectiveTo)}` : ""}</span>
           </li>
         ))}
-      </ul>
-    </details>
+      </ul> : <p className="text-sm text-muted-foreground">No statutory memberships effective on this date.</p>}
+    </StepSection>
   )
 }
 

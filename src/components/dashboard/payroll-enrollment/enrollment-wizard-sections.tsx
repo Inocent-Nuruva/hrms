@@ -124,7 +124,7 @@ export function AccountingSection({
       ? <Button appearance="secondary" icon={<Add20Regular />} onClick={() => onChange([...rows, { key: newMembershipKey(), costCenter: "", percentage: "" }])}>Add allocation</Button>
       : null}>
       <DetailGrid columns={3} items={companyDimensions} />
-      {editable ? <FormField label="Default cost centre"><Input value={costCenter} maxLength={60}
+      {editable ? <FormField label="Cost centre override" hint="Leave blank to use the employee’s dated cost centre."><Input value={costCenter} maxLength={60}
         onChange={(_event, data) => onCostCenterChange(data.value)} /></FormField> : null}
       {rows.length ? <ul className="flex flex-col gap-3">
         {rows.map((row, index) => <li key={row.key} className="rounded-lg border border-border p-4">

@@ -262,7 +262,7 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await page.screenshot({ path: test.info().outputPath("waiting-on-approval.png"), fullPage: true })
   })
 
-  test("preserves masked payroll identifiers when editing payroll setup", async ({ page }) => {
+  test("saves onboarding payroll settings without copying employee source data", async ({ page }) => {
     await prepareWorkspace(page, true, ["payroll:profiles-read", "payroll:profiles"])
     const requirement = { id: "payroll profile", label: "Payroll enabled and not on hold", group: "Employment & payroll", owner: "Payroll", required: true, status: "pending", action: "payroll" }
     await page.route("**/api/onboarding/requests/55/readiness", (route) => route.fulfill({ json: { employee_id: 501, employee_status: "onboarding", request_status: "in_progress", closed: false, ready_to_activate: false, blocker_count: 1, completed_required: 0, total_required: 1, next_action: requirement, requirements: [requirement] } }))
@@ -278,10 +278,13 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await page.getByRole("button", { name: "Open payroll for Payroll enabled and not on hold", exact: true }).click()
     const drawer = page.getByRole("dialog", { name: "Payroll setup", exact: true })
     await expect(drawer.getByRole("textbox", { name: /Tax identification number/i })).toHaveCount(0)
-    await drawer.getByRole("textbox", { name: /^Payroll number/ }).fill("PAY-502")
+    await expect(drawer.getByRole("textbox", { name: /^Payroll number/ })).toHaveCount(0)
+    await drawer.getByRole("switch", { name: "Payroll on hold" }).click()
+    await drawer.getByRole("textbox", { name: "Hold reason" }).fill("Wait for the employee record review")
     await drawer.getByRole("button", { name: "Save payroll setup", exact: true }).click()
     await expect(drawer).not.toBeVisible()
-    expect(submitted).toMatchObject({ payroll_number: "PAY-502", expected_version: 4, preserve_existing_identifiers: true })
+    expect(submitted).toMatchObject({ payroll_hold: true, expected_version: 4 })
+    expect(submitted).not.toHaveProperty("payroll_number")
     expect(submitted).not.toHaveProperty("taxpayer_identification_number")
     expect(submitted).not.toHaveProperty("social_security_number")
     expect(submitted).not.toHaveProperty("health_insurance_number")

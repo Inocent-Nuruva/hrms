@@ -100,6 +100,10 @@ async function mockPayroll(page: Page, grants: string[], current: () => Enrollme
   const actor = await installDashboardFixture(page, "company", grants)
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (/\/api\/payroll\/employees\/\d+\/source-data$/.test(path)) return route.fulfill({ json: {
+      taxDetails: [], memberships: [], schemes: [], maskedTin: null,
+      payrollNumber: employee.employeeNumber, externalPayrollNumber: null,
+    } })
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path))
       return route.fulfill({ json: { ...actor, data: actor } })
     if (path === "/api/payroll/setup/status")
@@ -573,11 +577,28 @@ test("the salary and payroll tab starts enrollment without leaving the employee 
   }
   let selectedEmployeeId: number | undefined
   let submittedBenefit: Record<string, unknown> | undefined
+  let membership: { id: number; schemeCode: string; membershipNumber: string; effectiveFrom: string; effectiveTo: null; verificationReference: string | null; exceptionReference: null; verifiedAt: string | null; version: number } | null = null
   await page.route("**/api/**", (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
     if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    if (path === "/api/payroll/employees/125/source-data") return route.fulfill({ json: {
+      taxDetails: [], memberships: membership ? [membership] : [], schemes: [{ code: "NSSF", name: "National Social Security Fund" }],
+      maskedTin: "••••6789", payrollNumber: employee.employeeNumber, externalPayrollNumber: null,
+    } })
+    if (path === "/api/payroll/employees/125/source-data/memberships" && request.method() === "POST") {
+      const body = request.postDataJSON()
+      expect(body).toMatchObject({ scheme_code: "NSSF", membership_number: "NSSF-125" })
+      membership = { id: 18, schemeCode: body.scheme_code, membershipNumber: "••••-125", effectiveFrom: body.effective_from, effectiveTo: null, verificationReference: null, exceptionReference: null, verifiedAt: null, version: 1 }
+      return route.fulfill({ status: 201, json: membership })
+    }
+    if (path === "/api/payroll/employees/125/source-data/memberships/18/verify" && request.method() === "POST" && membership) {
+      const body = request.postDataJSON()
+      expect(body).toMatchObject({ expected_version: 1, verification_reference: "Confirmed membership" })
+      membership = { ...membership, verificationReference: body.verification_reference, verifiedAt: stamp, version: 2 }
+      return route.fulfill({ status: 201, json: membership })
+    }
     if (path === "/api/payroll/enrollments/employee/125/workspace")
       return route.fulfill({ json: { active: null, pending: null, ended: null } })
     if (path === "/api/payroll/employees/125/components") {
@@ -605,6 +626,17 @@ test("the salary and payroll tab starts enrollment without leaving the employee 
   })
   await page.goto("/dashboard/employees/profile/AICL%2F125", { waitUntil: "domcontentloaded" })
   await page.getByRole("tab", { name: "Salary & Payroll", exact: true }).click({ timeout: 60_000 })
+  await expect(page.getByRole("heading", { name: "Tax Details", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Statutory Memberships", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Add membership", exact: true }).click()
+  await page.getByRole("combobox", { name: /^Scheme/ }).click()
+  await page.getByRole("option", { name: /NSSF/ }).click()
+  await page.getByRole("textbox", { name: "Membership number", exact: true }).fill("NSSF-125")
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await page.getByRole("button", { name: "Verify membership", exact: true }).click()
+  await page.getByRole("textbox", { name: /^Verification reference/ }).fill("Confirmed membership")
+  await page.getByRole("button", { name: "Confirm verification", exact: true }).click()
+  await expect(page.getByText("NSSF · ••••-125 · Verified", { exact: true })).toBeVisible()
   for (const section of ["Salary Overview", "Salary Structure", "Earnings & Allowances", "Deductions & Contributions",
     "Employee Benefits", "Loans & Salary Advances", "Payroll Enrollment", "Salary Adjustments", "Salary & Payroll History"])
     await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible()

@@ -40,6 +40,7 @@ export type EnrollmentEmployee = {
   positionTitle: string | null
   employmentStatus: string
   hireDate: IsoDate | null
+  exitDate?: IsoDate | null
   branchName?: string | null
   employmentType?: string | null
   companyName?: string | null
@@ -150,8 +151,8 @@ export type EnrollmentProfile = {
   id: Id | null
   payrollNumber: string
   taxpayerIdentificationNumber: string | null
-  taxResidencyCode: string
-  employmentTaxCategory: string
+  taxResidencyCode: string | null
+  employmentTaxCategory: string | null
   payrollHold: boolean
   payrollHoldReason: string | null
 }
@@ -208,6 +209,7 @@ export type EnrollmentDetail = EnrollmentSummary & {
   gradeCode: string | null
   paymentMethod: string
   costCenter: string | null
+  costCenterOverride?: boolean
   payrollGroup?: string | null
   expenseAllocations?: Array<{ costCenter: string; percentage: Decimal }>
   deductions?: EnrollmentDeduction[]
@@ -248,15 +250,6 @@ export type EmployeeBankAccountOption = {
 
 /* ---------- Request types ---------- */
 
-export type EnrollmentMembershipInput = {
-  scheme_code: string
-  membership_number?: string | null
-  effective_from?: IsoDate
-  effective_to?: IsoDate | null
-  verification_reference?: string | null
-  exception_reference?: string | null
-}
-
 /** snake_case; omitted fields keep their value on update. */
 export type SaveEnrollmentInput = {
   /** Create only. */
@@ -269,11 +262,8 @@ export type SaveEnrollmentInput = {
   salary_structure_code?: string
   /** Default: the employee's approved version effective on effective_from. */
   compensation_version_id?: Id
-  grade_code?: string | null
   /** Default: the payroll settings payment method. */
   payment_method?: string
-  /** Must belong to the employee. */
-  bank_account_id?: Id | null
   cost_center?: string | null
   payroll_group?: string | null
   expense_allocations?: Array<{ cost_center: string; percentage: Decimal }>
@@ -286,15 +276,6 @@ export type SaveEnrollmentInput = {
     maximum_amount?: Decimal | null
   }>
   notes?: string | null
-  /** Proposed payroll profile changes. */
-  profile?: {
-    /** Unique per company; default: the employee number. */
-    payroll_number?: string
-    tax_residency_code?: string
-    employment_tax_category?: string
-  }
-  /** Proposed effective-dated memberships for this enrollment. */
-  memberships?: EnrollmentMembershipInput[]
 }
 
 export type UpdateEnrollmentInput = SaveEnrollmentInput & { expected_version: number }
