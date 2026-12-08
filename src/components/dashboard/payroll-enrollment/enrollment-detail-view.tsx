@@ -1022,7 +1022,9 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
         <SelectField label="Approved salary version" value={form.compensationVersionId === NO_VALUE ? "" : form.compensationVersionId}
           required options={salaryOptions} placeholder="Choose a salary version"
           hint={optionsFailed ? "Salary options could not be loaded." : options && !options.compensationOptions.length
-            ? "Approve a compensation version effective on the payroll start date." : undefined}
+            ? "Approve a salary effective on the payroll start date or later in the same period."
+            : selectedSalary && selectedSalary.effectiveFrom > form.effectiveFrom
+              ? `Pay starts on ${formatDate(selectedSalary.effectiveFrom)}, when this salary takes effect.` : undefined}
           onChange={(value) => {
             set("compensationVersionId", value)
             const salary = options?.compensationOptions.find((row) => String(row.id) === value)

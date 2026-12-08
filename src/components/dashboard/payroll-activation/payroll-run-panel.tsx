@@ -9,11 +9,13 @@ import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ProfileErrorState, ProfileInfoCard, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
+import { payrollProrationFields } from "@/components/dashboard/payroll-proration-fields"
 import { formatDateTime, formatMoney, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { type PayrollPeriodStatus, type PeriodReadinessEmployee } from "@/lib/payroll-activation-api"
 import { payrollRunApi, type PayrollRun } from "@/lib/payroll-run-api"
+import { FINANCE_EARNING_CATEGORIES } from "@/lib/my-finance-api"
 
 type RunAction = "calculate" | "review" | "approve" | "override" | "lock" | "close"
 type RunResult = PayrollRun["results"][number]
@@ -110,6 +112,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
                     ) : null}
                   </div>
                 </div>
+                <RunSalaryDetails row={row} />
                 {batch.status === "LOCKED" && row.recoveries.length ? <ul className="mt-1 text-xs text-muted-foreground">
                   {row.recoveries.map((item) => <li key={item.accountId}>
                     Staff Finance recovery #{item.accountId} · {formatMoney(item.amount, row.currency)} · PAYROLL-{batch.id}-{item.accountId}
@@ -145,6 +148,41 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
       ) : null}
     </ProfileInfoCard>
   )
+}
+
+function RunSalaryDetails({ row }: { row: RunResult }) {
+  const fields = [
+    ...(row.proration ? payrollProrationFields(row.proration, row.currency) : []),
+    { label: row.proration ? "Prorated basic salary" : "Basic salary", value: formatMoney(row.basicSalary, row.currency) },
+    { label: "Gross salary", value: formatMoney(row.grossSalary, row.currency) },
+    { label: "Total deductions", value: formatMoney(row.totalDeductions, row.currency) },
+    { label: "Net salary", value: formatMoney(row.netSalary, row.currency) },
+  ]
+  const groups = [
+    { label: "Earnings", lines: row.lines.filter((line) => FINANCE_EARNING_CATEGORIES.has(line.category)) },
+    { label: "Benefits in kind", lines: row.lines.filter((line) => line.category === "NON_CASH_BENEFIT") },
+    { label: "Deductions", lines: row.lines.filter((line) => !FINANCE_EARNING_CATEGORIES.has(line.category) &&
+      line.category !== "NON_CASH_BENEFIT" && line.category !== "EMPLOYER_CONTRIBUTION") },
+    { label: "Employer contributions", lines: row.lines.filter((line) => line.category === "EMPLOYER_CONTRIBUTION") },
+  ]
+  return <details className="mt-2 rounded-md border border-border p-3">
+    <summary className="cursor-pointer font-medium">Calculation details</summary>
+    <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {fields.map(({ label, value }) => <div key={label}>
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className="tabular-nums">{value}</dd>
+      </div>)}
+    </dl>
+    {groups.filter(({ lines }) => lines.length > 0).map(({ label, lines }) => <div key={label} className="mt-3">
+      <h4 className="font-medium">{label}</h4>
+      <dl className="divide-y divide-border">
+        {lines.map((line) => <div key={line.code} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-1">
+          <dt>{line.label}</dt>
+          <dd className="tabular-nums">{formatMoney(line.amount, row.currency)}</dd>
+        </div>)}
+      </dl>
+    </div>)}
+  </details>
 }
 
 function PaymentForm({ id, onClose, onSaved }: { id: number; onClose: () => void; onSaved: () => void }) {

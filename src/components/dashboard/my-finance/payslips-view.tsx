@@ -1,5 +1,7 @@
 "use client"
 
+import { payrollProrationFields } from "@/components/dashboard/payroll-proration-fields"
+
 import * as React from "react"
 import {
   ArrowDownload20Regular,
@@ -252,7 +254,8 @@ function PayslipDrawer({ token, row, close }: {
         : details ? <div className="flex min-w-0 flex-col gap-4">
           <ProfileInfoCard title="Pay summary">
             <RecordFieldGrid fields={[
-              { label: "Basic salary", value: formatFinanceMoney(details.basicSalary, details.currency) },
+              ...(details.proration ? payrollProrationFields(details.proration, details.currency) : []),
+              { label: details.proration ? "Prorated basic salary" : "Basic salary", value: formatFinanceMoney(details.basicSalary, details.currency) },
               { label: "Gross salary", value: formatFinanceMoney(details.grossSalary, details.currency) },
               { label: "Total deductions", value: formatFinanceMoney(details.totalDeductions, details.currency) },
               { label: "Net salary", value: formatFinanceMoney(details.netSalary, details.currency) },

@@ -14,12 +14,26 @@ const LineCategory = z.enum([
   "EMPLOYER_CONTRIBUTION", "NON_CASH_BENEFIT",
 ])
 const SalaryLine = z.object({ category: LineCategory, code: z.string(), label: z.string(), amount: Money })
+const PayrollProration = z.object({
+  method: z.enum(["CALENDAR_DAYS", "WORKING_DAYS", "FIXED_30_DAYS"]),
+  periodStart: z.iso.date(),
+  periodEnd: z.iso.date(),
+  hireDate: z.iso.date().nullable(),
+  payableFrom: z.iso.date(),
+  payableTo: z.iso.date(),
+  monthlyBasicSalary: Money,
+  periodDays: z.number().int().positive(),
+  eligibleDays: z.number().int().nonnegative(),
+  divisor: z.number().int().positive(),
+  percentage: Money,
+})
 const Payslip = z.object({
   id: z.number().int().positive(),
   reference: z.string(),
   period: Period,
   currency: Currency,
   basicSalary: Money,
+  proration: PayrollProration.optional(),
   grossSalary: Money,
   netSalary: Money,
   totalDeductions: Money,
@@ -50,6 +64,7 @@ export type FinanceSalaryLineCategory = z.output<typeof LineCategory>
 export type FinanceSalaryLine = z.output<typeof SalaryLine>
 export type FinancePaymentStatus = z.output<typeof PaymentStatus>
 export type FinancePayslip = z.output<typeof Payslip>
+export type FinancePayrollProration = z.output<typeof PayrollProration>
 export type FinancePayrollEstimate = z.output<typeof Estimate>
 export type FinancePayrollOverview = z.output<typeof Overview>
 export type FinancePayrollHistory = z.output<typeof History>

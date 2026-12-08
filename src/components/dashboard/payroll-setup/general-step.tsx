@@ -52,9 +52,9 @@ const EMPLOYER_SECTOR_HINTS: Record<string, string> = {
 }
 
 const PRORATION_HINTS: Record<string, string> = {
-  CALENDAR_DAYS: "Monthly pay × days worked ÷ calendar days in the month.",
-  WORKING_DAYS: "Monthly pay × working days worked ÷ working days in the month.",
-  FIXED_30_DAYS: "Monthly pay × days worked ÷ 30, whatever the month length.",
+  CALENDAR_DAYS: "Divide eligible calendar days by calendar days in the period.",
+  WORKING_DAYS: "Divide eligible working days by working days in the period. Weekends and company-wide non-working holidays are excluded.",
+  FIXED_30_DAYS: "Divide eligible calendar days by 30 for a partial period, capped at full monthly pay.",
 }
 
 type FormState = {

@@ -1,4 +1,5 @@
 import { adminRequest } from "@/lib/admin-api"
+import type { FinancePayrollProration, FinanceSalaryLine } from "@/lib/my-finance-api"
 
 export type PeriodInput = {
   id: number
@@ -41,7 +42,12 @@ export type PayrollRun = {
   results: {
     employeeId: number
     currency: string
+    basicSalary: string
+    proration?: FinancePayrollProration
+    grossSalary: string
     netSalary: string
+    totalDeductions: string
+    lines: FinanceSalaryLine[]
     publishedPayslipId?: number
     paymentStatus?: "PENDING" | "FAILED" | "PAID"
     journal: { componentCode: string; debitAccountId: number; creditAccountId: number; amount: string }[]
