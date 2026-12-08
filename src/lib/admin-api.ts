@@ -8070,6 +8070,17 @@ export async function approveEmployeeMovement(
   });
 }
 
+export async function overridePrimarySalaryApproval(
+  token: string,
+  id: string | number,
+  comments?: string,
+) {
+  return adminRequest<AdminRecord>(
+    `/api/employee-movements/${id}/approve-salary-primary-override`,
+    { method: "POST", token, body: { comments } },
+  );
+}
+
 export async function rejectEmployeeMovement(
   token: string,
   id: string | number,

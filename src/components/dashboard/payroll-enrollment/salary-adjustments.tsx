@@ -15,13 +15,14 @@ import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import {
   adminRequest, applyEmployeeMovement, approveEmployeeMovement,
   createEmployeeMovement, downloadAdminBlob, fileToBase64UploadDto, getEmployeeMovement,
-  listEmployeeGrades, listEmployeeMovements, listPositions, rejectEmployeeMovement,
-  returnEmployeeMovement, submitEmployeeMovement, updateEmployeeMovement, type AdminRecord,
+  listEmployeeGrades, listEmployeeMovements, listPositions, overridePrimarySalaryApproval,
+  rejectEmployeeMovement, returnEmployeeMovement, submitEmployeeMovement,
+  updateEmployeeMovement, type AdminRecord,
 } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { employeeSalaryApi, type SalaryProposal, type SalaryVersion } from "@/lib/employee-salary-api"
 import { payrollSetupApi } from "@/lib/payroll-setup-api"
-import { fluentPrompt } from "@/components/ui/fluent-dialog-service"
+import { fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 
 const MOVEMENT_OPTIONS = [
   { value: "SALARY_REVISION", label: "Salary, structure or component change" },
@@ -288,19 +289,32 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
   const after = record(change?.newValue)
 
   const refresh = () => { void detail.reload(); onChanged() }
-  const act = async (action: "submit" | "approve" | "return" | "reject" | "apply") => {
+  const act = async (action: "submit" | "approve" | "override" | "return" | "reject" | "apply") => {
     let reason = ""
     if (action === "return" || action === "reject") {
       reason = (await fluentPrompt("Enter a reason for the requester.", "", { title: "Salary adjustment decision", confirmLabel: action === "return" ? "Return" : "Reject" }))?.trim() ?? ""
       if (!reason) return
     }
+    if (action === "override") {
+      const decision = await fluentForm(
+        [{ name: "comments", label: "Comments (optional)", type: "textarea" }],
+        {
+          title: "Approve primary as HR",
+          message: "Finance review follows this approval.",
+          confirmLabel: "Approve primary",
+        },
+      )
+      if (!decision) return
+      reason = decision.comments
+    }
     const result = await run(action, (token) => ({
       submit: () => submitEmployeeMovement(token, id),
       approve: () => approveEmployeeMovement(token, id),
+      override: () => overridePrimarySalaryApproval(token, id, reason || undefined),
       return: () => returnEmployeeMovement(token, id, { comments: reason }),
       reject: () => rejectEmployeeMovement(token, id, { comments: reason }),
       apply: () => applyEmployeeMovement(token, id),
-    })[action]())
+    })[action](), action === "override" ? { success: "Primary approval recorded. Waiting for Finance review." } : undefined)
     if (result) refresh()
   }
 
@@ -318,6 +332,9 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
           <Button appearance="secondary" onClick={() => void act("reject")}>Reject</Button>
           <Button appearance="primary" onClick={() => void act("approve")}>Approve</Button>
         </> : null}
+        {row.canOverrideSalaryPrimary === true ? (
+          <Button appearance={canApprove ? "secondary" : "primary"} onClick={() => void act("override")}>Approve primary as HR</Button>
+        ) : null}
         {["APPROVED", "APPLICATION_FAILED"].includes(status) && has("employee_movements:apply") ? <Button appearance="primary" onClick={() => void act("apply")}>Apply adjustment</Button> : null}
       </div> : null}>
       {detail.error ? <ProfileErrorState message={detail.error} onRetry={() => void detail.reload()} />
@@ -331,7 +348,7 @@ function AdjustmentReview({ id, employeeId, current, onClose, onChanged }: {
               {metadata.approval_history.map((event, index) => {
                 const item = record(event)
                 return <li className="py-2" key={index}>
-                  {text(item.step)} approved · {formatDate(text(item.approved_at))}
+                  {item.approved_via === "HR_OVERRIDE" ? "Primary approved by HR override" : `${text(item.step)} approved`} · {formatDate(text(item.approved_at))}
                 </li>
               })}
             </ol> : null}

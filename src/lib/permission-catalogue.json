@@ -191,6 +191,7 @@
   "employee_movements:read",
   "employee_movements:read-own",
   "employee_movements:retry",
+  "employee_movements:salary-primary-override",
   "employee_movements:submit",
   "employee_numbering:read",
   "employee_numbering:update",

@@ -52,6 +52,7 @@ import {
   listEmployees,
   fetchPayrollSalaryStructures,
   listPositions,
+  overridePrimarySalaryApproval,
   rejectEmployeeMovement,
   retryEmployeeMovementOperation,
   returnEmployeeMovement,
@@ -351,7 +352,7 @@ export function MovementOperationsView({
   const [detail, setDetail] = React.useState<AdminRecord | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [createMode, setCreateMode] = React.useState<
-    "create" | "edit" | "decide"
+    "create" | "edit" | "decide" | "salary-primary-override"
   >("create");
   const [form, setForm] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -635,6 +636,13 @@ export function MovementOperationsView({
         } else {
           await createEmployeeMovement(token, payload);
         }
+      } else if (createMode === "salary-primary-override") {
+        if (!form.id) throw new Error("Movement id is required.");
+        await overridePrimarySalaryApproval(
+          token,
+          form.id,
+          form.comments?.trim() || undefined,
+        );
       } else {
         if (!form.id || !form.decision)
           throw new Error("A decision is required.");
@@ -653,7 +661,11 @@ export function MovementOperationsView({
             comments: form.comments,
           });
       }
-      toast.success("Saved.");
+      toast.success(
+        createMode === "salary-primary-override"
+          ? "Primary approval recorded. Waiting for Finance review."
+          : "Saved.",
+      );
       setCreateOpen(false);
       await load();
     } catch (errorObject) {
@@ -800,6 +812,24 @@ export function MovementOperationsView({
                   }}
                 >
                   Decide
+                </button>
+              ) : null}
+              {row.canOverrideSalaryPrimary === true ? (
+                <button
+                  type="button"
+                  className={actionButtonClass}
+                  onClick={() => {
+                    setCreateMode("salary-primary-override");
+                    setForm({
+                      id,
+                      employee_name: employeeLabel(row),
+                      comments: "",
+                    });
+                    setFormError(null);
+                    setCreateOpen(true);
+                  }}
+                >
+                  Approve primary as HR
                 </button>
               ) : null}
               {canApplyMovement && status === "APPROVED" ? (
@@ -1120,12 +1150,16 @@ export function MovementOperationsView({
             ? "New movement"
             : createMode === "edit"
               ? "Edit movement"
-              : "Decide movement"
+              : createMode === "salary-primary-override"
+                ? "Approve primary as HR"
+                : "Decide movement"
         }
         description={
           createMode === "decide"
             ? "Record your approval decision."
-            : "Record the employee, effective date, and proposed changes."
+            : createMode === "salary-primary-override"
+              ? `Complete primary approval for ${form.employee_name}. Finance review follows.`
+              : "Record the employee, effective date, and proposed changes."
         }
         footer={
           <>
@@ -1142,9 +1176,9 @@ export function MovementOperationsView({
             >
               {saving ? (
                 <FluentLoadingIndicator className="size-4 animate-spin" />
-              ) : (
-                "Save"
-              )}
+              ) : createMode === "salary-primary-override" ? (
+                "Approve primary"
+              ) : "Save"}
             </FluentButton>
           </>
         }
@@ -1513,27 +1547,31 @@ export function MovementOperationsView({
                 </>
               ) : (
                 <>
-                  <FormField label="Decision">
-                    <FluentSelect
-                      ariaLabel="Decision"
-                      className="w-full"
-                      value={form.decision ?? "APPROVE"}
-                      onChange={(value) =>
-                        setForm((current) => ({
-                          ...current,
-                          decision: value,
-                        }))
-                      }
-                      options={[
-                        { value: "APPROVE", label: "Approve" },
-                        { value: "RETURN", label: "Return" },
-                        { value: "REJECT", label: "Reject" },
-                      ]}
-                    />
-                  </FormField>
+                  {createMode === "decide" ? (
+                    <FormField label="Decision">
+                      <FluentSelect
+                        ariaLabel="Decision"
+                        className="w-full"
+                        value={form.decision ?? "APPROVE"}
+                        onChange={(value) =>
+                          setForm((current) => ({
+                            ...current,
+                            decision: value,
+                          }))
+                        }
+                        options={[
+                          { value: "APPROVE", label: "Approve" },
+                          { value: "RETURN", label: "Return" },
+                          { value: "REJECT", label: "Reject" },
+                        ]}
+                      />
+                    </FormField>
+                  ) : null}
                   <FormField label="Comments">
                     <Textarea
                       className={textareaClass}
+                      formatting={createMode !== "salary-primary-override"}
+                      maxLength={createMode === "salary-primary-override" ? 2000 : undefined}
                       value={form.comments ?? ""}
                       onChange={(event) =>
                         setForm((current) => ({
