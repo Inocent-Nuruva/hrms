@@ -17323,6 +17323,18 @@ export async function downloadEmployeeDocument(
   );
 }
 
+export function downloadEmployeeIdentificationCopy(
+  token: string,
+  employeeId: string | number,
+  identificationId: number,
+) {
+  return downloadAdminBlob(
+    `/api/employees/${employeeId}/identifications/${identificationId}/download`,
+    token,
+    `identification-${identificationId}.pdf`,
+  );
+}
+
 export async function downloadMyEmployeeProfileDocument(token: string, documentId: number) {
   return downloadAdminBlob(`/api/employees/me/documents/${documentId}/download`, token, `family-contact-document-${documentId}`);
 }

@@ -26,6 +26,7 @@ import {
   deleteEmployeeDocument,
   deleteEmployeeSectionItem,
   downloadEmployeeDocument,
+  downloadEmployeeIdentificationCopy,
   fileToBase64UploadDto,
   patchEmployeeSectionItem,
   removeEmployeeLinkedAccount,
@@ -94,6 +95,7 @@ export function Section({
   const [editForm, setEditForm] = React.useState<Record<string, string>>({})
   const [addForm, setAddForm] = React.useState<Record<string, string>>({})
   const [documentUploadFile, setDocumentUploadFile] = React.useState<File | null>(null)
+  const [identificationCopy, setIdentificationCopy] = React.useState<File | null>(null)
   const [mutationError, setMutationError] = React.useState<string | null>(null)
   // Inline Add/Edit validation messages, keyed by field.
   const [formErrors, setFormErrors] = React.useState<Record<string, string>>({})
@@ -175,6 +177,7 @@ export function Section({
 
   React.useEffect(() => {
     setFormErrors({})
+    setIdentificationCopy(null)
     if (!editingRecord) {
       setEditForm({})
       return
@@ -191,6 +194,7 @@ export function Section({
 
   React.useEffect(() => {
     setFormErrors({})
+    setIdentificationCopy(null)
     if (!addingRecord) {
       setAddForm({})
       setDocumentUploadFile(null)
@@ -243,6 +247,9 @@ export function Section({
         payload.file = await fileToBase64UploadDto(documentUploadFile)
         await createEmployeeDocument(token, employeeId, payload)
       } else if (apiSection) {
+        if (isIdentificationSection && identificationCopy) {
+          payload.file = { ...await fileToBase64UploadDto(identificationCopy), mimeType: "application/pdf" }
+        }
         await createEmployeeSectionItem(token, employeeId, apiSection, payload)
       } else {
         setMutationError("Add is not supported for this section.")
@@ -266,7 +273,8 @@ export function Section({
       return
     }
     setDownloadingId(String(itemId))
-    void downloadEmployeeDocument(token, employeeId, itemId)
+    const download = isIdentificationSection ? downloadEmployeeIdentificationCopy : downloadEmployeeDocument
+    void download(token, employeeId, itemId)
       .then((result) => {
         const url = URL.createObjectURL(result.blob)
         const link = document.createElement("a")
@@ -280,6 +288,29 @@ export function Section({
       })
       .finally(() => setDownloadingId(""))
   }
+
+  const renderIdentificationCopyInput = (id: string, hasCopy = false) => (
+    <FormField label="ID copy (PDF, optional)" htmlFor={id} error={formErrors.identification_copy} className="sm:col-span-2">
+      <FileDropzone
+        id={id}
+        file={identificationCopy}
+        accept=".pdf,application/pdf"
+        maxSizeMb={10}
+        disabled={submitting}
+        invalid={Boolean(formErrors.identification_copy)}
+        hint={hasCopy ? "Upload a PDF to replace the current copy. Maximum 10 MB." : "PDF only, up to 10 MB."}
+        onError={(message) => setFormErrors((errors) => ({ ...errors, identification_copy: message }))}
+        onFileChange={(file) => {
+          if (file && !/\.pdf$/i.test(file.name)) {
+            setFormErrors((errors) => ({ ...errors, identification_copy: "Choose a PDF file." }))
+            return
+          }
+          setIdentificationCopy(file)
+          clearFormError("identification_copy")
+        }}
+      />
+    </FormField>
+  )
 
   const renderDocumentLink = (item: AdminRecord) => {
     if (!isDocumentsSection) return null
@@ -338,11 +369,11 @@ export function Section({
             </button>
           </>
         ) : null}
-        {isDocumentsSection && employeeId && token ? (
+        {(isDocumentsSection || (isIdentificationSection && hasId && item.has_pdf_copy === true)) && employeeId && token ? (
           <button
             type="button"
-            aria-label={`Download ${label}`}
-            title="Download"
+            aria-label={isIdentificationSection ? `Download PDF for ${label}` : `Download ${label}`}
+            title={isIdentificationSection ? "Download ID copy" : "Download"}
             className={RECORD_ACTION_CLASS}
             disabled={downloadingId === String(readNumber(item.id) ?? index)}
             onClick={() => downloadDocument(item)}
@@ -462,6 +493,16 @@ export function Section({
             >
               Close
             </button>
+            {isIdentificationSection && viewingRecord?.has_pdf_copy === true ? (
+              <button
+                type="button"
+                disabled={downloadingId === String(viewingRecord.id)}
+                className="rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                onClick={() => downloadDocument(viewingRecord)}
+              >
+                Download ID copy
+              </button>
+            ) : null}
             {viewingRecord && canVerify(viewingRecord) ? (
               <button
                 type="button"
@@ -565,8 +606,13 @@ export function Section({
                   return
                 }
                 const payload: AdminRecord = {}
-                for (const entry of editableEntries(editingRecord.item, title)) {
-                  const raw = editForm[entry.key] ?? entry.value
+                for (const entry of editEntries) {
+                  const raw = editValues[entry.key]
+                  if (isIdentificationSection && raw === entry.value) continue
+                  if (isIdentificationSection && entry.key === "expiry_date" && !raw) {
+                    payload.expiry_date = null
+                    continue
+                  }
                   payload[entry.key] = entry.kind === "boolean" ? raw === "true" : raw
                 }
                 setSubmitting(true)
@@ -575,6 +621,9 @@ export function Section({
                   if (!apiSection) {
                     setMutationError("Edit is not supported for this section.")
                     return
+                  }
+                  if (isIdentificationSection && identificationCopy) {
+                    payload.file = { ...await fileToBase64UploadDto(identificationCopy), mimeType: "application/pdf" }
                   }
                   await patchEmployeeSectionItem(token, employeeId, apiSection, itemId, payload)
                   setEditingRecord(null)
@@ -612,6 +661,9 @@ export function Section({
                 </RecordFormField>
               ))
             : null}
+          {isIdentificationSection && editingRecord ? renderIdentificationCopyInput(
+            "edit-identification-copy", editingRecord.item.has_pdf_copy === true,
+          ) : null}
         </div>
         {mutationError ? (
           <p role="alert" className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -827,6 +879,7 @@ export function Section({
                 />
               </FormField>
             ) : null}
+            {isIdentificationSection ? renderIdentificationCopyInput("add-identification-copy") : null}
           </div>
           {isDocumentsSection && !documentUploadFile ? (
             <p className="mt-4 text-sm text-amber-700">Choose a file before adding this document.</p>

@@ -356,7 +356,8 @@ export function renderRecordFields(record: AdminRecord, sectionTitle: string) {
   }
 
   for (const [key, rawValue] of Object.entries(record)) {
-    if (key === "id" || key.endsWith("_id") || key.startsWith("__")) {
+    if (key === "id" || key.endsWith("_id") || key.startsWith("__") ||
+      (sectionTitle === "Identifications" && key === "has_pdf_copy")) {
       continue
     }
     if (rawValue === null || rawValue === undefined) {
@@ -903,6 +904,16 @@ export const DOCUMENT_TYPE_OPTIONS = [
   "other",
 ]
 
+const IDENTIFICATION_TYPE_OPTIONS = [
+  { value: "national_id", label: "National ID" },
+  { value: "passport", label: "Passport" },
+  { value: "tax_id", label: "Tax ID (TIN)" },
+  { value: "social_security", label: "Social Security" },
+  { value: "driver_license", label: "Driver's License" },
+  { value: "work_permit", label: "Work Permit" },
+  { value: "other", label: "Other" },
+]
+
 export const DOCUMENT_CLASSIFICATION_OPTIONS = [
   "PRIVATE",
   "CONFIDENTIAL",
@@ -1177,6 +1188,19 @@ export function renderEntryInput({
           { value: "", label: "Select education level" },
           ...EDUCATION_LEVEL_OPTIONS.map((level) => ({ value: level, label: level })),
         ]}
+      />
+    )
+  }
+
+  if (entry.key === "identification_type") {
+    return (
+      <FluentSelect
+        ariaLabel={entry.label}
+        className="w-full"
+        value={value}
+        placeholder="Select identification type"
+        onChange={onChange}
+        options={IDENTIFICATION_TYPE_OPTIONS}
       />
     )
   }

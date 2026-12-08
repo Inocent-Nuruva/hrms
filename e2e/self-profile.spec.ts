@@ -76,7 +76,7 @@ async function signIn(page: Page, { pendingContact = true, hr = false }: { pendi
     ...user,
     dashboardType: "admin",
     roles: ["HR_ADMIN"],
-    permissions: [...permissions, "data_scope:company", "employee_family_contacts:read", "employee_family_contacts:update"],
+    permissions: [...permissions, "data_scope:company", "employees:update", "employee_family_contacts:read", "employee_family_contacts:update"],
   } : user
   const token = `${Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify({ sub: 90, scope: "company", userType: "COMPANY_USER", companyId: 10, companyMembershipId: 90, roles: sessionUser.roles, permissions: sessionUser.permissions, exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.fixture`
   await page.context().addCookies([{ name: DASHBOARD_AUTH_COOKIE, value: "1", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }])
@@ -220,4 +220,84 @@ test("opens the same family filters under Personal in HR Employee Details", asyn
   await family.getByRole("button", { name: "Actions for Neema Mushi" }).click()
   await page.getByRole("menuitem", { name: "View contact" }).click()
   await expect(page.getByRole("dialog").getByText("Sister", { exact: false })).toBeVisible()
+})
+
+test("HR selects identification types and saves optional PDF copies", async ({ page }) => {
+  await signIn(page, { hr: true })
+  const pdf = Buffer.from("%PDF-1.4\n%%EOF")
+  const pdfUpload = { fileSize: pdf.length, mimeType: "application/pdf", fileString: pdf.toString("base64") }
+  const created: Array<Record<string, unknown>> = []
+  const updated: Array<Record<string, unknown>> = []
+  await page.route("**/api/employees/15", async (route) => {
+    await route.fulfill({ json: {
+      ...employee,
+      identifications: employee.identifications.map((id) => id.id === 22
+        ? { ...id, ...updated[0], file: undefined, has_pdf_copy: Boolean(updated[0]?.file) }
+        : id),
+    } })
+  })
+  await page.route("**/api/employees/15/identifications", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    created.push(body)
+    await route.fulfill({ status: 201, json: { id: 22 + created.length, ...body } })
+  })
+  await page.route("**/api/employees/15/identifications/22", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    updated.push(body)
+    await route.fulfill({ json: { id: 22, ...body } })
+  })
+  await page.route("**/api/employees/15/identifications/22/download", async (route) => {
+    await route.fulfill({
+      body: pdf,
+      contentType: "application/pdf",
+      headers: { "content-disposition": 'attachment; filename="identification-22.pdf"' },
+    })
+  })
+
+  await page.goto("/dashboard/employees/profile/ALL-0015?missing=identifications", { waitUntil: "domcontentloaded", timeout: 120_000 })
+  const ids = page.locator("#employee-profile-section-identifications")
+  await ids.getByRole("button", { name: "Add", exact: true }).click()
+  const add = page.getByRole("dialog")
+  await add.getByRole("combobox", { name: "Identification Type" }).click()
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "National ID", "Passport", "Tax ID (TIN)", "Social Security", "Driver's License", "Work Permit", "Other",
+  ])
+  await page.getByRole("option", { name: "Tax ID (TIN)", exact: true }).click()
+  await add.getByRole("textbox", { name: "Identification Number" }).fill("123456789")
+  await add.getByRole("button", { name: "Add record" }).click()
+  await expect.poll(() => created).toMatchObject([{ identification_type: "tax_id", identification_number: "123456789" }])
+  expect(created[0]).not.toHaveProperty("file")
+  await expect(add).toHaveCount(0)
+
+  await ids.getByRole("button", { name: "Add", exact: true }).click()
+  await add.getByRole("textbox", { name: "Identification Number" }).fill("NID-123")
+  await add.getByLabel("ID copy (PDF, optional)").setInputFiles({
+    name: "national-id.pdf", mimeType: "application/pdf", buffer: pdf,
+  })
+  await add.getByRole("button", { name: "Add record" }).click()
+  await expect.poll(() => created[1]).toMatchObject({
+    identification_type: "national_id", file: { ...pdfUpload, fileName: "national-id.pdf" },
+  })
+  await expect(add).toHaveCount(0)
+
+  await ids.getByRole("button", { name: "Edit Identifications record 2" }).click()
+  const edit = page.getByRole("dialog")
+  const type = edit.getByRole("combobox", { name: "Identification Type" })
+  await expect(type).toHaveText("Tax ID (TIN)")
+  await type.click()
+  await page.getByRole("option", { name: "Work Permit", exact: true }).click()
+  await edit.getByLabel("ID copy (PDF, optional)").setInputFiles({
+    name: "permit.pdf", mimeType: "application/pdf", buffer: pdf,
+  })
+  await edit.getByRole("button", { name: "Save changes" }).click()
+  await expect.poll(() => updated).toMatchObject([{
+    identification_type: "work_permit",
+    file: { ...pdfUpload, fileName: "permit.pdf" },
+  }])
+  expect(updated[0]).not.toHaveProperty("expiry_date")
+  const download = page.waitForEvent("download")
+  await ids.getByRole("button", { name: "Download PDF for Identifications record 2" }).click()
+  expect((await download).suggestedFilename()).toBe("identification-22.pdf")
 })
