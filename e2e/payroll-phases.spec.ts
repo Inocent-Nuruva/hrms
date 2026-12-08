@@ -589,7 +589,21 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   }
   const batch: PayrollRun & { workflow: NonNullable<PayrollRun["workflow"]> } = {
     id: 16, version: 7, preparedBy: actor.companyMembershipId ?? 19, status: "CALCULATED",
-    results: [{ employeeId: employee.id, currency: "TZS", netSalary: "1495000.00", journal: [], recoveries: [] }],
+    results: [{
+      employeeId: employee.id, currency: "TZS", basicSalary: "1400000.00", grossSalary: "1550000.00",
+      netSalary: "1495000.00", totalDeductions: "55000.00",
+      proration: {
+        method: "CALENDAR_DAYS", periodStart: period.startDate, periodEnd: period.endDate,
+        hireDate: "2027-01-04", payableFrom: "2027-01-04", payableTo: period.endDate,
+        monthlyBasicSalary: "1550000.00", periodDays: 31, eligibleDays: 28, divisor: 31, percentage: "90.32",
+      },
+      lines: [
+        { category: "BASIC", code: "BASIC", label: "Basic salary", amount: "1400000.00" },
+        { category: "ALLOWANCE", code: "TRANSPORT", label: "Transport allowance", amount: "150000.00" },
+        { category: "PAYE", code: "PAYE", label: "Income tax", amount: "55000.00" },
+      ],
+      journal: [], recoveries: [],
+    }],
     workflow: { levels: [{ levelOrder: 1, name: "Review" }], canReview: false, canApprove: false, canOverride: true, canLock: false, overrides: [] },
   }
   await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
@@ -609,6 +623,12 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
   await page.getByRole("row").filter({ hasText: period.name }).click()
   await expect(page.getByText(new RegExp(`${employee.fullName}.*1,495,000`))).toBeVisible()
+  await page.getByText("Calculation details", { exact: true }).click()
+  const calculationDetails = page.locator("details").filter({ hasText: "Calculation details" })
+  await expect(calculationDetails.getByText("Eligible payable days", { exact: true }).locator("..")).toContainText("28")
+  await expect(calculationDetails.getByText("90.32%", { exact: true })).toBeVisible()
+  await expect(calculationDetails.getByText("Prorated basic salary", { exact: true }).locator("..")).toContainText("1,400,000")
+  await expect(calculationDetails).toContainText("Income tax")
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
   await page.getByRole("button", { name: "Override review" }).click()
   const dialog = page.getByRole("dialog", { name: period.name })
