@@ -113,23 +113,23 @@ test("Documents page upload uses the same HR-style form", async ({ page }) => {
     const path = new URL(request.url()).pathname
     let json: unknown = { data: [] }
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) json = { ...user, data: user }
-    else if (path === "/api/me/documents" && request.method() === "POST") {
+    else if (path === "/api/employees/me/documents" && request.method() === "POST") {
       uploads.push(request.postDataJSON() as Record<string, unknown>)
       json = { id: 7 }
     }
     await route.fulfill({ json })
   })
-  await page.goto("/dashboard/me/requests/documents", { waitUntil: "domcontentloaded" })
-  await page.getByRole("button", { name: "Upload a file" }).first().click()
+  await page.goto("/dashboard/me/documents", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Upload", exact: true }).first().click()
 
   const dialog = page.getByRole("dialog").last()
-  await expect(dialog.getByRole("heading", { name: "Upload a document" })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Upload document" })).toBeVisible()
   for (const label of ["Title", "Document type", "Expiry date (optional)", "Notes (optional)", "Attachment"])
     await expect(dialog.locator("label").filter({ hasText: label })).toBeVisible()
 
-  await dialog.getByRole("textbox", { name: /Title/ }).fill("Degree certificate")
+  await dialog.getByRole("textbox", { name: /Title/ }).fill("Passport copy")
   await dialog.getByRole("combobox", { name: "Document type" }).click()
-  await page.getByRole("option", { name: "Certificate", exact: true }).click()
+  await page.getByRole("option", { name: "id", exact: true }).click()
   await dialog.locator('input[type="file"]').setInputFiles({
     name: "degree.pdf",
     mimeType: "application/pdf",
@@ -137,5 +137,5 @@ test("Documents page upload uses the same HR-style form", async ({ page }) => {
   })
   await dialog.getByRole("button", { name: "Upload", exact: true }).click()
   await expect.poll(() => uploads.length).toBe(1)
-  expect(uploads[0]).toMatchObject({ title: "Degree certificate", document_type_code: "CERTIFICATE" })
+  expect(uploads[0]).toMatchObject({ title: "Passport copy", type: "id" })
 })
