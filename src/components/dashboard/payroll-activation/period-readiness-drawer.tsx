@@ -42,6 +42,7 @@ import {
   type PeriodReadinessSummary,
 } from "@/lib/payroll-activation-api"
 import { cn } from "@/lib/utils"
+import { ContractWarningNotice } from "@/components/dashboard/payroll-enrollment/contract-warning"
 
 import {
   EnrollmentStatusTag,
@@ -282,6 +283,12 @@ function ReadinessEmployees({ employees }: { employees: PeriodReadinessEmployee[
       ),
     },
     { key: "status", header: "Status", cell: (row) => <EnrollmentStatusTag status={row.status} /> },
+    ...(employees.some((row) => row.contractWarning) ? [{
+      key: "contract",
+      header: "Contract warning",
+      className: "min-w-56",
+      cell: (row: PeriodReadinessEmployee) => <ContractWarningNotice warning={row.contractWarning} />,
+    }] : []),
     {
       key: "readiness",
       header: "Readiness",

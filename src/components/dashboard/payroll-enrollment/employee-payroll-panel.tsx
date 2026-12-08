@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import {
-  ProfileErrorState, ProfileInfoCard, ProfileLoadingState, ProfileStatGrid, RecordStatusTag,
+  ProfileErrorState, ProfileInfoCard, ProfileLoadingState, ProfileNotice, ProfileStatGrid, RecordStatusTag,
 } from "@/components/dashboard/employee-profile/profile-kit"
 import { EnrollmentValidationDrawer } from "@/components/dashboard/payroll-activation/enrollment-validation-drawer"
 import { usePayrollActivationPermissions } from "@/components/dashboard/payroll-activation/activation-kit"
@@ -17,6 +17,7 @@ import { payrollEnrollmentApi, type EnrollmentPreviewResult, type EnrollmentSumm
 import { payrollSetupApi } from "@/lib/payroll-setup-api"
 import { EnrollEmployeesDrawer } from "./enroll-employees-drawer"
 import { EnrollmentDetailView } from "./enrollment-detail-view"
+import { ContractWarningNotice } from "./contract-warning"
 import { EnrollmentStatusTag, OnHoldTag, useEnrollmentPermissions } from "./payroll-enrollment-kit"
 import { SalaryAdjustments } from "./salary-adjustments"
 import { EmployeePeriodInputHistory, EmployeePeriodInputs } from "./employee-period-inputs"
@@ -112,6 +113,12 @@ export function EmployeePayrollPanel({ employeeId, employeeName, bankAccounts, d
   const canAssign = has("employee_salary:assign") && !!record && !compensation &&
     !record.pending_compensation && !record.scheduled_compensation.length
   const pendingCheck = pendingPreview.data?.enrollmentId === pending?.id ? pendingPreview.data : null
+  const contractWarnings = [active?.contractWarning, pending?.contractWarning,
+    result?.checks.find((check) => check.contractWarning)?.contractWarning,
+  ].flatMap((warning) => warning ? [warning] : [])
+  const distinctContractWarnings = [...new Map(contractWarnings.map((warning) => [
+    `${warning.periodStart}:${warning.periodEnd}`, warning,
+  ])).values()]
   const canAdjust = Boolean(compensation) && has("employee_movements:read") && has("employee_movements:create")
   const assignmentProps = {
     employeeId, currency, canCreate: canEditInputs, canApprove: canApproveInputs,
@@ -129,6 +136,11 @@ export function EmployeePayrollPanel({ employeeId, employeeName, bankAccounts, d
 
   return (
     <div id="payroll-compensation" className="space-y-4" role="tabpanel" aria-label="Salary & Payroll">
+      {distinctContractWarnings.length ? <ProfileNotice tone="warning">
+        <div className="space-y-3">
+          {distinctContractWarnings.map((warning) => <ContractWarningNotice key={`${warning.periodStart}:${warning.periodEnd}`} warning={warning} />)}
+        </div>
+      </ProfileNotice> : null}
       {readSalary || readEnrollment ? <ProfileInfoCard title="Salary Overview" actions={readSalary ? (
         <Button appearance="secondary" onClick={() => setSalaryOpen(true)}>
           {canAssign ? "Set up salary" : record?.pending_compensation ? "Review starting salary" : "Salary record"}
@@ -350,6 +362,7 @@ function EnrollmentProgress({ record, result, loading }: {
   const completed = result.checks.filter((check) => check.passed).length
   const missing = result.checks.filter((check) => !check.passed && check.severity === "ERROR")
   const warnings = result.checks.filter((check) => !check.passed && check.severity === "WARNING")
+  const visibleChecks = [...missing, ...warnings].filter((check) => !check.contractWarning)
   const awaitingApproval = ["DRAFT", "PENDING_APPROVAL", "RETURNED", "REJECTED"].includes(record.status)
   const awaitingActivation = record.status !== "ACTIVE"
   const total = result.checks.length + 2
@@ -361,8 +374,8 @@ function EnrollmentProgress({ record, result, loading }: {
       <progress className="h-2 w-full accent-primary" id={`enrollment-progress-${record.id}`} value={done} max={total} />
       <p className="text-sm text-muted-foreground">{done} complete · {missing.length} missing · {pending} pending</p>
       {record.currentLevelName ? <p className="text-sm">Waiting for {record.currentLevelName}</p> : null}
-      {missing.length || warnings.length ? <ul className="list-disc space-y-1 pl-5 text-sm">
-        {[...missing, ...warnings].map((check) => <li key={check.code}>{check.message}</li>)}
+      {visibleChecks.length ? <ul className="list-disc space-y-1 pl-5 text-sm">
+        {visibleChecks.map((check) => <li key={check.code}>{check.message}</li>)}
       </ul> : null}
     </div>
   )

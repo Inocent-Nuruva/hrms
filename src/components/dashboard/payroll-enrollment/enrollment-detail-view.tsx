@@ -3,6 +3,7 @@
 import { AppDrawer } from "@/components/ui/app-drawer"
 
 import * as React from "react"
+import { ContractWarningNotice } from "./contract-warning"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -809,6 +810,9 @@ function EnrollmentWorkspace({
           </nav>
           <div className="flex min-w-0 flex-col gap-6">
             <Notices detail={detail} permissions={permissions} mine={mine} editable={editable} issues={step === "validation" ? issues : []} />
+            {(step !== "validation" || (!currentPreview && !detail.validationSummary)) && !dirty && detail.contractWarning ? <ProfileNotice tone="warning">
+              <ContractWarningNotice warning={detail.contractWarning} />
+            </ProfileNotice> : null}
             {showErrors && hasFieldErrors ? <ProfileNotice tone="danger">Fix the highlighted fields before saving.</ProfileNotice> : null}
             {renderStep()}
             <div className="flex justify-between gap-3 border-t border-border pt-4">

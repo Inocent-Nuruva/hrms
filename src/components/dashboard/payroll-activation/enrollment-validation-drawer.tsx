@@ -45,6 +45,7 @@ import {
   type ValidationCheck,
 } from "@/lib/payroll-activation-api"
 import { cn } from "@/lib/utils"
+import { ContractWarningNotice } from "@/components/dashboard/payroll-enrollment/contract-warning"
 
 import { groupChecks, isInternalHref, linesByCategory } from "./activation-helpers"
 import { EnrollmentStatusTag, MetricTile, employeeLine, useKeyedData, type PayrollActivationPermissions } from "./activation-kit"
@@ -429,7 +430,8 @@ function CheckGroup({
             <IconBadge size="xs" tone={tone}>
               <Icon />
             </IconBadge>
-            <div className="min-w-0 flex-1 text-sm">
+            {check.contractWarning ? <ContractWarningNotice warning={check.contractWarning} /> : <>
+              <div className="min-w-0 flex-1 text-sm">
               <p className="text-foreground">{check.message}</p>
               {!check.passed && check.fixHint ? <p className="mt-0.5 text-xs text-muted-foreground">{check.fixHint}</p> : null}
               <p className="mt-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">{humanize(check.code)}</p>
@@ -443,6 +445,7 @@ function CheckGroup({
                 <Open20Regular aria-hidden="true" className="size-4" />
               </Link>
             ) : null}
+            </>}
           </li>
         ))}
       </ul>

@@ -11,6 +11,8 @@ import {
   type EnrollmentEmployee,
   type EnrollmentStatus,
   type EnrollmentSummary,
+  type EnrollmentValidationCheck,
+  type PayrollContractWarning,
 } from "@/lib/payroll-enrollment-api"
 
 const BASE = "/api/payroll/activation"
@@ -26,15 +28,7 @@ export type { EnrollmentDetail, EnrollmentEmployee, EnrollmentStatus, Enrollment
 
 /* ---------- Phase 3 types ---------- */
 
-export type ValidationCheck = {
-  code: string
-  severity: "ERROR" | "WARNING"
-  passed: boolean
-  message: string
-  fixHint?: string
-  /** In-app link to where the problem is fixed, e.g. /dashboard/payroll/setup?step=structures */
-  fixHref?: string
-}
+export type ValidationCheck = EnrollmentValidationCheck
 
 export type EnrollmentPreviewLine = {
   code: string
@@ -92,6 +86,7 @@ export type PeriodReadinessEmployee = {
   warningCount: number
   onHold: boolean
   firstError: string | null
+  contractWarning: PayrollContractWarning | null
 }
 
 export type PeriodReadiness = PeriodReadinessSummary & {

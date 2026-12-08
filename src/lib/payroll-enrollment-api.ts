@@ -45,6 +45,15 @@ export type EnrollmentEmployee = {
   companyName?: string | null
 }
 
+export type PayrollContractWarning = {
+  status: "MISSING" | "EXPIRED" | "COVERAGE" | "PENDING"
+  title: string
+  message: string
+  periodStart: IsoDate
+  periodEnd: IsoDate
+  fixHref: string
+}
+
 export type EnrollmentSummary = {
   id: Id
   status: EnrollmentStatus
@@ -58,6 +67,7 @@ export type EnrollmentSummary = {
   currency: string
   effectiveFrom: IsoDate
   effectiveTo: IsoDate | null
+  contractWarning: PayrollContractWarning | null
   currentLevelOrder: number | null
   currentLevelName: string | null
   validation: { ready: boolean; errorCount: number; warningCount: number; checkedAt: Timestamp } | null
@@ -111,6 +121,7 @@ export type EnrollmentValidationCheck = {
   fixHint?: string
   /** e.g. /dashboard/payroll/setup?step=structures */
   fixHref?: string
+  contractWarning?: PayrollContractWarning
 }
 
 /** Last phase 3 validation run (`validation_summary`). */

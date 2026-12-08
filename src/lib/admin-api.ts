@@ -365,6 +365,7 @@ export type NotificationPreferenceType =
   | "PROBATION_CONFIRMATION_DUE"
   | "PROBATION_CONFIRMATION_OVERDUE"
   | "PAYROLL_PROCESSED"
+  | "PAYROLL_CONTRACT_WARNING"
   | "PAYSLIP_AVAILABLE"
   | "STAFF_LOAN_INSTALLMENT_DEDUCTED"
   | "APPROVAL_OVERDUE"
@@ -14477,6 +14478,23 @@ export async function verifyEmployeeBankAccount(
       `/api/employees/${employeeId}/bank-accounts/${bankAccountId}/verify`,
       { method: "POST", token, dedupe: false },
     ),
+  );
+}
+
+export function verifyEmployeeTaxIdentification(
+  token: string,
+  employeeId: number,
+  identificationId: number,
+  expectedUpdatedAt: string,
+) {
+  return adminRequest<AdminRecord>(
+    `/api/employees/${employeeId}/identifications/${identificationId}/verify`,
+    {
+      method: "POST",
+      token,
+      body: { expected_updated_at: expectedUpdatedAt },
+      dedupe: false,
+    },
   );
 }
 

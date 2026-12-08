@@ -40,6 +40,7 @@ import type {
 import type { SalaryBreakdownItem, StatutoryScheme } from "@/lib/payroll-setup-api"
 
 import { ACTIVATION_URL, plural } from "./payroll-enrollment-kit"
+import { ContractWarningNotice } from "./contract-warning"
 
 /* ---------- Salary breakdown ---------- */
 
@@ -429,7 +430,7 @@ function CheckRow({ check }: { check: EnrollmentValidationCheck }) {
   const label = check.passed ? "Passed" : check.severity === "ERROR" ? "Error" : "Warning"
   return (
     <li className="flex flex-col gap-1 px-3 py-2 text-sm sm:flex-row sm:items-start sm:justify-between">
-      <span className="min-w-0">
+      {check.contractWarning ? <ContractWarningNotice warning={check.contractWarning} /> : <span className="min-w-0">
         <span className="block">{check.message}</span>
         <span className="block text-xs text-muted-foreground">{humanize(check.code)}</span>
         {!check.passed && check.fixHint ? <span className="block text-xs text-muted-foreground">{check.fixHint}</span> : null}
@@ -438,7 +439,7 @@ function CheckRow({ check }: { check: EnrollmentValidationCheck }) {
             Fix this <Open16Regular aria-hidden="true" />
           </Link>
         ) : null}
-      </span>
+      </span>}
       <RecordStatusTag status={label.toUpperCase()} tone={tone} label={label} />
     </li>
   )

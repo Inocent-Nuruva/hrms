@@ -31,6 +31,7 @@ import {
   removeEmployeeLinkedAccount,
   unlinkEmployeeCompanyUser,
   verifyEmployeeBankAccount,
+  verifyEmployeeTaxIdentification,
   type AdminRecord,
 } from "@/lib/admin-api"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
@@ -114,6 +115,7 @@ export function Section({
   const isDocumentsSection = title.toLowerCase() === "documents"
   const isContactsSection = title.toLowerCase() === "contacts"
   const isBankSection = title.toLowerCase() === "bank accounts"
+  const isIdentificationSection = apiSection === "identifications"
   const routeKey = sectionTitleToRouteKey(title)
   const isHighlighted = requestedRouteKey === routeKey
   // The server needs employees:update for every profile record change, so
@@ -124,11 +126,17 @@ export function Section({
   const supportsAdd = supportsMutations
   const supportsDelete = supportsMutations
   const supportsEdit = supportsMutations && Boolean(apiSection && !isDocumentsSection)
-  const verificationLabel = isBankSection ? "Verify account" : "Verify contact"
+  const verificationLabel = isBankSection
+    ? "Verify account"
+    : isIdentificationSection ? "Verify TIN" : "Verify contact"
 
   function canVerify(item: AdminRecord) {
     if (!canManageRecords || !employeeId || !token || readNumber(item.id) === null) return false
     if (isBankSection) return String(item.verification_status).toUpperCase() === "PENDING"
+    if (isIdentificationSection) {
+      return item.identification_type === "tax_id" &&
+        item.is_verified !== true && typeof item.updated_at === "string"
+    }
     return isContactsSection && item.is_verified !== true && Boolean(item.phone_number || item.email)
   }
 
@@ -140,13 +148,20 @@ export function Section({
     try {
       const message = isBankSection
         ? "Confirm that you checked this employee’s bank account details."
-        : "Confirm that you checked this employee’s contact information."
+        : isIdentificationSection
+          ? "Confirm that you matched this employee’s TIN to their tax identification document."
+          : "Confirm that you checked this employee’s contact information."
       if (!(await fluentConfirm(message, { title: verificationLabel, confirmLabel: verificationLabel }))) return
 
-      if (isBankSection) await verifyEmployeeBankAccount(token, employeeId, itemId)
-      else await patchEmployeeSectionItem(token, employeeId, "contacts", itemId, { is_verified: true })
+      if (isBankSection) {
+        await verifyEmployeeBankAccount(token, employeeId, itemId)
+      } else if (isIdentificationSection) {
+        await verifyEmployeeTaxIdentification(token, employeeId, itemId, readString(item, ["updated_at"]))
+      } else {
+        await patchEmployeeSectionItem(token, employeeId, "contacts", itemId, { is_verified: true })
+      }
 
-      toast.success(isBankSection ? "Bank account verified." : "Contact verified.")
+      toast.success(isBankSection ? "Bank account verified." : isIdentificationSection ? "TIN verified." : "Contact verified.")
       setViewingRecord(null)
       await onMutated()
     } catch (error) {

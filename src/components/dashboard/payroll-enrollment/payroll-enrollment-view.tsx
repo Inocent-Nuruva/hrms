@@ -33,6 +33,7 @@ import {
 } from "@/lib/payroll-enrollment-api"
 
 import { EnrollEmployeesDrawer } from "./enroll-employees-drawer"
+import { ContractWarningNotice } from "./contract-warning"
 import {
   ENROLLMENT_LIST_URL,
   EnrollmentStatusTag,
@@ -286,6 +287,12 @@ export function PayrollEnrollmentView({ approvalsOnly = false }: { approvalsOnly
         ),
     },
     { key: "validation", header: "Validation", cell: (row) => <ValidationBadge validation={row.validation} /> },
+    ...(shown.some((row) => row.contractWarning) ? [{
+      key: "contract",
+      header: "Contract warning",
+      className: "min-w-56",
+      cell: (row: EnrollmentSummary) => <ContractWarningNotice warning={row.contractWarning} />,
+    }] : []),
   ]
 
   const enrollButton = permissions.canWrite && !approvalsOnly ? (

@@ -29,6 +29,7 @@ import {
 } from "@/components/animate-ui/components/base/dialog";
 import { DashboardSectionTabs } from "@/components/dashboard/dashboard-section-tabs";
 import { KpiHomeWidget } from "@/components/dashboard/kpi/kpi-home-widget";
+import { HrContractAlerts } from "@/components/dashboard/payroll-enrollment/hr-contract-alerts";
 import { AccessSkeleton } from "@/components/ui/access-skeleton";
 import { SiteHeader } from "@/components/site-header";
 import {
@@ -1418,6 +1419,9 @@ export default function AdminDashboardView({
                     showLeaveRequests={effectiveHomeDashboardKind === "hr"}
                     showHrAnalytics={effectiveHomeDashboardKind === "hr"}
                   />
+                  {effectivePermissionLabels.includes("employment_contracts:manage") ? (
+                    <HrContractAlerts token={token} refreshKey={overviewRefreshKey} />
+                  ) : null}
                   <KpiHomeWidget personal={false} />
                 </>
               ) : null}
