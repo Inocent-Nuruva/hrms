@@ -12,6 +12,7 @@ async function workspace(page: Page) {
   const user = await installDashboardFixture(page, "employee", [], false)
   const posts: Array<{ path: string; body: Record<string, unknown> }> = []
   const documents: Record<string, unknown>[] = []
+  const recordChanges: Record<string, unknown>[] = []
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -33,9 +34,14 @@ async function workspace(page: Page) {
         })
         json = documents[0]
       } else json = { data: documents }
-    } else if (path.startsWith("/api/me/profile-records/") && request.method() === "POST") {
-      posts.push({ path, body: request.postDataJSON() as Record<string, unknown> })
-      json = { id: 5, status: "APPLIED" }
+    } else if (path === "/api/me/profile-records/changes") {
+      json = recordChanges
+    } else if (path === "/api/me/profile-records/contact" && request.method() === "POST") {
+      const body = request.postDataJSON() as Record<string, unknown>
+      posts.push({ path, body })
+      const change = { id: 5, status: "PENDING_HR", action: "CREATE", record_type: "contact", requested_values: body.data }
+      recordChanges.push(change)
+      json = change
     }
     await route.fulfill({ json })
   })
@@ -80,7 +86,7 @@ test("employee uploads a document with title, type, expiry and notes", async ({ 
   await expect(page.getByText("Passport copy")).toBeVisible()
 })
 
-test("employee contact form uses the HR-style dialog with a type select", async ({ page }) => {
+test("employee submits a contact for HR approval from the profile dialog", async ({ page }) => {
   const posts = await workspace(page)
   await page.goto("/dashboard/me/profile", { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("tablist", { name: "Profile sections" })).toBeVisible({ timeout: 120000 })
@@ -92,10 +98,11 @@ test("employee contact form uses the HR-style dialog with a type select", async 
   await expect(dialog.getByRole("heading", { name: "Add Contact" })).toBeVisible()
   await expect(dialog.getByRole("combobox", { name: "Contact type" })).toBeVisible()
   await dialog.getByRole("textbox", { name: "Email" }).fill("robin@example.com")
-  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await dialog.getByRole("button", { name: "Send to HR", exact: true }).click()
 
   await expect.poll(() => posts.length).toBe(1)
   expect(posts[0].body.data).toMatchObject({ contact_type: "personal", email: "robin@example.com" })
+  await expect(page.getByText(/1 new contact record is waiting for HR approval/)).toBeVisible()
 })
 
 test("Documents page upload uses the same HR-style form", async ({ page }) => {
