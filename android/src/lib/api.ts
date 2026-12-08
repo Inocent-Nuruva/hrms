@@ -608,6 +608,12 @@ export const api = {
       method: 'POST', body: data,
     });
   },
+  async getMyPrimaryAttendanceDevice(deviceIdentifier: string) {
+    return request<{ status: 'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY'; can_check_in: boolean }>(`/api/attendance/mobile-punches/devices/my?deviceIdentifier=${encodeURIComponent(deviceIdentifier)}`);
+  },
+  async setPrimaryAttendanceDevice(data: { deviceIdentifier: string; deviceInfo: Record<string, unknown> }) {
+    return request<Record<string, unknown>>('/api/attendance/mobile-punches/devices/primary', { method: 'POST', body: data });
+  },
   async checkIn(data: Record<string, unknown> = {}) {
     return request<unknown>('/api/attendance/mobile-punches/check-in', {
       method: 'POST',
@@ -1284,6 +1290,18 @@ async function getAttendanceInstallationIdentifier(): Promise<string> {
   const identifier = randomUuid ?? `install-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   await SecureStore.setItemAsync(key, identifier);
   return identifier;
+}
+
+export async function getAttendanceDeviceDescriptor() {
+  return {
+    deviceIdentifier: await getAttendanceInstallationIdentifier(),
+    deviceInfo: {
+      platform: Platform.OS,
+      deviceModel: Device.modelName ?? Device.deviceName ?? undefined,
+      osVersion: Device.osVersion ?? undefined,
+      appVersion: readManifestVersion(),
+    },
+  };
 }
 
 export async function readMobilePunchContext() {

@@ -25,6 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteContainer, profilePaletteForeground } from '../lib/profile-card-background';
 import { AppAccentProvider } from '../hooks/useAppAccent';
+import { PrimaryAttendanceDevicePrompt } from '../components/attendance/PrimaryAttendanceDevicePrompt';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -133,6 +134,7 @@ function PaletteThemedApp({ colorScheme }: { colorScheme: 'light' | 'dark' | nul
             <NotificationsProvider>
               <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
               <RootNavigator backgroundColor={appTheme.colors.background} />
+              <PrimaryAttendanceDevicePrompt />
             </NotificationsProvider>
           </ToastProvider>
         </FluentThemeProvider>

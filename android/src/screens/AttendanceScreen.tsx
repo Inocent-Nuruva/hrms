@@ -1,5 +1,5 @@
 import { canQueueAttendancePunch } from '../lib/attendance-punch-policy';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FluentInput } from '../components/ui/fluent-input';
 import {
   ActivityIndicator,
@@ -18,7 +18,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
 
-import { api, normalizeList, buildMobilePunchPayload, formatAttendancePunchError } from '../lib/api';
+import { api, normalizeList, buildMobilePunchPayload, getAttendanceDeviceDescriptor, formatAttendancePunchError } from '../lib/api';
 import { authenticateAttendancePunch } from '../lib/biometrics';
 import * as SecureStore from '../lib/secure-store';
 import { COLORS } from '../lib/config';
@@ -65,7 +65,7 @@ export function AttendanceScreen({ auth }: Props) {
   const lineColor = isDark ? COLORS.outlineDark : COLORS.outline;
   const [biometricPending, setBiometricPending] = useState(false);
   const [deviceApprovalPending, setDeviceApprovalPending] = useState(false);
-  const [pendingDeviceIdentifier, setPendingDeviceIdentifier] = useState<string | null>(null);
+  const [deviceStatus, setDeviceStatus] = useState<'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY' | null>(null);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [remoteAttendance, setRemoteAttendance] = useState(false);
@@ -78,6 +78,19 @@ export function AttendanceScreen({ auth }: Props) {
   const [offlineNeedsReview, setOfflineNeedsReview] = useState<OfflinePunchNeedsReviewItem[]>([]);
   const toast = useToast();
   const [fingerprintPulse] = React.useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!auth.isAuthenticated) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { deviceIdentifier } = await getAttendanceDeviceDescriptor();
+        const status = await api.getMyPrimaryAttendanceDevice(deviceIdentifier);
+        if (!cancelled) setDeviceStatus(status.status);
+      } catch { /* A punch still checks the server before submission. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [auth.isAuthenticated]);
 
   const punchesQuery = useQuery({
     queryKey: ['mobileAttendancePunches'],
@@ -439,19 +452,17 @@ export function AttendanceScreen({ auth }: Props) {
               }
               setDeviceApprovalPending(true);
               try {
-                const device = await buildMobilePunchPayload();
+                const device = await getAttendanceDeviceDescriptor();
                 const approvalKey = `hrms.attendance.approved.${auth.user?.companyId}.${auth.user?.id}.${String(device.deviceIdentifier)}`;
-                const enrollment = await api.requestAttendanceDeviceEnrollment({
-                  deviceIdentifier: device.deviceIdentifier,
-                  deviceInfo: device.deviceInfo,
-                });
-                if (enrollment.status !== 'ACTIVE') {
+                const enrollment = await api.getMyPrimaryAttendanceDevice(device.deviceIdentifier);
+                setDeviceStatus(enrollment.status);
+                if (!enrollment.can_check_in) {
                   await SecureStore.deleteItemAsync(approvalKey).catch(() => {});
-                  setPendingDeviceIdentifier(String(device.deviceIdentifier));
-                  toast.info('Device approval requested. Ask an attendance administrator to approve this phone.');
+                  toast.info(enrollment.status === 'OTHER_PRIMARY'
+                    ? 'Attendance is available only on your primary phone. Ask an administrator to release it before changing phones.'
+                    : 'Set this phone as your primary attendance device before checking in.');
                   return;
                 }
-                setPendingDeviceIdentifier(null);
                 await SecureStore.setItemAsync(approvalKey, 'true');
               } catch (error) {
                 const device = await buildMobilePunchPayload();
@@ -481,7 +492,18 @@ export function AttendanceScreen({ auth }: Props) {
             )}
             <Text style={[styles.punchButtonText, { color: actionForeground }]}>{actionLabel}</Text>
           </Pressable>
-          {pendingDeviceIdentifier ? <Text selectable style={[styles.locationHintText, { color: mutedColor, marginTop: 12, textAlign: 'center' }]}>Awaiting device approval · Show this ID to your administrator: {pendingDeviceIdentifier}</Text> : null}
+          {deviceStatus === 'NONE' ? <Pressable accessibilityRole="button" onPress={async () => {
+            setDeviceApprovalPending(true);
+            try {
+              const device = await getAttendanceDeviceDescriptor();
+              await api.setPrimaryAttendanceDevice(device);
+              await SecureStore.setItemAsync(`hrms.attendance.primary-choice.${auth.user?.email?.trim().toLowerCase()}`, 'primary');
+              setDeviceStatus('CURRENT_PRIMARY');
+              toast.success('This phone is now your primary attendance device.');
+            } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not set this phone as primary.'); }
+            finally { setDeviceApprovalPending(false); }
+          }}><Text style={[styles.locationHintText, { color: actionColor, marginTop: 12, textAlign: 'center' }]}>Set this phone as primary for attendance</Text></Pressable> : null}
+          {deviceStatus === 'OTHER_PRIMARY' ? <Text style={[styles.locationHintText, { color: mutedColor, marginTop: 12, textAlign: 'center' }]}>Another phone is your primary attendance device. Contact an administrator to change it.</Text> : null}
         </View>
       </View>
 
