@@ -609,6 +609,14 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
   await page.route("**/api/payroll/activation/periods/4/readiness", (route) => route.fulfill({ json: period }))
   await page.route("**/api/payroll/runs/periods/4", (route) => route.fulfill({ json: batch }))
+  await page.route("**/api/payroll/runs/periods/4/report.xlsx", (route) => route.fulfill({
+    body: "report file",
+    headers: {
+      "access-control-expose-headers": "Content-Disposition",
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": 'attachment; filename="payroll-2027-01-01-period-4.xlsx"',
+    },
+  }))
   await page.route("**/api/payroll/runs/periods/4/override", (route) => {
     const { reason } = route.request().postDataJSON() as { reason: string }
     batch.version++
@@ -629,6 +637,11 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await expect(calculationDetails.getByText("90.32%", { exact: true })).toBeVisible()
   await expect(calculationDetails.getByText("Prorated basic salary", { exact: true }).locator("..")).toContainText("1,400,000")
   await expect(calculationDetails).toContainText("Income tax")
+  const [report] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download Excel report" }).click(),
+  ])
+  expect(report.suggestedFilename()).toBe("payroll-2027-01-01-period-4.xlsx")
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
   await page.getByRole("button", { name: "Override review" }).click()
   const dialog = page.getByRole("dialog", { name: period.name })

@@ -13,6 +13,7 @@ import { payrollProrationFields } from "@/components/dashboard/payroll-proration
 import { formatDateTime, formatMoney, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
+import { saveBlob } from "@/lib/contracts-api"
 import { type PayrollPeriodStatus, type PeriodReadinessEmployee } from "@/lib/payroll-activation-api"
 import { payrollRunApi, type PayrollRun } from "@/lib/payroll-run-api"
 import { FINANCE_EARNING_CATEGORIES } from "@/lib/my-finance-api"
@@ -74,6 +75,11 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
     }
   }
 
+  const downloadReport = () => run("report", async (token) => {
+    const { blob, filename } = await payrollRunApi.downloadReport(token, periodId)
+    saveBlob(blob, filename)
+  }, { failure: "Could not download the payroll report." })
+
   return (
     <ProfileInfoCard title="Internal Payroll Run" actions={batch ? <RecordStatusTag status={batch.status} /> : null}>
       {query.error ? <ProfileErrorState message={query.error} onRetry={() => void query.reload()} /> : null}
@@ -127,6 +133,8 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
         {actions.map((action) => <Button key={action.id} appearance={action.id === "lock" ? "primary" : "secondary"}
           disabled={busy !== null || query.loading || Boolean(query.error) || overrideReason !== null}
           onClick={() => action.id === "override" ? setOverrideReason("") : void transition(action)}>{action.label}</Button>)}
+        {batch ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
+          onClick={() => void downloadReport()}>{busy === "report" ? "Downloading report…" : "Download Excel report"}</Button> : null}
         {batch?.status === "LOCKED" ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
       </div>
       {overrideReason !== null && pending && workflow?.canOverride ? (

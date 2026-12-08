@@ -1,4 +1,4 @@
-import { adminRequest } from "@/lib/admin-api"
+import { adminRequest, downloadAdminBlob } from "@/lib/admin-api"
 import type { FinancePayrollProration, FinanceSalaryLine } from "@/lib/my-finance-api"
 
 export type PeriodInput = {
@@ -61,6 +61,8 @@ const periodPath = (periodId: number) => `${base}/periods/${periodId}`
 
 export const payrollRunApi = {
   get: (token: string, periodId: number) => adminRequest<PayrollRun | null>(periodPath(periodId), { token }),
+  downloadReport: (token: string, periodId: number) =>
+    downloadAdminBlob(`${periodPath(periodId)}/report.xlsx`, token, `payroll-period-${periodId}.xlsx`),
   transition: (token: string, periodId: number, action: "calculate" | "review" | "approve" | "override" | "lock" | "close", version: number, override?: { stage: "Review" | "Approval"; reason: string }) =>
     adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version, ...override } }),
   inputs: (token: string, employeeId: number) => adminRequest<PeriodInputWorkspace>(inputPath(employeeId), { token }),
