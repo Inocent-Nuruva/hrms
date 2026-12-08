@@ -74,7 +74,7 @@ function BankLogo({ uri, color }: { uri: string | null; color: string }) {
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => setFailed(false), [uri]);
   return uri && !failed
-    ? <Image source={{ uri }} style={styles.bankLogo} resizeMode="contain" onError={() => setFailed(true)} />
+    ? <Image alt="Bank logo" source={{ uri }} style={styles.bankLogo} resizeMode="contain" onError={() => setFailed(true)} />
     : <View style={styles.bankLogo}><Building2 size={18} color={color} /></View>;
 }
 
@@ -160,7 +160,6 @@ function PayrollScreen() {
   const currency = textValue(latest, ["currency"], textValue(asRecord(salaryRows[0]), ["currency"], "TZS"));
   const detailCurrency = textValue(asRecord(selectedPayslip), ["currency"], currency);
   const latestGross = Number(latest.gross_pay ?? latest.grossPay);
-  const latestNet = Number(latest.net_pay ?? latest.netPay);
   const latestTax = Number(latest.tax_amount ?? latest.taxAmount);
   const latestDeductions = Number(latest.total_deductions ?? latest.totalDeductions);
   const taxTotal = taxRows.reduce((total, row) => total + (Number(row.amount) || 0), 0);
@@ -650,7 +649,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heroCard: { borderRadius: 22, padding: 20, gap: 12, overflow: "hidden" },
+  heroCard: { borderRadius: 10, padding: 20, gap: 12, overflow: "hidden" },
   heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   heroIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" },
   heroPeriod: { color: "#fff", fontSize: 12, fontWeight: "700" },
@@ -658,13 +657,13 @@ const styles = StyleSheet.create({
   heroAmount: { fontSize: 31, fontWeight: "800", marginBottom: 8 },
   heroBreakdown: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.42)", paddingTop: 14, gap: 9 },
   heroDetail: { color: "#fff", fontSize: 12 },
-  heroDownload: { backgroundColor: "#fff", minHeight: 44, borderRadius: 11, flexDirection: "row", gap: 9, alignItems: "center", justifyContent: "center", marginTop: 8 },
+  heroDownload: { backgroundColor: "#fff", minHeight: 44, borderRadius: 4, flexDirection: "row", gap: 9, alignItems: "center", justifyContent: "center", marginTop: 8 },
   heroDownloadText: { fontSize: 13, fontWeight: "700" },
-  summaryCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, padding: 18, gap: 15 },
+  summaryCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 18, gap: 15 },
   accountOverview: { gap: 8 },
   accountDetailActions: { flexDirection: "row", alignItems: "center", gap: 4 },
   accountIconButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  noPayHero: { borderRadius: 20, padding: 20, gap: 10 },
+  noPayHero: { borderRadius: 8, padding: 20, gap: 10 },
   noPayIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   cardTitle: { fontSize: 16, fontWeight: "700" },
   summaryGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
@@ -689,10 +688,10 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 20,
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: 8,
   },
-  errorCard: { padding: 14, borderWidth: 1, borderRadius: 14, gap: 5 },
-  payslipCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 16, gap: 12 },
+  errorCard: { padding: 14, borderWidth: 1, borderRadius: 8, gap: 5 },
+  payslipCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 16, gap: 12 },
   payslipHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   payslipText: { flex: 1, gap: 4 },
   netPay: { fontSize: 18, fontWeight: "800", marginTop: 4 },

@@ -22,13 +22,13 @@ export function Card({ children, style, onPress, accessibilityLabel, variant = '
     styles.card,
     elevated && styles.elevatedCard,
     {
-      backgroundColor: transparent ? 'transparent' : elevated ? (isDark ? '#252B32' : '#FFFFFF') : (isDark ? COLORS.surfaceDark : COLORS.surface),
-      borderColor: elevated ? (isDark ? '#475361' : '#C6DAE9') : (isDark ? COLORS.outlineDark : COLORS.outline),
-      shadowColor: isDark ? '#000000' : '#34536B',
-      shadowOpacity: elevated ? (isDark ? 0.42 : 0.16) : 0.06,
+      backgroundColor: transparent ? 'transparent' : (isDark ? COLORS.surfaceDark : COLORS.surface),
+      borderColor: isDark ? COLORS.outlineDark : COLORS.outline,
+      shadowColor: '#000000',
+      shadowOpacity: elevated ? (isDark ? 0.28 : 0.10) : 0,
       shadowOffset: { width: 0, height: elevated ? 3 : 1 },
-      shadowRadius: elevated ? 8 : 3,
-      elevation: elevated ? 5 : 1,
+      shadowRadius: elevated ? 12 : 0,
+      elevation: elevated ? 3 : 0,
     },
     style,
   ];
@@ -51,9 +51,9 @@ export function Card({ children, style, onPress, accessibilityLabel, variant = '
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
   },
-  elevatedCard: { borderRadius: 12, borderWidth: 1.25 },
+  elevatedCard: { borderRadius: 8 },
 });

@@ -1963,8 +1963,8 @@ const styles = StyleSheet.create({
   detailCard: {
     width: '47%',
     minWidth: 140,
-    borderWidth: 1,
-    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
     padding: 12,
   },
   detailCardLabel: {
@@ -2311,8 +2311,8 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   balanceOverviewCard: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
     marginBottom: 22,
   },
@@ -2387,8 +2387,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   balanceCard: {
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     marginBottom: 10,
   },
@@ -2453,8 +2453,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   holidayFeatureCard: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -2545,8 +2545,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   holidayCard: {
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     marginBottom: 8,
     flexDirection: 'row',
@@ -2696,8 +2696,8 @@ const styles = StyleSheet.create({
   policyDetailFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingBottom: 15, borderBottomWidth: StyleSheet.hairlineWidth },
   policyDetailFact: { flexBasis: '44%', flexGrow: 1, minWidth: 120 },
   policyCard: {
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     marginBottom: 10,
   },

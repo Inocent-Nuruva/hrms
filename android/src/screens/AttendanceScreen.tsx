@@ -59,7 +59,7 @@ export function AttendanceScreen({ auth }: Props) {
   const actionForeground = profilePaletteForeground(actionColor);
   const queryClient = useQueryClient();
   const router = useRouter();
-  const backgroundColor = isDark ? '#0E1020' : '#F5F7FC';
+  const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const lineColor = isDark ? COLORS.outlineDark : COLORS.outline;

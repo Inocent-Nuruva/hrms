@@ -1,6 +1,6 @@
 /**
  * HRMS Employee App Configuration
- * Google-style clean professional UI for user/employee self-service.
+ * Fluent 2 inspired neutral surfaces and semantic color for employee self-service.
  * Uses the same backend APIs as the web ESS (Employee Self Service).
  */
 
@@ -39,20 +39,20 @@ export const COLORS = {
   onAccent: '#ffffff',
 
   // Light
-  background: '#FFFFFF',
+  background: '#F5F5F5',
   surface: '#ffffff',
-  surfaceVariant: '#f7f7f7',
-  onSurface: '#111111',
-  onSurfaceVariant: '#4b5563',
-  outline: '#e4e4e7',
+  surfaceVariant: '#F0F0F0',
+  onSurface: '#242424',
+  onSurfaceVariant: '#616161',
+  outline: '#D1D1D1',
 
   // Dark
-  backgroundDark: '#181818',
-  surfaceDark: '#18181b',
-  surfaceVariantDark: '#27272a',
-  onSurfaceDark: '#fafafa',
-  onSurfaceVariantDark: '#a1a1aa',
-  outlineDark: '#3f3f46',
+  backgroundDark: '#1B1A19',
+  surfaceDark: '#252423',
+  surfaceVariantDark: '#323130',
+  onSurfaceDark: '#F3F2F1',
+  onSurfaceVariantDark: '#C8C6C4',
+  outlineDark: '#605E5C',
 
   // Semantic
   success: '#059669',

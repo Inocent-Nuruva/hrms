@@ -23,19 +23,19 @@ export function FluentSwitch({ checked, disabled, label, onChange }: {
     disabled={disabled}
     onPress={() => onChange(!checked)}
     style={[styles.track, {
-      backgroundColor: checked ? accent : isDark ? COLORS.surfaceDark : '#FFFFFF',
-      borderColor: checked ? accent : isDark ? '#A6A6A6' : '#616161',
+      backgroundColor: checked ? accent : isDark ? COLORS.surfaceVariantDark : '#E5E5E5',
+      borderColor: checked ? accent : isDark ? COLORS.outlineDark : '#E5E5E5',
       opacity: disabled ? 0.55 : 1,
     }]}
   >
     <Animated.View style={[styles.thumb, {
-      backgroundColor: checked ? '#FFFFFF' : isDark ? '#C8C8C8' : '#616161',
-      transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 16] }) }],
+      backgroundColor: '#FFFFFF',
+      transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 17] }) }],
     }]} />
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  track: { width: 42, height: 24, borderRadius: 12, borderWidth: 1, justifyContent: 'center', paddingHorizontal: 3 },
-  thumb: { width: 16, height: 16, borderRadius: 8 },
+  track: { width: 44, height: 26, borderRadius: 13, borderWidth: 1, justifyContent: 'center', paddingHorizontal: 2 },
+  thumb: { width: 21, height: 21, borderRadius: 11, shadowColor: '#000000', shadowOpacity: 0.13, shadowRadius: 2, elevation: 1 },
 });

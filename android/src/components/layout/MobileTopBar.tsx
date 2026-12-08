@@ -64,7 +64,7 @@ export function MobileTopBar({
 
   const [slideAnim] = React.useState(() => new Animated.Value(-400));
 
-  const drawerWidth = React.useMemo(() => Math.min(Math.max(screenWidth * 0.78, 290), 380, screenWidth - 24), [screenWidth]);
+  const drawerWidth = React.useMemo(() => Math.min(Math.max(screenWidth * 0.82, 288), 360, screenWidth - 24), [screenWidth]);
 
   const openMenu = () => {
     if (menuPresentation === 'drawer') {
@@ -260,11 +260,11 @@ const styles = StyleSheet.create({
   drawerOverlay: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.34)',
+    backgroundColor: 'rgba(0, 0, 0, 0.38)',
   },
   dropdownOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.24)',
   },
   drawerPanel: {
     paddingTop: 14,
@@ -312,12 +312,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 2,
   },
+  drawerAccount: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  drawerAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  drawerAvatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  drawerAccountCopy: { flex: 1, minWidth: 0 },
+  drawerAccountName: { fontSize: 14, fontWeight: '700' },
+  drawerAccountEmail: { fontSize: 11, marginTop: 3 },
   drawerSection: {
-    marginTop: 16,
-    marginBottom: 5,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    fontWeight: '700',
+    marginTop: 22,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    fontSize: 12,
+    fontWeight: '600',
   },
   drawerCloseButton: {
     width: 38,
@@ -329,16 +335,16 @@ const styles = StyleSheet.create({
   drawerItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    gap: 12,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
     marginBottom: 1,
-    borderRadius: 4,
+    borderRadius: 6,
   },
-  drawerItemMarker: { width: 3, height: 24, borderRadius: 2, marginLeft: -12, marginRight: -5 },
+  drawerItemMarker: { width: 3, height: 22, borderRadius: 2, marginLeft: -14, marginRight: -4 },
   drawerItemText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '400',
   },
   drawerNotificationBadge: {
@@ -434,6 +440,16 @@ function MenuContent({
             {closeLabelIcon}
           </TouchableScale>
         ) : null}
+      </View>
+
+      <View style={[styles.drawerAccount, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+        <View style={[styles.drawerAvatar, { backgroundColor: appAccent }]}>
+          <Text style={styles.drawerAvatarText}>{(auth.user?.fullName || 'Employee').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</Text>
+        </View>
+        <View style={styles.drawerAccountCopy}>
+          <FluentText numberOfLines={1} style={[styles.drawerAccountName, { color: primaryTextColor }]}>{auth.user?.fullName || 'Employee'}</FluentText>
+          <FluentText numberOfLines={1} style={[styles.drawerAccountEmail, { color: mutedTextColor }]}>{auth.user?.email || 'HRMS account'}</FluentText>
+        </View>
       </View>
 
       <ScrollView style={styles.drawerList} showsVerticalScrollIndicator={false}>

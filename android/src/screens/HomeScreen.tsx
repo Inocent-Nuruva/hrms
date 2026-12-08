@@ -49,7 +49,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
   const compactLayout = viewportWidth <= 640 || viewportHeight <= 880;
   const employee = asRecord(auth.employee) || {};
   const user = asRecord(auth.user) || {};
-  const backgroundColor = isDark ? '#0E1020' : '#F5F7FC';
+  const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
 
@@ -350,7 +350,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
                     style={styles.heroStatTile}
                   >
                     <FluentSystemIcon name={snapshot.icon} size={16} color={mutedColor} />
-                    <Text style={[styles.snapshotLabel, { color: isDark ? '#596579' : '#526273' }]}>{snapshot.label}</Text>
+                    <Text style={[styles.snapshotLabel, { color: mutedColor }]}>{snapshot.label}</Text>
                     <Text numberOfLines={1} style={[styles.snapshotValue, { color: textColor }]}>{snapshot.value}</Text>
                   </TouchableScale>
                 </React.Fragment>
@@ -367,7 +367,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
           </View>
 
           <Text style={[styles.sectionHeading, { color: textColor }]}>Shortcuts</Text>
-          <View style={[styles.shortcutCard, { backgroundColor: isDark ? '#252B32' : '#FFFFFF', borderColor: isDark ? '#3A4654' : '#E5E7EB' }]}>
+          <View style={[styles.shortcutCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
             {quickActions.map((action, index) => (
               <React.Fragment key={action.label}>
                 {index > 0 ? <View style={[styles.shortcutDivider, { backgroundColor: isDark ? '#3A4654' : '#E6EEF4' }]} /> : null}
@@ -377,7 +377,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
                   onPress={action.onPress}
                   style={styles.shortcut}
                 >
-                  <View style={[styles.shortcutIcon, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F2F8FC' }]}>
+                  <View style={[styles.shortcutIcon, { backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surfaceVariant }]}>
                     <FluentSystemIcon name={action.icon} size={22} color={profileCardAccent} />
                   </View>
                   <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.shortcutLabel, { color: textColor }]}>
@@ -915,13 +915,13 @@ const styles = StyleSheet.create({
   heroStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 0 },
   heroStatusDot: { width: 7, height: 7, borderRadius: 4 },
   heroStatus: { flex: 1, fontSize: 11, lineHeight: 16, fontWeight: '500' },
-  heroStatsSection: { marginHorizontal: 16, marginTop: 8 },
-  heroStats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 4, paddingTop: 4, paddingBottom: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(128,150,170,0.2)', borderBottomColor: 'rgba(128,150,170,0.2)' },
-  heroStatTile: { flex: 1, minWidth: 0, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 2 },
+  heroStatsSection: { marginHorizontal: 16, marginTop: 16 },
+  heroStats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 4, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderTopColor: '#D1D1D1', borderBottomColor: '#D1D1D1' },
+  heroStatTile: { flex: 1, minWidth: 0, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4 },
   heroStatDivider: { width: StyleSheet.hairlineWidth, marginVertical: 3 },
   snapshotIconPlaceholder: { height: 16 },
-  snapshotLabel: { marginTop: 5, fontSize: 8, lineHeight: 11, fontWeight: '700', letterSpacing: 0.3 },
-  snapshotValue: { marginTop: 1, fontSize: 13, lineHeight: 17, fontWeight: '700', letterSpacing: -0.1 },
+  snapshotLabel: { marginTop: 5, fontSize: 10, lineHeight: 15, fontWeight: '500' },
+  snapshotValue: { marginTop: 3, fontSize: 16, lineHeight: 21, fontWeight: '700' },
   profileCardShadow: {
     marginHorizontal: 0,
     marginTop: 0,
@@ -998,28 +998,28 @@ const styles = StyleSheet.create({
   profileField: { width: '50%', paddingRight: 10 },
   profileFieldLabel: { fontSize: 9, lineHeight: 12, fontWeight: '600', letterSpacing: 0.25 },
   profileFieldValue: { marginTop: 1, fontSize: 11, lineHeight: 14, fontWeight: '700' },
-  sectionHeading: { marginTop: 12, marginBottom: 5, marginHorizontal: 18, fontSize: 14, lineHeight: 19, fontWeight: '700', letterSpacing: -0.1 },
+  sectionHeading: { marginTop: 18, marginBottom: 9, marginHorizontal: 18, fontSize: 16, lineHeight: 22, fontWeight: '700' },
   shortcutCard: {
     flexDirection: 'row',
     alignItems: 'stretch',
     marginHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   shortcutDivider: { width: StyleSheet.hairlineWidth, marginVertical: 10 },
-  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 3, gap: 5 },
-  shortcutIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
-  shortcutLabel: { fontSize: 10, lineHeight: 13, fontWeight: '700', textAlign: 'center' },
+  shortcut: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 13, paddingHorizontal: 4, gap: 8 },
+  shortcutIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  shortcutLabel: { fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'center' },
   attendanceCard: {
     marginHorizontal: 16,
     marginTop: 12,
     paddingHorizontal: 13,
     paddingTop: 13,
     paddingBottom: 12,
-    borderRadius: 12,
+    borderRadius: 8,
   },
-  comingUpCard: { marginHorizontal: 16, marginTop: 12, paddingHorizontal: 13, paddingTop: 12, paddingBottom: 6, borderRadius: 12 },
+  comingUpCard: { marginHorizontal: 16, marginTop: 12, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, borderRadius: 8 },
   comingUpHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   comingUpLink: { paddingHorizontal: 6, paddingVertical: 5 },
   comingUpLinkText: { fontSize: 11, lineHeight: 16, fontWeight: '700' },

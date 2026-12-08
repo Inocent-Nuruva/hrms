@@ -80,13 +80,13 @@ export default function TabLayout() {
           backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: isDark ? COLORS.outlineDark : COLORS.outline,
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom + 4,
-          paddingTop: 4,
+          height: 56 + insets.bottom,
+          paddingBottom: insets.bottom + 5,
+          paddingTop: 5,
           elevation: 0,
         },
         tabBarLabelPosition: 'below-icon',
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 11, fontFamily: 'Comfortaa_500Medium' },
         tabBarItemStyle: {
           paddingVertical: 2,
         },
@@ -150,15 +150,13 @@ function TabIcon({ name, color, focused }: {
 }) {
   return (
     <View style={styles.tabIcon}>
-      {focused ? <View style={[StyleSheet.absoluteFill, styles.tabIndicator, { backgroundColor: color }]} /> : null}
-      <FluentSystemIcon name={name} active={false} color={color} size={21} />
+      <FluentSystemIcon name={name} active={focused} color={color} size={22} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   tabIcon: { width: 48, height: 29, alignItems: 'center', justifyContent: 'center' },
-  tabIndicator: { opacity: 0.16, borderRadius: 14 },
   center: {
     flex: 1,
     alignItems: 'center',

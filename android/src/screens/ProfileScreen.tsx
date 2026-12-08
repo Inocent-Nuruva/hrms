@@ -179,6 +179,7 @@ export function ProfileScreen({ auth }: Props) {
               <Text style={[styles.avatarText, { color: accentColor }]}>{avatarInitials}</Text>
               {photoUri && failedPhotoUri !== photoUri ? (
                 <Image
+                  alt={`${fullName} profile photo`}
                   accessibilityLabel={`${fullName} profile photo`}
                   source={{ uri: photoUri }}
                   style={styles.avatarImage}
@@ -470,7 +471,7 @@ const styles = StyleSheet.create({
   profileTabLabel: { fontSize: 10, lineHeight: 14, fontWeight: '500' },
   profileTabLabelActive: { fontWeight: '700' },
   profileTabIndicator: { position: 'absolute', bottom: -1, width: '58%', height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  dataCard: { marginBottom: 0, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  dataCard: { marginBottom: 0, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12 },
   userName: {
     fontSize: 18,
     lineHeight: 25,
