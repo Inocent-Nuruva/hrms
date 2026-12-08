@@ -12,7 +12,7 @@ export function FluentSwitch({ checked, disabled, label, onChange }: {
 }) {
   const accent = useAppAccent();
   const { isDark } = useThemePreference();
-  const progress = React.useRef(new Animated.Value(checked ? 1 : 0)).current;
+  const [progress] = React.useState(() => new Animated.Value(checked ? 1 : 0));
   React.useEffect(() => {
     Animated.timing(progress, { toValue: checked ? 1 : 0, duration: 150, useNativeDriver: true }).start();
   }, [checked, progress]);

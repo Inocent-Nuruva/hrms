@@ -1,3 +1,5 @@
+// Expo config plugins run as CommonJS during prebuild.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withAndroidManifest } = require('@expo/config-plugins');
 
 // The local HRMS API currently uses HTTP. Persist this setting across prebuilds.

@@ -61,7 +61,7 @@ export function AuthScaffold({
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const colors = useAuthColors();
   const accent = useAppAccent();
-  const loginOffset = React.useRef(new Animated.Value(0)).current;
+  const [loginOffset] = React.useState(() => new Animated.Value(0));
   const loginContentTop = React.useRef(0);
   const heroHeight = (windowHeight < 760 ? 188 : 216) + insets.top;
 
