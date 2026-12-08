@@ -328,7 +328,9 @@ export const payrollEnrollmentApi = {
   update: (token: string, id: Id, body: UpdateEnrollmentInput) => send<EnrollmentDetail>(token, "PUT", `/${id}`, body),
   remove: (token: string, id: Id) => send<{ deleted: true }>(token, "DELETE", `/${id}`),
   preview: (token: string, id: Id, asOf?: string) =>
-    send<EnrollmentPreviewResult>(token, "POST", `/${id}/preview${queryString({ as_of: asOf })}`, {}),
+    adminRequest<EnrollmentPreviewResult>(`${BASE}/${id}/preview${queryString({ as_of: asOf })}`, {
+      token, method: "POST", body: {}, invalidateCache: false,
+    }),
   submit: (token: string, id: Id, expectedVersion?: number) =>
     send<EnrollmentDetail>(token, "POST", `/${id}/submit`, versionBody(expectedVersion)),
   withdraw: (token: string, id: Id, expectedVersion?: number) =>

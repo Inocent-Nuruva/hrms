@@ -7,6 +7,9 @@ import {
   listDepartments,
   visitOnboardingWorkspace,
 } from "./admin-api";
+import { employeeSalaryApi } from "./employee-salary-api";
+import { payrollEnrollmentApi } from "./payroll-enrollment-api";
+import { payrollRunApi } from "./payroll-run-api";
 import { ApiResponseSchema, ContractError } from "./request-json";
 const Entity = z.object({ id: z.number(), name: z.string() });
 afterEach(() => {
@@ -29,6 +32,27 @@ describe("strict resource contracts and cache generations", () => {
     await visitOnboardingWorkspace("test-token", 55);
     pending.resolve(Response.json({ id: 55, name: "Employee" }));
     await expect(detail).resolves.toEqual({ id: 55, name: "Employee" });
+  });
+  it("keeps salary and period input reads in flight while previewing payroll enrollment", async () => {
+    const salaryResponse = deferred<Response>();
+    const inputsResponse = deferred<Response>();
+    vi.stubGlobal("fetch", vi.fn()
+      .mockReturnValueOnce(salaryResponse.promise)
+      .mockReturnValueOnce(inputsResponse.promise)
+      .mockResolvedValueOnce(Response.json({ ready: false })));
+
+    const salary = employeeSalaryApi.get("test-token", 55, 1);
+    const inputs = payrollRunApi.inputs("test-token", 55);
+    const reads = expect(Promise.all([salary, inputs])).resolves.toEqual([
+      { history: [] },
+      { inputs: [] },
+    ]);
+
+    await expect(payrollEnrollmentApi.preview("test-token", 4, "2026-12-08"))
+      .resolves.toEqual({ ready: false });
+    salaryResponse.resolve(Response.json({ history: [] }));
+    inputsResponse.resolve(Response.json({ inputs: [] }));
+    await reads;
   });
   it("rejects successful invalid JSON and mismatched typed records", async () => {
     vi.stubGlobal(
