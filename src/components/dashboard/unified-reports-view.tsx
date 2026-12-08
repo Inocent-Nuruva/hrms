@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ChartMultiple20Regular, DataBarVertical20Regular, DocumentData20Regular } from "@fluentui/react-icons"
+import { CalendarLtr20Regular, ChartMultiple20Regular, DataBarVertical20Regular, DocumentData20Regular } from "@fluentui/react-icons"
 
 import ReportsAnalyticsView from "@/components/dashboard/reports-analytics-view"
 import { KpiReportsWorkspace } from "@/components/dashboard/kpi/kpi-reports-workspace"
@@ -15,8 +16,9 @@ import {
 } from "@/lib/dashboard-permissions"
 import { reportsEnabled } from "@/lib/kpi-session"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
+import { Button } from "@/components/ui/button"
 
-type ReportsTab = "operations" | "kpi"
+type ReportsTab = "attendance" | "kpi" | "other"
 
 export function UnifiedReportsView() {
   const actor = useDashboardActor()
@@ -28,17 +30,23 @@ export function UnifiedReportsView() {
   const operationalAccess = !selfOnly && hasPermission(actor.permissionLabels, ATTENDANCE_REPORTS_ROUTE_PERMISSION)
   const kpiAccess = reportsEnabled && actor.scope === "company"
   const requestedTab = searchParams?.get("tab")
-  const selectedTab = requestedTab === "kpi" && kpiAccess ? "kpi" :
-    requestedTab === "operations" && operationalAccess ? "operations" :
-    operationalAccess ? "operations" : "kpi"
+  const selectedTab: ReportsTab = requestedTab === "kpi" && kpiAccess ? "kpi" :
+    (requestedTab === "other" || requestedTab === "operations") && operationalAccess ? "other" :
+    requestedTab === "attendance" && operationalAccess ? "attendance" :
+    operationalAccess ? "attendance" : "kpi"
   const personal = selfOnly || !kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read)
 
   const header = (
     <PageShellHeader
-      withTabs={operationalAccess && kpiAccess}
+      withTabs={operationalAccess || kpiAccess}
       icon={DataBarVertical20Regular}
       title="Reports & Analytics"
-      description="Generate reports from the data you are authorized to see."
+      description={selectedTab === "attendance"
+        ? "Attendance patterns, exceptions and corrections."
+        : selectedTab === "kpi"
+          ? "KPI results and performance reporting."
+          : "Workforce, leave, payroll, field and other operational reports."}
+      actions={operationalAccess ? <Button variant="outline" size="sm" render={<Link href="/dashboard/operations/scheduled-reporting" />}>Scheduled reporting</Button> : undefined}
     />
   )
 
@@ -56,28 +64,29 @@ export function UnifiedReportsView() {
   }
 
   const tabs: ReadonlyArray<{ id: ReportsTab; label: string; icon: typeof DocumentData20Regular }> = [
-    { id: "operations", label: "Operational reports", icon: DocumentData20Regular },
+    { id: "attendance", label: "Attendance", icon: CalendarLtr20Regular },
     { id: "kpi", label: "KPI reports", icon: ChartMultiple20Regular },
+    { id: "other", label: "Other reports", icon: DocumentData20Regular },
   ]
 
   return (
     <PageShell surface="plain">
       {header}
-      {operationalAccess && kpiAccess ? (
+      {operationalAccess || kpiAccess ? (
         <PageShellTabs<ReportsTab>
-          tabs={tabs}
+          tabs={tabs.filter((tab) => tab.id === "kpi" ? kpiAccess : operationalAccess)}
           active={selectedTab}
           onChange={(tab) => router.replace(`/dashboard/operations/reports?tab=${tab}`, { scroll: false })}
           ariaLabel="Report categories"
           idPrefix="reports"
         />
       ) : null}
-      {selectedTab === "operations" && operationalAccess ? (
-        <PageShellBody flush idPrefix={operationalAccess && kpiAccess ? "reports" : undefined} tabId={selectedTab}>
-          <ReportsAnalyticsView embedded />
+      {selectedTab !== "kpi" && operationalAccess ? (
+        <PageShellBody flush idPrefix={operationalAccess ? "reports" : undefined} tabId={selectedTab}>
+          <ReportsAnalyticsView embedded domain={selectedTab} />
         </PageShellBody>
       ) : kpiAccess ? (
-        <PageShellBody idPrefix={operationalAccess && kpiAccess ? "reports" : undefined} tabId={selectedTab}>
+        <PageShellBody idPrefix="reports" tabId={selectedTab}>
           <KpiReportsWorkspace personal={personal} embedded />
         </PageShellBody>
       ) : null}

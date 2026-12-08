@@ -737,6 +737,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/evaluations": null,
   "/dashboard/kpi": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
   "/dashboard/me/profile": null,
+  "/dashboard/me/documents": null,
   "/dashboard/me/organization": null,
   "/dashboard/me/promotion": null,
   "/dashboard/me/probation": null,

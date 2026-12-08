@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FluentInput } from '../components/ui/fluent-input';
+import { FluentDateField } from '../components/ui/fluent-date-field';
+import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -39,8 +41,6 @@ export default function FieldScreen() {
   const [opportunityType, setOpportunityType] = useState('LEAD');
   const [description, setDescription] = useState('');
   const [expectedCloseDate, setExpectedCloseDate] = useState('');
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calendarMonth, setCalendarMonth] = useState(() => { const date = new Date(); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const [sourceSystem, setSourceSystem] = useState('');
   const [externalReference, setExternalReference] = useState('');
   const [potential, setPotential] = useState('');
@@ -290,7 +290,7 @@ export default function FieldScreen() {
           <Input label="Premium value (optional)" value={premium} onChangeText={setPremium} keyboardType="decimal-pad" />
           <Text style={styles.label}>Sales currency</Text><View style={styles.actions}>{supportedCurrencies.map((item) => <Action key={`sales-${item}`} label={currency === item ? `✓ ${item}` : item} onPress={() => setCurrency(item)} />)}</View>
           {premium ? <><Text style={styles.label}>Premium currency</Text><View style={styles.actions}>{supportedCurrencies.map((item) => <Action key={`premium-${item}`} label={premiumCurrency === item ? `✓ ${item}` : item} onPress={() => setPremiumCurrency(item)} />)}</View></> : null}
-          <View style={styles.inputWrap}><Text style={styles.label}>Expected close date</Text><Action label={expectedCloseDate || 'Choose date (optional)'} onPress={() => setCalendarOpen(true)} />{expectedCloseDate ? <Action label="Clear date" onPress={() => setExpectedCloseDate('')} /> : null}</View>
+          <FluentDateField label="Expected close date" value={expectedCloseDate} onChange={setExpectedCloseDate} clearable />
           <Input label="Source system (optional)" value={sourceSystem} onChangeText={setSourceSystem} />
           <Input label="External reference (optional)" value={externalReference} onChangeText={setExternalReference} />
           <Text style={styles.hint}>Currency must be allowed by the HRMS company Field Visit policy.</Text>
@@ -298,7 +298,7 @@ export default function FieldScreen() {
           <Input label="Discussion notes" value={notes} onChangeText={setNotes} multiline />
           <Input label="Outcome" value={outcome} onChangeText={setOutcome} />
           <Action label={followUpRequired ? 'Follow-up required: Yes' : 'Follow-up required: No'} onPress={() => setFollowUpRequired(!followUpRequired)} />
-          {followUpRequired ? <Input label="Follow-up due date (YYYY-MM-DD)" value={followUpDate} onChangeText={setFollowUpDate} /> : null}
+          {followUpRequired ? <FluentDateField label="Follow-up due date" value={followUpDate} onChange={setFollowUpDate} /> : null}
           {attendanceMode === 'START_AND_END' ? <Action label={endWorkday ? 'End attendance workday: Yes' : 'End attendance workday: No'} onPress={() => setEndWorkday(!endWorkday)} /> : null}
           {gpsExceptionsAllowed ? <Input label="Reason if GPS accuracy is poor (optional)" value={gpsReason} onChangeText={setGpsReason} multiline /> : null}
         </> : mode === 'checkin-exception' ? <>
@@ -320,9 +320,7 @@ export default function FieldScreen() {
         </View>
       </View></View>
     </Modal>
-    <Modal visible={calendarOpen} transparent animationType="fade" onRequestClose={() => setCalendarOpen(false)}>
-      <View style={styles.dateScrim}><View style={styles.dateCard}><Text style={styles.heading}>Expected close date</Text><View style={styles.monthBar}><Action label="‹" onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} /><Text style={styles.monthTitle}>{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text><Action label="›" onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} /></View><View style={styles.calendarGrid}>{['S','M','T','W','T','F','S'].map((day, index) => <Text key={`${day}-${index}`} style={styles.weekday}>{day}</Text>)}{Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() }, (_, index) => <View key={`blank-${index}`} style={styles.dayCell} />)}{Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() }, (_, index) => { const day = index + 1; const value = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`; const active = expectedCloseDate === value; return <Pressable key={value} accessibilityRole="button" accessibilityLabel={value} onPress={() => { setExpectedCloseDate(value); setCalendarOpen(false); }} style={[styles.dayCell, active && styles.daySelected]}><Text style={[styles.dayText, active && styles.daySelectedText]}>{day}</Text></Pressable>; })}</View><Action label="Cancel" onPress={() => setCalendarOpen(false)} /></View></View>
-    </Modal>
+
   </>;
 }
 
@@ -332,7 +330,7 @@ function Action({ label, onPress, disabled = false }: { label: string; onPress: 
 
 function Input(props: { label: string; value: string; onChangeText: (value: string) => void; keyboardType?: 'default' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters' }) {
   const { label, ...inputProps } = props;
-  return <View style={styles.inputWrap}><Text style={styles.label}>{label}</Text><TextInput {...inputProps} style={[styles.input, props.multiline && styles.multiline]} /></View>;
+  return <View style={styles.inputWrap}><Text style={styles.label}>{label}</Text><FluentInput {...inputProps} style={[styles.input, props.multiline && styles.multiline]} /></View>;
 }
 
 const styles = StyleSheet.create({

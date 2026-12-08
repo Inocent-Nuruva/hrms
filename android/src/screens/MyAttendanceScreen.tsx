@@ -1,344 +1,224 @@
 import React, { useState } from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-  TouchableOpacity,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { LoadingIndicator } from '../components/ui/loading-indicator';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { format, isValid, parseISO } from 'date-fns';
 
 import { api, normalizeList } from '../lib/api';
 import { COLORS } from '../lib/config';
 import { MobileTopBar } from '../components/layout/MobileTopBar';
+import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
+import { AttendanceDatePicker } from '../components/attendance/AttendanceDatePicker';
+import { FluentDateTrigger } from '../components/ui/fluent-date-field';
+import { FluentActivityIndicator } from '../components/ui/fluent-activity-indicator';
+import { FluentButton } from '../components/ui/fluent-button';
+import { FluentText as Text } from '../components/ui/fluent-text';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { useThemePreference } from '../hooks/useThemePreference';
 import { useAppAccent } from '../hooks/useAppAccent';
-import { Text } from '../components/ui/text';
-import { FluentButton } from '../components/ui/fluent-button';
 
 type MobileRecord = Record<string, unknown>;
 
-interface Props {
-  auth: UseAuthReturn;
+export function MyAttendanceScreen({ auth }: { auth: UseAuthReturn }) {
+  const router = useRouter();
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  // Remount the date browser when a notification opens a different date.
+  return (
+    <AttendanceHistory
+      key={date ?? 'today'}
+      auth={auth}
+      initialDate={date}
+      onBack={() => router.dismissTo('/(tabs)/attendance')}
+    />
+  );
 }
 
-export function MyAttendanceScreen({ auth }: Props) {
-  const router = useRouter();
+function AttendanceHistory({ auth, initialDate, onBack }: {
+  auth: UseAuthReturn;
+  initialDate?: string;
+  onBack: () => void;
+}) {
   const { isDark } = useThemePreference();
   const accent = useAppAccent();
-  const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
-  const panelColor = isDark ? COLORS.surfaceDark : COLORS.surface;
-  const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
-  const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
-  const lineColor = isDark ? COLORS.outlineDark : COLORS.outline;
+  const background = isDark ? COLORS.backgroundDark : COLORS.background;
+  const surface = isDark ? COLORS.surfaceDark : COLORS.surface;
+  const foreground = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
+  const muted = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
+  const border = isDark ? COLORS.outlineDark : COLORS.outline;
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const [selected, setSelected] = useState(() => (
+    initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && isValid(parseISO(initialDate)) ? initialDate : today
+  ));
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const isToday = selected === today;
 
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-
-  const todayQuery = useQuery({
-    queryKey: ['mobileMyAttendanceToday'],
-    queryFn: async () => asRecord(await api.getMyAttendanceToday()),
-    enabled: auth.isAuthenticated,
-  });
-
-  const historyQuery = useQuery({
-    queryKey: ['mobileMyAttendanceHistory', selectedDate],
+  const history = useQuery({
+    queryKey: ['mobileMyAttendanceHistory', auth.user?.companyId, auth.user?.id, selected],
     queryFn: async () => {
-      const res = await api.listMyAttendanceHistory({
-        from_date: selectedDate,
-        to_date: selectedDate,
+      const response = await api.listMyAttendanceHistory({
+        from_date: selected,
+        to_date: selected,
         limit: 20,
         sortBy: 'attendanceDate',
         sortOrder: 'DESC',
       });
-      const responseRecord = asRecord(res);
-      const responseData = Array.isArray(responseRecord?.data) ? responseRecord.data : null;
-      return (responseData || normalizeList(res)) as MobileRecord[];
+      return (await normalizeList(response)).map(asRecord).filter((record): record is MobileRecord => record !== null);
     },
     enabled: auth.isAuthenticated,
   });
+  const todayQuery = useQuery({
+    queryKey: ['mobileAttendanceToday'],
+    queryFn: async () => asRecord(await api.getMyAttendanceToday()),
+    enabled: auth.isAuthenticated && isToday,
+  });
 
-  const onRefresh = React.useCallback(async () => {
-    await Promise.all([todayQuery.refetch(), historyQuery.refetch()]);
-  }, [todayQuery, historyQuery]);
+  const live = isToday && todayQuery.data?.date === selected ? todayQuery.data : null;
+  const records = (history.data ?? []).filter((record) =>
+    readString(record, 'attendanceDate', 'attendance_date').slice(0, 10) === selected
+  );
+  const record = records[0] ?? asRecord(live?.summary);
+  const checkIn = readString(record, 'checkInAt', 'check_in_at') || punchTime(live?.first_punch, 'in');
+  const checkOut = readString(record, 'checkOutAt', 'check_out_at') || punchTime(live?.last_punch, 'out');
+  const work = durationLabel(record?.workMinutes ?? record?.work_minutes);
+  const status = readString(record, 'attendanceStatus', 'attendance_status');
+  const loading = history.isLoading || (isToday && !record && todayQuery.isLoading);
+  const error = history.isError || (isToday && !record && todayQuery.isError);
+  const hasData = Boolean(record || checkIn || checkOut);
 
-  const dateRecords = (historyQuery.data || [])
-    .map((item) => asRecord(item))
-    .filter((item): item is MobileRecord => Boolean(item))
-    .filter((item) => readString(item, ['attendanceDate', 'attendance_date']) === selectedDate);
-
-  const selectedRecord = dateRecords[0] || todayQuery.data || null;
-
-  const checkIn = readString(selectedRecord, ['checkInAt', 'check_in_at', 'first_punch', 'firstCheckInAt', 'first_punch_at']);
-  const checkOut = readString(selectedRecord, ['checkOutAt', 'check_out_at', 'last_punch', 'lastCheckOutAt', 'last_punch_at']);
-  let totalHours = readString(selectedRecord, ['workMinutes', 'workedHours', 'worked_hours', 'total_worked_hours', 'hours_worked', 'totalHours']) || '--:--';
-  if (totalHours !== '--:--' && !isNaN(Number(totalHours))) {
-    const mins = Number(totalHours);
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    totalHours = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-  }
-
-  const displayDate = new Date(selectedDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-
-  const isToday = selectedDate === new Date().toISOString().slice(0, 10);
-  const todayData = isToday ? todayQuery.data : null;
-  const richCheckIn = todayData ? readString(todayData, ['checkInAt', 'check_in_at', 'first_punch', 'firstCheckInAt', 'first_punch_at']) : '';
-  const richCheckOut = todayData ? readString(todayData, ['checkOutAt', 'check_out_at', 'last_punch', 'lastCheckOutAt', 'last_punch_at']) : '';
-  const richTotal = todayData ? readString(todayData, ['workMinutes', 'workedHours', 'worked_hours', 'total_worked_hours', 'hours_worked', 'totalHours']) : '';
-
-  const finalCheckIn = checkIn || richCheckIn;
-  const finalCheckOut = checkOut || richCheckOut;
-  const finalTotal = (totalHours && totalHours !== '--:--') ? totalHours : (richTotal || '--:--');
-
-  const punchesList = dateRecords.length > 0 ? dateRecords : (historyQuery.data || []);
+  const refresh = () => {
+    void history.refetch();
+    if (isToday) void todayQuery.refetch();
+  };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor }} edges={[]}>
-      <MobileTopBar auth={auth} variant="compact" />
-      {/* Fixed header with summary */}
-      <View style={styles.fixedHeader}>
-            <View style={styles.headerRow}>
-              <Text style={[styles.title, { color: textColor }]}>My Attendance</Text>
-              <TouchableOpacity onPress={() => setSelectedDate(new Date().toISOString().slice(0, 10))} style={styles.filterButton}>
-                <Calendar size={20} color={accent} />
-              </TouchableOpacity>
-            </View>
+    <View style={[styles.screen, { backgroundColor: background }]}>
+      <MobileTopBar auth={auth} title="My attendance" />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={history.isRefetching || (isToday && todayQuery.isRefetching)} onRefresh={refresh} colors={[accent]} />}
+      >
+        <View style={styles.sectionHeading}>
+          <Text accessibilityRole="header" style={[styles.heading, { color: foreground }]}>Daily record</Text>
+        </View>
+        <FluentDateTrigger label="Attendance date" value={selected} active={pickerOpen} onPress={() => setPickerOpen(true)} />
 
-            <View style={styles.dateNav}>
-              <TouchableOpacity onPress={() => {
-                const d = new Date(selectedDate);
-                d.setDate(d.getDate() - 1);
-                setSelectedDate(d.toISOString().slice(0, 10));
-              }}>
-                <ChevronLeft size={20} color={mutedColor} />
-              </TouchableOpacity>
-              <Text style={[styles.dateText, { color: textColor }]}>{displayDate}</Text>
-              <TouchableOpacity onPress={() => {
-                const d = new Date(selectedDate);
-                d.setDate(d.getDate() + 1);
-                setSelectedDate(d.toISOString().slice(0, 10));
-              }}>
-                <ChevronRight size={20} color={mutedColor} />
-              </TouchableOpacity>
-              <TouchableOpacity 
-                onPress={() => setSelectedDate(new Date().toISOString().slice(0, 10))} 
-                style={styles.todayButton}>
-                <Text style={{ color: accent, fontSize: 12, fontWeight: '600' }}>Today</Text>
-              </TouchableOpacity>
-            </View>
+        {loading && !hasData ? (
+          <View style={styles.message}><FluentActivityIndicator /></View>
+        ) : null}
 
-            <View style={[styles.summaryCard, { backgroundColor: panelColor }]}>
-              <Text style={[styles.cardTitle, { color: textColor }]}>Summary</Text>
-              <View style={styles.summaryRow}>
-                <View style={styles.summaryItem}>
-                  <Text style={[styles.summaryLabel, { color: mutedColor }]}>Check In</Text>
-                  <Text style={[styles.summaryValue, { color: textColor }]}>{formatTime(finalCheckIn)}</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                  <Text style={[styles.summaryLabel, { color: mutedColor }]}>Check Out</Text>
-                  <Text style={[styles.summaryValue, { color: textColor }]}>{formatTime(finalCheckOut)}</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                  <Text style={[styles.summaryLabel, { color: mutedColor }]}>Total</Text>
-                  <Text style={[styles.summaryValue, { color: textColor }]}>{finalTotal}</Text>
-                </View>
+        {hasData ? (
+          <View style={[styles.recordSurface, { backgroundColor: surface, borderColor: border }]}>
+            <View style={styles.workPanel}>
+              <View style={styles.sectionHeading}>
+                <Text style={[styles.eyebrow, { color: muted }]}>Hours worked</Text>
+                <FluentSystemIcon name="attendance" active={false} size={20} color={accent} />
               </View>
+              <Text style={[styles.workValue, { color: foreground }]}>{work}</Text>
+              {status ? <Text style={[styles.status, { color: muted }]}>{status.replace(/[_-]+/g, ' ').toLowerCase()}</Text> : null}
+            </View>
+            <View style={[styles.metrics, { borderColor: border }]}>
+              <PunchMetric label="Check in" icon="check-in" value={timeLabel(checkIn)} accent={accent} muted={muted} foreground={foreground} />
+              <View style={[styles.metricDivider, { backgroundColor: border }]} />
+              <PunchMetric label="Check out" icon="check-out" value={timeLabel(checkOut)} accent={accent} muted={muted} foreground={foreground} />
             </View>
           </View>
+        ) : null}
 
-          {/* Scrollable list only */}
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20 }}
-            refreshControl={<RefreshControl refreshing={historyQuery.isFetching || todayQuery.isFetching} onRefresh={onRefresh} colors={[accent]} />}
-          >
-            {historyQuery.isLoading || todayQuery.isLoading ? (
-              <View style={styles.loaderWrap}>
-                <LoadingIndicator size="md" />
-              </View>
-            ) : (
-              <>
-                <Text style={[styles.sectionTitle, { color: textColor }]}>History</Text>
-
-                {punchesList.length === 0 ? (
-                  <View style={[styles.emptyCard, { backgroundColor: panelColor }]}>
-                    <Text style={[styles.emptyText, { color: mutedColor }]}>No records for this date.</Text>
-                  </View>
-                ) : (
-                  punchesList.map((record, index: number) => {
-                    const date = readString(record, ['attendanceDate', 'attendance_date']);
-                    const checkInTime = formatTime(readString(record, ['checkInAt', 'check_in_at']));
-                    const checkOutTime = formatTime(readString(record, ['checkOutAt', 'check_out_at']));
-                    const workMins = readString(record, ['workMinutes', 'work_minutes']);
-                    const status = readString(record, ['attendanceStatus', 'attendance_status']) || 'PRESENT';
-                    return (
-                      <View key={index} style={[styles.punchCard, { backgroundColor: panelColor }]}>
-                        <View style={styles.punchRow}>
-                          <View style={styles.punchInfo}>
-                            <Text style={[styles.punchType, { color: textColor }]}>{date}</Text>
-                            <Text style={[styles.punchMeta, { color: mutedColor }]}>In: {checkInTime} • Out: {checkOutTime} • {workMins ? workMins + ' min' : ''}</Text>
-                            <Text style={[styles.punchMeta, { color: mutedColor }]}>Status: {status}</Text>
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  })
-                )}
-              </>
-            )}
-          </ScrollView>
-
-          {/* Bottom bar to mimic tab visibility */}
-          <View style={{ padding: 12, backgroundColor: panelColor, borderTopWidth: 1, borderTopColor: lineColor, flexDirection: 'row', justifyContent: 'center' }}>
-            <FluentButton onPress={() => { if (router.canGoBack()) router.back(); else router.push('/(tabs)/attendance'); }}>
-              Back to Attendance
-            </FluentButton>
+        {error ? (
+          <View style={styles.message}>
+            <Text accessibilityRole="alert" style={{ color: foreground }}>Couldn’t load all attendance details.</Text>
+            <FluentButton appearance="subtle" onPress={refresh}>Try again</FluentButton>
           </View>
-      </SafeAreaView>
+        ) : !loading && !hasData ? (
+          <View style={styles.message}>
+            <FluentSystemIcon name="attendance" active={false} size={26} color={muted} />
+            <Text style={[styles.date, { color: foreground }]}>No attendance record</Text>
+            <Text style={{ color: muted }}>There are no records for this date.</Text>
+          </View>
+        ) : null}
+      </ScrollView>
+      {pickerOpen ? (
+        <AttendanceDatePicker
+          value={selected}
+          today={today}
+          onClose={() => setPickerOpen(false)}
+          onSelect={(value) => {
+            setSelected(value);
+            setPickerOpen(false);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function PunchMetric({ label, icon, value, accent, muted, foreground }: {
+  label: string;
+  icon: 'check-in' | 'check-out';
+  value: string;
+  accent: string;
+  muted: string;
+  foreground: string;
+}) {
+  return (
+    <View style={styles.metric}>
+      <View style={styles.metricLabel}>
+        <FluentSystemIcon name={icon} size={16} color={accent} />
+        <Text style={[styles.eyebrow, { color: muted }]}>{label}</Text>
+      </View>
+      <Text style={[styles.metricValue, { color: foreground }]}>{value}</Text>
+    </View>
   );
 }
 
 function asRecord(value: unknown): MobileRecord | null {
-  return value && typeof value === 'object' ? (value as MobileRecord) : null;
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as MobileRecord : null;
 }
 
-function readString(value: unknown, keys: string[]) {
-  const record = asRecord(value);
-  if (!record) return '';
+function readString(record: MobileRecord | null, ...keys: string[]) {
   for (const key of keys) {
-    const candidate = record[key];
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    const value = record?.[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return '';
 }
 
-function formatTime(value: string) {
-  if (!value) return '--:--';
-  try {
-    return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '--:--';
-  }
+function punchTime(value: unknown, kind: 'in' | 'out') {
+  const punch = asRecord(value);
+  const type = readString(punch, 'punch_type', 'punchType', 'type').toLowerCase();
+  return type.includes(kind) ? readString(punch, 'punched_at', 'punchedAt', 'timestamp') : '';
+}
+
+function timeLabel(value: string) {
+  const date = new Date(value);
+  return isValid(date) ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—';
+}
+
+function durationLabel(value: unknown) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return '—';
+  const minutes = Number(value);
+  if (!Number.isFinite(minutes) || minutes < 0) return '—';
+  const wholeMinutes = Math.floor(minutes);
+  return `${Math.floor(wholeMinutes / 60)}h ${String(wholeMinutes % 60).padStart(2, '0')}m`;
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  fixedHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    backgroundColor: 'transparent',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e5e7eb',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  filterButton: {
-    padding: 8,
-  },
-  dateNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
-  },
-  dateText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  todayButton: {
-    marginLeft: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-    borderRadius: 6,
-  },
-  summaryCard: {
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-  },
-  cardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 12,
-    textTransform: 'uppercase',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  summaryItem: {
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  summaryValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-  },
-  emptyCard: {
-    padding: 20,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 14,
-  },
-  punchCard: {
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 8,
-  },
-  punchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  punchIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  punchInfo: {
-    flex: 1,
-  },
-  punchType: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  punchMeta: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  loaderWrap: {
-    alignItems: 'center',
-    paddingVertical: 40,
-  },
+  screen: { flex: 1 },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', gap: 12, padding: 16 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  heading: { fontSize: 21, fontWeight: '700' },
+  dateBar: { flexDirection: 'row', alignItems: 'center', padding: 10, minHeight: 56, gap: 10, borderWidth: 1, borderRadius: 8 },
+  dateLabel: { flex: 1, alignItems: 'flex-start', gap: 3 },
+  date: { fontSize: 16, fontWeight: '700' },
+  eyebrow: { fontSize: 13, fontWeight: '600' },
+  recordSurface: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
+  workPanel: { padding: 14, gap: 5 },
+  workValue: { fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  status: { fontSize: 13, textTransform: 'capitalize' },
+  metrics: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  metricDivider: { width: StyleSheet.hairlineWidth },
+  metric: { flex: 1, minWidth: 0, padding: 12, gap: 6 },
+  metricLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metricValue: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  message: { alignItems: 'center', paddingVertical: 22, gap: 8 },
 });

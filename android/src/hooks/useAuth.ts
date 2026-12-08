@@ -93,6 +93,30 @@ function useProvideAuth() {
     }
 
     try {
+      if (!quiet) {
+        const cachedUser = await SecureStore.getItemAsync('hrms.user').catch(() => null);
+        if (cachedUser) {
+          try {
+            const user = extractUser(JSON.parse(cachedUser));
+            if (user) {
+              setState((current) => ({
+                ...current,
+                isLoading: false,
+                isAuthenticated: !biometricStatus.enabled || skipBiometricLock,
+                hasStoredSession: true,
+                biometricLocked: biometricStatus.enabled && !skipBiometricLock,
+                user,
+                biometricEnabled: biometricStatus.enabled,
+                biometricEnrolled: biometricStatus.enrolled,
+                biometricSupported: biometricStatus.supported,
+                biometricTypeLabel: biometricStatus.label,
+              }));
+            }
+          } catch {
+            // Refresh from the server when the cached profile is unreadable.
+          }
+        }
+      }
       // Try to hydrate current user + employee
       const [userPayload, empPayload] = await Promise.all([
         api.getCurrentUser().catch(() => null),
@@ -115,8 +139,8 @@ function useProvideAuth() {
       };
 
       // Persist lightly
-      if (user) await SecureStore.setItemAsync('hrms.user', JSON.stringify(user)).catch(() => {});
-      if (employee) await SecureStore.setItemAsync('hrms.employee', JSON.stringify(employee)).catch(() => {});
+      if (user) void SecureStore.setItemAsync('hrms.user', JSON.stringify(user)).catch(() => {});
+      if (employee) void SecureStore.setItemAsync('hrms.employee', JSON.stringify(employee)).catch(() => {});
 
       const biometricLocked = biometricStatus.enabled && !skipBiometricLock;
 
@@ -200,20 +224,29 @@ function useProvideAuth() {
         return { requiresOtp: true };
       }
 
-      // Direct login success (tokens + user) per spec examples
       const tokens = extractTokens(res);
-      if (tokens) {
-        await saveTokens(tokens);
-      }
-
-      setState((s) => ({
-        ...s,
-        hasStoredSession: !!tokens,
+      if (!tokens) throw new Error('Sign in did not return a session. Please try again.');
+      await saveTokens(tokens);
+      const responseUser = extractUser(res);
+      const immediateUser = responseUser || {
+        id: 'me',
+        fullName: email.trim(),
+        email: email.trim(),
+      };
+      setState((current) => ({
+        ...current,
+        isLoading: false,
+        isAuthenticated: true,
+        hasStoredSession: true,
+        user: immediateUser,
+        employee: null,
         requiresOtp: false,
         tempToken: null,
       }));
-
-      await loadSession({ skipBiometricLock: true, quiet: true });
+      if (responseUser) {
+        void SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser)).catch(() => {});
+      }
+      void loadSession({ skipBiometricLock: true, quiet: true });
       return { requiresOtp: false };
     } catch (e: unknown) {
       const msg = (e as Error)?.message || 'Login failed. Check your credentials.';
@@ -232,10 +265,23 @@ function useProvideAuth() {
       // Per spec: /api/auth/2fa/complete-login expects the temporary token + the code (TOTP or backup)
       const res: AnyRecord = await api.verifyOtp(state.tempToken, code.trim()) as AnyRecord;
       const tokens = extractTokens(res);
-      if (tokens) await saveTokens(tokens);
-
-      setState((s) => ({ ...s, requiresOtp: false, tempToken: null }));
-      await loadSession({ skipBiometricLock: true, quiet: true });
+      if (!tokens) throw new Error('Verification did not return a session. Please try again.');
+      await saveTokens(tokens);
+      const responseUser = extractUser(res);
+      setState((current) => ({
+        ...current,
+        isLoading: false,
+        isAuthenticated: true,
+        hasStoredSession: true,
+        user: responseUser || { id: 'me', fullName: 'Employee', email: '' },
+        employee: null,
+        requiresOtp: false,
+        tempToken: null,
+      }));
+      if (responseUser) {
+        void SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser)).catch(() => {});
+      }
+      void loadSession({ skipBiometricLock: true, quiet: true });
     } catch (e: unknown) {
       const msg = (e as Error)?.message || 'Invalid code. Please try again.';
       setState((s) => ({ ...s, error: msg }));
@@ -342,7 +388,13 @@ function useProvideAuth() {
       );
 
       if (confirmed) {
-        await loadSession({ skipBiometricLock: true, quiet: true });
+        setState((current) => ({
+          ...current,
+          isAuthenticated: true,
+          biometricLocked: false,
+          isLoading: false,
+        }));
+        void loadSession({ skipBiometricLock: true, quiet: true });
       } else {
         setState((s) => ({
           ...s,

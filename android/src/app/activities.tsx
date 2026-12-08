@@ -1,6 +1,8 @@
 import React from 'react';
+import { FluentInput } from '../components/ui/fluent-input';
+import { FluentDateField } from '../components/ui/fluent-date-field';
 import { useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MobileTopBar } from '../components/layout/MobileTopBar';
@@ -165,7 +167,7 @@ export default function ActivitiesScreen() {
         </View>
         {view === 'reports' && report && ['DRAFT', 'RETURNED_FOR_CORRECTION'].includes(str(report.status)) ? <View style={styles.submitBox}>
           <Text style={[styles.label, { color: fg }]}>Daily summary</Text>
-          <TextInput value={summary} onChangeText={setSummary} placeholder="Summarize your work for today" placeholderTextColor={muted} multiline style={[...inputStyle, styles.multiline]} />
+          <FluentInput value={summary} onChangeText={setSummary} placeholder="Summarize your work for today" placeholderTextColor={muted} multiline style={[...inputStyle, styles.multiline]} />
           <Pressable disabled={busy} onPress={() => void submit()} style={[styles.button, { backgroundColor: accent }]}><Text style={styles.buttonText}>{busy ? 'Submitting…' : 'Submit report'}</Text></Pressable>
         </View> : null}
         {loading ? <FluentActivityIndicator color={accent} /> : null}
@@ -178,7 +180,7 @@ export default function ActivitiesScreen() {
         </View>)}
         {form ? <View style={[styles.form, { borderColor: isDark ? '#3F4852' : '#E2E8F0' }]}>
           <Text style={[styles.heading, { color: fg }]}>{edit ? 'Edit activity' : view === 'reports' ? 'Add report entry' : 'Create task'}</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={muted} style={inputStyle} />
+          <FluentInput value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={muted} style={inputStyle} />
           <Text style={[styles.label, { color: fg }]}>Activity category (optional)</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryOptions}>
             {[{ id: '', name: 'Uncategorized' }, ...categories].map((category, index) => {
@@ -187,8 +189,8 @@ export default function ActivitiesScreen() {
               return <Pressable key={id || `uncategorized-${index}`} onPress={() => setActivityCategoryId(id)} style={[styles.categoryOption, { borderColor: selected ? accent : (isDark ? '#475361' : '#CBD5E1'), backgroundColor: selected ? `${accent}20` : 'transparent' }]}><Text style={[styles.categoryOptionText, { color: fg }]}>{str(category.name, id ? `Category ${id}` : 'Uncategorized')}</Text></Pressable>;
             })}
           </ScrollView>
-          <TextInput value={description} onChangeText={setDescription} placeholder="Description" placeholderTextColor={muted} multiline style={[...inputStyle, styles.multiline]} />
-          {view === 'tasks' ? <TextInput value={dueDate} onChangeText={setDueDate} placeholder="Due date (YYYY-MM-DD)" placeholderTextColor={muted} style={inputStyle} /> : null}
+          <FluentInput value={description} onChangeText={setDescription} placeholder="Description" placeholderTextColor={muted} multiline style={[...inputStyle, styles.multiline]} />
+          {view === 'tasks' ? <FluentDateField label="Due date" value={dueDate} onChange={setDueDate} clearable /> : null}
           <View style={styles.rowActions}><Pressable onPress={() => setForm(false)}><Text style={[styles.actionText, { color: muted }]}>Cancel</Text></Pressable><Pressable disabled={busy} onPress={() => void save()}><Text style={[styles.actionText, { color: accent }]}>{busy ? 'Saving…' : 'Save'}</Text></Pressable></View>
         </View> : null}
       </ScrollView>

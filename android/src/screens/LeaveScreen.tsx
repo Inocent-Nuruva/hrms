@@ -6,8 +6,8 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
+  type TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -33,14 +33,13 @@ import {
   CoinMultipleColor,
   CalendarMonthRegular,
   AddStarburstColor,
+  Checkmark20Regular,
   RadioButtonFilled,
-  RadioButtonRegular,
   ShieldCheckmarkColor,
 } from '@fluentui/react-native-icons';
 
 import { api, normalizeList } from '../lib/api';
 import { COLORS } from '../lib/config';
-import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent } from '../lib/profile-card-background';
 import {
   buildLeaveWorkflowSummary,
   formatLeaveWorkflowStatus,
@@ -54,20 +53,19 @@ import { ScreenTransition } from '../components/ui/screen-transition';
 import { TouchableScale } from '../components/ui/touchable-scale';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { useThemePreference } from '../hooks/useThemePreference';
-import { useAppAccent } from '../hooks/useAppAccent';
+import { useAppAccent, useAppAccentForeground } from '../hooks/useAppAccent';
 import { useToast } from '../hooks/useToast';
 import { Text } from '../components/ui/text';
 import { FluentButton } from '../components/ui/fluent-button';
 import { FluentInput } from '../components/ui/fluent-input';
+import { FluentDateTrigger } from '../components/ui/fluent-date-field';
+import { AttendanceDatePicker } from '../components/attendance/AttendanceDatePicker';
 import { FluentText } from '../components/ui/fluent-text';
 
 type MobileRecord = Record<string, unknown>;
 type LeaveTab = 'requests' | 'balances' | 'holidays' | 'policies';
 type DateFieldKey = 'start_date' | 'end_date';
 type HolidayFilter = 'all' | 'upcoming' | 'past';
-type MobileApi = typeof api & {
-  listLeavePolicies?: (params?: Record<string, unknown>) => Promise<unknown>;
-};
 
 const LEAVE_TABS = [
   { key: 'balances', label: 'Balances', icon: Landmark },
@@ -83,11 +81,12 @@ interface Props {
 }
 
 export function LeaveScreen({ auth, requestId, initialTab }: Props) {
+  const endTimeRef = React.useRef<TextInput | null>(null);
   const { isDark } = useThemePreference();
   const accent = useAppAccent();
+  const accentForeground = useAppAccentForeground();
   const [policyInfoOpen, setPolicyInfoOpen] = useState(false);
-  const paletteQuery = useQuery({ queryKey: ['dashboardCardStyle'], queryFn: () => api.getMyDashboardCardStyle(), enabled: auth.isAuthenticated });
-  const accentColor = profilePaletteAccent(normalizeProfileCardStyle(paletteQuery.data ?? DEFAULT_PROFILE_CARD_STYLE).palette, isDark);
+  const accentColor = accent;
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<LeaveTab>(() =>
     LEAVE_TABS.some((tab) => tab.key === initialTab) ? (initialTab as LeaveTab) : 'balances',
@@ -102,20 +101,19 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const [showApplyForm, setShowApplyForm] = useState(false);
   const [selectingDateField, setSelectingDateField] = useState<DateFieldKey | null>(null);
   const [leaveTypeMenuOpen, setLeaveTypeMenuOpen] = useState(false);
+  const [leaveTypeSearch, setLeaveTypeSearch] = useState('');
   const [holidayFilter, setHolidayFilter] = useState<HolidayFilter>('all');
   const [holidayFilterOpen, setHolidayFilterOpen] = useState(false);
   const [selectedHoliday, setSelectedHoliday] = useState<MobileRecord | null>(null);
   const [selectedPolicy, setSelectedPolicy] = useState<MobileRecord | null>(null);
   const [leaveTabsWidth, setLeaveTabsWidth] = useState(0);
   const [calendarMonth, setCalendarMonth] = useState(startOfMonth(new Date()));
+  const [calendarView, setCalendarView] = useState<'days' | 'months' | 'years'>('days');
+  const [calendarYearStart, setCalendarYearStart] = useState(Math.floor(new Date().getFullYear() / 12) * 12);
   const [form, setForm] = useState({ leave_type_id: '', duration_type: 'FULL_DAY', start_date: '', end_date: '', half_day_session: 'FIRST_HALF', start_time: '09:00', end_time: '13:00', reason: '' });
   const [leaveAttachment, setLeaveAttachment] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const openedHighlightedRequestRef = React.useRef('');
   const [tabIndicatorIndex] = React.useState(() => new Animated.Value(0));
-  const [tabContentTranslateX] = React.useState(() => new Animated.Value(0));
-  const previousTabIndex = React.useRef(0);
-  const hasAnimatedTabChange = React.useRef(false);
-  const tabPanelWidth = React.useRef(360);
 
   const toast = useToast();
 
@@ -125,12 +123,17 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const subtleBlock = isDark ? COLORS.surfaceVariantDark : COLORS.surfaceVariant;
   const outlineColor = isDark ? COLORS.outlineDark : COLORS.outline;
   const overlayColor = isDark ? 'rgba(9,9,11,0.82)' : 'rgba(15,23,42,0.32)';
-  const apiWithPolicies: MobileApi = api;
+  const currentCalendarYear = new Date().getFullYear();
+  const previousCalendarPageDisabled = calendarView === 'years'
+    ? calendarYearStart - 1 < currentCalendarYear
+    : calendarView === 'months'
+      ? calendarMonth.getFullYear() <= currentCalendarYear
+      : calendarMonth.getFullYear() <= currentCalendarYear && calendarMonth.getMonth() === 0;
 
   const balancesQuery = useQuery({
     queryKey: ['mobileLeaveBalances'],
     queryFn: async () => normalizeLeaveBalanceRows(await api.listMyLeaveBalances({ limit: 20 })),
-    enabled: auth.isAuthenticated,
+    enabled: auth.isAuthenticated && (activeTab === 'balances' || showApplyForm),
   });
 
   const totalRemainingDays = React.useMemo(() => {
@@ -146,27 +149,22 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const requestsQuery = useQuery({
     queryKey: ['mobileLeaveRequests'],
     queryFn: async () => normalizeList(await api.listMyLeaveRequests({ limit: 20 })),
-    enabled: auth.isAuthenticated,
+    enabled: auth.isAuthenticated && (activeTab === 'requests' || requestDetailVisible),
   });
   const typesQuery = useQuery({
     queryKey: ['mobileLeaveTypes'],
     queryFn: async () => normalizeList(await api.listLeaveTypes({ limit: 50 })),
-    enabled: auth.isAuthenticated,
+    enabled: auth.isAuthenticated && showApplyForm,
   });
   const holidaysQuery = useQuery({
     queryKey: ['mobileLeaveHolidays'],
     queryFn: async () => normalizeList(await api.listHolidays({ limit: 20 })),
-    enabled: auth.isAuthenticated,
+    enabled: auth.isAuthenticated && activeTab === 'holidays',
   });
   const policiesQuery = useQuery({
     queryKey: ['mobileLeavePolicies'],
-    queryFn: async () => {
-      const result = apiWithPolicies.listLeavePolicies
-        ? await apiWithPolicies.listLeavePolicies({ limit: 20 })
-        : await api.listLeaveTypes({ limit: 20 });
-      return normalizeList(result);
-    },
-    enabled: auth.isAuthenticated,
+    queryFn: async () => normalizeList(await api.listMyApplicableLeavePolicies()),
+    enabled: auth.isAuthenticated && activeTab === 'policies',
   });
 
   const evidenceUploadMutation = useMutation({
@@ -178,9 +176,9 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       await api.uploadMyLeaveRequestDocument(id, { fileName: file.name, mimeType: file.mimeType || 'application/octet-stream', fileSize: file.size || Math.floor(base64.length * 0.75), fileString: base64 });
       return true;
     },
-    onSuccess: async (uploaded) => {
+    onSuccess: (uploaded) => {
       if (!uploaded) return;
-      await Promise.all([
+      void Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: ['mobileLeaveRequestDetail'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileLeaveRequests'] }),
       ]);
@@ -207,14 +205,16 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       }
       return input;
     },
-    onSuccess: async (input) => {
-      await Promise.all([
+    onSuccess: (input) => {
+      void Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: ['mobileLeaveRequests'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileLeaveBalances'] }),
       ]);
       setShowApplyForm(false);
       setForm({ leave_type_id: '', duration_type: 'FULL_DAY', start_date: '', end_date: '', half_day_session: 'FIRST_HALF', start_time: '09:00', end_time: '13:00', reason: '' });
       setLeaveAttachment(null);
+      setLeaveTypeSearch('');
+      setLeaveTypeMenuOpen(false);
       toast.success(input.submit ? 'Your leave request was submitted successfully.' : 'Your leave request was saved as a draft.');
     },
     onError: (error: unknown) =>
@@ -223,12 +223,15 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
 
   const onRefresh = React.useCallback(async () => {
     const refreshTasks: Array<Promise<unknown>> = [
-      balancesQuery.refetch(),
-      requestsQuery.refetch(),
-      typesQuery.refetch(),
-      holidaysQuery.refetch(),
-      policiesQuery.refetch(),
+      activeTab === 'balances' ? balancesQuery.refetch()
+        : activeTab === 'requests' ? requestsQuery.refetch()
+          : activeTab === 'holidays' ? holidaysQuery.refetch()
+            : policiesQuery.refetch(),
     ];
+    if (showApplyForm) {
+      refreshTasks.push(typesQuery.refetch());
+      if (activeTab !== 'balances') refreshTasks.push(balancesQuery.refetch());
+    }
     if (requestDetailVisible && selectedRequestId) {
       refreshTasks.push(
         queryClient.refetchQueries({ queryKey: ['mobileLeaveRequestDetail', selectedRequestId] })
@@ -236,6 +239,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     }
     await Promise.all(refreshTasks);
   }, [
+    activeTab,
     balancesQuery,
     holidaysQuery,
     policiesQuery,
@@ -243,6 +247,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     requestDetailVisible,
     requestsQuery,
     selectedRequestId,
+    showApplyForm,
     typesQuery,
   ]);
 
@@ -275,6 +280,13 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const selectedLeaveType = leaveTypes.find((item) => String(item.id ?? '') === form.leave_type_id);
   const selectedLeaveTypeLabel =
     readString(selectedLeaveType, ['name', 'display_name']) || 'Select leave type';
+  const visibleLeaveTypes = leaveTypes.filter((item) =>
+    `${readString(item, ['name', 'display_name'])} ${readString(item, ['code'])}`
+      .toLocaleLowerCase().includes(leaveTypeSearch.trim().toLocaleLowerCase()),
+  );
+  const attachmentRequired = selectedLeaveType?.requires_attachment === true || selectedLeaveType?.requires_attachment === 'true';
+  const attachmentThreshold = readDaysMetric(asRecord(selectedLeaveType), ['attachment_required_after_days']);
+  const attachmentGraceDays = readDaysMetric(asRecord(selectedLeaveType), ['attachment_grace_days']) ?? 3;
   const selectedLeaveBalance = findBalanceForType(balancesQuery.data || [], form.leave_type_id, selectedLeaveType);
   const availableLeaveDays = readAvailableLeaveDays(asRecord(selectedLeaveBalance));
   const requestedLeaveDays = form.duration_type === 'HALF_DAY'
@@ -350,24 +362,10 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       useNativeDriver: true,
     });
     indicatorAnimation.start();
-    if (hasAnimatedTabChange.current) {
-      const direction = activeTabIndex > previousTabIndex.current ? 1 : -1;
-      tabContentTranslateX.setValue(direction * tabPanelWidth.current);
-      Animated.spring(tabContentTranslateX, {
-        toValue: 0,
-        stiffness: 240,
-        damping: 26,
-        mass: 0.85,
-        useNativeDriver: true,
-      }).start();
-    } else {
-      hasAnimatedTabChange.current = true;
-    }
-    previousTabIndex.current = activeTabIndex;
     return () => {
       indicatorAnimation.stop();
     };
-  }, [activeTabIndex, tabContentTranslateX, tabIndicatorIndex]);
+  }, [activeTabIndex, tabIndicatorIndex]);
 
   const submitRequest = () => {
     if (!form.leave_type_id || !form.start_date || !form.end_date) {
@@ -378,11 +376,6 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       toast.error(requestValidationError);
       return;
     }
-    const selectedType = leaveTypes.find((item) => String(item.id ?? '') === form.leave_type_id);
-    if ((selectedType?.requires_attachment === true || selectedType?.requires_attachment === 'true') && selectedType?.allow_deferred_attachment !== true && selectedType?.allow_deferred_attachment !== 'true' && !leaveAttachment) {
-      toast.error('This leave type requires a supporting attachment before submission.');
-      return;
-    }
     submitMutation.mutate({ submit: true, attachment: leaveAttachment, payload: {
       leave_type_id: Number(form.leave_type_id),
       duration_type: form.duration_type,
@@ -390,7 +383,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       end_date: form.end_date,
       ...(form.duration_type === 'HALF_DAY' ? { half_day_session: form.half_day_session } : {}),
       ...(form.duration_type === 'SHORT_LEAVE' ? { start_time: form.start_time, end_time: form.end_time } : {}),
-      reason: form.reason || undefined,
+      reason: form.reason.trim(),
     } });
   };
 
@@ -410,7 +403,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       end_date: form.end_date,
       ...(form.duration_type === 'HALF_DAY' ? { half_day_session: form.half_day_session } : {}),
       ...(form.duration_type === 'SHORT_LEAVE' ? { start_time: form.start_time, end_time: form.end_time } : {}),
-      reason: form.reason || 'Draft',
+      reason: form.reason.trim(),
     } });
   };
 
@@ -425,8 +418,14 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
 
   const openDateField = (field: DateFieldKey) => {
     const seedValue = field === 'start_date' ? form.start_date : form.end_date;
+    const seedDate = parseIsoDate(seedValue) || new Date();
+    const currentYear = new Date().getFullYear();
+    const firstAllowedMonth = new Date(currentYear, 0, 1);
+    const visibleMonth = seedDate < firstAllowedMonth ? firstAllowedMonth : seedDate;
     setSelectingDateField(field);
-    setCalendarMonth(startOfMonth(parseIsoDate(seedValue) || new Date()));
+    setCalendarMonth(startOfMonth(visibleMonth));
+    setCalendarYearStart(Math.floor(visibleMonth.getFullYear() / 12) * 12);
+    setCalendarView('days');
   };
 
   const openRequestDetails = React.useCallback((request: MobileRecord | null, requestIdOverride?: string) => {
@@ -455,7 +454,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       <MobileTopBar auth={auth} title="Leave" variant="centered" />
       <ScrollView
         style={{ flex: 1, backgroundColor }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, (activeTab === 'requests' || activeTab === 'balances') && styles.contentWithFloatingAction]}
         refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} colors={[accent]} />}
       >
         <ScreenTransition style={styles.leaveScreenTransition}>
@@ -509,13 +508,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
             ) : null}
           </View>
 
-          <Animated.View
-            onLayout={(event) => { tabPanelWidth.current = event.nativeEvent.layout.width; }}
-            style={[
-              styles.leaveTabPanel,
-              { transform: [{ translateX: tabContentTranslateX }] },
-            ]}
-          >
+          <View style={styles.leaveTabPanel}>
             {activeQuery.isFetching && !activeHasItems ? (
               <View style={styles.loadingState}>
                 <LoadingIndicator type="dot-circle" size="md" />
@@ -568,8 +561,6 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   icon={<ClipboardTaskColor width={32} height={32} title="Leave requests" />}
                   title="No leave requests yet"
                   description="Your leave requests and their approval progress will appear here."
-                  actionLabel="Create a leave request"
-                  onAction={() => setShowApplyForm(true)}
                 />
               ) : null}
             </>
@@ -832,35 +823,29 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   {policyInfoOpen ? <View style={[styles.policyInfoPanel, { backgroundColor: isDark ? COLORS.surfaceDark : '#F4F8FB', borderColor: outlineColor }]}><FluentText style={{ color: mutedColor, fontSize: 12, lineHeight: 18 }}>Review the rules and allowances for each leave type.</FluentText></View> : null}
 
                   {policyRows.map((item, index) => {
-                    const name = readString(item, ['name', 'policy_name', 'leave_type_name']) || 'Leave policy';
-                    const description = readString(item, ['description', 'summary', 'details']);
-                    const rawStatus = readString(item, ['status', 'state']) || 'Active';
-                    const normalizedStatus = rawStatus.toLowerCase();
-                    const maxDays = readDaysMetric(item, ['max_days_per_year', 'maxDaysPerYear', 'annual_allowance', 'annualAllowance']);
-                    const carryForward = readBooleanMetric(item, ['is_carry_forward_allowed', 'isCarryForwardAllowed', 'carry_forward_allowed']);
-                    const carryDays = readDaysMetric(item, ['max_carry_forward_days', 'maxCarryForwardDays']);
-                    const isPaid = readBooleanMetric(item, ['is_paid', 'isPaid', 'paid']);
-                    const attachmentRequired = readBooleanMetric(item, ['requires_attachment', 'requiresAttachment']);
-                    const facts = [
-                      ...(isPaid !== null ? [{ label: 'PAY', value: isPaid ? 'Paid leave' : 'Unpaid leave' }] : []),
-                      ...(maxDays !== null ? [{ label: 'YEARLY LIMIT', value: maxDays > 0 ? `${formatBalanceDays(maxDays)} days` : 'No limit' }] : []),
-                      ...(carryForward !== null ? [{ label: 'CARRY FORWARD', value: carryForward ? `Allowed${carryDays && carryDays > 0 ? ` · up to ${formatBalanceDays(carryDays)} days` : ''}` : 'Not allowed' }] : []),
-                      ...(attachmentRequired !== null ? [{ label: 'DOCUMENTS', value: attachmentRequired ? 'Attachment required' : 'No attachment required' }] : []),
-                    ];
+                    const name = readString(item, ['leave_type_name']) || 'Leave type';
+                    const policy = asRecord(item.policy);
+                    const defaults = asRecord(item.leave_type_defaults);
+                    const facts = getApplicablePolicyFacts(item).slice(0, 4);
+                    const subtitle = policy
+                      ? [readString(policy, ['name']) || 'Applicable policy', policy.version_no == null ? '' : `Version ${policy.version_no}`].filter(Boolean).join(' · ')
+                      : defaults ? 'Basic leave type settings' : 'No effective policy assigned';
                     return (
-                      <Pressable key={readRecordId(item, ['id']) || `${name}-${index}`} accessibilityRole="button" accessibilityLabel={`View ${name} policy details`} onPress={() => setSelectedPolicy(item)} style={[styles.policyCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
+                      <Pressable key={readRecordId(item, ['leave_type_id']) || `${name}-${index}`} accessibilityRole="button" accessibilityLabel={`View ${name} policy details`} onPress={() => setSelectedPolicy(item)} style={[styles.policyCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
                         <View style={styles.policyCardHeader}>
-                          <View style={[styles.policyCardIcon, { backgroundColor: isDark ? '#202F3D' : '#F0F6FA' }]}>
+                          <View style={styles.policyCardIcon}>
                             <ShieldCheckmarkColor width={23} height={23} title={name} />
                           </View>
                           <View style={styles.policyCardTitleBlock}>
                             <FluentText numberOfLines={2} style={[styles.policyCardTitle, { color: textColor }]}>{name}</FluentText>
+                            <FluentText style={[styles.policyDescription, { color: mutedColor, marginTop: 3 }]}>{subtitle}</FluentText>
                           </View>
-                          <FluentText style={{ color: normalizedStatus.includes('active') || normalizedStatus.includes('published') ? '#16834A' : mutedColor, fontSize: 12, fontWeight: '600' }}>{rawStatus}</FluentText>
+                          <ChevronRight size={18} color={mutedColor} />
                         </View>
-                        {description ? (
-                          <FluentText style={[styles.policyDescription, { color: mutedColor }]}>{description}</FluentText>
+                        {policy?.description ? (
+                          <FluentText style={[styles.policyDescription, { color: mutedColor }]}>{String(policy.description)}</FluentText>
                         ) : null}
+                        {!policy ? <FluentText style={[styles.policyDescription, { color: mutedColor }]}>No currently effective leave policy is assigned. Basic leave type settings are shown where available.</FluentText> : null}
                         {facts.length ? (
                           <View style={[styles.policyFacts, { borderTopColor: outlineColor }]}>
                             {facts.map((fact) => (
@@ -875,7 +860,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                     );
                   })}
                 </>
-              ) : !policiesQuery.isFetching ? (
+              ) : !policiesQuery.isFetching && !policiesQuery.isError ? (
                 <LeaveEmptyState
                   isDark={isDark}
                   textColor={textColor}
@@ -883,14 +868,29 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   subtleBlock={subtleBlock}
                   icon={<ShieldCheckmarkColor width={32} height={32} title="Leave policies" />}
                   title="No leave policies available"
-                  description="Your organization’s leave rules and guidance will appear here."
+                  description="Your applicable policies will appear here when leave types and balances are available."
                 />
               ) : null}
+              {policiesQuery.isError ? <FluentText style={[styles.emptyText, { color: COLORS.error }]}>Unable to load your leave policies. Pull down to retry.</FluentText> : null}
             </>
           ) : null}
-          </Animated.View>
+          </View>
         </ScreenTransition>
       </ScrollView>
+
+      {(activeTab === 'requests' || activeTab === 'balances') && !showApplyForm ? (
+        <View style={styles.leaveApplyFabPosition}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Apply for leave"
+            onPress={() => setShowApplyForm(true)}
+            style={({ pressed }) => [styles.leaveApplyFab, { backgroundColor: accent, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Plus size={20} color={accentForeground} />
+            <FluentText style={[styles.leaveApplyFabLabel, { color: accentForeground }]}>Apply for leave</FluentText>
+          </Pressable>
+        </View>
+      ) : null}
 
       <Modal visible={showApplyForm} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setShowApplyForm(false)}>
         <View style={[styles.modalOverlay, { backgroundColor: overlayColor }]}>
@@ -903,11 +903,12 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
           >
             <View style={styles.modalHeader}>
               <FluentText style={[styles.sectionTitle, { color: textColor }]}>New leave request</FluentText>
-              <TouchableScale onPress={() => setShowApplyForm(false)} style={[styles.closeButton, { backgroundColor: subtleBlock }]} pressedScale={0.95}>
+              <FluentButtonV1 appearance="subtle" accessibilityLabel="Close new leave request" onClick={() => setShowApplyForm(false)} style={styles.closeButton}>
                 <X size={16} color={textColor} />
-              </TouchableScale>
+              </FluentButtonV1>
             </View>
 
+            <ScrollView style={styles.requestFormScroll} contentContainerStyle={styles.requestFormBody} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
             <Text style={[styles.fieldLabel, { color: mutedColor }]}>Leave type</Text>
             <FluentButtonV1
               appearance="outline"
@@ -934,35 +935,45 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   { backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surface, borderColor: outlineColor },
                 ]}
               >
+                <FluentInput
+                  placeholder="Search leave types"
+                  accessibilityLabel="Search leave types"
+                  value={leaveTypeSearch}
+                  onChangeText={setLeaveTypeSearch}
+                  style={styles.leaveTypeSearch}
+                />
                 <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.fluentDropdownOptionsScroll}>
-                  {leaveTypes.map((item) => {
+                  {visibleLeaveTypes.map((item) => {
                     const id = String(item.id ?? '');
                     const balanceDays = availableDaysForType(id, item);
                     const label = readString(item, ['name', 'display_name']) || `Type ${id}`;
                     const balanceLabel = balanceDays === null
-                      ? 'Available balance not found'
-                      : `Available: ${balanceDays.toFixed(2)} day(s)`;
+                      ? 'Balance unavailable'
+                      : `${formatBalanceDays(balanceDays)} days available`;
                     const selected = form.leave_type_id === id;
-                    const RadioIcon = selected ? RadioButtonFilled : RadioButtonRegular;
                     return (
                       <Pressable
                         key={id}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: selected }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${label}, ${balanceLabel}`}
+                        accessibilityState={{ selected }}
                         onPress={() => {
                           setForm((current) => ({ ...current, leave_type_id: id }));
                           setLeaveTypeMenuOpen(false);
+                          setLeaveTypeSearch('');
                         }}
-                        style={({ pressed }) => [styles.fluentDropdownOption, { backgroundColor: pressed ? subtleBlock : 'transparent' }]}
+                        style={({ pressed }) => [styles.fluentDropdownOption, { backgroundColor: selected || pressed ? subtleBlock : 'transparent', borderBottomColor: outlineColor }]}
                       >
-                        <RadioIcon primaryFill={selected ? accent : mutedColor} width={20} height={20} />
                         <View style={styles.fluentDropdownOptionCopy}>
-                          <FluentText style={{ color: textColor }}>{label}</FluentText>
+                          <FluentText numberOfLines={2} style={[styles.fluentDropdownOptionTitle, { color: textColor }]}>{label}</FluentText>
                           <FluentText style={[styles.fluentDropdownBalance, { color: mutedColor }]}>{balanceLabel}</FluentText>
                         </View>
+                        {selected ? <Checkmark20Regular color={accent} width={20} height={20} /> : null}
                       </Pressable>
                     );
                   })}
+                  {visibleLeaveTypes.length === 0 ? <FluentText style={[styles.emptyTypeSearch, { color: mutedColor }]}>{typesQuery.isLoading ? 'Loading leave types…' : typesQuery.isError ? 'Unable to load leave types.' : 'No matching leave types'}</FluentText> : null}
+                  {typesQuery.isError ? <FluentButtonV1 appearance="subtle" onClick={() => void typesQuery.refetch()}>Try again</FluentButtonV1> : null}
                 </ScrollView>
               </View>
             ) : null}
@@ -984,17 +995,17 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
             <Text style={[styles.inputLabel, { color: textColor }]}>Duration</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {(['FULL_DAY', 'HALF_DAY', 'SHORT_LEAVE'] as const).map((duration) => (
-                <Pressable key={duration} onPress={() => setForm((current) => ({ ...current, duration_type: duration }))} style={{ flex: 1, padding: 9, borderRadius: 10, borderWidth: 1, borderColor: form.duration_type === duration ? accent : outlineColor, backgroundColor: form.duration_type === duration ? `${accent}18` : 'transparent' }}>
-                  <Text style={{ color: form.duration_type === duration ? accent : mutedColor, fontSize: 11, textAlign: 'center', fontWeight: '600' }}>{duration === 'FULL_DAY' ? 'Full day' : duration === 'HALF_DAY' ? 'Half day' : 'Short leave'}</Text>
-                </Pressable>
+                <FluentButton key={duration} appearance={form.duration_type === duration ? 'primary' : 'outline'} onPress={() => setForm((current) => ({ ...current, duration_type: duration }))} style={styles.durationButton}>
+                  {duration === 'FULL_DAY' ? 'Full day' : duration === 'HALF_DAY' ? 'Half day' : 'Short leave'}
+                </FluentButton>
               ))}
             </View>
             {form.duration_type === 'HALF_DAY' ? (
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {(['FIRST_HALF', 'SECOND_HALF'] as const).map((session) => (
-                  <Pressable key={session} onPress={() => setForm((current) => ({ ...current, half_day_session: session }))} style={{ flex: 1, padding: 9, borderRadius: 10, borderWidth: 1, borderColor: form.half_day_session === session ? accent : outlineColor }}>
-                    <Text style={{ color: form.half_day_session === session ? accent : mutedColor, textAlign: 'center' }}>{session === 'FIRST_HALF' ? 'First half' : 'Second half'}</Text>
-                  </Pressable>
+                  <FluentButton key={session} appearance={form.half_day_session === session ? 'primary' : 'outline'} onPress={() => setForm((current) => ({ ...current, half_day_session: session }))} style={styles.durationButton}>
+                    {session === 'FIRST_HALF' ? 'First half' : 'Second half'}
+                  </FluentButton>
                 ))}
               </View>
             ) : null}
@@ -1013,8 +1024,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {(['start_time', 'end_time'] as const).map((field) => (
                   <View key={field} style={{ flex: 1, gap: 5 }}>
-                    <Text style={[styles.inputLabel, { color: textColor }]}>{field === 'start_time' ? 'Start time' : 'End time'}</Text>
-                    <TextInput value={form[field]} onChangeText={(value) => setForm((current) => ({ ...current, [field]: value }))} placeholder="HH:MM" placeholderTextColor={mutedColor} keyboardType="numbers-and-punctuation" style={{ borderWidth: 1, borderColor: outlineColor, borderRadius: 10, color: textColor, backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surface, padding: 11 }} />
+                    <FluentInput inputRef={field === 'end_time' ? endTimeRef : undefined} label={field === 'start_time' ? 'Start time' : 'End time'} value={form[field]} onChangeText={(value) => setForm((current) => ({ ...current, [field]: value }))} placeholder="HH:MM" keyboardType="numbers-and-punctuation" returnKeyType={field === 'start_time' ? 'next' : 'done'} onSubmitEditing={field === 'start_time' ? () => endTimeRef.current?.focus() : undefined} blurOnSubmit={field !== 'start_time'} />
                   </View>
                 ))}
               </View>
@@ -1043,7 +1053,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
 
             <FluentInput
               label="Reason"
-              hint="Optional supporting note"
+              hint="Optional. Add a note if it helps explain your request."
               placeholder="Enter details about your leave request"
               value={form.reason}
               onChangeText={(value) => setForm((current) => ({ ...current, reason: value }))}
@@ -1054,11 +1064,17 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
             />
 
             <View style={{ gap: 6 }}>
-              <Text style={[styles.inputLabel, { color: textColor }]}>Supporting attachment{(selectedLeaveType?.requires_attachment === true || selectedLeaveType?.requires_attachment === 'true') ? ((selectedLeaveType?.allow_deferred_attachment === true || selectedLeaveType?.allow_deferred_attachment === 'true') ? ` (due ${selectedLeaveType?.attachment_grace_days ?? 3} days after submission)` : ' (required before submission)') : ' (optional)'}</Text>
+              <FluentText style={[styles.inputLabel, { color: textColor }]}>Supporting document (optional now)</FluentText>
+              <FluentText style={[styles.attachmentHelp, { color: mutedColor }]}>
+                {attachmentRequired
+                  ? `You can attach a PDF or image now or after submitting. This leave type requires evidence${attachmentThreshold !== null ? ` for requests longer than ${attachmentThreshold} day(s)` : ''}; upload it within ${attachmentGraceDays} day(s) after your leave ends.`
+                  : 'Attach a PDF or image now, or add it from the request later if needed.'}
+              </FluentText>
               <FluentButtonV1 appearance="outline" onClick={() => void pickLeaveAttachment()}>
                 <FluentText>{leaveAttachment?.name ?? 'Choose PDF or image'}</FluentText>
               </FluentButtonV1>
             </View>
+            </ScrollView>
 
             <View style={styles.formActions}>
               <FluentButton appearance="outline" onPress={() => setShowApplyForm(false)} style={styles.flexButton}>
@@ -1085,59 +1101,17 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
         </View>
       </Modal>
 
-      <Modal visible={Boolean(selectingDateField)} transparent animationType="fade" onRequestClose={() => setSelectingDateField(null)}>
-        <View style={[styles.pickerOverlay, { backgroundColor: overlayColor }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectingDateField(null)} />
-          <View style={[styles.fluentCalendarSurface, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
-            <View style={styles.calendarHeader}>
-              <FluentButtonV1 appearance="subtle" accessibilityLabel="Previous month" onClick={() => setCalendarMonth((current) => shiftMonth(current, -1))} style={styles.calendarNav}>
-                <ChevronLeft size={18} color={textColor} />
-              </FluentButtonV1>
-              <FluentText style={[styles.calendarTitle, { color: textColor }]}>
-                {calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-              </FluentText>
-              <FluentButtonV1 appearance="subtle" accessibilityLabel="Next month" onClick={() => setCalendarMonth((current) => shiftMonth(current, 1))} style={styles.calendarNav}>
-                <ChevronRight size={18} color={textColor} />
-              </FluentButtonV1>
-            </View>
-
-            <View style={styles.weekRow}>
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-                <FluentText key={`${day}-${index}`} style={[styles.weekLabel, { color: mutedColor }]}>{day}</FluentText>
-              ))}
-            </View>
-
-            <View style={styles.calendarGrid}>
-              {buildCalendarDays(calendarMonth).map((day) => {
-                const iso = toIsoDate(day.date);
-                const selected = selectingDateField ? form[selectingDateField] === iso : false;
-                return (
-                  <View key={iso} style={styles.calendarDaySlot}>
-                    <FluentButtonV1
-                      appearance={selected ? 'primary' : 'subtle'}
-                      accessibilityLabel={day.date.toLocaleDateString()}
-                      accessibilityState={{ selected }}
-                      disabled={!day.inMonth}
-                      onClick={() => {
-                        if (!selectingDateField) return;
-                        setForm((current) => ({ ...current, [selectingDateField]: iso }));
-                        setSelectingDateField(null);
-                      }}
-                      style={[styles.dayCell, !day.inMonth ? styles.dayCellMuted : null, selected ? { backgroundColor: accent } : null]}
-                    >
-                      <FluentText
-                        style={{ color: selected ? '#FFFFFF' : day.inMonth ? textColor : mutedColor }}
-                      >
-                        {String(day.date.getDate())}
-                      </FluentText>
-                    </FluentButtonV1>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {selectingDateField ? <AttendanceDatePicker
+        key={`${selectingDateField}-${form[selectingDateField]}`}
+        value={form[selectingDateField] || toIsoDate(new Date())}
+        today={toIsoDate(new Date())}
+        minDate={`${new Date().getFullYear()}-01-01`}
+        onClose={() => setSelectingDateField(null)}
+        onSelect={(value) => {
+          setForm((current) => ({ ...current, [selectingDateField]: value }));
+          setSelectingDateField(null);
+        }}
+      /> : null}
 
       {selectedHoliday ? (() => {
         const holidayName = readString(selectedHoliday, ['name', 'holiday_name']) || 'Holiday';
@@ -1219,21 +1193,12 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       })() : null}
 
       {selectedPolicy ? (() => {
-        const name = readString(selectedPolicy, ['name', 'policy_name', 'leave_type_name']) || 'Leave policy';
-        const description = readString(selectedPolicy, ['description', 'summary', 'details']);
-        const rawStatus = readString(selectedPolicy, ['status', 'state']) || 'Active';
-        const normalizedStatus = rawStatus.toLowerCase();
-        const maxDays = readDaysMetric(selectedPolicy, ['max_days_per_year', 'maxDaysPerYear', 'annual_allowance', 'annualAllowance']);
-        const carryForward = readBooleanMetric(selectedPolicy, ['is_carry_forward_allowed', 'isCarryForwardAllowed', 'carry_forward_allowed']);
-        const carryDays = readDaysMetric(selectedPolicy, ['max_carry_forward_days', 'maxCarryForwardDays']);
-        const isPaid = readBooleanMetric(selectedPolicy, ['is_paid', 'isPaid', 'paid']);
-        const attachmentRequired = readBooleanMetric(selectedPolicy, ['requires_attachment', 'requiresAttachment']);
-        const facts = [
-          ...(isPaid !== null ? [{ label: 'PAY', value: isPaid ? 'Paid leave' : 'Unpaid leave' }] : []),
-          ...(maxDays !== null ? [{ label: 'YEARLY LIMIT', value: maxDays > 0 ? `${formatBalanceDays(maxDays)} days` : 'No limit' }] : []),
-          ...(carryForward !== null ? [{ label: 'CARRY FORWARD', value: carryForward ? `Allowed${carryDays && carryDays > 0 ? ` · up to ${formatBalanceDays(carryDays)} days` : ''}` : 'Not allowed' }] : []),
-          ...(attachmentRequired !== null ? [{ label: 'DOCUMENTS', value: attachmentRequired ? 'Attachment required' : 'No attachment required' }] : []),
-        ];
+        const name = readString(selectedPolicy, ['leave_type_name']) || 'Leave type';
+        const policy = asRecord(selectedPolicy.policy);
+        const facts = getApplicablePolicyFacts(selectedPolicy);
+        const policyName = readString(policy, ['name']) || 'Applicable policy';
+        const effectiveFrom = readString(policy, ['effective_from']);
+        const effectiveTo = readString(policy, ['effective_to']);
         return (
           <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedPolicy(null)}>
             <View style={[styles.holidaySheetOverlay, { backgroundColor: overlayColor }]}>
@@ -1252,8 +1217,9 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                     </FluentButtonV1>
                   </View>
                   <View style={[styles.policyDetailStatus, { backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surfaceVariant }]}>
-                    <FluentText style={[styles.holidaySheetDetailLabel, { color: mutedColor }]}>STATUS</FluentText>
-                    <FluentText style={{ color: normalizedStatus.includes('active') || normalizedStatus.includes('published') ? '#16834A' : mutedColor, fontSize: 13, fontWeight: '700', marginTop: 4 }}>{rawStatus}</FluentText>
+                    <FluentText style={[styles.holidaySheetDetailLabel, { color: mutedColor }]}>{policy ? 'APPLICABLE POLICY' : 'POLICY ASSIGNMENT'}</FluentText>
+                    <FluentText style={{ color: textColor, fontSize: 13, fontWeight: '700', marginTop: 4 }}>{policy ? [policyName, policy.version_no == null ? '' : `Version ${policy.version_no}`].filter(Boolean).join(' · ') : 'No currently effective policy assigned'}</FluentText>
+                    {policy && (effectiveFrom || effectiveTo) ? <FluentText style={{ color: mutedColor, fontSize: 11, marginTop: 5 }}>{[effectiveFrom ? `From ${effectiveFrom.slice(0, 10)}` : '', effectiveTo ? `Until ${effectiveTo.slice(0, 10)}` : ''].filter(Boolean).join(' · ')}</FluentText> : null}
                   </View>
                   {facts.length ? (
                     <View style={[styles.policyDetailFacts, { borderBottomColor: outlineColor }]}>
@@ -1262,7 +1228,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   ) : null}
                   <View style={[styles.holidaySheetSummary, { borderTopColor: outlineColor }]}>
                     <FluentText style={[styles.holidaySheetDetailLabel, { color: mutedColor }]}>POLICY DETAILS</FluentText>
-                    <FluentText style={[styles.holidaySheetSummaryText, { color: textColor }]}>{description || 'No additional policy details were provided.'}</FluentText>
+                    <FluentText style={[styles.holidaySheetSummaryText, { color: textColor }]}>{policy ? readString(policy, ['description']) || 'No additional policy details were provided.' : 'This balance uses the leave type’s basic settings. Contact HR for rules not shown here.'}</FluentText>
                   </View>
                 </ScrollView>
               </View>
@@ -1373,9 +1339,9 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                     </Text>
                   ) : null}
                   {!['cancelled', 'rejected'].includes(selectedRequestStatus) ? (
-                    <Pressable accessibilityRole="button" disabled={evidenceUploadMutation.isPending} onPress={() => evidenceUploadMutation.mutate(selectedRequestId)}>
-                      <Text style={{ color: accentColor, paddingVertical: 12 }}>{evidenceUploadMutation.isPending ? 'Uploading…' : 'Upload supporting document'}</Text>
-                    </Pressable>
+                    <FluentButtonV1 appearance="outline" disabled={evidenceUploadMutation.isPending} onClick={() => evidenceUploadMutation.mutate(selectedRequestId)}>
+                      <FluentText>{evidenceUploadMutation.isPending ? 'Uploading…' : 'Upload supporting document'}</FluentText>
+                    </FluentButtonV1>
                   ) : null}
                   <Text style={[styles.detailSectionTitle, { color: textColor }]}>Reason</Text>
                   <Text style={[styles.detailBodyText, { color: mutedColor }]}>{selectedRequestReason}</Text>
@@ -1479,15 +1445,7 @@ function SectionHeader({
   );
 }
 
-function DateFieldButton({
-  value,
-  placeholder,
-  onPress,
-  textColor,
-  mutedColor,
-  isDark,
-  outlineColor,
-}: {
+function DateFieldButton({ value, placeholder, onPress }: {
   value: string;
   placeholder: string;
   onPress: () => void;
@@ -1496,30 +1454,7 @@ function DateFieldButton({
   isDark: boolean;
   outlineColor: string;
 }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={value || placeholder}
-    >
-      <FluentInput
-        value={value}
-        placeholder={placeholder}
-        editable={false}
-        showSoftInputOnFocus={false}
-        pointerEvents="none"
-        trailing={<CalendarMonthRegular primaryFill={mutedColor} width={20} height={20} />}
-        style={[
-          styles.fluentDateInput,
-          {
-            backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surface,
-            color: value ? textColor : mutedColor,
-            borderColor: outlineColor,
-          },
-        ]}
-      />
-    </Pressable>
-  );
+  return <FluentDateTrigger value={value} placeholder={placeholder === 'YYYY-MM-DD' ? 'Select a date...' : placeholder} onPress={onPress} />;
 }
 
 function DetailCard({
@@ -1665,6 +1600,45 @@ function readBooleanMetric(row: MobileRecord, keys: string[]) {
   return null;
 }
 
+function getApplicablePolicyFacts(row: MobileRecord) {
+  const policy = asRecord(row.policy);
+  const defaults = asRecord(row.leave_type_defaults);
+  const facts: { label: string; value: string }[] = [];
+  const addDays = (label: string, value: number | null) => {
+    if (value !== null) facts.push({ label, value: `${formatBalanceDays(value)} days` });
+  };
+  const addBoolean = (label: string, value: boolean | null) => {
+    if (value !== null) facts.push({ label, value: value ? 'Allowed' : 'Not allowed' });
+  };
+  if (policy) {
+    addDays('ANNUAL QUOTA', readDaysMetric(policy, ['annual_quota_days']));
+    const earning = [readString(policy, ['accrual_method']), readString(policy, ['accrual_timing'])].filter(Boolean).map((part) => part.replaceAll('_', ' '));
+    if (earning.length) facts.push({ label: 'EARNED', value: earning.join(' · ') });
+    const starts = readString(policy, ['accrual_start_basis']);
+    if (starts) facts.push({ label: 'EARNING STARTS', value: starts.replaceAll('_', ' ') });
+    const maxRequest = readDaysMetric(policy, ['max_per_request_days']);
+    facts.push({ label: 'MAXIMUM PER REQUEST', value: maxRequest === null ? 'No additional policy limit' : `${formatBalanceDays(maxRequest)} days` });
+    const approval = readBooleanMetric(policy, ['requires_approval']);
+    if (approval !== null) facts.push({ label: 'APPROVAL', value: approval ? 'Required' : 'Not required' });
+    addDays('MINIMUM NOTICE', readDaysMetric(policy, ['minimum_notice_days']));
+    addDays('BACKDATING LIMIT', readDaysMetric(policy, ['maximum_backdate_days']));
+    addBoolean('DURING PROBATION', readBooleanMetric(policy, ['allow_during_probation']));
+    addBoolean('HALF DAY', readBooleanMetric(policy, ['allow_half_day']));
+    addBoolean('NEGATIVE BALANCE', readBooleanMetric(policy, ['allow_negative_balance']));
+    const carry = readBooleanMetric(policy, ['carry_forward_enabled']);
+    const carryMax = readDaysMetric(policy, ['carry_forward_max_days']);
+    if (carry !== null) facts.push({ label: 'CARRY FORWARD', value: carry ? carryMax === null ? 'Allowed' : `Up to ${formatBalanceDays(carryMax)} days` : 'Not allowed' });
+    addBoolean('ENCASHMENT', readBooleanMetric(policy, ['encashment_enabled']));
+  } else if (defaults) {
+    addDays('BASIC ANNUAL QUOTA', readDaysMetric(defaults, ['annual_quota_days']));
+    const carry = readBooleanMetric(defaults, ['carry_forward_enabled']);
+    const carryMax = readDaysMetric(defaults, ['carry_forward_max_days']);
+    if (carry !== null) facts.push({ label: 'CARRY FORWARD', value: carry ? carryMax === null ? 'Allowed' : `Up to ${formatBalanceDays(carryMax)} days` : 'Not allowed' });
+    facts.push({ label: 'ENCASHMENT', value: 'Not enabled without an applicable policy' });
+  }
+  return facts;
+}
+
 function formatBalanceDays(value: number) {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 }
@@ -1743,6 +1717,11 @@ function toIsoDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+function formatCalendarDate(value: string) {
+  const date = parseIsoDate(value);
+  return date ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : value;
+}
+
 function startOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -1759,8 +1738,10 @@ function buildCalendarDays(month: Date) {
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
   const offset = firstDay.getDay();
   const start = new Date(month.getFullYear(), month.getMonth(), 1 - offset);
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const visibleDays = Math.ceil((offset + daysInMonth) / 7) * 7;
 
-  return Array.from({ length: 42 }).map((_, index) => {
+  return Array.from({ length: visibleDays }).map((_, index) => {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
     return {
@@ -1830,6 +1811,9 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     gap: 8,
   },
+  contentWithFloatingAction: {
+    paddingBottom: 104,
+  },
   leaveScreenTransition: {
     flex: 1,
   },
@@ -1842,6 +1826,25 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     marginTop: 2,
     marginBottom: 8,
+  },
+  leaveApplyFabPosition: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    elevation: 5,
+  },
+  leaveApplyFab: {
+    minHeight: 48,
+    paddingHorizontal: 18,
+    borderRadius: 24,
+    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leaveApplyFabLabel: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   leaveTab: {
     flex: 1,
@@ -2020,6 +2023,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
+  requestFormScroll: {
+    flexShrink: 1,
+  },
+  requestFormBody: {
+    paddingBottom: 8,
+  },
   closeButton: {
     width: 34,
     height: 34,
@@ -2052,34 +2061,49 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   fluentDropdownOptions: {
-    position: 'absolute',
-    top: 132,
-    left: 20,
-    right: 20,
     maxHeight: 240,
     borderWidth: 1,
     borderRadius: 4,
     overflow: 'hidden',
-    zIndex: 100,
-    elevation: 100,
+    marginTop: 4,
+  },
+  leaveTypeSearch: {
+    minHeight: 40,
   },
   fluentDropdownOptionsScroll: {
     maxHeight: 238,
   },
   fluentDropdownOption: {
-    minHeight: 58,
+    minHeight: 60,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  emptyTypeSearch: {
+    padding: 12,
   },
   fluentDropdownOptionCopy: {
     flex: 1,
     gap: 2,
   },
+  fluentDropdownOptionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
   fluentDropdownBalance: {
     fontSize: 12,
+  },
+  durationButton: {
+    flex: 1,
+    minWidth: 0,
+  },
+  attachmentHelp: {
+    fontSize: 12,
+    lineHeight: 18,
   },
   fluentDateInput: {
     minHeight: 48,
@@ -2111,7 +2135,7 @@ const styles = StyleSheet.create({
   },
   fluentCalendarSurface: {
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 352,
     alignSelf: 'center',
     borderRadius: 8,
     borderWidth: 1,
@@ -2122,11 +2146,28 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  calendarDialogHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  calendarHeadingCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  calendarDialogTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  calendarContext: {
+    fontSize: 11,
+  },
   calendarHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 10,
   },
   calendarNav: {
     width: 36,
@@ -2134,19 +2175,35 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: 0,
   },
+  calendarNavWrap: {
+    width: 36,
+    flexShrink: 0,
+  },
   calendarTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  calendarMonthTrigger: {
+    minHeight: 36,
+    justifyContent: 'center',
+    gap: 5,
+  },
+  calendarMonthTriggerWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weekRow: {
     flexDirection: 'row',
-    marginBottom: 8,
+    marginBottom: 5,
   },
   weekLabel: {
     width: '14.2857%',
     textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '600',
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -2169,12 +2226,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
   },
-  dayCellMuted: {
-    opacity: 0.45,
-  },
   dayLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
+  },
+  calendarMonthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 8,
+  },
+  calendarMonthCellWrap: {
+    width: '31%',
+  },
+  calendarMonthCell: {
+    minHeight: 42,
+  },
+  calendarChoiceText: {
+    fontSize: 14,
+  },
+  calendarChoiceSelected: {
+    fontWeight: '700',
+  },
+  calendarFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 10,
+    paddingTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
   },
   workflowHeader: {
     flexDirection: 'row',

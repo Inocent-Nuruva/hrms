@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { Button, Spinner, Tab, TabList } from "@fluentui/react-components";
 import { readKpiToken } from "@/lib/kpi-session";
 import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
@@ -14,6 +15,7 @@ import type { ScorecardCollectionView } from "@/components/dashboard/kpi/scoreca
 import styles from "@/components/dashboard/kpi/scorecard-collection.module.css";
 
 export default function MyScorecardsPage() {
+  const router = useRouter();
   const [rows, setRows] = React.useState<Scorecard[]>([]);
   const [view, setView] = React.useState<ScorecardCollectionView>("grid");
   const [loading, setLoading] = React.useState(true);
@@ -58,7 +60,7 @@ export default function MyScorecardsPage() {
   return <SelfServicePage icon={ClipboardTask20Regular} title="My Scorecards" description="Your published KPI scorecards, current and past." facts={rows.length ? stats : undefined}><div className={`flex min-w-0 flex-col gap-6 ${styles.page}`}>
     {loading && <Spinner size="small" label="Loading your scorecards" />}
     {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
-    {!loading && !error && rows.length === 0 && <div className="flex flex-col items-start gap-3 py-8"><IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" /><h2 className="text-lg font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button as="a" href="/dashboard/me/kpi" appearance="secondary">View My KPIs</Button></div>}
+    {!loading && !error && rows.length === 0 && <div className="flex flex-col items-start gap-3 py-8"><IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" /><h2 className="text-lg font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button appearance="secondary" onClick={() => router.push("/dashboard/me/kpi")}>View My KPIs</Button></div>}
     {!loading && !error && rows.length > 0 && <>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <h2 className={`font-semibold ${styles.sectionHeading}`}>{currentScorecards.length > 0 ? (hasActivePeriod ? "Current scorecards" : "Latest scorecards") : "My scorecards"} <span className="font-normal text-muted-foreground">({currentScorecards.length || rows.length})</span></h2>

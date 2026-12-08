@@ -4,18 +4,19 @@ import {
   StyleSheet,
   Pressable,
   Modal,
+  ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { TouchableScale } from '../components/ui/touchable-scale';
 import { useRouter } from 'expo-router';
 
-import { FluentButton as Button } from '../components/ui/fluent-button';
 import { FluentInput as Input } from '../components/ui/fluent-input';
 import { FluentAlertDialog } from '../components/ui/fluent-alert-dialog';
 import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { FluentText as Text } from '../components/ui/fluent-text';
 import { getRememberedEmails, rememberSuccessfulEmail } from '../lib/remembered-emails';
-import { COLORS } from '../lib/config';
+import { useAppAccent } from '../hooks/useAppAccent';
 import { AuthScaffold, authFieldStyle, useAuthColors } from '../components/auth/auth-scaffold';
 
 interface LoginScreenProps {
@@ -25,6 +26,8 @@ interface LoginScreenProps {
 export function LoginScreen({ auth }: LoginScreenProps) {
   const router = useRouter();
   const colors = useAuthColors();
+  const accent = useAppAccent();
+  const passwordRef = React.useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
@@ -64,7 +67,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
     try {
       const result = await auth.login(email.trim(), password);
       if (!result.requiresOtp) {
-        await saveCurrentEmail();
+        void saveCurrentEmail();
       }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Login failed. Please try again.';
@@ -91,7 +94,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
     }
     try {
       await auth.verifyOtp(otp.trim());
-      await saveCurrentEmail();
+      void saveCurrentEmail();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Invalid code. Please try again.';
       setAuthAlert({
@@ -105,30 +108,54 @@ export function LoginScreen({ auth }: LoginScreenProps) {
   };
 
   return (
-    <AuthScaffold>
-      <Text style={[styles.headline, { color: colors.text }]}>
-        {showOtp ? 'Enter your code' : 'Welcome back'}
-      </Text>
-      {showOtp ? (
-        <Text style={[styles.supportingCopy, { color: colors.muted }]}>
-          Enter the verification code sent to your account.
-        </Text>
-      ) : null}
+    <AuthScaffold variant="login">
+      <View style={styles.loginMark}><FluentSystemIcon name="account-key" size={46} /></View>
+      <Text style={[styles.loginHeadline, { color: colors.text }]}>{showOtp ? 'Verify your\nAccount' : 'HRMS'}</Text>
+      {showOtp ? <Text style={[styles.loginHint, { color: colors.muted }]}>Enter the code from your authenticator</Text> : null}
 
       <View style={styles.authForm}>
         {!showOtp ? (
           <>
-            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Email</Text>
-            <Input
+            <View style={[styles.credentialPanel, { backgroundColor: colors.sheet }]}>
+              <View style={styles.credentialRow}>
+                <FluentSystemIcon name="mail" size={19} color={colors.link} />
+                <Input
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
               accessibilityLabel="Email"
               autoComplete="email"
               keyboardType="email-address"
-              placeholder="name@alliance.co.tz"
-              style={fieldStyle}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              placeholder="Email address"
+              style={styles.credentialInput}
+              chrome="none"
             />
+              </View>
+              <View style={[styles.credentialRow, styles.passwordRow, { borderTopColor: colors.line }]}>
+                <FluentSystemIcon name="account-key" size={19} color={colors.link} />
+                <Input
+                  inputRef={passwordRef}
+                  value={password}
+                  onChangeText={setPassword}
+                  accessibilityLabel="Password"
+                  secureTextEntry={!showPassword}
+                  autoComplete="password"
+                  returnKeyType="done"
+                  onSubmitEditing={() => { if (!auth.isSubmitting) void handleLogin(); }}
+                  placeholder="Password"
+                  style={styles.credentialInput}
+                  chrome="none"
+                  trailing={(
+                    <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((current) => !current)} style={styles.eyeButton}>
+                      <FluentSystemIcon name={showPassword ? 'eye-off' : 'eye'} size={18} color={colors.muted} />
+                    </Pressable>
+                  )}
+                />
+              </View>
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Select stored emails"
@@ -138,9 +165,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
               <Text style={[styles.storedEmailTriggerText, { color: colors.muted }]}>Saved emails</Text>
               <FluentSystemIcon name="chevron-down" size={14} color={colors.muted} />
             </Pressable>
-            <View style={styles.labelRow}>
-              <Text style={[styles.fieldLabel, styles.labelRowLabel, { color: colors.muted }]}>Password</Text>
-              <Pressable
+            <View style={styles.forgotRow}><Pressable
                 accessibilityRole="link"
                 onPress={() => {
                   router.push({
@@ -150,28 +175,9 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                 }}
                 hitSlop={8}
               >
-                <Text style={[styles.forgotLinkText, { color: colors.text }]}>Forgot password?</Text>
+                <Text style={[styles.forgotLinkText, { color: colors.text }]}>Forgot your password?</Text>
               </Pressable>
             </View>
-            <Input
-              value={password}
-              onChangeText={setPassword}
-              accessibilityLabel="Password"
-              secureTextEntry={!showPassword}
-              autoComplete="password"
-              placeholder="Enter your password"
-              style={fieldStyle}
-              trailing={(
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                  onPress={() => setShowPassword((current) => !current)}
-                  style={styles.eyeButton}
-                >
-                  <FluentSystemIcon name={showPassword ? 'eye-off' : 'eye'} size={18} color={colors.muted} />
-                </Pressable>
-              )}
-            />
           </>
         ) : (
           <>
@@ -188,35 +194,33 @@ export function LoginScreen({ auth }: LoginScreenProps) {
           </>
         )}
 
-        <Button
-          onPress={showOtp ? handleVerify : handleLogin}
-          loading={auth.isSubmitting}
-          disabled={auth.isSubmitting}
-          size="large"
-          block
-          style={styles.submitButton}
-        >
-          {showOtp ? 'Verify and continue' : 'Sign in'}
-        </Button>
-
-        {!showOtp && showBiometricLogin ? (
-          <TouchableScale
-            accessibilityLabel={`Sign in with ${auth.biometricTypeLabel || 'biometrics'}`}
-            onPress={() => {
-              if (auth.isSubmitting) return;
-              void auth.authenticateWithBiometricLogin();
-            }}
-            style={[
-              styles.biometricRow,
-              { borderColor: colors.line, backgroundColor: colors.sheet, opacity: auth.isSubmitting ? 0.6 : 1 },
-            ]}
-          >
-            <FluentSystemIcon name="fingerprint" size={22} color={COLORS.primary} />
-            <Text style={[styles.biometricText, { color: colors.text }]}>
-              {`Use ${auth.biometricTypeLabel || 'biometrics'}`}
-            </Text>
-          </TouchableScale>
-        ) : null}
+        <View style={styles.signInActions}>
+          <View style={styles.signInButtonSpace}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: auth.isSubmitting }}
+              onPress={showOtp ? handleVerify : handleLogin}
+              disabled={auth.isSubmitting}
+              style={({ pressed }) => [styles.submitButton, { borderColor: accent, backgroundColor: `${accent}${pressed ? '30' : '18'}`, opacity: auth.isSubmitting ? 0.65 : 1 }]}
+            >
+              {auth.isSubmitting ? <ActivityIndicator size="small" color={accent} /> : null}
+              <Text style={[styles.submitText, { color: accent }]}>{showOtp ? 'Verify and continue' : 'Log In'}</Text>
+            </Pressable>
+          </View>
+          {showBiometricLogin ? (
+            <TouchableScale
+              accessibilityRole="button"
+              accessibilityLabel={`Sign in with ${auth.biometricTypeLabel || 'biometrics'}`}
+              onPress={() => {
+                if (auth.isSubmitting) return;
+                void auth.authenticateWithBiometricLogin();
+              }}
+              style={[styles.biometricAction, { opacity: auth.isSubmitting ? 0.6 : 1 }]}
+            >
+              <FluentSystemIcon name="fingerprint" size={29} color={accent} />
+            </TouchableScale>
+          ) : null}
+        </View>
 
         {showOtp ? (
           <Pressable
@@ -309,20 +313,28 @@ export function LoginScreen({ auth }: LoginScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  loginMark: { marginBottom: 20, alignItems: 'center' },
+  loginHeadline: { color: '#FFFFFF', fontSize: 31, lineHeight: 39, fontWeight: '700', textAlign: 'center' },
+  loginHint: { color: '#B9C0D1', fontSize: 13, textAlign: 'center', marginTop: 12 },
+  credentialPanel: { width: '100%', backgroundColor: '#FFFFFF', borderRadius: 11, overflow: 'hidden', marginTop: 14 },
+  credentialRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, gap: 8 },
+  passwordRow: { borderTopWidth: 1, borderTopColor: '#EDF0F5' },
+  credentialInput: { flex: 1, minHeight: 48, fontSize: 14, paddingLeft: 0 },
+  forgotRow: { alignItems: 'center', marginTop: 10 },
   headline: {
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 31,
+    lineHeight: 39,
     fontWeight: '700',
     letterSpacing: -0.6,
   },
   supportingCopy: {
-    marginTop: 4,
+    marginTop: 5,
     fontSize: 14,
     lineHeight: 20,
     maxWidth: 300,
   },
   authForm: {
-    marginTop: 16,
+    marginTop: 18,
     width: '100%',
     maxWidth: 440,
   },
@@ -348,7 +360,7 @@ const styles = StyleSheet.create({
     gap: 4,
     minHeight: 28,
     marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 0,
   },
   storedEmailTriggerText: {
     fontSize: 13,
@@ -359,7 +371,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
-    marginBottom: 6,
+    color: '#E5E9F4',
+    textDecorationLine: 'underline',
   },
   eyeButton: {
     width: 36,
@@ -370,24 +383,30 @@ const styles = StyleSheet.create({
   submitButton: {
     alignSelf: 'stretch',
     width: '100%',
-    minHeight: 46,
-    marginTop: 12,
-    borderRadius: 12,
-  },
-  biometricRow: {
-    marginTop: 8,
-    minHeight: 46,
+    minHeight: 54,
+    marginTop: 26,
+    borderRadius: 10,
     borderWidth: 1,
-    borderRadius: 12,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    flexDirection: 'row',
+    gap: 8,
   },
-  biometricText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
+  submitText: { fontSize: 16, fontWeight: '700' },
+  signInActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  signInButtonSpace: {
+    flex: 1,
+  },
+  biometricAction: {
+    marginTop: 12,
+    width: 48,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backLinkButton: {
     alignSelf: 'center',

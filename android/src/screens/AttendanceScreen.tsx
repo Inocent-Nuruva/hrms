@@ -1,5 +1,6 @@
-import { canQueueAttendancePunch, requiresAttendanceSelfie } from '../lib/attendance-punch-policy';
+import { canQueueAttendancePunch } from '../lib/attendance-punch-policy';
 import React, { useMemo, useState } from 'react';
+import { FluentInput } from '../components/ui/fluent-input';
 import {
   ActivityIndicator,
   Animated,
@@ -8,31 +9,29 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
-  TextInput,
   Vibration,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { ArrowRight, Clock3, MapPin, Navigation2, QrCode } from 'lucide-react-native';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
 
 import { api, normalizeList, buildMobilePunchPayload, formatAttendancePunchError } from '../lib/api';
+import { authenticateAttendancePunch } from '../lib/biometrics';
+import * as SecureStore from '../lib/secure-store';
 import { COLORS } from '../lib/config';
-import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent } from '../lib/profile-card-background';
+import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteForeground } from '../lib/profile-card-background';
 import { MobileTopBar } from '../components/layout/MobileTopBar';
+import { AmbientArtwork } from '../components/auth/auth-scaffold';
 import { ScreenTransition } from '../components/ui/screen-transition';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { useThemePreference } from '../hooks/useThemePreference';
 import { useToast } from '../hooks/useToast';
 import { Text } from '../components/ui/text';
 import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
-import {
-  AttendanceSelfieModal,
-  type AttendanceSelfie,
-} from '../components/attendance/AttendanceSelfieModal';
+import { FluentSwitch } from '../components/ui/fluent-switch';
 import { AttendanceQrScannerModal } from '../components/attendance/AttendanceQrScannerModal';
 import {
   enqueueOfflineAttendancePunch,
@@ -53,21 +52,23 @@ interface Props {
 
 export function AttendanceScreen({ auth }: Props) {
   const { isDark } = useThemePreference();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const paletteQuery = useQuery({ queryKey: ['dashboardCardStyle'], queryFn: () => api.getMyDashboardCardStyle(), enabled: auth.isAuthenticated });
   const selectedStyle = normalizeProfileCardStyle(paletteQuery.data ?? DEFAULT_PROFILE_CARD_STYLE);
   const actionColor = profilePaletteAccent(selectedStyle.palette, isDark);
+  const actionForeground = profilePaletteForeground(actionColor);
   const queryClient = useQueryClient();
   const router = useRouter();
-  const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
+  const backgroundColor = isDark ? '#0E1020' : '#F5F7FC';
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const lineColor = isDark ? COLORS.outlineDark : COLORS.outline;
-  const [selfieModalVisible, setSelfieModalVisible] = useState(false);
+  const [biometricPending, setBiometricPending] = useState(false);
+  const [deviceApprovalPending, setDeviceApprovalPending] = useState(false);
+  const [pendingDeviceIdentifier, setPendingDeviceIdentifier] = useState<string | null>(null);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [remoteAttendance, setRemoteAttendance] = useState(false);
-  const [selfieError, setSelfieError] = useState<string | null>(null);
-  const [selfieAction, setSelfieAction] = useState<'in' | 'out'>('in');
   const [exceptionReason, setExceptionReason] = useState('');
   const [offlineQueueStatus, setOfflineQueueStatus] = useState<OfflinePunchQueueStatus>({
     queuedCount: 0,
@@ -135,39 +136,30 @@ export function AttendanceScreen({ auth }: Props) {
   ]);
 
   const checkInMutation = useMutation({
-    mutationFn: async (selfie: AttendanceSelfie | null) => {
+    mutationFn: async () => {
       const payload = await buildMobilePunchPayload({ overrideReason: exceptionReason });
       return sendOrQueuePunch('CHECK_IN', {
         ...payload,
         remoteAttendance,
         qrToken: qrToken ?? undefined,
-        selfie: selfie ? {
-          fileName: selfie.fileName,
-          fileSize: selfie.fileSize,
-          mimeType: selfie.mimeType,
-          fileString: selfie.fileString,
-        } : undefined,
       });
     },
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       const response = asRecord(result);
       if (response?.offlineQueued === true) {
         toast.success('Check-in saved securely on this device. It will be submitted for manager review when you are online.');
-        setSelfieError(null);
         setQrToken(null);
-        setSelfieModalVisible(false);
         setExceptionReason('');
         return;
       }
       toast.success('Check-in recorded successfully.');
-      setSelfieError(null);
       setQrToken(null);
-      setSelfieModalVisible(false);
       setExceptionReason('');
       Vibration.vibrate([0, 24, 45, 34]);
-      await Promise.allSettled([
+      void Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: ['mobileAttendancePunches'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileAttendanceToday'] }),
+        queryClient.invalidateQueries({ queryKey: ['mobileMyAttendanceHistory'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomePunches'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomeAttendanceToday'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomeWeeklyAttendance'] }),
@@ -176,43 +168,34 @@ export function AttendanceScreen({ auth }: Props) {
     onError: (error: unknown) => {
       const message = formatAttendancePunchError(error, 'check-in');
       toast.error(message);
-      setSelfieError(message);
     },
   });
 
   const checkOutMutation = useMutation({
-    mutationFn: async (selfie: AttendanceSelfie | null) => {
+    mutationFn: async () => {
       const payload = await buildMobilePunchPayload({ overrideReason: exceptionReason });
       return sendOrQueuePunch('CHECK_OUT', {
         ...payload,
         qrToken: qrToken ?? undefined,
         remoteAttendance,
-        selfie: selfie ? {
-          fileName: selfie.fileName,
-          fileSize: selfie.fileSize,
-          mimeType: selfie.mimeType,
-          fileString: selfie.fileString,
-        } : undefined,
       });
     },
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       const response = asRecord(result);
       if (response?.offlineQueued === true) {
         toast.success('Check-out saved securely on this device. It will be submitted for manager review when you are online.');
-        setSelfieError(null);
-        setSelfieModalVisible(false);
         setExceptionReason('');
         setQrToken(null);
         return;
       }
       toast.success('Check-out recorded successfully.');
-      setSelfieModalVisible(false);
       setExceptionReason('');
       setQrToken(null);
       Vibration.vibrate([0, 24, 45, 34]);
-      await Promise.allSettled([
+      void Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: ['mobileAttendancePunches'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileAttendanceToday'] }),
+        queryClient.invalidateQueries({ queryKey: ['mobileMyAttendanceHistory'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomePunches'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomeAttendanceToday'] }),
         queryClient.invalidateQueries({ queryKey: ['mobileHomeWeeklyAttendance'] }),
@@ -220,7 +203,6 @@ export function AttendanceScreen({ auth }: Props) {
     },
     onError: (error: unknown) => {
       const message = formatAttendancePunchError(error, 'check-out');
-      setSelfieError(message);
       toast.error(message);
     },
   });
@@ -260,6 +242,7 @@ export function AttendanceScreen({ auth }: Props) {
           await Promise.allSettled([
             queryClient.invalidateQueries({ queryKey: ['mobileAttendancePunches'] }),
             queryClient.invalidateQueries({ queryKey: ['mobileAttendanceToday'] }),
+            queryClient.invalidateQueries({ queryKey: ['mobileMyAttendanceHistory'] }),
             queryClient.invalidateQueries({ queryKey: ['mobileHomePunches'] }),
             queryClient.invalidateQueries({ queryKey: ['mobileHomeAttendanceToday'] }),
             queryClient.invalidateQueries({ queryKey: ['mobileHomeWeeklyAttendance'] }),
@@ -312,7 +295,7 @@ export function AttendanceScreen({ auth }: Props) {
     return () => pulse.stop();
   }, [busy, fingerprintPulse]);
   const attendanceLoading = punchesQuery.isLoading || todayQuery.isLoading;
-  const actionPending = busy || attendanceLoading;
+  const actionPending = busy || attendanceLoading || biometricPending || deviceApprovalPending;
   const actionLabel = attendanceLoading
     ? 'Loading attendance…'
     : busy
@@ -324,6 +307,7 @@ export function AttendanceScreen({ auth }: Props) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor }} edges={[]}>
+      <AmbientArtwork width={viewportWidth} height={viewportHeight} isDark={isDark} accent={actionColor} />
       <MobileTopBar auth={auth} title="Attendance" variant="centered" />
       {offlineQueueStatus.queuedCount > 0 || offlineNeedsReview.length > 0 ? (
         <View style={{ marginHorizontal: 16, marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: isDark ? '#3A2F1D' : '#FFF4D6' }}>
@@ -355,35 +339,27 @@ export function AttendanceScreen({ auth }: Props) {
         </View>
       ) : null}
       <ScrollView
-        style={{ flex: 1, backgroundColor }}
-        contentContainerStyle={[styles.content, { backgroundColor }]}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={punchesQuery.isFetching || todayQuery.isFetching} onRefresh={onRefresh} colors={[actionColor]} />}
       >
         <ScreenTransition style={{ flex: 1 }}>
           <View style={styles.pageHeading}>
             <View style={styles.headingCopy}>
               <Text style={[styles.sectionTitle, { color: textColor }]}>
-                {isCheckedIn ? 'You’re on the clock' : 'Ready when you are'}
-              </Text>
-              <Text style={[styles.statusHelp, { color: mutedColor }]}>
-                {isCheckedIn && checkInTime !== '--:--'
-                  ? `Your workday started at ${checkInTime}.`
-                  : 'Check in to start your workday.'}
+                {isCheckedIn ? 'On the clock' : 'Today'}
               </Text>
               <Text style={[styles.dateText, { color: mutedColor }]}>{todayLabel}</Text>
             </View>
-            <View style={styles.statePill}>
+            <View style={[styles.statePill, { backgroundColor: `${actionColor}18` }]}>
               <View style={[styles.statusDot, { backgroundColor: actionColor }]} />
-              <Text style={[styles.statePillText, { color: actionColor }]}>{isCheckedIn ? 'CHECKED IN' : 'OFF DUTY'}</Text>
+              <Text style={[styles.statePillText, { color: actionColor }]}>{isCheckedIn ? 'Checked in' : 'Off duty'}</Text>
             </View>
           </View>
 
-          <View style={[styles.metricsSection, { borderTopColor: lineColor }]}>
-            <View style={styles.timeMetricsRow}>
-              <TimeMetric label="CHECK IN" value={attendanceSummary.checkInTime} actionColor={actionColor} mutedColor={mutedColor} />
-              <View style={[styles.metricDivider, { backgroundColor: lineColor }]} />
-              <TimeMetric label="CHECK OUT" value={attendanceSummary.checkOutTime} actionColor={actionColor} mutedColor={mutedColor} />
-            </View>
+          <View style={styles.metricsSection}>
+            <View pointerEvents="none" style={[styles.hoursHaloOuter, { borderColor: `${actionColor}25` }]} />
+            <View pointerEvents="none" style={[styles.hoursHaloInner, { borderColor: `${actionColor}35` }]} />
             <HoursWorked
               startedAt={attendanceSummary.checkInAt}
               endedAt={attendanceSummary.checkOutAt}
@@ -392,57 +368,39 @@ export function AttendanceScreen({ auth }: Props) {
               actionColor={actionColor}
               mutedColor={mutedColor}
             />
+            <View style={[styles.timeMetricsRow, { borderTopColor: `${actionColor}30` }]}>
+              <TimeMetric label="CHECK IN" value={attendanceSummary.checkInTime} actionColor={actionColor} mutedColor={mutedColor} />
+              <View style={[styles.metricDivider, { backgroundColor: lineColor }]} />
+              <TimeMetric label="CHECK OUT" value={attendanceSummary.checkOutTime} actionColor={actionColor} mutedColor={mutedColor} />
+            </View>
           </View>
 
-          <Text style={[styles.moreTitle, { color: textColor }]}>More</Text>
-          <View style={styles.toolList}>
-            <Pressable style={[styles.navigationRow, { borderBottomColor: lineColor }]} onPress={() => router.push('/punch-details')}>
-              <Clock3 size={18} color={actionColor} />
-              <Text style={[styles.navigationText, { color: textColor }]}>Punch history</Text>
-              <ArrowRight size={16} color={mutedColor} />
-            </Pressable>
-            <Pressable style={[styles.navigationRow, { borderBottomColor: lineColor }]} onPress={() => setQrScannerVisible(true)}>
-              <QrCode size={18} color={actionColor} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.navigationText, { color: textColor }]}>Scan attendance QR checkpoint</Text>
-                <Text style={[styles.locationHintText, { color: mutedColor }]}>{qrToken ? 'Checkpoint scanned and ready' : 'Scan before punching if your workplace requires it'}</Text>
-              </View>
-              <ArrowRight size={16} color={mutedColor} />
-            </Pressable>
-            <Pressable style={styles.navigationRow} onPress={() => router.push('/(tabs)/location')}>
-              <MapPin size={18} color={actionColor} />
-              <Text style={[styles.navigationText, { color: textColor }]}>Work location</Text>
-              <ArrowRight size={16} color={mutedColor} />
-            </Pressable>
-          </View>
-        </ScreenTransition>
-      </ScrollView>
-      <SafeAreaView style={[styles.bottomActionArea, { backgroundColor, borderTopColor: lineColor }]} edges={['bottom']}>
+      <View style={[styles.punchPanel, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: lineColor }]}>
+        <Text style={[styles.punchPanelTitle, { color: textColor }]}>Record attendance</Text>
+        {isCheckedIn && checkInTime !== '--:--' ? <Text style={[styles.punchPanelHelp, { color: mutedColor }]}>Started at {checkInTime}</Text> : null}
         <View style={styles.remoteAttendanceRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.navigationText, { color: textColor }]}>Working remotely</Text>
-            <Text style={[styles.locationHintText, { color: mutedColor }]}>Your assigned shift must allow remote attendance.</Text>
           </View>
-          <Switch
-            accessibilityLabel="Working remotely"
-            value={remoteAttendance}
-            onValueChange={setRemoteAttendance}
-            trackColor={{ false: lineColor, true: actionColor }}
+          <FluentSwitch
+            label="Working remotely"
+            checked={remoteAttendance}
+            onChange={setRemoteAttendance}
             disabled={actionPending}
           />
         </View>
         <View style={styles.locationHint}>
-          <Navigation2 size={13} color={mutedColor} />
+          <FluentSystemIcon name="location" size={14} color={mutedColor} />
           <Text style={[styles.locationHintText, { color: mutedColor }]}>Location is included with your attendance record</Text>
         </View>
         {punchPolicy.allow_location_exception_override === true ? (
-          <TextInput
+          <FluentInput
             value={exceptionReason}
             onChangeText={setExceptionReason}
             placeholder="Reason for a location exception (if needed)"
             maxLength={500}
             accessibilityLabel="Location exception reason"
-            style={{ minHeight: 42, marginTop: 10, borderWidth: 1, borderColor: lineColor, borderRadius: 12, paddingHorizontal: 12, color: textColor }}
+            style={{ minHeight: 42, marginTop: 10 }}
           />
         ) : null}
         {punchPolicy.allow_mobile_punches === false ? (
@@ -462,57 +420,99 @@ export function AttendanceScreen({ auth }: Props) {
             onPressOut={() => {
               if (!busy) Animated.spring(fingerprintPulse, { toValue: 1, useNativeDriver: true, speed: 24, bounciness: 5 }).start();
             }}
-            onPress={() => {
+            onPress={async () => {
               if (actionPending || punchPolicy.allow_mobile_punches === false) return;
-              const selfieRequired = requiresAttendanceSelfie(punchPolicy, primaryAction);
-              if (primaryAction === 'in') {
-                if (selfieRequired) {
-                  setSelfieAction('in');
-                  setSelfieError(null);
-                  setSelfieModalVisible(true);
-                } else {
-                  void checkInMutation.mutateAsync(null);
-                }
-              } else {
-                Vibration.vibrate(18);
-                if (selfieRequired) {
-                  setSelfieAction('out');
-                  setSelfieError(null);
-                  setSelfieModalVisible(true);
-                } else {
-                  void checkOutMutation.mutateAsync(null);
-                }
+              setBiometricPending(true);
+              let biometricResult: Awaited<ReturnType<typeof authenticateAttendancePunch>>;
+              try {
+                biometricResult = await authenticateAttendancePunch();
+              } catch {
+                toast.error('Biometric verification could not start. Check your phone security settings.');
+                return;
+              } finally {
+                setBiometricPending(false);
               }
+              if (biometricResult === 'cancelled') return;
+              if (biometricResult === 'unavailable') {
+                toast.error('Set up a fingerprint or supported face unlock on this phone before recording attendance.');
+                return;
+              }
+              setDeviceApprovalPending(true);
+              try {
+                const device = await buildMobilePunchPayload();
+                const approvalKey = `hrms.attendance.approved.${auth.user?.companyId}.${auth.user?.id}.${String(device.deviceIdentifier)}`;
+                const enrollment = await api.requestAttendanceDeviceEnrollment({
+                  deviceIdentifier: device.deviceIdentifier,
+                  deviceInfo: device.deviceInfo,
+                });
+                if (enrollment.status !== 'ACTIVE') {
+                  await SecureStore.deleteItemAsync(approvalKey).catch(() => {});
+                  setPendingDeviceIdentifier(String(device.deviceIdentifier));
+                  toast.info('Device approval requested. Ask an attendance administrator to approve this phone.');
+                  return;
+                }
+                setPendingDeviceIdentifier(null);
+                await SecureStore.setItemAsync(approvalKey, 'true');
+              } catch (error) {
+                const device = await buildMobilePunchPayload();
+                const approvalKey = `hrms.attendance.approved.${auth.user?.companyId}.${auth.user?.id}.${String(device.deviceIdentifier)}`;
+                const previouslyApproved = await SecureStore.getItemAsync(approvalKey).catch(() => null);
+                const offline = error instanceof TypeError || (error instanceof Error && /network request failed|failed to fetch|network error/i.test(error.message));
+                if (!offline || previouslyApproved !== 'true' || punchPolicy.allow_offline_punches !== true) {
+                  toast.error(error instanceof Error ? error.message : 'Could not verify this phone’s attendance approval.');
+                  return;
+                }
+              } finally {
+                setDeviceApprovalPending(false);
+              }
+              if (primaryAction === 'in') void checkInMutation.mutateAsync();
+              else { Vibration.vibrate(18); void checkOutMutation.mutateAsync(); }
             }}
             style={({ pressed }) => [
               styles.punchButton,
-              { borderColor: actionColor },
+              { borderColor: actionColor, backgroundColor: actionColor },
               (busy || pressed) && styles.punchButtonBusy,
             ]}
           >
-            {actionPending ? <ActivityIndicator size="small" color={actionColor} /> : (
+            {actionPending ? <ActivityIndicator size="small" color={actionForeground} /> : (
               <Animated.View style={{ transform: [{ scale: fingerprintPulse }] }}>
-                <FluentSystemIcon name="fingerprint" size={35} color={actionColor} />
+                <FluentSystemIcon name="fingerprint" size={24} color={actionForeground} />
               </Animated.View>
             )}
-            <Text style={[styles.punchButtonText, { color: actionColor }]}>{actionLabel}</Text>
+            <Text style={[styles.punchButtonText, { color: actionForeground }]}>{actionLabel}</Text>
           </Pressable>
+          {pendingDeviceIdentifier ? <Text selectable style={[styles.locationHintText, { color: mutedColor, marginTop: 12, textAlign: 'center' }]}>Awaiting device approval · Show this ID to your administrator: {pendingDeviceIdentifier}</Text> : null}
         </View>
-      </SafeAreaView>
-      <AttendanceSelfieModal
-        visible={selfieModalVisible}
-        mode={selfieAction}
-        submitting={checkInMutation.isPending || checkOutMutation.isPending}
-        errorMessage={selfieError}
-        onClose={() => {
-          if (!checkInMutation.isPending && !checkOutMutation.isPending) setSelfieModalVisible(false);
-        }}
-        onSubmit={(selfie) => {
-          setSelfieError(null);
-          if (selfieAction === 'in') void checkInMutation.mutateAsync(selfie);
-          else void checkOutMutation.mutateAsync(selfie);
-        }}
-      />
+      </View>
+
+          <Text style={[styles.moreTitle, { color: textColor }]}>Explore attendance</Text>
+          <View style={[styles.toolList, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: lineColor }]}>
+            <Pressable accessibilityRole="button" style={[styles.navigationRow, { borderBottomColor: lineColor }]} onPress={() => router.navigate('/(tabs)/attendance/history')}>
+              <FluentSystemIcon name="attendance" active={false} size={18} color={actionColor} />
+              <Text style={[styles.navigationText, { color: textColor }]}>My attendance</Text>
+              <FluentSystemIcon name="chevron-right" size={16} color={mutedColor} />
+            </Pressable>
+            <Pressable style={[styles.navigationRow, { borderBottomColor: lineColor }]} onPress={() => router.push('/punch-details')}>
+              <FluentSystemIcon name="history" active={false} size={18} color={actionColor} />
+              <Text style={[styles.navigationText, { color: textColor }]}>Punch history</Text>
+              <FluentSystemIcon name="chevron-right" size={16} color={mutedColor} />
+            </Pressable>
+            <Pressable style={[styles.navigationRow, { borderBottomColor: lineColor }]} onPress={() => setQrScannerVisible(true)}>
+              <FluentSystemIcon name="qr" size={18} color={actionColor} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.navigationText, { color: textColor }]}>Scan attendance QR checkpoint</Text>
+                <Text style={[styles.locationHintText, { color: mutedColor }]}>{qrToken ? 'Checkpoint scanned and ready' : 'Scan before punching if your workplace requires it'}</Text>
+              </View>
+              <FluentSystemIcon name="chevron-right" size={16} color={mutedColor} />
+            </Pressable>
+            <Pressable style={styles.navigationRow} onPress={() => router.push({ pathname: '/my-location', params: { from: 'attendance' } })}>
+              <FluentSystemIcon name="location" size={18} color={actionColor} />
+              <Text style={[styles.navigationText, { color: textColor }]}>Work location</Text>
+              <FluentSystemIcon name="chevron-right" size={16} color={mutedColor} />
+            </Pressable>
+          </View>
+        </ScreenTransition>
+      </ScrollView>
       <AttendanceQrScannerModal
         visible={qrScannerVisible}
         onClose={() => setQrScannerVisible(false)}
@@ -553,20 +553,21 @@ function HoursWorked({
   const [now, setNow] = React.useState(() => Date.now());
   const [sheen] = React.useState(() => new Animated.Value(1));
   const running = Boolean(startedAt && !endedAt);
+  const isFocused = useIsFocused();
 
   React.useEffect(() => {
-    if (!running) return;
+    if (!running || !isFocused) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [running, isFocused]);
 
   React.useEffect(() => {
-    if (!running) return;
+    if (!running || !isFocused) return;
     Animated.sequence([
       Animated.timing(sheen, { toValue: 1.035, duration: 180, useNativeDriver: true }),
       Animated.timing(sheen, { toValue: 1, duration: 220, useNativeDriver: true }),
     ]).start();
-  }, [now, running, sheen]);
+  }, [now, running, isFocused, sheen]);
 
   const start = startedAt ? new Date(startedAt).getTime() : NaN;
   const end = endedAt ? new Date(endedAt).getTime() : now;
@@ -728,22 +729,22 @@ function formatTime(value: string) {
 
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 24,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 28,
     flexGrow: 1,
   },
   pageHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 8,
+    marginBottom: 14,
   },
   headingCopy: {
     flex: 1,
   },
   sectionTitle: {
-    fontSize: 21,
+    fontSize: 23,
     fontWeight: '700',
     marginBottom: 3,
   },
@@ -755,9 +756,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   statePillText: {
-    fontSize: 8,
+    fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.45,
   },
@@ -779,31 +783,37 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
-  bottomActionArea: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-    paddingHorizontal: 20,
+  punchPanel: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 15,
+    paddingBottom: 16,
   },
+  punchPanelTitle: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  punchPanelHelp: { fontSize: 11, lineHeight: 17, marginTop: 3 },
   remoteAttendanceRow: {
-    minHeight: 48,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 4,
+    marginTop: 9,
+    marginBottom: 5,
   },
   bottomButtonStage: {
-    minHeight: 164,
+    minHeight: 58,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 16,
   },
   punchButton: {
-    width: 148,
-    height: 148,
-    borderRadius: 74,
-    borderWidth: 1.5,
-    backgroundColor: 'transparent',
-    padding: 12,
-    flexDirection: 'column',
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 5,
@@ -815,7 +825,7 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   punchButtonText: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
     textAlign: 'center',
     marginLeft: 0,
@@ -823,7 +833,7 @@ const styles = StyleSheet.create({
   locationHint: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     gap: 6,
   },
   locationHintText: {
@@ -831,19 +841,27 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   metricsSection: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#CBD5E1',
+    position: 'relative',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
+  hoursHaloOuter: { position: 'absolute', width: 210, height: 210, borderRadius: 105, borderWidth: 1, top: -30, alignSelf: 'center' },
+  hoursHaloInner: { position: 'absolute', width: 156, height: 156, borderRadius: 78, borderWidth: 1, top: -3, alignSelf: 'center' },
   timeMetricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'stretch',
+    marginTop: 22,
+    paddingTop: 13,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   timeMetric: {
     flex: 1,
     minHeight: 55,
     justifyContent: 'center',
+    alignItems: 'center',
     gap: 5,
   },
   metricDivider: {
@@ -852,7 +870,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 17,
   },
   statValue: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
@@ -865,31 +883,34 @@ const styles = StyleSheet.create({
   hoursMetric: {
     alignItems: 'center',
     gap: 4,
-    marginTop: 11,
-    paddingTop: 9,
+    marginTop: 8,
+    paddingTop: 7,
   },
   hoursValue: {
-    fontSize: 28,
-    lineHeight: 36,
+    fontSize: 39,
+    lineHeight: 49,
     fontWeight: '700',
     letterSpacing: 1.2,
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 7,
   },
   hoursSheen: {
-    width: 42,
-    height: 2,
+    width: 70,
+    height: 3,
     borderRadius: 2,
     opacity: 0.68,
   },
   moreTitle: {
-    marginTop: 22,
+    marginTop: 20,
     marginBottom: 9,
     fontSize: 15,
     fontWeight: '700',
   },
   toolList: {
-    marginHorizontal: 2,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    overflow: 'hidden',
   },
   navigationRow: {
     minHeight: 52,

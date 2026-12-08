@@ -17,6 +17,8 @@ import { ArrowLeft, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3
 import { useRouter } from 'expo-router';
 import { LoadingIndicator } from '../components/ui/loading-indicator';
 import { FluentButton } from '../components/ui/fluent-button';
+import { FluentDateTrigger } from '../components/ui/fluent-date-field';
+import { AttendanceDatePicker } from '../components/attendance/AttendanceDatePicker';
 
 import { api, normalizeList } from '../lib/api';
 import { COLORS } from '../lib/config';
@@ -48,11 +50,6 @@ export function PunchDetailsScreen({ auth }: Props) {
 
   // Date picker states
   const [showDatePicker, setShowDatePicker] = React.useState(false);
-  const [pickerYear, setPickerYear] = React.useState(new Date(filterDate).getFullYear());
-  const [pickerMonth, setPickerMonth] = React.useState(new Date(filterDate).getMonth() + 1);
-  const [pickerDay, setPickerDay] = React.useState(new Date(filterDate).getDate());
-  const [calendarView, setCalendarView] = React.useState<'days' | 'months' | 'years'>('days');
-  const [yearRangeStart, setYearRangeStart] = React.useState(Math.floor(new Date(filterDate).getFullYear() / 12) * 12);
 
   const punchesQuery = useQuery({
     queryKey: ['mobilePunchDetails', filterDate],
@@ -86,19 +83,7 @@ export function PunchDetailsScreen({ auth }: Props) {
     await punchesQuery.refetch();
   }, [punchesQuery]);
 
-  const openDatePicker = () => {
-    const current = new Date(filterDate);
-    setPickerYear(current.getFullYear());
-    setPickerMonth(current.getMonth() + 1);
-    setPickerDay(current.getDate());
-    setCalendarView('days');
-    setYearRangeStart(Math.floor(current.getFullYear() / 12) * 12);
-    setShowDatePicker(true);
-  };
-
-  const getDaysInMonth = (year: number, month: number) => new Date(year, month, 0).getDate();
-  const monthStartWeekday = new Date(pickerYear, pickerMonth - 1, 1).getDay();
-  const calendarCellCount = Math.ceil((monthStartWeekday + getDaysInMonth(pickerYear, pickerMonth)) / 7) * 7;
+  const openDatePicker = () => setShowDatePicker(true);
 
   const datePunches = (punchesQuery.data || [])
     .map((item) => asRecord(item))
@@ -143,17 +128,7 @@ export function PunchDetailsScreen({ auth }: Props) {
               }}>
                 <ChevronLeft size={19} color={accentColor} />
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.dateSelector, { backgroundColor: isDark ? '#27272a' : '#F3F2F1', borderColor: isDark ? COLORS.outlineDark : COLORS.outline }]}
-                accessibilityRole="button"
-                accessibilityLabel="Choose date"
-                onPress={openDatePicker}
-              >
-                <Text style={[styles.filterDateText, { color: textColor }]}>
-                  {new Date(filterDate).toLocaleDateString()}
-                </Text>
-                <CalendarDays size={16} color={accentColor} style={{ marginLeft: 5 }} />
-              </TouchableOpacity>
+              <View style={{ flex: 1 }}><FluentDateTrigger value={filterDate} onPress={openDatePicker} /></View>
               <TouchableOpacity style={styles.dateArrow} accessibilityRole="button" accessibilityLabel="Next day" onPress={() => {
                 const d = new Date(filterDate);
                 d.setDate(d.getDate() + 1);
@@ -168,171 +143,7 @@ export function PunchDetailsScreen({ auth }: Props) {
             </View>
           </View>
 
-          {/* Date Picker Modal */}
-          <Modal
-            visible={showDatePicker}
-            transparent={true}
-            animationType="slide"
-            onRequestClose={() => setShowDatePicker(false)}
-          >
-            <View style={styles.modalOverlay}>
-              <View style={[styles.modalContent, { backgroundColor: panelColor }]}>
-                <Text style={[styles.modalTitle, { color: textColor }]}>Select a date</Text>
-
-                {calendarView === 'days' ? (
-                  <>
-                    <View style={styles.calendarHeader}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Previous month"
-                        style={styles.calendarMonthArrow}
-                        onPress={() => {
-                          const next = new Date(pickerYear, pickerMonth - 2, 1);
-                          setPickerYear(next.getFullYear());
-                          setPickerMonth(next.getMonth() + 1);
-                          setPickerDay(Math.min(pickerDay, getDaysInMonth(next.getFullYear(), next.getMonth() + 1)));
-                        }}
-                      ><ChevronLeft size={19} color={accentColor} /></TouchableOpacity>
-                      <View style={styles.calendarSelectors}>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Choose month" style={styles.calendarSelector} onPress={() => setCalendarView('months')}>
-                          <Text style={[styles.calendarMonthLabel, { color: textColor }]}>{new Date(pickerYear, pickerMonth - 1, 1).toLocaleDateString(undefined, { month: 'long' })}</Text>
-                          <ChevronDown size={15} color={accentColor} />
-                        </Pressable>
-                        <Pressable accessibilityRole="button" accessibilityLabel="Choose year" style={styles.calendarSelector} onPress={() => setCalendarView('years')}>
-                          <Text style={[styles.calendarMonthLabel, { color: textColor }]}>{pickerYear}</Text>
-                          <ChevronDown size={15} color={accentColor} />
-                        </Pressable>
-                      </View>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Next month"
-                        style={styles.calendarMonthArrow}
-                        onPress={() => {
-                          const next = new Date(pickerYear, pickerMonth, 1);
-                          setPickerYear(next.getFullYear());
-                          setPickerMonth(next.getMonth() + 1);
-                          setPickerDay(Math.min(pickerDay, getDaysInMonth(next.getFullYear(), next.getMonth() + 1)));
-                        }}
-                      ><ChevronRight size={19} color={accentColor} /></TouchableOpacity>
-                    </View>
-
-                    <View style={styles.calendarGrid}>
-                      {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-                        <View key={`${day}-${index}`} style={styles.calendarCell}>
-                          <Text style={[styles.calendarWeekday, { color: mutedColor }]}>{day}</Text>
-                        </View>
-                      ))}
-                      {Array.from({ length: calendarCellCount }, (_, index) => {
-                        const day = index - monthStartWeekday + 1;
-                        const inMonth = day > 0 && day <= getDaysInMonth(pickerYear, pickerMonth);
-                        const selected = inMonth && day === pickerDay;
-                        return (
-                          <TouchableOpacity
-                            key={`date-${index}`}
-                            disabled={!inMonth}
-                            accessibilityRole="button"
-                            accessibilityLabel={inMonth ? new Date(pickerYear, pickerMonth - 1, day).toLocaleDateString(undefined, { dateStyle: 'full' }) : undefined}
-                            accessibilityState={{ selected }}
-                            onPress={() => setPickerDay(day)}
-                            style={[styles.calendarCell, selected && { backgroundColor: accentColor }]}
-                          >
-                            <Text style={[styles.calendarDay, { color: selected ? '#FFFFFF' : inMonth ? textColor : 'transparent' }, selected && styles.calendarDaySelected]}>
-                              {inMonth ? day : ' '}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : calendarView === 'months' ? (
-                  <>
-                    <View style={styles.calendarPickerHeader}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to calendar" style={styles.calendarMonthArrow} onPress={() => setCalendarView('days')}>
-                        <ChevronLeft size={19} color={accentColor} />
-                      </TouchableOpacity>
-                      <Text style={[styles.calendarPickerTitle, { color: textColor }]}>Choose month</Text>
-                      <View style={styles.calendarMonthArrow} />
-                    </View>
-                    <View style={styles.calendarChoiceGrid}>
-                      {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => {
-                        const selected = month === pickerMonth;
-                        return (
-                          <TouchableOpacity
-                            key={month}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                            onPress={() => {
-                              setPickerMonth(month);
-                              setPickerDay(Math.min(pickerDay, getDaysInMonth(pickerYear, month)));
-                              setCalendarView('days');
-                            }}
-                            style={[styles.calendarChoice, selected && { backgroundColor: accentColor }]}
-                          >
-                            <Text style={[styles.calendarChoiceText, { color: selected ? '#FFFFFF' : textColor }]}>
-                              {new Date(pickerYear, month - 1, 1).toLocaleDateString(undefined, { month: 'short' })}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.calendarPickerHeader}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous years" style={styles.calendarMonthArrow} onPress={() => setYearRangeStart((start) => start - 12)}>
-                        <ChevronLeft size={19} color={accentColor} />
-                      </TouchableOpacity>
-                      <Text style={[styles.calendarPickerTitle, { color: textColor }]}>{yearRangeStart}–{yearRangeStart + 11}</Text>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next years" style={styles.calendarMonthArrow} onPress={() => setYearRangeStart((start) => start + 12)}>
-                        <ChevronRight size={19} color={accentColor} />
-                      </TouchableOpacity>
-                    </View>
-                    <View style={styles.calendarChoiceGrid}>
-                      {Array.from({ length: 12 }, (_, index) => yearRangeStart + index).map((year) => {
-                        const selected = year === pickerYear;
-                        return (
-                          <TouchableOpacity
-                            key={year}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                            onPress={() => {
-                              setPickerYear(year);
-                              setPickerDay(Math.min(pickerDay, getDaysInMonth(year, pickerMonth)));
-                              setCalendarView('days');
-                            }}
-                            style={[styles.calendarChoice, selected && { backgroundColor: accentColor }]}
-                          >
-                            <Text style={[styles.calendarChoiceText, { color: selected ? '#FFFFFF' : textColor }]}>{year}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </>
-                )}
-
-                <View style={styles.modalButtons}>
-                  <TouchableOpacity
-                    style={styles.modalButton}
-                    onPress={() => setShowDatePicker(false)}
-                  >
-                    <Text style={{ color: mutedColor, fontSize: 16 }}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.modalButton}
-                    onPress={() => {
-                      const y = pickerYear;
-                      const m = String(pickerMonth).padStart(2, '0');
-                      const d = String(pickerDay).padStart(2, '0');
-                      setFilterDate(`${y}-${m}-${d}`);
-                      setShowDatePicker(false);
-                    }}
-                  >
-                    <Text style={{ color: accentColor, fontSize: 16, fontWeight: '600' }}>Confirm</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </Modal>
+          {showDatePicker ? <AttendanceDatePicker value={filterDate} today={todayKey} onClose={() => setShowDatePicker(false)} onSelect={(value) => { setFilterDate(value); setShowDatePicker(false); }} /> : null}
 
           {punchesQuery.isLoading ? (
             <View style={styles.loaderWrap}>

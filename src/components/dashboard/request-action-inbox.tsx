@@ -249,7 +249,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-w-0 flex-col overflow-hidden border border-border bg-card">
       {signDialog}
       <TabList
         aria-label="Request status"
@@ -269,8 +269,16 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
           </Tab>
         ))}
       </TabList>
-      <div className="grid min-h-0 flex-1 overflow-hidden border-b bg-card lg:grid-cols-[minmax(300px,36%)_1fr]">
-        <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-b lg:border-b-0 lg:border-r">
+      <div className={cn(
+        "grid min-w-0 overflow-hidden bg-card",
+        groups.length > 0 && !loading
+          ? "h-[min(42rem,calc(100dvh-12rem))] min-h-[24rem] lg:grid-cols-[minmax(300px,36%)_1fr]"
+          : "",
+      )}>
+        <aside className={cn(
+          "flex min-w-0 flex-col overflow-hidden",
+          groups.length > 0 && !loading && "min-h-0 border-b lg:border-b-0 lg:border-r",
+        )}>
           <div className="relative z-20 shrink-0 border-b bg-card px-2 py-2">
             <div className="group/search min-w-0">
               <Input
@@ -305,10 +313,20 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
             </div> : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {loading ? <p role="status" className="py-10 text-center text-muted-foreground">Loading assigned requests…</p> : groups.length === 0 ? (
-        <div className="p-10 text-center">
-          <h2 className="font-semibold">{hasSearchOrAdvancedFilters ? "No results" : filters.status === "open" ? "You’re all caught up" : filters.status === "completed" ? "No completed requests yet" : "No requests yet"}</h2>
-          {hasSearchOrAdvancedFilters ? <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setFilters({ ...defaultInboxFilters, status: filters.status }); setGroupPage(1); setFiltersOpen(false) }}>Clear filters</Button> : null}
+      {loading ? <p role="status" className="px-6 py-10 text-center text-sm text-muted-foreground">Loading assigned requests…</p> : groups.length === 0 ? (
+        <div className="mx-auto flex w-full max-w-lg flex-col items-center px-6 py-10 text-center sm:py-12">
+          <CheckmarkCircle20Regular className="size-8 text-primary" aria-hidden />
+          <h2 className="mt-3 text-base font-semibold text-foreground">{hasSearchOrAdvancedFilters ? "No matching requests" : filters.status === "open" ? "You’re all caught up" : filters.status === "completed" ? "No completed requests yet" : "No requests yet"}</h2>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+            {hasSearchOrAdvancedFilters
+              ? "Try a different search or clear the filters to see more requests."
+              : filters.status === "open"
+                ? "There are no requests waiting for your action."
+                : filters.status === "completed"
+                  ? "Completed requests will appear here after you finish them."
+                  : "Assigned requests will appear here when available."}
+          </p>
+          {hasSearchOrAdvancedFilters ? <Button variant="outline" size="sm" className="mt-4" onClick={() => { setFilters({ ...defaultInboxFilters, status: filters.status }); setGroupPage(1); setFiltersOpen(false) }}>Clear filters</Button> : filters.status === "open" && statusTabs[1].count > 0 ? <Button variant="outline" size="sm" className="mt-4" onClick={() => updateFilter("status", "completed")}>View completed requests</Button> : null}
         </div>
       ) : (
         <div className="flex flex-col divide-y divide-border/80">
@@ -364,7 +382,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
           </div>
       {pages > 1 ? <div className="flex items-center justify-center gap-3 border-t p-3"><Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setGroupPage(currentPage - 1)}>Previous</Button><span className="text-sm">{currentPage} / {pages}</span><Button variant="outline" size="sm" disabled={currentPage === pages} onClick={() => setGroupPage(currentPage + 1)}>Next</Button></div> : null}
         </aside>
-        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background">
+        {groups.length > 0 && !loading ? <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-background">
           <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b px-5 py-2.5">
             <div className="min-w-0">
               <h2 className="truncate font-semibold">{selected ? readString(selected, ["title"], "Assigned request") : "Review assigned request"}</h2>
@@ -471,7 +489,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
                 </div>
               </> : null}
           </div></div> : <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground">{justSettled ? "This item has been completed. No further action is needed." : groups.length ? "Select an item on the left to review it." : "Nothing to review here."}</div>}
-        </section>
+        </section> : null}
       </div>
     </div>
   )

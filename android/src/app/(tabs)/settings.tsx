@@ -1,17 +1,22 @@
 import React from 'react';
 import NetInfo from '@react-native-community/netinfo';
-import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 
 import { MobileTopBar } from '../../components/layout/MobileTopBar';
 import { ProfileCardDoodles } from '../../components/ui/profile-card-doodles';
+import { FluentSystemIcon } from '../../components/ui/fluent-system-icon';
 import { FluentText as Text } from '../../components/ui/fluent-text';
+import { FluentInput } from '../../components/ui/fluent-input';
+import { FluentButton } from '../../components/ui/fluent-button';
+import { FluentSwitch } from '../../components/ui/fluent-switch';
 import { useAuth } from '../../hooks/useAuth';
+import { useToast } from '../../hooks/useToast';
 import { useThemePreference } from '../../hooks/useThemePreference';
 import { useAppAccent } from '../../hooks/useAppAccent';
-import { api } from '../../lib/api';
+import { api, normalizeList } from '../../lib/api';
 import * as LocalStorage from '../../lib/secure-store';
 import { COLORS } from '../../lib/config';
 import {
@@ -32,7 +37,30 @@ export default function SettingsTab() {
   const queryClient = useQueryClient();
   const { isDark } = useThemePreference();
   const appAccent = useAppAccent();
+  const toast = useToast();
   const [saveError, setSaveError] = React.useState(false);
+  const [personalizationOpen, setPersonalizationOpen] = React.useState(false);
+  const [section, setSection] = React.useState<'home' | 'security' | 'notifications'>('home');
+  const [oldPassword, setOldPassword] = React.useState('');
+  const [newPassword, setNewPassword] = React.useState('');
+  const [confirmPassword, setConfirmPassword] = React.useState('');
+  const newPasswordRef = React.useRef<TextInput | null>(null);
+  const confirmPasswordRef = React.useRef<TextInput | null>(null);
+  const [passwordSaving, setPasswordSaving] = React.useState(false);
+  const [preferenceBusy, setPreferenceBusy] = React.useState<string | null>(null);
+  const [preferenceOverrides, setPreferenceOverrides] = React.useState<Record<string, boolean>>({});
+  const [mfaSetup, setMfaSetup] = React.useState<{ secret: string; qrCode?: string } | null>(null);
+  const [mfaCode, setMfaCode] = React.useState('');
+  const [mfaBusy, setMfaBusy] = React.useState(false);
+  const [backupCodes, setBackupCodes] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (section !== 'home') { setSection('home'); return true; }
+      if (personalizationOpen) { setPersonalizationOpen(false); return true; }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [section, personalizationOpen]);
   const [saving, setSaving] = React.useState(false);
   const [syncPending, setSyncPending] = React.useState(false);
   const syncLock = React.useRef(false);
@@ -79,10 +107,95 @@ export default function SettingsTab() {
     },
     enabled: auth.isAuthenticated,
   });
+  const preferencesQuery = useQuery({
+    queryKey: ['myNotificationPreferences', auth.user?.id],
+    queryFn: async () => await normalizeList(await api.getMyNotificationPreferences()) as Array<Record<string, unknown>>,
+    enabled: auth.isAuthenticated && section === 'notifications',
+  });
+  const securityQuery = useQuery({
+    queryKey: ['mySecurityFlags', auth.user?.id],
+    queryFn: async () => unwrapObject(await api.getCurrentUser()),
+    enabled: auth.isAuthenticated && section === 'security',
+    refetchOnMount: 'always',
+  });
+  const mfaEnabled = readMfaEnabled(securityQuery.data);
   const selectedStyle = normalizeProfileCardStyle(styleQuery.data ?? DEFAULT_PROFILE_CARD_STYLE);
   const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
+
+  const changePassword = async () => {
+    if (!oldPassword || !newPassword) return toast.error('Enter your current and new password.');
+    if (newPassword !== confirmPassword) return toast.error('The new passwords do not match.');
+    if (newPassword.length < 8) return toast.error('Use at least eight characters for the new password.');
+    setPasswordSaving(true);
+    try {
+      await api.changeMyPassword(oldPassword, newPassword);
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Password changed.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not change password.');
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  const setPreference = async (type: string, channel: string, enabled: boolean) => {
+    const key = `${type}:${channel}`;
+    const previous = preferenceOverrides[key];
+    setPreferenceOverrides((current) => ({ ...current, [key]: enabled }));
+    setPreferenceBusy(key);
+    try {
+      await api.setMyNotificationPreference(type, channel, enabled);
+      await preferencesQuery.refetch();
+      toast.success('Notification preference saved.');
+    } catch (error) {
+      setPreferenceOverrides((current) => {
+        const next = { ...current };
+        if (previous === undefined) delete next[key];
+        else next[key] = previous;
+        return next;
+      });
+      toast.error(error instanceof Error ? error.message : 'Could not save this preference.');
+    } finally {
+      setPreferenceBusy(null);
+    }
+  };
+
+  const startMfa = async () => {
+    setMfaBusy(true);
+    try {
+      const setup = unwrapObject(await api.startTwoFactorSetup());
+      const secret = String(setup.secret ?? setup.base32 ?? setup.base32Secret ?? '');
+      if (!secret) throw new Error('Authenticator setup did not return a secret.');
+      setMfaSetup({ secret, qrCode: String(setup.qrCode ?? setup.qr_code ?? setup.qr ?? '') });
+      setMfaCode('');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not start MFA setup.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const finishMfa = async () => {
+    if (!/^\d{6}$/.test(mfaCode)) return toast.error('Enter the six-digit authenticator code.');
+    setMfaBusy(true);
+    try {
+      const result = mfaEnabled ? await api.disableTwoFactor(mfaCode) : await api.verifyTwoFactorSetup(mfaCode);
+      if (!mfaEnabled) setBackupCodes(readBackupCodes(result));
+      else setBackupCodes([]);
+      setMfaSetup(null);
+      setMfaCode('');
+      await securityQuery.refetch();
+      toast.success(mfaEnabled ? 'MFA disabled.' : 'MFA enabled for web and mobile sign-in.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update MFA.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
 
   const syncQueuedStyle = React.useCallback(async () => {
     if (syncLock.current) {
@@ -183,16 +296,96 @@ export default function SettingsTab() {
       });
   }, [localStyleKey, pendingStyleKey, queryClient, syncQueuedStyle]);
 
+  if (section === 'home' && !personalizationOpen) return (
+    <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
+      <MobileTopBar auth={auth} title="Settings" />
+      <ScrollView contentContainerStyle={styles.landingContent}>
+        <View style={[styles.settingsList, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+          <SettingsListRow title="Personalization" description="Artwork and color" icon="profile" onPress={() => setPersonalizationOpen(true)} />
+          <SettingsListRow title="Security" description="Password and MFA" icon="settings" onPress={() => setSection('security')} />
+          <SettingsListRow title="Notifications" description="In-app and push alerts" icon="notifications" onPress={() => setSection('notifications')} last />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+
+  if (section === 'security') return (
+    <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
+      <MobileTopBar auth={auth} title="Security" showBackButton onBackPress={() => setSection('home')} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 16 }]}>Change password</Text>
+        <FluentInput label="Current password" value={oldPassword} onChangeText={setOldPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => newPasswordRef.current?.focus()} blurOnSubmit={false} />
+        <FluentInput inputRef={newPasswordRef} label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => confirmPasswordRef.current?.focus()} blurOnSubmit={false} />
+        <FluentInput inputRef={confirmPasswordRef} label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" returnKeyType="done" />
+        <FluentButton onPress={() => void changePassword()} disabled={passwordSaving} loading={passwordSaving} block>{passwordSaving ? 'Saving…' : 'Change password'}</FluentButton>
+        <View style={[styles.securityPanel, { borderColor: isDark ? COLORS.outlineDark : COLORS.outline, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+          <Text style={[styles.sectionTitle, { color: textColor }]}>Multi-factor authentication</Text>
+          <Text style={[styles.helper, { color: mutedColor }]}>
+            {securityQuery.isLoading ? 'Checking your account…' : mfaEnabled ? 'Enabled for this account on web and mobile.' : 'Protect sign-in with a code from an authenticator app.'}
+          </Text>
+          {securityQuery.isError ? <Pressable onPress={() => void securityQuery.refetch()}><Text style={{ color: appAccent }}>Could not check MFA status. Tap to retry.</Text></Pressable> : null}
+          {mfaSetup ? <>
+            {mfaSetup.qrCode ? <Image source={{ uri: /^(data:|https?:)/.test(mfaSetup.qrCode) ? mfaSetup.qrCode : `data:image/png;base64,${mfaSetup.qrCode}` }} style={styles.mfaQr} accessibilityLabel="Authenticator setup QR code" /> : null}
+            <Text selectable style={[styles.mfaSecret, { color: textColor }]}>Setup key: {mfaSetup.secret}</Text>
+          </> : null}
+          {!mfaEnabled && !mfaSetup && !securityQuery.isLoading && !securityQuery.isError ? <FluentButton onPress={() => void startMfa()} disabled={mfaBusy}>Set up MFA</FluentButton> : null}
+          {(mfaSetup || mfaEnabled) ? <>
+            <FluentInput label={mfaEnabled ? 'Authenticator code to turn off MFA' : 'Six-digit authenticator code'} value={mfaCode} onChangeText={(value) => setMfaCode(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" />
+            <FluentButton onPress={() => void finishMfa()} disabled={mfaBusy}>{mfaEnabled ? 'Turn off MFA' : 'Verify and enable MFA'}</FluentButton>
+          </> : null}
+          {backupCodes.length ? <View style={styles.backupPanel}>
+            <Text style={[styles.preferenceLabel, { color: textColor }]}>Save your backup codes</Text>
+            <Text style={[styles.helper, { color: mutedColor }]}>These codes can restore access if your authenticator is unavailable. Each code works once.</Text>
+            {backupCodes.map((code, index) => <Text key={index} selectable style={[styles.backupCode, { color: textColor }]}>{code}</Text>)}
+          </View> : null}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+
+  if (section === 'notifications') {
+    const preferences = preferencesQuery.data ?? [];
+    const groups = [
+      { label: 'General', type: 'GENERAL' },
+      { label: 'Security', type: 'AUTH_SECURITY' },
+      { label: 'Leave approvals', type: 'LEAVE_APPROVED' },
+      { label: 'Leave rejections', type: 'LEAVE_REJECTED' },
+      { label: 'Attendance', type: 'ATTENDANCE_LATE' },
+    ];
+    return (
+      <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
+        <MobileTopBar auth={auth} title="Notifications" showBackButton onBackPress={() => setSection('home')} />
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={[styles.helper, { color: mutedColor, marginBottom: 14, marginTop: 0 }]}>Choose how you receive each alert.</Text>
+          {preferencesQuery.isLoading ? <Text style={{ color: mutedColor }}>Loading preferences…</Text> : null}
+          {preferencesQuery.isError ? <Pressable onPress={() => void preferencesQuery.refetch()}><Text style={{ color: appAccent }}>Could not load preferences. Tap to retry.</Text></Pressable> : null}
+          {!preferencesQuery.isError && !preferencesQuery.isLoading ? groups.map(({ label, type }) => (
+            <View key={type} style={[styles.preferenceRow, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+              <Text style={[styles.preferenceLabel, { color: textColor }]}>{label}</Text>
+              {(['IN_APP', 'PUSH'] as const).map((channel) => {
+                const item = preferences.find((entry) => (entry.notification_type ?? entry.notificationType) === type && entry.channel === channel);
+                const key = `${type}:${channel}`;
+                const checked = preferenceOverrides[key] ?? (item ? (item.is_enabled ?? item.isEnabled) !== false : true);
+                return <View key={channel} style={styles.preferenceSwitch}>
+                  <Text style={[styles.helper, { color: mutedColor, marginTop: 0 }]}>{channel === 'IN_APP' ? 'In app' : 'Push'}</Text>
+                  <FluentSwitch label={`${label} ${channel === 'IN_APP' ? 'in app' : 'push'} notifications`}
+                    checked={checked} disabled={preferenceBusy === `${type}:${channel}`}
+                    onChange={(next) => void setPreference(type, channel, next)} />
+                </View>;
+              })}
+            </View>
+          )) : null}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
-      <MobileTopBar auth={auth} title="Settings" variant="centered" titleWeight="400" />
+      <MobileTopBar auth={auth} title="Personalization" showBackButton onBackPress={() => setPersonalizationOpen(false)} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: textColor }]}>Settings</Text>
-        <Text style={[styles.description, { color: mutedColor }]}>Personalize your app experience.</Text>
-
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: textColor }]}>Dashboard card artwork</Text>
-          <Text style={[styles.helper, { color: mutedColor }]}>Choose a doodle and color. Your choice is saved to your account and shared with the web dashboard.</Text>
           <Text style={[styles.groupLabel, { color: textColor }]}>Doodle structure</Text>
           <View style={styles.options}>
             {PROFILE_CARD_ARTWORKS.map((artwork) => {
@@ -258,7 +451,9 @@ export default function SettingsTab() {
               <Text style={styles.finishButtonPreviewText}>Finish onboarding</Text>
             </View>
           </View>
-          <Text style={[styles.helper, { color: saveError ? '#B42318' : mutedColor }]}>
+          <View style={[styles.statusNotice, { backgroundColor: saveError ? '#FDECEB' : isDark ? '#172636' : '#EDF5FB' }]}>
+            <FluentSystemIcon name="info" size={18} color={saveError ? '#B42318' : appAccent} />
+          <Text style={[styles.helper, { color: saveError ? '#B42318' : mutedColor, marginTop: 0, flex: 1 }]}>
             {saveError
               ? 'Could not save this choice on your device. Please try again.'
               : saving
@@ -267,14 +462,57 @@ export default function SettingsTab() {
                   ? 'Saved on this device. It will sync when you’re connected.'
                   : 'Saved to your account and shared with web and mobile.'}
           </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function SettingsListRow({ title, description, icon, onPress, last }: {
+  title: string; description: string; icon: 'profile' | 'settings' | 'notifications'; onPress: () => void; last?: boolean;
+}) {
+  const { isDark } = useThemePreference();
+  return <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onPress}
+    style={[styles.settingsRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+    <FluentSystemIcon name={icon} size={28} />
+    <View style={{ flex: 1, gap: 3 }}>
+      <Text style={[styles.personalizationTitle, { color: isDark ? COLORS.onSurfaceDark : COLORS.onSurface }]}>{title}</Text>
+      <Text style={[styles.helper, { color: isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant, marginTop: 0 }]}>{description}</Text>
+    </View>
+    <FluentSystemIcon name="chevron-right" size={20} color={isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant} />
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  landingContent: { padding: 20, paddingBottom: 36, gap: 18 },
+  settingsList: { overflow: 'hidden' },
+  settingsRow: { minHeight: 82, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  landingTitle: { fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  settingsCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, overflow: 'hidden' },
+  settingsArtwork: { height: 130, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  artworkBadge: { width: 58, height: 58, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  settingsCaption: { padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  securityPanel: { marginTop: 26, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 16, gap: 12 },
+  mfaQr: { width: 180, height: 180, alignSelf: 'center' },
+  mfaSecret: { fontSize: 12, lineHeight: 18 },
+  backupPanel: { padding: 12, borderRadius: 8, backgroundColor: '#EDF5FB', gap: 4 },
+  backupCode: { fontSize: 13, lineHeight: 20, letterSpacing: 1 },
+  statusNotice: { marginTop: 18, borderRadius: 8, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  preferenceRow: { paddingVertical: 15, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
+  preferenceLabel: { fontSize: 15, fontWeight: '600' },
+  preferenceSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  personalizationCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, overflow: 'hidden' },
+  personalizationArt: { height: 174, overflow: 'hidden', justifyContent: 'center', paddingHorizontal: 28 },
+  artSwatches: { position: 'absolute', right: 18, top: 18, flexDirection: 'row', gap: 5 },
+  artSwatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)' },
+  artPreviewCard: { width: '72%', minHeight: 90, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.92)', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, transform: [{ rotate: '-5deg' }] },
+  artPreviewAvatar: { width: 34, height: 34, borderRadius: 17, opacity: 0.6 },
+  artPreviewCopy: { flex: 1, gap: 8 },
+  artPreviewLine: { height: 7, borderRadius: 4, opacity: 0.7 },
+  personalizationCaption: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  personalizationTitle: { fontSize: 17, fontWeight: '700' },
   content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 30 },
   title: { fontSize: 21, lineHeight: 29, fontWeight: '400' },
   description: { marginTop: 6, fontSize: 13, lineHeight: 19 },
@@ -315,4 +553,29 @@ function parseStyle(value: string | null): ProfileCardStyle | null {
   } catch {
     return null;
   }
+}
+
+function unwrapObject(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object') return {};
+  const root = value as Record<string, unknown>;
+  const data = root.data && typeof root.data === 'object' ? root.data as Record<string, unknown> : root;
+  const result = data.result && typeof data.result === 'object' ? data.result as Record<string, unknown> : data;
+  return result.user && typeof result.user === 'object' ? result.user as Record<string, unknown> : result;
+}
+
+function readMfaEnabled(user: Record<string, unknown> | undefined): boolean {
+  if (!user) return false;
+  const keys = ['is_two_factor_enabled', 'isTwoFactorEnabled', 'two_factor_enabled', 'twoFactorEnabled', 'is_2fa_enabled', 'is2faEnabled', 'mfa_enabled', 'mfaEnabled', 'totp_enabled', 'totpEnabled'];
+  for (const key of keys) {
+    if (typeof user[key] === 'boolean') return user[key] as boolean;
+  }
+  const status = user.two_factor_status ?? user.twoFactorStatus;
+  if (typeof status === 'string') return status.toUpperCase() === 'ENABLED';
+  return false;
+}
+
+function readBackupCodes(value: unknown): string[] {
+  const result = unwrapObject(value);
+  const raw = result.backupCodes ?? result.backup_codes ?? result.recoveryCodes ?? result.recovery_codes;
+  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : [];
 }

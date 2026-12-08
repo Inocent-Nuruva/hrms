@@ -9,6 +9,7 @@ import {
   listAnalyticsMetrics,
   refreshAnalyticsDataset,
   runAnalyticsCustomReport,
+  runSavedAnalyticsReport,
   runAnalyticsReconciliation,
   runStatutoryReport,
 } from "./admin-api";
@@ -172,12 +173,11 @@ describe("analytics admin API helpers", () => {
       )
       .mockResolvedValueOnce(
         jsonResponse({
-          data: [
-            {
-              department_name: "Engineering",
-              headcount: 24,
-            },
-          ],
+          data: {
+            dataset_code: "hr_headcount",
+            row_count: 1,
+            rows: [{ department_name: "Engineering", headcount: 24 }],
+          },
         }),
       )
       .mockResolvedValueOnce(
@@ -248,17 +248,34 @@ describe("analytics admin API helpers", () => {
         dataset_code: "attendance_daily",
       }),
     ]);
-    expect(custom).toEqual([
-      expect.objectContaining({
-        department_name: "Engineering",
-      }),
-    ]);
+    expect(custom).toMatchObject({
+      dataset_code: "hr_headcount",
+      row_count: 1,
+      rows: [{ department_name: "Engineering", headcount: 24 }],
+    });
     expect(exportJob).toEqual(
       expect.objectContaining({
         id: 81,
         status: "QUEUED",
       }),
     );
+  });
+
+  it("keeps populated saved report metadata and rows together", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      data: {
+        dataset_code: "attendance_daily",
+        row_count: 1,
+        rows: [{ department_name: "Engineering", present: 20 }],
+      },
+    })));
+
+    const result = await runSavedAnalyticsReport("token", 42, { date_from: "2026-08-01" });
+    expect(result).toMatchObject({
+      dataset_code: "attendance_daily",
+      row_count: 1,
+      rows: [{ department_name: "Engineering", present: 20 }],
+    });
   });
 
   it("runs refresh, reconciliation, and statutory report actions", async () => {

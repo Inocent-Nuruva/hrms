@@ -24,6 +24,7 @@ import { TouchableScale } from '../components/ui/touchable-scale';
 import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
 import { Card } from '../components/ui/card';
 import { ProfileCardDoodles } from '../components/ui/profile-card-doodles';
+import { AmbientArtwork } from '../components/auth/auth-scaffold';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { useThemePreference } from '../hooks/useThemePreference';
 import { useAppAccent } from '../hooks/useAppAccent';
@@ -48,7 +49,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
   const compactLayout = viewportWidth <= 640 || viewportHeight <= 880;
   const employee = asRecord(auth.employee) || {};
   const user = asRecord(auth.user) || {};
-  const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
+  const backgroundColor = isDark ? '#0E1020' : '#F5F7FC';
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
 
@@ -106,16 +107,13 @@ export function HomeScreen({ auth, onTabChange }: Props) {
   const profileCardMutedColor = profileCardTextColor === '#FFFFFF' ? 'rgba(255,255,255,0.84)' : 'rgba(17,17,17,0.72)';
   useFocusEffect(React.useCallback(() => {
     setNow(new Date());
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
   }, []));
 
   React.useEffect(() => {
     if (!auth.isAuthenticated) setIsOnboardingNoticeDismissed(false);
   }, [auth.isAuthenticated]);
-
-  React.useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(id);
-  }, []);
 
   const today = new Date();
   const todayDateKey = formatDateKey(today);
@@ -214,9 +212,22 @@ export function HomeScreen({ auth, onTabChange }: Props) {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor }]} edges={[]}>
-      <MobileTopBar auth={auth} title="Dashboard" variant="centered" titleWeight="700" hideDivider />
+      <AmbientArtwork width={viewportWidth} height={viewportHeight} isDark={isDark} accent={appAccent} />
+      <MobileTopBar
+        auth={auth}
+        title="Dashboard"
+        variant="centered"
+        titleWeight="700"
+        hideDivider
+        dashboardAppearance={{
+          backgroundColor: profileCardColor,
+          foregroundColor: profileCardTextColor,
+          artwork: profileCardStyle.artwork,
+          onLight: profileCardIsLight,
+        }}
+      />
       <ScrollView
-        style={[styles.scroll, { backgroundColor }]}
+        style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
           styles.scrollContentEnd,

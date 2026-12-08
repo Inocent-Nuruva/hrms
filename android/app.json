@@ -43,6 +43,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withLocalHttp",
       "expo-dev-client",
       "expo-router",
       [

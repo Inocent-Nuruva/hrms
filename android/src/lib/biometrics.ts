@@ -57,6 +57,21 @@ export async function authenticateWithBiometrics(label = 'Biometric', promptMess
   return result.success;
 }
 
+export async function authenticateAttendancePunch(): Promise<'verified' | 'unavailable' | 'cancelled'> {
+  if (Platform.OS === 'web') return 'unavailable';
+  const supported = await LocalAuthentication.hasHardwareAsync().catch(() => false);
+  const enrolled = supported && await LocalAuthentication.isEnrolledAsync().catch(() => false);
+  if (!enrolled) return 'unavailable';
+
+  const result = await LocalAuthentication.authenticateAsync({
+    cancelLabel: 'Cancel',
+    promptMessage: 'Verify your attendance punch',
+    disableDeviceFallback: true,
+    biometricsSecurityLevel: 'strong',
+  });
+  return result.success ? 'verified' : 'cancelled';
+}
+
 function getBiometricLabel(types: LocalAuthentication.AuthenticationType[]) {
   if (!Array.isArray(types) || types.length === 0) {
     return 'Fingerprint';

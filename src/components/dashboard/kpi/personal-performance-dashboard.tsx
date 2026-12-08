@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Dropdown, Option, Spinner, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from "@fluentui/react-components";
+import { Button, Dropdown, Option, Spinner, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@fluentui/react-components";
 import { Add20Regular, Target20Regular } from "@fluentui/react-icons";
 import { EmployeeKpiProposalDialog } from "./employee-kpi-proposal-dialog";
 import primaryButtonStyles from "./kpi-primary-button.module.css";
@@ -40,15 +40,40 @@ function AssignmentList({ title, rows, achievements, empty, showHeading = true }
   title: string; rows: KpiAssignment[]; achievements: Map<number, Achievement>; empty?: string; showHeading?: boolean;
 }) {
   const router = useRouter();
-  return <section className="space-y-3" aria-label={title}>
-    {showHeading && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-      <Text as="h2" size={500} weight="semibold" className="block" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>{title}</Text>
-      <Badge appearance="outline" color="brand">{rows.length}</Badge>
+  return <section className="min-w-0 space-y-3" aria-label={title}>
+    {showHeading && <div className="flex items-center gap-2 border-t border-border pt-5">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      <span className="text-sm tabular-nums text-muted-foreground">{rows.length}</span>
     </div>}
-    {rows.length === 0 ? <p className="py-5 text-sm text-muted-foreground">{empty ?? "No KPIs match your filters."}</p> : <div className="overflow-x-auto border border-border bg-card">
-      <Table aria-label={title} size="small" className="w-full min-w-[720px] text-sm"><TableHeader className="bg-muted/40"><TableRow><TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Reporting period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Actual</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell></TableRow></TableHeader><TableBody>
-        {rows.map((assignment) => { const achievement = achievements.get(assignment.id); const unit = assignment.definitionVersion?.measurementUnit; const href = `/dashboard/me/kpi/${assignment.id}`; return <TableRow key={assignment.id} tabIndex={0} aria-label={`Open ${assignment.definitionVersion?.name ?? "assigned KPI"}`} className="cursor-pointer even:bg-muted/15 hover:bg-primary/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => router.push(href)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); router.push(href); } }}><TableCell className="max-w-64 break-words py-4 font-semibold"><Link href={href} onClick={(event) => event.stopPropagation()} className="hover:text-primary hover:underline">{assignment.definitionVersion?.name ?? "Assigned KPI"}</Link></TableCell><TableCell className="max-w-72 break-words py-4"><span className="block font-medium">{assignment.period?.label ?? "Reporting period"}</span>{assignment.period?.startDate && assignment.period?.endDate && <span className="mt-0.5 block text-xs text-muted-foreground">{formatDate(assignment.period.startDate)} – {formatDate(assignment.period.endDate)}</span>}</TableCell><TableCell className="py-4">{displayValue(assignment.currentTarget?.target, unit)}</TableCell><TableCell className="py-4">{displayValue(achievement?.current?.actual, unit)}</TableCell><TableCell className="py-4"><KpiStatusBadge status={achievement?.current?.status ?? (assignment.status === "active" ? "Not submitted" : assignment.status)} /></TableCell></TableRow>; })}
-      </TableBody></Table>
+    {rows.length === 0 ? <p className="py-4 text-sm text-muted-foreground">{empty ?? "No KPIs match your filters."}</p> : <div className="max-w-full overflow-x-auto border border-border bg-card">
+      <Table aria-label={title} size="small" className="w-full min-w-[680px] text-sm">
+        <TableHeader className="bg-muted/30"><TableRow>
+          <TableHeaderCell className="px-4 py-3">KPI</TableHeaderCell>
+          <TableHeaderCell className="px-4 py-3">Reporting period</TableHeaderCell>
+          <TableHeaderCell className="px-4 py-3">Target</TableHeaderCell>
+          <TableHeaderCell className="px-4 py-3">Actual</TableHeaderCell>
+          <TableHeaderCell className="px-4 py-3">Status</TableHeaderCell>
+        </TableRow></TableHeader>
+        <TableBody>{rows.map((assignment) => {
+          const achievement = achievements.get(assignment.id);
+          const unit = assignment.definitionVersion?.measurementUnit;
+          const href = `/dashboard/me/kpi/${assignment.id}`;
+          return <TableRow
+            key={assignment.id}
+            tabIndex={0}
+            aria-label={`Open ${assignment.definitionVersion?.name ?? "assigned KPI"}`}
+            className="cursor-pointer border-b border-border/70 last:border-b-0 hover:bg-primary/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => router.push(href)}
+            onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); router.push(href); } }}
+          >
+            <TableCell className="max-w-64 px-4 py-3 font-semibold text-foreground"><Link href={href} onClick={(event) => event.stopPropagation()} className="break-words no-underline hover:text-primary hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{assignment.definitionVersion?.name ?? "Assigned KPI"}</Link></TableCell>
+            <TableCell className="max-w-72 px-4 py-3"><span className="block break-words font-medium text-foreground">{assignment.period?.label ?? "Reporting period"}</span>{assignment.period?.startDate && assignment.period?.endDate && <span className="mt-1 block text-xs text-muted-foreground">{formatDate(assignment.period.startDate)} – {formatDate(assignment.period.endDate)}</span>}</TableCell>
+            <TableCell className="px-4 py-3 font-medium tabular-nums text-foreground">{displayValue(assignment.currentTarget?.target, unit)}</TableCell>
+            <TableCell className="px-4 py-3 tabular-nums text-foreground">{displayValue(achievement?.current?.actual, unit)}</TableCell>
+            <TableCell className="px-4 py-3"><KpiStatusBadge status={achievement?.current?.status ?? (assignment.status === "active" ? "Not submitted" : assignment.status)} /></TableCell>
+          </TableRow>;
+        })}</TableBody>
+      </Table>
     </div>}
   </section>;
 }
@@ -127,7 +152,7 @@ export function PersonalPerformanceDashboard() {
     description="Your assigned KPIs, results and proposals for each reporting period."
     actions={<Button appearance="primary" className={primaryButtonStyles.button} icon={<Add20Regular />} onClick={() => setProposalOpen(true)}>Propose a KPI</Button>}
   >
-    <div className="flex min-w-0 flex-col gap-8" aria-label="My Performance">
+    <div className="flex min-w-0 flex-col gap-5" aria-label="My Performance">
       <EmployeeKpiProposalDialog
         key={editingProposal?.id ?? "new"}
         open={proposalOpen}
@@ -138,12 +163,12 @@ export function PersonalPerformanceDashboard() {
       {loading && <div className="py-8"><Spinner label="Loading your performance" size="medium" /></div>}
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {!loading && !error && data && <>
-        <div className="flex flex-wrap items-end gap-3" aria-label="Filter my KPIs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border pb-4" aria-label="Filter my KPIs">
           <FluentSearchBox aria-label="Search my KPIs" placeholder="Search KPI or reporting period" value={kpiSearch} onChange={(_, value) => setKpiSearch(value.value)} className="w-full sm:max-w-sm" />
           <Dropdown aria-label="Filter result status" value={{ all: "All statuses", not_submitted: "Not submitted", draft: "Draft", submitted: "Submitted", under_review: "In review", returned: "Returned", approved: "Approved", rejected: "Rejected" }[statusFilter] ?? "All statuses"} selectedOptions={[statusFilter]} onOptionSelect={(_, value) => setStatusFilter(value.optionValue ?? "all")} className="w-full sm:!w-44"><Option value="all">All statuses</Option><Option value="not_submitted">Not submitted</Option><Option value="draft">Draft</Option><Option value="submitted">Submitted</Option><Option value="under_review">In review</Option><Option value="returned">Returned</Option><Option value="approved">Approved</Option><Option value="rejected">Rejected</Option></Dropdown>
           <Dropdown aria-label="Filter reporting period" value={periodFilter === "all" ? "All periods" : periodOptions.find((item) => String(item.id) === periodFilter)?.label ?? "All periods"} selectedOptions={[periodFilter]} onOptionSelect={(_, value) => setPeriodFilter(value.optionValue ?? "all")} className="w-full sm:!w-56"><Option value="all">All periods</Option>{periodOptions.map((item) => <Option key={item.id} value={String(item.id)}>{item.label}</Option>)}</Dropdown>
           {hasKpiFilters && <Button appearance="subtle" onClick={() => { setKpiSearch(""); setStatusFilter("all"); setPeriodFilter("all"); }}>Clear filters</Button>}
-          <span className="ml-auto text-sm text-muted-foreground">Showing {filteredCurrent.length + filteredUpcoming.length + filteredPrevious.length} of {allAssignments.length}</span>
+          <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground" aria-live="polite">Showing {filteredCurrent.length + filteredUpcoming.length + filteredPrevious.length} of {allAssignments.length}</span>
         </div>
         <AssignmentList title="Current KPIs" showHeading={false} rows={filteredCurrent} achievements={achievements} empty={hasKpiFilters ? "No current KPIs match your filters." : allAssignments.length ? "No KPIs are due in the current reporting period." : "Your manager has not assigned a KPI yet. New assignments will appear here."} />
         {proposals.length > 0 && (

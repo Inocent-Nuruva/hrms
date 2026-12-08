@@ -22,7 +22,7 @@ import { toast } from "@/components/ui/fluent-toast-store"
 // Employee's own documents. The server resolves the employee from the session
 // and only lists that employee's documents; edit/replace/delete are allowed
 // only on documents the employee uploaded (`can_modify`). HR-added documents
-// and issued letters are read-only here.
+// and HR-issued documents, including letters, are read-only here.
 
 // Same fields and inputs as HR's document form: "type" renders the document
 // type select and "expiry_date" the date picker (via renderEntryInput). The
@@ -37,9 +37,26 @@ const DOCUMENT_FIELDS: RecordFormField[] = [
 const ACCEPTED_FILES = ".pdf,.png,.jpg,.jpeg,.doc,.docx"
 const PREVIEWABLE = /\.(pdf|png|jpe?g|gif|webp)$/i
 
+export type MyDocumentCategory = "all" | "profile" | "records" | "letters"
+
+const CATEGORY_COPY: Record<MyDocumentCategory, { title: string; empty: string }> = {
+  all: { title: "All documents", empty: "Upload your first document or check files issued by HR." },
+  profile: { title: "Profile files", empty: "Upload copies of your ID, certificates and other supporting files." },
+  records: { title: "Employee records", empty: "No employee record documents are available yet." },
+  letters: { title: "Issued letters", empty: "No letters have been issued to you yet." },
+}
+
+function belongsToCategory(record: AdminRecord, category: MyDocumentCategory) {
+  if (category === "all") return true
+  const lifecycle = record.lifecycle_document === true
+  if (category === "profile") return !lifecycle
+  if (category === "letters") return lifecycle && record.is_employee_letter === true
+  return lifecycle && record.is_employee_letter !== true
+}
+
 function expiryOf(record: AdminRecord) {
   const metadata = record.metadata as { expiry_date?: unknown } | null | undefined
-  const value = metadata?.expiry_date
+  const value = record.expiry_date ?? metadata?.expiry_date
   return typeof value === "string" && value ? value.slice(0, 10) : ""
 }
 
@@ -99,8 +116,8 @@ function deleteMyDocument(token: string, id: number) {
   return adminRequest<unknown>(`/api/employees/me/documents/${id}`, { method: "DELETE", token })
 }
 
-async function fetchMyDocumentBlob(token: string, id: number, isLetter = false) {
-  const path = isLetter ? `/api/me/documents/${id}/download` : `/api/employees/me/documents/${id}/download`
+async function fetchMyDocumentBlob(token: string, id: number, isLifecycleDocument = false) {
+  const path = isLifecycleDocument ? `/api/me/documents/${id}/download` : `/api/employees/me/documents/${id}/download`
   const response = await fetch(buildUrl(path), {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
@@ -109,8 +126,8 @@ async function fetchMyDocumentBlob(token: string, id: number, isLetter = false) 
   return response.blob()
 }
 
-async function downloadMyDocument(token: string, id: number, fileName: string, isLetter = false) {
-  const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLetter))
+async function downloadMyDocument(token: string, id: number, fileName: string, isLifecycleDocument = false) {
+  const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLifecycleDocument))
   const link = document.createElement("a")
   link.href = url
   link.download = fileName
@@ -121,11 +138,11 @@ async function downloadMyDocument(token: string, id: number, fileName: string, i
 }
 
 /** Opens the file in a new tab; PDFs and images preview in the browser. */
-async function previewMyDocument(token: string, id: number, isLetter = false) {
+async function previewMyDocument(token: string, id: number, isLifecycleDocument = false) {
   // Open the tab during the click so pop-up blockers allow it.
   const tab = window.open("", "_blank")
   try {
-    const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLetter))
+    const url = URL.createObjectURL(await fetchMyDocumentBlob(token, id, isLifecycleDocument))
     if (tab) tab.location.href = url
     else window.location.assign(url)
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -138,10 +155,12 @@ async function previewMyDocument(token: string, id: number, isLetter = false) {
 export function MyDocumentsSection({
   token,
   onCountChange,
+  category = "all",
 }: {
   token: string
   /** Reports the number of documents after each load (tab and overview counts). */
   onCountChange?: (count: number) => void
+  category?: MyDocumentCategory
 }) {
   const [documents, setDocuments] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -158,19 +177,20 @@ export function MyDocumentsSection({
     setLoading(true)
     try {
       const profileDocuments = await listMyDocuments(token)
-      let issuedDocuments: AdminRecord[] = []
+      let lifecycleDocuments: AdminRecord[] = []
       try {
-        issuedDocuments = unwrapList(await adminRequest<unknown>("/api/me/documents", { token }))
+        lifecycleDocuments = unwrapList(await adminRequest<unknown>("/api/me/documents", { token }))
       } catch {
-        toast.error("Could not load issued letter documents.")
+        toast.error("Could not load employee record documents.")
       }
-      const letters = issuedDocuments.filter((record) => record.is_employee_letter === true).map((record) => ({
+      const hrDocuments = lifecycleDocuments.map((record) => ({
         ...record,
         type: record.document_type,
         uploaded_at: record.created_at,
         can_modify: false,
+        lifecycle_document: true,
       }))
-      const next = [...profileDocuments, ...letters]
+      const next = [...profileDocuments, ...hrDocuments]
       setDocuments(next)
       countRef.current?.(next.length)
     } catch (error) {
@@ -244,9 +264,10 @@ export function MyDocumentsSection({
 
   const reportError = (error: unknown) => toast.error(errorText(error))
 
-  const records: ProfileRecordDisplay[] = documents.flatMap((record) => {
+  const records: ProfileRecordDisplay[] = documents.filter((record) => belongsToCategory(record, category)).flatMap((record) => {
     const id = Number(record.id)
     if (!Number.isFinite(id) || id <= 0) return []
+    const isLifecycleDocument = record.lifecycle_document === true
     const isLetter = record.is_employee_letter === true
     const name = String(record.title ?? record.original_file_name ?? "Document")
     const fileName = String(record.original_file_name ?? name)
@@ -259,12 +280,12 @@ export function MyDocumentsSection({
       record.uploaded_at ? { label: "Uploaded", value: new Date(String(record.uploaded_at)).toLocaleDateString() } : null,
       record.notes ? { label: "Notes", value: String(record.notes) } : null,
     ].filter((entry): entry is { label: string; value: string } => entry !== null)
-    const download = () => void downloadMyDocument(token, id, fileName, isLetter).catch(reportError)
+    const download = () => void downloadMyDocument(token, id, fileName, isLifecycleDocument).catch(reportError)
     return [
       {
-        key: `${isLetter ? "letter" : "profile"}-${id}`,
+        key: `${isLifecycleDocument ? "lifecycle" : "profile"}-${id}`,
         heading: (
-          <button type="button" title="Download" className="max-w-full text-left break-words hover:underline" onClick={download}>
+          <button type="button" title="Download" className="max-w-full text-left break-words" onClick={download}>
             {name}
           </button>
         ),
@@ -274,7 +295,7 @@ export function MyDocumentsSection({
             {record.can_modify ? (
               <RecordTag tone="primary">Uploaded by you</RecordTag>
             ) : (
-              <RecordTag>{isLetter ? "Issued letter" : "Added by HR"}</RecordTag>
+              <RecordTag>{isLetter ? "Issued letter" : isLifecycleDocument ? "Employee record" : "Added by HR"}</RecordTag>
             )}
             <ExpiryTag date={expiry || null} />
           </RecordBadges>
@@ -286,7 +307,7 @@ export function MyDocumentsSection({
               <RecordActionButton
                 label="Preview"
                 icon={<EyeIcon className="size-3.5" />}
-                onClick={() => void previewMyDocument(token, id, isLetter).catch(reportError)}
+                onClick={() => void previewMyDocument(token, id, isLifecycleDocument).catch(reportError)}
                 iconOnly
               />
             ) : null}
@@ -325,29 +346,32 @@ export function MyDocumentsSection({
     ]
   })
 
+  const copy = CATEGORY_COPY[category]
+  const canUpload = category === "all" || category === "profile"
+
   return (
     <section className="min-w-0">
       {form.dialog}
       <ProfileSectionHeader
-        title="Documents"
+        title={copy.title}
         count={loading ? undefined : records.length}
         description={loading ? "Loading…" : undefined}
         view={view}
         onViewChange={setView}
-        actions={token ? <ProfileAddButton label="Upload" onClick={() => void handleAdd()} /> : null}
+        actions={token && canUpload ? <ProfileAddButton label="Upload" onClick={() => void handleAdd()} /> : null}
       />
       {loading ? (
         <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
           Loading documents…
         </p>
       ) : records.length ? (
-        <ProfileRecordCollection title="Documents" view={view} records={records} />
+        <ProfileRecordCollection title={copy.title} view={view} records={records} />
       ) : (
         <ProfileRecordEmpty
-          title="Documents"
-          message="Upload copies of your ID, certificates and other supporting files."
-          actionLabel="Upload document"
-          onAction={() => void handleAdd()}
+          title={copy.title}
+          message={copy.empty}
+          actionLabel={canUpload ? "Upload document" : undefined}
+          onAction={canUpload ? () => void handleAdd() : undefined}
         />
       )}
     </section>

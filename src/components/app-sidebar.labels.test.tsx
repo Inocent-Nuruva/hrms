@@ -51,7 +51,8 @@ afterEach(async () => {
 const CANONICAL_MODULE_NAMES = [
   "Bank directory",
   "KPI & Performance", "Forms & Feedback", "To do", "Access Control", "Attendance", "Branches",
-  "Companies", "Departments", "Employees", "My Promotion", "Leave Management", "Probation",
+  "Companies", "Departments", "Employees", "My space", "My Promotion", "Leave Management", "Probation", "Field",
+  "My Documents",
   "Finance", "Movements", "Positions", "Structure", "Reports & Analytics", "Notifications", "Insights",
   "Data protection", "Official Duty & Activities",
 ]
@@ -67,7 +68,7 @@ async function topLevelTitles(role: string, permissions: string[], accessMode: "
   return titles
 }
 
-describe("sidebar module names are role-independent", () => {
+describe("sidebar module labels follow accessible workspaces", () => {
   it("hides employee-specific links when the membership has no employee record", async () => {
     await act(async () => {
       root = createRoot(container)
@@ -105,10 +106,29 @@ describe("sidebar module names are role-independent", () => {
     expect(titles).not.toContain("My profile")
   })
 
-  it("keeps the Attendance and Employees module names for employees", async () => {
+  it("shows a direct My space link for employees with only a personal workspace", async () => {
     const titles = await topLevelTitles("EMPLOYEE", ["data_scope:self"], "employee")
     expect(titles).toContain("Attendance")
+    expect(titles).toContain("My space")
+    expect(titles).toContain("My Documents")
+    expect(titles).not.toContain("Employees")
+
+    const search = resolveDashboardSearchItems({ scope: "company", accessMode: "employee", permissionLabels: ["data_scope:self"] })
+    expect(search.find((item) => item.url === "/dashboard/me/profile")?.title).toBe("My space / My Employee Profile")
+  })
+
+  it("shows My Documents directly to a company HR user with an employee profile", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="admin" scope="company" roleNames={["HR_MANAGER"]} permissionLabels={["data_scope:company", "employees:read"]} employeeLinked identityReady />)
+    })
+    expect(capture.items.find((item) => item.title === "My Documents")?.url).toBe("/dashboard/me/documents")
+  })
+
+  it("keeps Employees for HR users with employee management workspaces", async () => {
+    const titles = await topLevelTitles("HR_MANAGER", ["data_scope:company", "employees:read"], "admin")
     expect(titles).toContain("Employees")
+    expect(titles).not.toContain("My space")
   })
 
   it("shows payroll approvals in To do for a reviewer without payroll management permissions", async () => {

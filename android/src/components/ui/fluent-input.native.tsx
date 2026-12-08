@@ -6,12 +6,15 @@ import { COLORS } from '../../lib/config';
 import { FluentText } from './fluent-text';
 
 interface Props extends TextInputProps {
+  inputRef?: React.Ref<TextInput>;
   label?: string;
   hint?: string;
   trailing?: React.ReactNode;
+  fluentUnderline?: boolean;
+  chrome?: 'default' | 'none';
 }
 
-export function FluentInput({ label, hint, trailing, style, ...props }: Props) {
+export function FluentInput({ inputRef, label, hint, trailing, fluentUnderline = true, chrome = 'default', style, ...props }: Props) {
   const { isDark } = useThemePreference();
   const accent = useAppAccent();
   const [focused, setFocused] = useState(false);
@@ -19,10 +22,11 @@ export function FluentInput({ label, hint, trailing, style, ...props }: Props) {
   const muted = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
 
   return (
-    <View style={styles.wrapper}>
-      {label ? <FluentText style={[styles.label, { color: muted }]}>{label}</FluentText> : null}
-      <View style={styles.inputWrap}>
+    <View style={[styles.wrapper, chrome === 'none' ? { flex: 1, marginBottom: 0 } : null]}>
+      {label ? <FluentText style={[styles.label, { color }]}>{label}</FluentText> : null}
+      <View style={[styles.inputWrap, chrome === 'none' ? { flex: 1 } : null]}>
         <TextInput
+          ref={inputRef}
           {...props}
           onFocus={(event) => {
             setFocused(true);
@@ -34,13 +38,17 @@ export function FluentInput({ label, hint, trailing, style, ...props }: Props) {
           }}
           style={[
             styles.input,
+            style,
             {
               backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
               color,
-              borderColor: focused ? accent : isDark ? COLORS.outlineDark : '#8A8886',
-              borderWidth: focused ? 2 : 1,
+              borderRadius: 4,
+              borderColor: isDark ? COLORS.outlineDark : '#D1D1D1',
+              borderWidth: 1,
+              borderBottomColor: focused ? accent : isDark ? COLORS.outlineDark : '#616161',
+              borderBottomWidth: focused && fluentUnderline ? 3 : focused ? 2 : 1,
             },
-            style,
+            chrome === 'none' ? { backgroundColor: 'transparent', borderWidth: 0, borderBottomWidth: 0, borderColor: 'transparent', borderBottomColor: 'transparent' } : null,
           ]}
           placeholderTextColor={muted}
           accessibilityLabel={props.accessibilityLabel || label}
@@ -54,7 +62,7 @@ export function FluentInput({ label, hint, trailing, style, ...props }: Props) {
 
 const styles = StyleSheet.create({
   wrapper: { marginBottom: 14 },
-  label: { fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.2 },
+  label: { fontSize: 14, fontWeight: '400', marginBottom: 5 },
   inputWrap: { position: 'relative', justifyContent: 'center' },
   input: {
     minHeight: 48,

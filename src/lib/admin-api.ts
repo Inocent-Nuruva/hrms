@@ -5713,6 +5713,12 @@ export async function releaseAttendanceMobileDeviceRegistration(
   );
 }
 
+export async function approveAttendanceMobileDeviceRegistration(token: string, id: string | number) {
+  return adminRequest<unknown>(`/api/attendance/mobile-punches/devices/${id}/approve`, {
+    method: "PATCH", token,
+  });
+}
+
 export async function getAttendanceRetentionGovernanceReadiness(token: string) {
   return normalizeSingle(
     await adminRequest<unknown>(
@@ -21421,10 +21427,6 @@ export async function runAnalyticsCustomReport(
     token,
     body: data,
   });
-  const list = normalizeList(payload);
-  if (list.length > 0) {
-    return list;
-  }
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 
@@ -21567,10 +21569,6 @@ export async function runSavedAnalyticsReport(
       body: data,
     },
   );
-  const list = normalizeList(payload);
-  if (list.length > 0) {
-    return list;
-  }
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 

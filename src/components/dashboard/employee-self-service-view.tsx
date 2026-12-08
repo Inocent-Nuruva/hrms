@@ -32,6 +32,7 @@ import {
   Send20Regular,
   Save20Regular,
   CalendarCancel20Regular,
+  CalendarAdd20Regular,
   CalendarCheckmark20Regular,
   CalendarEdit20Regular,
   CalendarLtr20Regular,
@@ -3148,6 +3149,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
         <motion.div variants={profileTabItem} className="min-w-0">
           <LeaveRequestsPanel
             hideHeading
+            hideActions
             token={token}
             refreshSignal={requests}
             leaveTypes={availableLeaveTypes}
@@ -3441,7 +3443,12 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       icon: CalendarLtr20Regular,
       title: "My leave requests",
       description: "Apply for leave, track approvals and view your request history.",
-      actions: null as React.ReactNode,
+      actions: (
+        <>
+          <FluentButton appearance="secondary" icon={<ArrowSync20Regular className={loading ? "animate-spin" : ""} />} onClick={() => void loadData()} disabled={loading}>Refresh</FluentButton>
+          <FluentButton appearance="primary" icon={<CalendarAdd20Regular />} onClick={() => setRequestDialogOpen(true)}>New Leave Request</FluentButton>
+        </>
+      ) as React.ReactNode,
     },
     balances: {
       icon: CalendarCheckmark20Regular,

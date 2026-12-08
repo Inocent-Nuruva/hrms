@@ -3,16 +3,16 @@ import React from 'react';
 import { DismissRegular, DocumentColor, DocumentRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-3';
 import { CheckmarkCircleColor, CheckmarkRegular, ChevronDownRegular, ChevronRightRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-2';
 import { EyeOffRegular, EyeRegular, FingerprintRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-4';
-import { MailColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-6';
-import { SettingsColor, SettingsRegular, ShieldCheckmarkColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-8';
+import { LocationRegular, MailColor, NavigationRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-6';
+import { QrCodeRegular, SettingsColor, SettingsRegular, ShieldCheckmarkColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-8';
 import { WeatherMoonRegular, WeatherSunnyLowColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-11';
 import { ArrowEnterRegular, ArrowExitRegular, AlertColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-0';
 import { BriefcaseColor, BriefcaseRegular, BuildingGovernmentColor, BuildingGovernmentRegular, CalendarClockColor, CalendarClockRegular, CalendarColor, CalendarRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-1';
 import { ChevronLeftRegular, ClockColor, ClockRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-2';
 import { TextBulletListSquareColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-10';
-import { HomeColor, HomeRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-5';
+import { HomeColor, HomeRegular, InfoRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-5';
 import { LocationRippleColor, LocationRippleRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-6';
-import { PanelLeftContractRegular, PeopleColor, PeopleListColor, PeopleListRegular, PeopleRegular, PersonColor, PersonRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-7';
+import { PanelLeftContractRegular, PeopleColor, PeopleListColor, PeopleListRegular, PeopleRegular, PersonColor, PersonKeyColor, PersonRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-7';
 import { TrophyColor, TrophyRegular, VaultColor, VaultRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-11';
 
 const ALLIANCE_NAVY = '#2B3A8D';
@@ -34,16 +34,20 @@ const ICONS = {
   attendance: ClockColor,
   leave: CalendarColor,
   profile: PersonColor,
+  'account-key': PersonKeyColor,
   history: PeopleListColor,
   promotion: TrophyColor,
   shift: CalendarClockColor,
   payroll: VaultColor,
   field: LocationRippleColor,
+  location: LocationRegular,
+  qr: QrCodeRegular,
   finance: BuildingGovernmentColor,
   documents: DocumentColor,
   work: BriefcaseColor,
   people: PeopleColor,
-  menu: TextBulletListSquareColor,
+  menu: NavigationRegular,
+  info: InfoRegular,
   'menu-close': PanelLeftContractRegular,
   notifications: AlertColor,
   logout: ArrowExitRegular,
@@ -71,8 +75,8 @@ const NAV_REGULAR_ICONS = {
 
 const MULTICOLOR_ICONS = new Set<IconName>([
   'sun', 'mail', 'shield-check', 'home', 'attendance', 'leave', 'profile', 'history',
-  'promotion', 'shift', 'payroll', 'field', 'finance', 'documents',
-  'work', 'people', 'menu', 'notifications', 'settings', 'checked-in',
+  'promotion', 'shift', 'payroll', 'field', 'finance', 'documents', 'account-key',
+  'work', 'people', 'notifications', 'settings', 'checked-in',
 ]);
 
 type IconName = keyof typeof ICONS;

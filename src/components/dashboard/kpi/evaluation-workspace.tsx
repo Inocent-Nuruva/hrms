@@ -35,8 +35,8 @@ function useEvaluationAccess() {
   const actor = useDashboardActor();
   return { actor, token: readKpiToken(), canHr: kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer) && actor.scope === "company", canManager: kpiCan(actor.permissionLabels, KPI_PERMISSIONS.evaluationManagerReview) };
 }
-function Frame({ children, title, description, back, personal = false, icon, stats }: { children: React.ReactNode; title: string; description: string; back?: string; personal?: boolean; icon?: React.ComponentType<{ className?: string }>; stats?: PageStat[] }) {
-  return <KpiPage personal={personal} title={title} description={description} icon={icon} stats={stats} back={back ? { href: back, label: "My KPIs" } : undefined}>
+function Frame({ children, title, description, personal = false, icon, stats }: { children: React.ReactNode; title: string; description: string; personal?: boolean; icon?: React.ComponentType<{ className?: string }>; stats?: PageStat[] }) {
+  return <KpiPage personal={personal} title={title} description={description} icon={icon} stats={stats}>
     <div className="flex min-w-0 flex-col gap-5">{children}</div>
   </KpiPage>;
 }
@@ -92,7 +92,7 @@ export function EvaluationList({ personal = false }: { personal?: boolean }) {
   }, [load]);
   if (!evaluationsEnabled) return <p className="p-6">Performance reviews are unavailable right now.</p>;
   const overview: [string, number][] = stats ? [["Employee reviews", stats.total], ["Waiting for employees", stats.pendingSelf], ["Waiting for managers", stats.pendingManager], ["Finished", stats.finalized]] : [];
-  return <Frame personal={personal} icon={PersonStar20Regular} title={personal ? "My performance reviews" : "Performance reviews"} description={personal ? "See your review progress and complete any step waiting for you." : "See employee reviews and open any that need your attention."} back={personal ? "/dashboard/me/kpi" : undefined} stats={!personal && stats ? overview.map(([label, value]) => ({ label, value })) : undefined}>
+  return <Frame personal={personal} icon={PersonStar20Regular} title={personal ? "My performance reviews" : "Performance reviews"} description={personal ? "See your review progress and complete any step waiting for you." : "See employee reviews and open any that need your attention."} stats={!personal && stats ? overview.map(([label, value]) => ({ label, value })) : undefined}>
     {loading && <div className="py-4"><Spinner size="small" label="Loading performance reviews" /></div>}{error && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {stats && (stats.total > 0 || (!personal && stats.activeCycles > 0)) && <section aria-label="Review overview" className="space-y-3">
       {personal && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{overview.map(([label, value]) => <Card key={label} appearance="outline" className="space-y-1 rounded-lg p-4"><Text as="p" size={200} className="text-muted-foreground">{label}</Text><Text as="p" size={500} weight="semibold">{value}</Text></Card>)}</div>}

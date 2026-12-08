@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock3, Globe2, MapPin, Navigation, Radio, ShieldCheck, Wifi } from 'lucide-react-native';
 
@@ -32,6 +33,8 @@ interface Props {
 type RecordValue = Record<string, unknown>;
 
 export function MyLocationScreen({ auth }: Props) {
+  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const queryClient = useQueryClient();
   const { isDark } = useThemePreference();
   const paletteQuery = useQuery({ queryKey: ['dashboardCardStyle'], queryFn: () => api.getMyDashboardCardStyle(), enabled: auth.isAuthenticated });
@@ -150,7 +153,7 @@ export function MyLocationScreen({ auth }: Props) {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
-      <MobileTopBar auth={auth} variant="compact" />
+      <MobileTopBar auth={auth} variant="compact" showBackButton={from === 'attendance'} onBackPress={from === 'attendance' ? () => router.replace('/(tabs)/attendance') : undefined} />
       <ScrollView
         style={{ backgroundColor }}
         contentContainerStyle={styles.content}

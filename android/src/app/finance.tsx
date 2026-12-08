@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { FluentInput } from '../components/ui/fluent-input';
 import {
   Alert,
   Modal,
@@ -6,7 +7,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -318,9 +318,9 @@ export default function FinanceScreen() {
         ))}
         {selectedProduct && tab === 'products' ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Apply: {value(selectedProduct, 'name')}</Text>
-          <TextInput accessibilityLabel="Requested amount in TZS" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={amount} onChangeText={setAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Repayment term in months" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={term} onChangeText={setTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={purpose} onChangeText={setPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Requested amount in TZS" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={amount} onChangeText={setAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Repayment term in months" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={term} onChangeText={setTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={purpose} onChangeText={setPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <Pressable disabled={working} style={[styles.action, { backgroundColor: accent, opacity: working ? 0.6 : 1 }]} onPress={() => void apply()}><Text style={styles.actionText}>{working ? 'Saving…' : 'Save application draft'}</Text></Pressable>
         </View> : null}
 
@@ -336,9 +336,9 @@ export default function FinanceScreen() {
         {tab === 'applications' && activeApplication ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Complete {value(activeApplication, 'applicationNo', 'application_no') || 'draft'}</Text>
           <Text style={[styles.copy, { color: muted }]}>You can correct these details before resubmitting.</Text>
-          <TextInput accessibilityLabel="Corrected requested amount" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={editAmount} onChangeText={setEditAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Corrected repayment term" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={editTerm} onChangeText={setEditTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Corrected loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={editPurpose} onChangeText={setEditPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Corrected requested amount" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={editAmount} onChangeText={setEditAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Corrected repayment term" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={editTerm} onChangeText={setEditTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Corrected loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={editPurpose} onChangeText={setEditPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void saveApplicationChanges()}><Text style={styles.actionText}>{working ? 'Saving…' : 'Save corrected details'}</Text></Pressable>
           {requiredDocs(activeApplication).map((docType) => {
             const uploaded = applicationDocuments.some((doc) => value(doc, 'documentType', 'document_type').toUpperCase() === docType.toUpperCase() && value(doc, 'status').toUpperCase() !== 'REJECTED');
@@ -347,7 +347,7 @@ export default function FinanceScreen() {
           {applicationGuarantors.map((item) => <Text key={value(item, 'id')} style={[styles.copy, { color: textColor }]}>Guarantor {value(rowRecord(item.snapshot), 'full_name', 'employee_no') || value(item, 'guarantorEmployeeId', 'guarantor_employee_id')}: {value(item, 'status')}</Text>)}
           {requiredGuarantors(activeApplication) > applicationGuarantors.filter((item) => value(item, 'status').toUpperCase() !== 'REJECTED').length ? <>
             <Text style={[styles.copy, { color: muted }]}>Find an active colleague to invite as guarantor.</Text>
-            <TextInput accessibilityLabel="Search active employees" placeholder="Employee name or number" placeholderTextColor={muted} value={candidateSearch} onChangeText={setCandidateSearch} style={[styles.input, { color: textColor, borderColor: muted }]} />
+            <FluentInput accessibilityLabel="Search active employees" placeholder="Employee name or number" placeholderTextColor={muted} value={candidateSearch} onChangeText={setCandidateSearch} style={[styles.input, { color: textColor, borderColor: muted }]} />
             <Pressable style={[styles.action, { backgroundColor: accent }]} onPress={() => void searchCandidates()}><Text style={styles.actionText}>Search employees</Text></Pressable>
             {candidates.map((candidate) => <View key={value(candidate, 'id')} style={styles.inlineRow}><Text style={[styles.copy, { color: textColor }]}>{value(candidate, 'first_name')} {value(candidate, 'last_name')} · {value(candidate, 'employee_no')}</Text><Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void addGuarantor(candidate)}><Text style={styles.actionText}>Invite</Text></Pressable></View>)}
           </> : null}
@@ -364,7 +364,7 @@ export default function FinanceScreen() {
         ))}
         {tab === 'accounts' && defermentRequest ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Defer an instalment</Text>
-          <TextInput accessibilityLabel="Reason for deferment" placeholder="Reason for request" placeholderTextColor={muted} value={defermentReason} onChangeText={setDefermentReason} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Reason for deferment" placeholder="Reason for request" placeholderTextColor={muted} value={defermentReason} onChangeText={setDefermentReason} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <View style={styles.actions}><Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void submitDeferment()}><Text style={styles.actionText}>{working ? 'Sending…' : 'Send request'}</Text></Pressable><Pressable style={[styles.action, { backgroundColor: muted }]} onPress={() => setDefermentRequest(null)}><Text style={styles.actionText}>Cancel</Text></Pressable></View>
         </View> : null}
         {tab === 'guarantors' && guarantorRequests.map((request, index) => (

@@ -139,22 +139,25 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   const statusSection = report?.sections.find((section) => section.title === "Assignment and approval status");
   const scorecardSection = report?.sections.find((section) => section.title === "Scorecards (current page)");
   const scorecardTotal = Number(scorecardSection?.note?.match(/^\d+/)?.[0] ?? 0);
+  const dataSections = report?.sections.filter((section) => section !== statusSection) ?? [];
+  const populatedSections = dataSections.filter((section) => section.rows.length > 0);
+  const emptySections = dataSections.filter((section) => section.rows.length === 0);
   const reportPreview = report && (
-    <div className="space-y-8" aria-label="Report preview">
-      <section className="space-y-5 border-t border-border pt-6">
+    <div className="mx-auto w-full max-w-7xl space-y-5" aria-label="Report preview">
+      <section className="space-y-4 border-t border-border pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold">{report.title}</h2>
+            <h2 className="text-lg font-semibold">{report.title}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{report.company} · {report.period}</p>
           </div>
           <span className="text-xs text-muted-foreground">Updated {new Date(report.generatedAt).toLocaleString()}</span>
         </div>
         {statusSection ? (
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             {statusSection.rows.filter((row) => row.Status === "Total assignments" || Number(row.Count) > 0).map((row) => (
-              <div key={text(row.Status)} className="border-l-2 border-primary/30 py-1 pl-4">
-                <dt className="text-sm font-medium text-muted-foreground">{row.Status === "Total assignments" ? "Assigned KPIs" : text(row.Status)}</dt>
-                <dd className="mt-1 text-3xl font-bold tabular-nums" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>{text(row.Count)}</dd>
+              <div key={text(row.Status)} className="min-w-0 border-l-2 border-primary/30 py-1 pl-3">
+                <dt className="text-xs font-medium text-muted-foreground">{row.Status === "Total assignments" ? "Assigned KPIs" : text(row.Status)}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{text(row.Count)}</dd>
               </div>
             ))}
           </dl>
@@ -162,7 +165,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
           <p className="text-sm text-muted-foreground">{report.summary.join(" ")}</p>
         )}
       </section>
-      {report.sections.filter((section) => section !== statusSection).map((section) => {
+      {populatedSections.length === 0 ? (
+        <div className="border border-border bg-muted/20 px-4 py-4 text-sm">
+          <p className="font-medium text-foreground">No report rows for the current filters</p>
+          <p className="mt-1 text-muted-foreground">Assigned KPI counts can appear before approved results, scorecards or evaluations are available.</p>
+        </div>
+      ) : null}
+      {populatedSections.map((section) => {
         const scorecards = section.title === "Scorecards (current page)";
         const columns = scorecards
           ? section.columns.filter((column) =>
@@ -171,31 +180,40 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
             )
           : section.columns;
         return (
-          <section key={section.title} className="space-y-4 border-t border-border pt-6">
+          <section key={section.title} className="space-y-3 border-t border-border pt-5">
             <div>
-              <h3 className="text-xl font-bold">{scorecards ? "Scorecards" : section.title}</h3>
+              <h3 className="text-base font-semibold">{scorecards ? "Scorecards" : section.title}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{scorecards ? `${section.rows.length} shown · Page ${page}` : section.note}</p>
             </div>
-            {section.rows.length === 0 ? (
-              <p className="rounded-lg bg-muted/30 px-4 py-5 text-sm text-muted-foreground">No records match this report.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border">
+              <div className="overflow-x-auto border border-border">
                 <Table className="w-full min-w-[640px] text-left text-sm">
                   <TableHeader><TableRow>{columns.map((column) => <TableHeaderCell key={column} className="bg-muted/40 px-3 py-3 font-semibold">{column === "Subject" ? "Employee / subject" : column}</TableHeaderCell>)}</TableRow></TableHeader>
                   <TableBody>{section.rows.map((row, index) => <TableRow key={index}>{columns.map((column) => <TableCell key={column} className="border-t border-border px-3 py-3 align-top">{reportCell(column, row[column])}</TableCell>)}</TableRow>)}</TableBody>
                 </Table>
               </div>
-            )}
           </section>
         );
       })}
+      {emptySections.length > 0 ? (
+        <details className="border-t border-border pt-4 text-sm">
+          <summary className="cursor-pointer font-medium text-foreground">Sections without results ({emptySections.length})</summary>
+          <ul className="mt-3 grid gap-2 text-muted-foreground sm:grid-cols-2">
+            {emptySections.map((section) => (
+              <li key={section.title} className="border border-border px-3 py-2">
+                <span className="font-medium text-foreground">{section.title === "Scorecards (current page)" ? "Scorecards" : section.title}</span>
+                {section.note ? <span className="ml-2 text-xs">{section.note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {(report.summary.length > 0 || report.limitations.length > 0) && (
         <details className="border-t border-border pt-5 text-sm text-muted-foreground">
           <summary className="cursor-pointer font-semibold text-foreground">Report details and notes</summary>
           <ul className="mt-3 list-disc space-y-1 pl-5">{report.summary.map((line, index) => <li key={`summary-${index}`}>{line}</li>)}{report.limitations.map((line, index) => <li key={`note-${index}`}>{line}</li>)}</ul>
         </details>
       )}
-      {scorecardSection && (
+      {scorecardSection && scorecardTotal > report.pageSize && (
         <nav className="flex items-center gap-3 text-sm" aria-label="Report pages">
           <Button appearance="secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</Button>
           <span>Page {page}</span>
@@ -214,7 +232,7 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   );
   const content = (
     <>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-2">
             {!personal && kinds.length > 1 && (

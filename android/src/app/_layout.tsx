@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, type ViewStyle, Platform } from 'react-native';
+import { ActivityIndicator, Text, View, StyleSheet, type TextStyle, type ViewStyle, Platform } from 'react-native';
 import { PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,7 +21,6 @@ import { NotificationsProvider } from '../hooks/useNotifications';
 import { ThemePreferenceProvider, useThemePreference } from '../hooks/useThemePreference';
 import { ToastProvider } from '../hooks/useToast';
 import { FluentThemeProvider } from '../components/providers/fluent-theme-provider';
-import { FluentActivityIndicator } from '../components/ui/fluent-activity-indicator';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteContainer, profilePaletteForeground } from '../lib/profile-card-background';
@@ -92,11 +91,10 @@ export default function RootLayout() {
 
   if (!fontsLoaded && !fontError) {
     return (
-      <FluentThemeProvider isDark={false}>
-        <View style={styles.fontLoader}>
-          <FluentActivityIndicator size="large" color={COLORS.primary} />
-        </View>
-      </FluentThemeProvider>
+      <View style={styles.fontLoader} accessibilityRole="progressbar" accessibilityLabel="Starting HRMS">
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingCopy}>Starting HRMS…</Text>
+      </View>
     );
   }
 
@@ -156,6 +154,12 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
         <Stack.Screen name="promotions" />
         <Stack.Screen name="shift" />
         <Stack.Screen name="payroll" />
+        <Stack.Screen name="kpi" />
+        <Stack.Screen name="kpi/[id]" />
+        <Stack.Screen name="scorecards" />
+        <Stack.Screen name="scorecards/[id]" />
+        <Stack.Screen name="evaluations" />
+        <Stack.Screen name="evaluations/[id]" />
         <Stack.Screen name="field" />
         <Stack.Screen name="finance" />
         <Stack.Screen name="documents" />
@@ -164,15 +168,16 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
       </Stack>
 
       {auth.isLoading && (
-        <View style={[StyleSheet.absoluteFill, styles.loadingOverlay, { backgroundColor }]}>
-          <FluentActivityIndicator size="large" color={COLORS.primary} />
+        <View style={[StyleSheet.absoluteFill, styles.loadingOverlay, { backgroundColor }]} accessibilityRole="progressbar" accessibilityLabel="Checking your session">
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={[styles.loadingCopy, { color: backgroundColor === COLORS.backgroundDark ? COLORS.onSurfaceDark : COLORS.onSurface }]}>Checking your session…</Text>
         </View>
       )}
     </MobileSessionBoundary>
   );
 }
 
-const styles = StyleSheet.create<{ fontLoader: ViewStyle; loadingOverlay: ViewStyle }>({
+const styles = StyleSheet.create<{ fontLoader: ViewStyle; loadingOverlay: ViewStyle; loadingCopy: TextStyle }>({
   fontLoader: {
     flex: 1,
     alignItems: 'center',
@@ -184,5 +189,10 @@ const styles = StyleSheet.create<{ fontLoader: ViewStyle; loadingOverlay: ViewSt
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 100,
+  },
+  loadingCopy: {
+    marginTop: 12,
+    color: COLORS.onSurface,
+    fontSize: 14,
   },
 });

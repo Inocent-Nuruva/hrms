@@ -93,6 +93,15 @@ async function writeComment(value: string) {
   })
 }
 describe("grouped request review", () => {
+  it("shows a compact pending state and offers completed requests without an empty review pane", async () => {
+    await act(async () => root.render(<RequestActionInbox actions={[{ ...task, status: "COMPLETED" }]} loading={false} onRefresh={refresh} />))
+
+    expect(container.textContent).toContain("You’re all caught up")
+    expect(container.textContent).not.toContain("Review assigned request")
+    await click("View completed requests")
+    expect(container.textContent).toContain("Provide laptop")
+  })
+
   it("keeps the expand arrow and every request when Pending still has open work for that person", async () => {
     await act(async () => root.render(<RequestActionInbox actions={[
       task,

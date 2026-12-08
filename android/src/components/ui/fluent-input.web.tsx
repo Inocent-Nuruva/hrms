@@ -1,14 +1,17 @@
 import React from 'react';
-import { View, type TextInputProps } from 'react-native';
+import { View, type TextInput, type TextInputProps } from 'react-native';
 import { Input } from './input';
 
 interface Props extends TextInputProps {
+  inputRef?: React.Ref<TextInput>;
   label?: string;
   hint?: string;
   trailing?: React.ReactNode;
+  fluentUnderline?: boolean;
+  chrome?: 'default' | 'none';
 }
 
-export function FluentInput({ trailing, ...props }: Props) {
+export function FluentInput({ inputRef: _inputRef, trailing, fluentUnderline: _fluentUnderline, chrome: _chrome, ...props }: Props) {
   return (
     <View style={{ position: 'relative' }}>
       <Input {...props} />

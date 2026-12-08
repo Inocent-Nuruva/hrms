@@ -10,7 +10,7 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { BankSelect } from "@/components/common/bank-select"
 import { Button as FluentButton, Badge as FluentBadge, PresenceBadge, Switch as FluentSwitch } from "@fluentui/react-components"
-import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
+import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, Wallet20Regular, DocumentFolder20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Receipt32Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
 import { WelcomeCardBackground, type WelcomeBackground } from "./welcome-card-background"
 import { DateInput } from "@/components/ui/date-input"
 import Link from "next/link"
@@ -24,6 +24,7 @@ import { CountryFlag } from "@/components/country-flag"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { toast } from "@/components/ui/fluent-toast-store"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -298,6 +299,61 @@ const REQUIRED_ONBOARDING_ITEMS: Array<{ key: string; label: string; description
   { key: "experience_details", label: "Experience Details", description: "Previous jobs and work history", icon: <Briefcase className="h-5 w-5" />, optional: true },
   { key: "documents", label: "Documents", description: "Supporting files and attachments", icon: <FileText className="h-5 w-5" /> },
 ]
+
+function ProfileCompletionToast({
+  userId,
+  itemsJson,
+  onboarding,
+  onOpen,
+  onDismiss,
+}: {
+  userId: string | number
+  itemsJson: string
+  onboarding: boolean
+  onOpen: (key: string) => void
+  onDismiss: () => void
+}) {
+  const openRef = React.useRef(onOpen)
+  const dismissRef = React.useRef(onDismiss)
+  React.useEffect(() => { openRef.current = onOpen }, [onOpen])
+  React.useEffect(() => { dismissRef.current = onDismiss }, [onDismiss])
+
+  React.useEffect(() => {
+    const items = JSON.parse(itemsJson) as Array<{ key: string; label: string }>
+    const id = `profile-completion-${userId}`
+    toast.info(onboarding ? "Finish setting up your profile" : "Complete your profile", {
+      id,
+      duration: -1,
+      onDismiss: () => dismissRef.current(),
+      description: (
+        <div className="min-w-0 space-y-2">
+          <p className="text-sm leading-relaxed">{items.length} {items.length === 1 ? "section" : "sections"} remaining. Add these details to keep your employee record up to date.</p>
+          <ul className="max-h-52 min-w-0 space-y-1 overflow-y-auto" aria-label="Missing profile sections">
+            {items.map((item) => (
+              <li key={item.key}>
+                <FluentButton
+                  appearance="subtle"
+                  size="small"
+                  type="button"
+                  icon={<ChevronRight16Regular />}
+                  iconPosition="after"
+                  className="!min-h-9 !w-full !justify-between !px-2 !text-left !font-medium !text-primary hover:!bg-primary/10 focus-visible:!outline-primary"
+                  title={`Add ${item.label}`}
+                  onClick={() => openRef.current(item.key)}
+                >
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </FluentButton>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ),
+    })
+    return () => toast.dismiss(id)
+  }, [itemsJson, onboarding, userId])
+
+  return null
+}
 
 const PROFILE_SECTION_ALIASES: Record<string, string[]> = {
   contacts: ["contacts", "contact_details", "contactDetails"],
@@ -2598,6 +2654,8 @@ export function EmployeeDashboardView({
               { href: attendanceHref, title: "My attendance", icon: <Clock20Regular /> },
               { href: leaveRequestHref, title: "Request leave", icon: <CalendarClock20Regular /> },
               { href: MY_FAMILY_CONTACTS_URL, title: "Family & Contacts", icon: <Users /> },
+              { href: "/dashboard/me/finance", title: "My finance", icon: <Wallet20Regular /> },
+              { href: "/dashboard/me/documents", title: "My documents", icon: <DocumentFolder20Regular /> },
             ].filter((action) =>
               actor.ready &&
               canSeeDashboardPage(action.href.split("?")[0], actor.permissionLabels, actor.accessMode)
@@ -3023,7 +3081,7 @@ export function EmployeeHomeDashboard() {
   const [error, setError] = React.useState<string | null>(null)
   const [isAdmin, setIsAdmin] = React.useState(true)
   const [showOnboardingDialog, setShowOnboardingDialog] = React.useState(false)
-  const [profileBannerDismissed, setProfileBannerDismissed] = React.useState(false)
+  const [profileReminderDismissed, setProfileReminderDismissed] = React.useState(false)
   const [completedOnboardingItems, setCompletedOnboardingItems] = React.useState<string[]>([])
   const [onboardingDetailsSubmitted, setOnboardingDetailsSubmitted] = React.useState(false)
   const [unavailableOptionalItems, setUnavailableOptionalItems] = React.useState<string[]>([])
@@ -3712,58 +3770,24 @@ export function EmployeeHomeDashboard() {
   }
 
   const isStillOnboarding = !isAdmin && dashboardData?.employee?.employment_status === "onboarding"
-  const showMissingProfileBanner =
-    !isAdmin && !showOnboardingDialog && !profileBannerDismissed && pendingItems.length > 0
+  const showProfileCompletionToast =
+    !isAdmin && !showOnboardingDialog && !profileReminderDismissed && pendingItems.length > 0
 
   return (
     <div className="flex min-w-0 flex-col gap-4 pt-4 pb-6 sm:pt-6 lg:pb-10">
-      {showMissingProfileBanner ? (
-        <section aria-labelledby="profile-completion-title" className="relative mb-0 flex flex-col gap-3 rounded-lg border border-border border-l-2 border-l-primary bg-card p-4 pr-12 sm:flex-row sm:items-center sm:gap-4">
-          <IconBadge icon={PersonInfo20Regular} size="md" className="hidden sm:inline-flex" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 id="profile-completion-title" className="text-sm font-semibold text-card-foreground">
-                {isStillOnboarding ? "Finish setting up your profile" : "Complete your profile"}
-              </h2>
-              <span className="text-xs text-muted-foreground">
-                {pendingItems.length} {pendingItems.length === 1 ? "section" : "sections"} remaining
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Add the following details to keep your employee record up to date.</p>
-            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Missing profile sections">
-              {pendingItems.map((item) => (
-                <li key={item.key}>
-                  <FluentButton
-      data-dashboard-action="true"
-                    className="!px-4 !py-2"
-                    appearance="outline"
-                    size="small"
-                    type="button"
-                    onClick={() => {
-                      const dismissedKey = `onboarding_dialog_dismissed_${dashboardData.user?.id || "current"}`
-                      try { sessionStorage.removeItem(dismissedKey) } catch {}
-                      startFilling(item.key)
-                      setShowOnboardingDialog(true)
-                    }}
-                  >
-                    {item.label}
-                  </FluentButton>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <FluentButton
-      data-dashboard-action="true"
-            appearance="subtle"
-            size="small"
-            type="button"
-            icon={<Dismiss16Regular />}
-            aria-label="Dismiss profile completion reminder"
-            title="Dismiss reminder"
-            className="!absolute right-2 top-2"
-            onClick={() => setProfileBannerDismissed(true)}
-          />
-        </section>
+      {showProfileCompletionToast ? (
+        <ProfileCompletionToast
+          userId={dashboardData.user?.id || "current"}
+          itemsJson={JSON.stringify(pendingItems.map(({ key, label }) => ({ key, label })))}
+          onboarding={isStillOnboarding}
+          onOpen={(key) => {
+            const dismissedKey = `onboarding_dialog_dismissed_${dashboardData.user?.id || "current"}`
+            try { sessionStorage.removeItem(dismissedKey) } catch {}
+            startFilling(key)
+            setShowOnboardingDialog(true)
+          }}
+          onDismiss={() => setProfileReminderDismissed(true)}
+        />
       ) : null}
 
       <EmployeeDashboardView

@@ -59,7 +59,6 @@ export const employeeSelfSectionTabGroups: DashboardSectionTabGroup[] = [
       },
       { title: "My Organization", url: "/dashboard/me/organization" },
       { title: "My Request History", url: "/dashboard/me/requests/timeline" },
-      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
         title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",
@@ -242,7 +241,6 @@ export const selfRequestSectionTabGroups: DashboardSectionTabGroup[] = [
     title: "My requests",
     items: [
       { title: "My Request History", url: "/dashboard/me/requests/timeline" },
-      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
         title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",

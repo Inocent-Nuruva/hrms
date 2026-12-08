@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  Button,
   Spinner,
   Toast,
   ToastBody,
@@ -11,6 +12,7 @@ import {
   useId,
   useToastController,
 } from "@fluentui/react-components"
+import { Dismiss16Regular } from "@fluentui/react-icons"
 
 import {
   subscribeToAppToasts,
@@ -49,14 +51,32 @@ function resolvePosition(position?: AppToasterProps["position"]): ToastPosition 
 
 export function Toaster({ position }: AppToasterProps) {
   const toasterId = useId("hrms-fluent-toaster")
-  const { dispatchToast } = useToastController(toasterId)
+  const { dispatchToast, dismissToast } = useToastController(toasterId)
 
   const showToast = React.useCallback(
-    ({ title, intent, options }: AppToastEvent) => {
+    ({ title, intent, options, dismiss }: AppToastEvent) => {
+      if (dismiss) {
+        if (options?.id !== undefined) dismissToast(String(options.id))
+        return
+      }
       const isProgress = intent === "progress"
       dispatchToast(
         <Toast>
-          <ToastTitle media={isProgress ? <Spinner size="tiny" /> : undefined}>
+          <ToastTitle
+            media={isProgress ? <Spinner size="tiny" /> : undefined}
+            action={options?.duration === -1 && options.id !== undefined ? (
+              <Button
+                appearance="subtle"
+                size="small"
+                icon={<Dismiss16Regular />}
+                aria-label="Dismiss notification"
+                onClick={() => {
+                  dismissToast(String(options.id))
+                  options.onDismiss?.()
+                }}
+              />
+            ) : undefined}
+          >
             {title}
           </ToastTitle>
           {options?.description ? <ToastBody>{options.description}</ToastBody> : null}
@@ -68,7 +88,7 @@ export function Toaster({ position }: AppToasterProps) {
         }
       )
     },
-    [dispatchToast]
+    [dispatchToast, dismissToast]
   )
 
   React.useEffect(() => {

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { Tabs, useRouter, useRootNavigationState } from 'expo-router';
+import { Tabs, usePathname, useRouter, useRootNavigationState } from 'expo-router';
 import {
+  BackHandler,
   View,
   StyleSheet,
 } from 'react-native';
@@ -20,6 +21,10 @@ export default function TabLayout() {
   const { isDark } = useThemePreference();
   const insets = useSafeAreaInsets();
   const navigationState = useRootNavigationState();
+  const pathname = usePathname();
+  const tabHistory = React.useRef<string[]>([]);
+  const currentTab = React.useRef<string | null>(null);
+  const returningToPreviousTab = React.useRef(false);
   const paletteQuery = useQuery({ queryKey: ['dashboardCardStyle'], queryFn: () => api.getMyDashboardCardStyle(), enabled: auth.isAuthenticated });
   const accent = profilePaletteAccent(normalizeProfileCardStyle(paletteQuery.data ?? DEFAULT_PROFILE_CARD_STYLE).palette, isDark);
 
@@ -36,6 +41,26 @@ export default function TabLayout() {
       router.replace('/login');
     }
   }, [auth.isLoading, auth.isAuthenticated, router, navigationState?.key]);
+
+  useEffect(() => {
+    const tab = ['/', '/attendance', '/leave', '/payroll', '/settings'].includes(pathname) ? pathname : null;
+    if (!tab || tab === currentTab.current) return;
+    if (currentTab.current && !returningToPreviousTab.current) tabHistory.current.push(currentTab.current);
+    currentTab.current = tab;
+    returningToPreviousTab.current = false;
+  }, [pathname]);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!['/', '/attendance', '/leave', '/payroll', '/settings'].includes(pathname)) return false;
+      const previous = tabHistory.current.pop();
+      if (!previous) return false;
+      returningToPreviousTab.current = true;
+      router.navigate(previous as never);
+      return true;
+    });
+    return () => listener.remove();
+  }, [pathname, router]);
 
   if (auth.isLoading || !auth.isAuthenticated) {
     return (
@@ -55,12 +80,13 @@ export default function TabLayout() {
           backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: isDark ? COLORS.outlineDark : COLORS.outline,
-          height: 62 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
-          paddingTop: 6,
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom + 4,
+          paddingTop: 4,
           elevation: 0,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 1 },
+        tabBarLabelPosition: 'below-icon',
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         tabBarItemStyle: {
           paddingVertical: 2,
         },
@@ -74,35 +100,28 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, focused }) => <FluentSystemIcon name="home" active={focused} size={21} color={String(color)} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="home" color={String(color)} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="attendance"
         options={{
           title: 'Attendance',
-          tabBarIcon: ({ color, focused }) => (
-            <FluentSystemIcon
-              name="attendance"
-              size={21}
-              color={String(color)}
-              active={focused}
-            />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="attendance" color={String(color)} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="leave"
         options={{
           title: 'Leave',
-          tabBarIcon: ({ color, focused }) => (
-            <FluentSystemIcon
-              name="leave"
-              size={21}
-              color={String(color)}
-              active={focused}
-            />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon name="leave" color={String(color)} focused={focused} />,
+        }}
+      />
+      <Tabs.Screen
+        name="payroll"
+        options={{
+          title: 'Payroll',
+          tabBarIcon: ({ color, focused }) => <TabIcon name="payroll" color={String(color)} focused={focused} />,
         }}
       />
       <Tabs.Screen name="location" options={{ href: null }} />
@@ -117,14 +136,29 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color, focused }) => <FluentSystemIcon name="settings" active={focused} size={21} color={String(color)} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="settings" color={String(color)} focused={focused} />,
         }}
       />
     </Tabs>
   );
 }
 
+function TabIcon({ name, color, focused }: {
+  name: 'home' | 'attendance' | 'leave' | 'payroll' | 'settings';
+  color: string;
+  focused: boolean;
+}) {
+  return (
+    <View style={styles.tabIcon}>
+      {focused ? <View style={[StyleSheet.absoluteFill, styles.tabIndicator, { backgroundColor: color }]} /> : null}
+      <FluentSystemIcon name={name} active={false} color={color} size={21} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  tabIcon: { width: 48, height: 29, alignItems: 'center', justifyContent: 'center' },
+  tabIndicator: { opacity: 0.16, borderRadius: 14 },
   center: {
     flex: 1,
     alignItems: 'center',

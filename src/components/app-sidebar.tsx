@@ -34,6 +34,10 @@ import {
   DataBarVerticalAscending24Color,
   DataTrending24Regular,
   DataTrending24Color,
+  DocumentFolder24Regular,
+  DocumentFolder24Color,
+  LocationRipple24Regular,
+  LocationRipple24Color,
   PeopleCommunity24Regular,
   PeopleCommunity24Color,
   PeopleTeam24Regular,
@@ -296,6 +300,12 @@ const adminData: SidebarData = {
         { title: "My data requests", url: "/dashboard/me/data-requests" },
         { title: "Data protection requests", url: "/dashboard/data-protection" },
       ],
+    },
+    {
+      title: "My Documents",
+      url: "/dashboard/me/documents",
+      icon: DocumentFolder24Regular,
+      activeIcon: DocumentFolder24Color,
     },
     {
       title: "My Promotion",
@@ -649,6 +659,7 @@ const adminSearchIndex = [
 const employeeSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
   { title: "Employees / My employee workspace / My Employee Profile", url: "/dashboard/me/profile", section: "Employees", keywords: ["profile", "my info", "my profile", "account"] },
+  { title: "Employees / My employee workspace / My Documents", url: "/dashboard/me/documents", section: "Employees", keywords: ["documents", "files", "letters", "upload", "certificates"] },
   { title: "My Promotion", url: "/dashboard/me/promotion", section: "Promotion", keywords: ["promotion", "career", "movement", "progression"] },
   { title: "Attendance / Overtime requests", url: "/dashboard/attendance/overtime", section: "Attendance", keywords: ["overtime", "review", "approval"] },
   { title: "Attendance / My attendance / My Attendance History", url: "/dashboard/attendance/attendance-history", section: "Employee Attendance", keywords: ["attendance", "history", "today", "my attendance", "punch", "timesheet"] },
@@ -736,9 +747,7 @@ function filterNavByPermissions(
 ): SidebarNavItem[] {
   return navMain
     .map((item) => {
-      // Module names are the same for every role. Roles and permissions decide
-      // which modules and pages are visible; personal pages live in their own
-      // groups inside each module (e.g. "My attendance", "My employee workspace").
+      // Roles and permissions decide which modules and pages are visible.
       const hasChildren = Array.isArray(item.items) && item.items.length > 0
       const accessibleUrl = firstAccessibleNavUrl(
         item.url,
@@ -771,6 +780,16 @@ function filterNavByPermissions(
       // Never show a section with zero visible children (no empty menus).
       if (filteredItems.length === 0) {
         return null
+      }
+      if (item.title === "Employees" && filteredItems.length === 1 && filteredItems[0].title === "My employee workspace") {
+        const personalWorkspace = filteredItems[0]
+        return {
+          ...item,
+          title: "My space",
+          url: personalWorkspace.url,
+          matchUrls: personalWorkspace.matchUrls,
+          items: undefined,
+        }
       }
       return {
         ...item,
@@ -817,13 +836,25 @@ export function resolveDashboardSearchItems({
       employeeLinked,
     )
   }
-  return filterAdminSearchByPermissions(
+  const visibleItems = filterAdminSearchByPermissions(
     mergeUniqueNavItems(employeeSearchIndex, adminSearchIndex),
     normalizedPermissions,
     accessMode,
     homeDashboardKind,
     employeeLinked,
   )
+  const hasEmployeeManagement = visibleItems.some((item) =>
+    item.url.startsWith("/dashboard/employees/") || item.url === "/dashboard/operations/recruitment"
+  )
+  if (hasEmployeeManagement) return visibleItems
+
+  return visibleItems.map((item) => item.title.startsWith("Employees / My employee workspace / ")
+    ? {
+        ...item,
+        title: item.title.replace("Employees / My employee workspace / ", "My space / "),
+        section: "My space",
+      }
+    : item)
 }
 
 export function AppSidebar({

@@ -4,7 +4,7 @@ import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Link from "next/link"
-import { BarChart3Icon, DownloadIcon, FileSpreadsheetIcon, PlayIcon, SaveIcon, Trash2Icon } from "lucide-react";
+import { BarChart3Icon, BookmarkIcon, DownloadIcon, FileSpreadsheetIcon, LayoutDashboardIcon, PlayIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
 
 import {
@@ -28,7 +28,6 @@ import {
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Button } from "@/components/ui/button"
-import { IconBadge } from "@/components/ui/icon-badge"
 import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
 import { Input } from "@/components/ui/input"
 import {
@@ -39,6 +38,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { hasPermission } from "@/lib/dashboard-permissions"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { reportBelongsToDomain, type OperationalReportDomain } from "@/lib/report-domain"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
@@ -184,7 +186,7 @@ function formatStatus(value: string | null | undefined) {
 }
 
 function dateOnly(value: Date) {
-  return value.toISOString().slice(0, 10)
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
 }
 
 function setMonthRange(setFrom: (value: string) => void, setTo: (value: string) => void) {
@@ -203,7 +205,7 @@ function setQuarterRange(setFrom: (value: string) => void, setTo: (value: string
 function metricValue(value: unknown) {
   if (typeof value === "number" && Number.isFinite(value)) return value.toLocaleString()
   if (typeof value === "string" && value.trim()) return value
-  return "0"
+  return "—"
 }
 
 function numericSum(rows: AdminRecord[], field: string) {
@@ -242,8 +244,11 @@ function Surface({
   )
 }
 
-export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean }) {
+export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { embedded?: boolean; domain?: OperationalReportDomain }) {
+  const actor = useDashboardActor()
+  const [workspace, setWorkspace] = React.useState<"overview" | "run" | "build" | "saved">("overview")
   const [token, setToken] = React.useState("")
+  const [tokenReady, setTokenReady] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
   const [loadIssues, setLoadIssues] = React.useState<string[]>([])
   const [reloadKey, setReloadKey] = React.useState(0)
@@ -254,7 +259,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   const [savedReports, setSavedReports] = React.useState<AdminRecord[]>([])
   const [dashboard, setDashboard] = React.useState<AdminRecord | null>(null)
 
-  const [activeCategory, setActiveCategory] = React.useState("Dashboard")
+  const [activeCategory, setActiveCategory] = React.useState("Available reports")
+  const [catalogQuery, setCatalogQuery] = React.useState("")
   const [datasetCode, setDatasetCode] = React.useState("")
   const [dimensions, setDimensions] = React.useState("")
   const [measures, setMeasures] = React.useState("")
@@ -274,12 +280,36 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   const [exporting, setExporting] = React.useState(false)
   const [deletingSavedId, setDeletingSavedId] = React.useState("")
 
+  function changeWorkspace(next: "overview" | "run" | "build" | "saved") {
+    if (next === workspace) return
+    setPreviewRows([])
+    setPreviewMeta(null)
+    setWorkspace(next)
+  }
+
+  React.useEffect(() => {
+    setActiveCategory("Available reports")
+    setCatalogQuery("")
+    setPreviewRows([])
+    setPreviewMeta(null)
+    if (domain === "attendance" && (workspace === "build" || workspace === "saved")) {
+      setWorkspace("overview")
+    }
+  // The domain switch changes the report set but keeps the loaded API data.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [domain])
+
   React.useEffect(() => {
     setToken(readStoredToken())
+    setTokenReady(true)
   }, [])
 
   React.useEffect(() => {
-    if (!token) return
+    if (!tokenReady) return
+    if (!token) {
+      setLoading(false)
+      return
+    }
     let cancelled = false
     async function load() {
       setLoading(true)
@@ -331,13 +361,15 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             }))
             .filter((category) => category.name)
           setCatalog(categories)
-          if (categories[0]?.name) setActiveCategory(categories[0].name)
+        } else {
+          setCatalog([])
         }
         if (operationalResult.status === "fulfilled") {
           const rows = operationalResult.value || []
           setOperationalReports(rows)
-          const firstCode = readString(rows[0], ["code"])
-          if (firstCode) setSelectedOperationalCode(firstCode)
+        } else {
+          setOperationalReports([])
+          setSelectedOperationalCode("")
         }
         if (datasetResult.status === "fulfilled") {
           const seenDatasetCodes = new Set<string>()
@@ -355,15 +387,24 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             setDimensions(readStringArray(rows[0], ["allowedDimensions", "allowed_dimensions"]).slice(0, 2).join(", "))
             setMeasures(readStringArray(rows[0], ["allowedMeasures", "allowed_measures"]).slice(0, 2).join(", "))
           }
+        } else {
+          setDatasets([])
+          setDatasetCode("")
         }
         if (savedResult.status === "fulfilled") {
           setSavedReports(savedResult.value || [])
+        } else {
+          setSavedReports([])
         }
         if (departmentResult.status === "fulfilled") {
           setDepartments(asRecordArray(asRecord(departmentResult.value)?.data))
+        } else {
+          setDepartments([])
         }
         if (dashboardResult.status === "fulfilled") {
           setDashboard(asRecord(dashboardResult.value))
+        } else {
+          setDashboard(null)
         }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Unable to load reports")
@@ -375,7 +416,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
     return () => {
       cancelled = true
     }
-  }, [reloadKey, token])
+  }, [reloadKey, token, tokenReady])
 
   const selectedDataset = React.useMemo(
     () => datasets.find((row) => readString(row, ["code", "datasetCode"]) === datasetCode) ?? null,
@@ -383,10 +424,41 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   )
   const dimensionOptions = readStringArray(selectedDataset, ["allowedDimensions", "allowed_dimensions"])
   const measureOptions = readStringArray(selectedDataset, ["allowedMeasures", "allowed_measures"])
-  const selectedCategory = catalog.find((category) => category.name === activeCategory) ?? catalog[0]
+  const availableOperationalReports = React.useMemo(() => operationalReports.filter((report) => {
+    if (!reportBelongsToDomain(readString(report, ["category"]), domain)) return false
+    const permissions = readStringArray(report, ["required_permissions"])
+    return permissions.length === 0 || hasPermission(actor.permissionLabels, { permissions, mode: "any" })
+  }), [operationalReports, actor.permissionLabels, domain])
+  const accessibleCatalog = React.useMemo(() => catalog.map((category) => ({
+    ...category,
+    reports: category.reports.filter((report) =>
+      reportBelongsToDomain(category.name, domain) && (
+        availableOperationalReports.some((operational) => readString(operational, ["code"]) === report.code) ||
+        !report.required_permissions?.length ||
+        hasPermission(actor.permissionLabels, { permissions: report.required_permissions, mode: "any" })
+      ),
+    ),
+  })).filter((category) => category.reports.length > 0 && category.name !== "Dashboard"), [catalog, actor.permissionLabels, availableOperationalReports, domain])
+  const selectedCategory = accessibleCatalog.find((category) => category.name === activeCategory)
+  const visibleCatalogReports = activeCategory === "Available reports"
+    ? availableOperationalReports.map((report) => ({
+        code: readString(report, ["code"]),
+        name: readString(report, ["name", "code"]),
+        data_source: readString(report, ["data_source"]) || null,
+        implementation_status: readString(report, ["implementation_status"]),
+      }))
+    : selectedCategory?.reports ?? []
+  const matchingCatalogReports = visibleCatalogReports.filter((report) =>
+    `${report.name} ${report.code} ${report.data_source ?? ""}`.toLowerCase().includes(catalogQuery.trim().toLowerCase()),
+  )
+  React.useEffect(() => {
+    if (loading) return
+    if (availableOperationalReports.some((report) => readString(report, ["code"]) === selectedOperationalCode)) return
+    setSelectedOperationalCode(readString(availableOperationalReports[0], ["code"]))
+  }, [availableOperationalReports, loading, selectedOperationalCode])
   const selectedOperationalReport = React.useMemo(
-    () => operationalReports.find((row) => readString(row, ["code"]) === selectedOperationalCode) ?? null,
-    [operationalReports, selectedOperationalCode],
+    () => availableOperationalReports.find((row) => readString(row, ["code"]) === selectedOperationalCode) ?? null,
+    [availableOperationalReports, selectedOperationalCode],
   )
   const reportUi = REPORT_UI[selectedOperationalCode] ?? null
   const mapPoints = React.useMemo(
@@ -405,14 +477,14 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
     [previewRows],
   )
   const previewColumns = React.useMemo(() => {
-    if (reportUi?.columns.length) return reportUi.columns
+    if (workspace === "run" && reportUi?.columns.length) return reportUi.columns
     const keys = new Set<string>()
     previewRows.slice(0, 20).forEach((row) => Object.keys(row).forEach((key) => keys.add(key)))
     return Array.from(keys).slice(0, 10)
-  }, [previewRows, reportUi])
+  }, [previewRows, reportUi, workspace])
   const summaryCards = React.useMemo(
     () =>
-      (reportUi?.cards ?? [{ label: "Rows", count: true }]).map((card) => ({
+      ((workspace === "run" ? reportUi?.cards : null) ?? [{ label: "Rows", count: true }]).map((card) => ({
         label: card.label,
         value: card.count
           ? previewRows.length
@@ -420,7 +492,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             ? numericSum(previewRows, card.field)
             : 0,
       })),
-    [previewRows, reportUi],
+    [previewRows, reportUi, workspace],
   )
 
   function payload() {
@@ -451,6 +523,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
       return
     }
     setRunning(true)
+    setPreviewRows([])
+    setPreviewMeta(null)
     try {
       const result = await runOperationalAnalyticsReport(token, selectedOperationalCode, operationalParams())
       const record = asRecord(result)
@@ -488,6 +562,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
       return
     }
     setRunning(true)
+    setPreviewRows([])
+    setPreviewMeta(null)
     try {
       const result = await runAnalyticsCustomReport(token, payload())
       const record = asRecord(result)
@@ -559,6 +635,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
     const id = readString(row, ["id"])
     if (!id) return
     setRunning(true)
+    setPreviewRows([])
+    setPreviewMeta(null)
     try {
       const result = await runSavedAnalyticsReport(token, id, {
         date_from: fromDate || undefined,
@@ -610,13 +688,23 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
   const leave = asRecord(dashboard?.leave)
   const payroll = asRecord(dashboard?.payroll)
 
+  if (tokenReady && !token) {
+    const notice = <p className="border border-border bg-card px-4 py-6 text-sm text-muted-foreground sm:px-6">Your report session is unavailable. Sign in again to load the reports you can access.</p>
+    return embedded ? notice : (
+      <PageShell surface="plain">
+        <PageShellHeader icon={BarChart3Icon} title="Reports & Analytics" description="Operational reports" />
+        {notice}
+      </PageShell>
+    )
+  }
+
   const content = (
     <>
       {loadIssues.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:px-6" role="status">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-destructive/5 px-4 py-3 text-sm sm:px-6" role="status">
           <div>
             <p className="font-semibold">Some report sources are unavailable</p>
-            <p className="text-xs text-amber-800">
+            <p className="text-xs text-muted-foreground">
               Could not load {loadIssues.join(", ")}. This can be caused by missing permissions or a temporary API failure.
             </p>
           </div>
@@ -626,37 +714,98 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
         </div>
       ) : null}
 
-      <Surface>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["Total employees", metricValue(workforce?.period_end_headcount ?? workforce?.active_headcount)],
-            ["New employees", metricValue(workforce?.joiners)],
-            ["Attendance days", metricValue(attendance?.days)],
-            ["Leave days", metricValue(leave?.approved_days)],
-            ["Locked payroll runs", metricValue(payroll?.locked_runs)],
-            ["Gross pay", metricValue(payroll?.gross_pay)],
-            ["Net pay", metricValue(payroll?.net_pay)],
-            ["Employer cost", metricValue(payroll?.employer_cost)],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border border-border bg-card px-3 py-3">
-              <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Operational report workspaces">
+          {([
+            ["overview", "Overview", LayoutDashboardIcon],
+            ["run", "Run report", PlayIcon],
+            ["build", "Build report", BarChart3Icon],
+            ["saved", "Saved reports", BookmarkIcon],
+          ] as const).filter(([id]) => domain !== "attendance" || id === "overview" || id === "run").map(([id, label, Icon]) => (
+            <button
+              key={id}
+              id={`operational-workspace-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={workspace === id}
+              aria-controls="operational-workspace-panel"
+              tabIndex={workspace === id ? 0 : -1}
+              onClick={() => changeWorkspace(id)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+                event.preventDefault()
+                const tabIds: Array<"overview" | "run" | "build" | "saved"> = domain === "attendance" ? ["overview", "run"] : ["overview", "run", "build", "saved"]
+                const next = tabIds[(tabIds.indexOf(id) + (event.key === "ArrowRight" ? 1 : tabIds.length - 1)) % tabIds.length]
+                changeWorkspace(next)
+                document.getElementById(`operational-workspace-tab-${next}`)?.focus()
+              }}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                workspace === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon aria-hidden className="size-4" />{label}
+              {id === "saved" && savedReports.length > 0 ? <span className="text-xs tabular-nums">{savedReports.length}</span> : null}
+            </button>
+          ))}
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
+          Refresh data
+        </Button>
+      </div>
+
+      <div role="tabpanel" id="operational-workspace-panel" aria-labelledby={`operational-workspace-tab-${workspace}`}>
+      {workspace === "overview" ? <Surface>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">At a glance</h2>
+            <p className="text-sm text-muted-foreground">Current figures from the reports dashboard.</p>
+          </div>
+          {loading ? <span className="text-xs text-muted-foreground">Loading summary…</span> : null}
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
+          {(domain === "attendance" ? [
+            ["Recorded employee days", attendance?.days],
+            ["Late arrivals", attendance?.late_days],
+            ["Missing punches", attendance?.missing_punch_days],
+          ] : [
+            ["Total employees", workforce?.period_end_headcount ?? workforce?.active_headcount],
+            ["New employees", workforce?.joiners],
+            ["Approved leave days", leave?.approved_days],
+            ["Locked payroll runs", payroll?.locked_runs],
+            ["Gross pay", payroll?.gross_pay],
+            ["Net pay", payroll?.net_pay],
+            ["Employer cost", payroll?.employer_cost],
+          ]).map(([label, value]) => (
+            <div key={String(label)} className="min-w-0 border-l-2 border-primary/30 py-1 pl-3">
+              <p className="text-xs text-muted-foreground">{String(label)}</p>
+              <p className="mt-1 truncate text-2xl font-semibold tabular-nums" title={String(metricValue(value))}>{metricValue(value)}</p>
             </div>
           ))}
         </div>
-      </Surface>
+        {!loading && !dashboard ? <p className="mt-4 text-sm text-muted-foreground">The dashboard summary is unavailable. You can still run reports from the available sources.</p> : null}
+      </Surface> : null}
 
-      <Surface>
+      {workspace === "overview" ? <Surface>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">{domain === "attendance" ? "Attendance reports" : "Other report catalog"}</h2>
+            <p className="text-sm text-muted-foreground">Open an authorized report or explore reports by category.</p>
+          </div>
+          <div className="w-full sm:w-64">
+            <Input type="search" value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Search reports" aria-label="Search reports" />
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2">
-          {(catalog.length ? catalog : [{ name: "Dashboard", reports: [] }]).map((category) => (
+          {[{ name: "Available reports", reports: [] }, ...accessibleCatalog].map((category) => (
             <button
               key={category.name}
               type="button"
               className={cn(
-                "rounded-md border px-3 py-1.5 text-sm font-medium",
+                "border-b-2 px-3 py-1.5 text-sm font-medium",
                 activeCategory === category.name
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-muted",
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
               onClick={() => setActiveCategory(category.name)}
             >
@@ -664,34 +813,62 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {(selectedCategory?.reports ?? []).map((report) => (
-            <div key={report.code} className="rounded-md border border-border bg-card px-3 py-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">{report.name}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {report.data_source || "Module runner required"}
-                  </p>
+        <p className="mt-3 text-xs text-muted-foreground">Showing {matchingCatalogReports.length} of {visibleCatalogReports.length} reports</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {matchingCatalogReports.map((report) => {
+            const runnable = availableOperationalReports.some((row) => readString(row, ["code"]) === report.code)
+            const buildable = datasets.some((row) => readString(row, ["code", "datasetCode"]) === report.data_source)
+            return (
+              <div key={report.code} className="flex min-h-28 min-w-0 flex-col justify-between gap-3 border border-border bg-card p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-medium leading-snug">{report.name}</h3>
+                    <p className="mt-1 break-all text-xs text-muted-foreground">{report.data_source || report.code}</p>
+                  </div>
+                  <span className="shrink-0 bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground" title={formatStatus(report.implementation_status)}>
+                    {runnable ? "Ready" : buildable ? "Builder" : "Catalog"}
+                  </span>
                 </div>
-                <span className="rounded bg-muted px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {formatStatus(report.implementation_status)}
-                </span>
+                {runnable || buildable ? (
+                  <button
+                    type="button"
+                    className="self-start text-xs font-semibold text-primary hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    onClick={() => {
+                      if (runnable) {
+                        setSelectedOperationalCode(report.code)
+                        changeWorkspace("run")
+                      } else if (buildable) {
+                        const dataset = datasets.find((row) => readString(row, ["code", "datasetCode"]) === report.data_source)
+                        setDatasetCode(report.data_source ?? "")
+                        setDimensions(readStringArray(dataset, ["allowedDimensions", "allowed_dimensions"]).slice(0, 2).join(", "))
+                        setMeasures(readStringArray(dataset, ["allowedMeasures", "allowed_measures"]).slice(0, 2).join(", "))
+                        changeWorkspace("build")
+                      }
+                    }}
+                  >
+                    {runnable ? "Open runner →" : "Open builder →"}
+                  </button>
+                ) : <span className="text-xs text-muted-foreground">No runner available</span>}
               </div>
-            </div>
-          ))}
+            )
+          })}
+          {!loading && matchingCatalogReports.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{catalogQuery ? "No reports match your search." : "No reports are available in this category."}</p>
+          ) : null}
         </div>
-      </Surface>
+      </Surface> : null}
 
-      <Surface>
+      {workspace === "run" ? <Surface>
         <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <div className="flex items-center gap-2">
-              <IconBadge icon={FileSpreadsheetIcon} size="md" tone="success" />
+              <FileSpreadsheetIcon aria-hidden className="size-5 shrink-0 text-primary" />
               <div>
-                <h2 className="text-lg font-semibold">Operational report runner</h2>
+                <h2 className="text-lg font-semibold">{domain === "attendance" ? "Attendance report runner" : "Report runner"}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Run dedicated HR, leave, payroll, loan, document, and field visit reports from source modules.
+                  {domain === "attendance"
+                    ? "Run attendance, exception and correction reports from live records."
+                    : "Run HR, leave, payroll, loan, document and field visit reports from source modules."}
                 </p>
               </div>
             </div>
@@ -701,7 +878,11 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
                 <Select
                   value={selectedOperationalCode || "none"}
                   onValueChange={(value) => {
-                    if (value && value !== "none") setSelectedOperationalCode(value)
+                    if (value && value !== "none") {
+                      setSelectedOperationalCode(value)
+                      setPreviewRows([])
+                      setPreviewMeta(null)
+                    }
                   }}
                   disabled={loading}
                 >
@@ -710,7 +891,7 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Select report</SelectItem>
-                    {operationalReports.map((report) => {
+                    {availableOperationalReports.map((report) => {
                       const code = readString(report, ["code"])
                       return (
                         <SelectItem key={code} value={code}>
@@ -789,43 +970,33 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-3">
+          <div className="self-start border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold">
+                <p className="text-xs font-medium text-muted-foreground">Selected report</p>
+                <h3 className="mt-1 text-base font-semibold">
                   {readString(selectedOperationalReport, ["name"], "No operational report selected")}
                 </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {readString(selectedOperationalReport, ["category"], "Report catalog")} / {formatStatus(readString(selectedOperationalReport, ["sensitivity"]))}
-                </p>
               </div>
-              <span className="rounded bg-muted px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {formatStatus(readString(selectedOperationalReport, ["implementation_status"], "dedicated runner"))}
-              </span>
+              <FileSpreadsheetIcon aria-hidden className="size-5 shrink-0 text-primary" />
             </div>
-            <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-              <div className="rounded border border-border bg-background px-2 py-2">
-                Strict tenant and scope checks
-              </div>
-              <div className="rounded border border-border bg-background px-2 py-2">
-                CSV, Excel, PDF, and print coverage
-              </div>
-              <div className="rounded border border-border bg-background px-2 py-2">
-                Payroll uses locked/final records
-              </div>
-              <div className="rounded border border-border bg-background px-2 py-2">
-                Bank accounts are masked on-screen
-              </div>
-            </div>
+            {selectedOperationalReport ? (
+              <dl className="mt-4 grid gap-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted-foreground">Category</dt><dd className="mt-1">{readString(selectedOperationalReport, ["category"], "—")}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Code</dt><dd className="mt-1 break-all font-mono text-xs">{selectedOperationalCode}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Sensitivity</dt><dd className="mt-1">{formatStatus(readString(selectedOperationalReport, ["sensitivity"]))}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Availability</dt><dd className="mt-1">{formatStatus(readString(selectedOperationalReport, ["implementation_status"]))}</dd></div>
+              </dl>
+            ) : <p className="mt-3 text-sm text-muted-foreground">Choose a report to see its details and run it with your filters.</p>}
           </div>
         </div>
-      </Surface>
+      </Surface> : null}
 
-      <Surface>
+      {workspace === "build" ? <Surface>
         <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <IconBadge icon={BarChart3Icon} size="md" tone="violet" />
+              <BarChart3Icon aria-hidden className="size-5 shrink-0 text-primary" />
               <div>
                 <h2 className="text-lg font-semibold">Custom report builder</h2>
                 <p className="text-sm text-muted-foreground">
@@ -843,6 +1014,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
                     if (nextValue === "none") return
                     const dataset = datasets.find((row) => readString(row, ["code", "datasetCode"]) === nextValue)
                     setDatasetCode(nextValue)
+                    setPreviewRows([])
+                    setPreviewMeta(null)
                     setDimensions(readStringArray(dataset, ["allowedDimensions", "allowed_dimensions"]).slice(0, 2).join(", "))
                     setMeasures(readStringArray(dataset, ["allowedMeasures", "allowed_measures"]).slice(0, 2).join(", "))
                   }}
@@ -1006,62 +1179,59 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
               </div>
             </div>
 
-            <div className="rounded-md border border-border bg-card p-3">
-              <h3 className="text-sm font-semibold">Saved reports</h3>
-              <div className="mt-3 grid gap-2">
-                {savedReports.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No saved reports yet.</p>
-                ) : (
-                  savedReports.slice(0, 8).map((report) => {
-                    const id = readString(report, ["id"])
-                    return (
-                    <div
-                      key={readString(report, ["id"])}
-                      className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2"
-                    >
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 text-left hover:text-primary"
-                        onClick={() => void runSaved(report)}
-                      >
-                        <p className="truncate text-sm font-medium">{readString(report, ["name"], "Saved report")}</p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {readString(report, ["datasetCode", "dataset_code"])} / {formatStatus(readString(report, ["visibility"]))}
-                        </p>
-                      </button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => void deleteSaved(report)}
-                        disabled={deletingSavedId === id}
-                        aria-label="Delete saved report"
-                      >
-                        {deletingSavedId === id ? (
-                          <FluentLoadingIndicator className="size-4 animate-spin" />
-                        ) : (
-                          <Trash2Icon className="size-4" />
-                        )}
-                      </Button>
-                    </div>
-                  )})
-                )}
-              </div>
-            </div>
           </div>
         </div>
-      </Surface>
+      </Surface> : null}
 
-      <Surface>
+      {workspace === "saved" ? <Surface>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Saved reports</h2>
+            <p className="text-sm text-muted-foreground">Run a saved configuration or manage reports you created.</p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => changeWorkspace("build")}>Build a report</Button>
+        </div>
+        {savedReports.length === 0 ? (
+          <div className="border border-dashed border-border px-4 py-8 text-center">
+            <BookmarkIcon aria-hidden className="mx-auto mb-2 size-6 text-primary" />
+            <p className="font-medium">No saved reports yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">Build and save a report to run it again later.</p>
+          </div>
+        ) : (
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {savedReports.map((report) => {
+              const id = readString(report, ["id"])
+              return (
+                <div key={id} className="flex min-w-0 items-center gap-3 border border-border bg-card p-3">
+                  <button type="button" className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-primary" onClick={() => void runSaved(report)}>
+                    <p className="truncate text-sm font-semibold">{readString(report, ["name"], "Saved report")}</p>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {readString(report, ["datasetCode", "dataset_code"])} · {formatStatus(readString(report, ["visibility"]))}
+                    </p>
+                    <span className="mt-2 inline-block text-xs font-medium text-primary">Run report →</span>
+                  </button>
+                  <Button type="button" size="icon" variant="ghost" onClick={() => void deleteSaved(report)} disabled={deletingSavedId === id} aria-label={`Delete ${readString(report, ["name"], "saved report")}`}>
+                    {deletingSavedId === id ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <Trash2Icon className="size-4" />}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Surface> : null}
+
+      {workspace !== "overview" ? <Surface>
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Preview</h2>
             <p className="text-sm text-muted-foreground">
-              {previewMeta ? `${readString(previewMeta, ["dataset_code"], datasetCode)} / ${previewRows.length} rows` : "Run a report to preview results."}
+              {previewMeta
+                ? `${workspace === "run" ? readString(selectedOperationalReport, ["name"], selectedOperationalCode) : readString(previewMeta, ["dataset_code", "datasetCode"], datasetCode)} · ${previewRows.length} rows`
+                : "Run a report to preview results."}
             </p>
           </div>
         </div>
-        {previewRows.length > 0 ? (
+        {previewMeta ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {summaryCards.map((card) => (
               <div key={card.label} className="rounded-md border border-border bg-card px-3 py-3">
@@ -1125,7 +1295,11 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
               ) : (
                 <StandardTableRow>
                   <StandardTableCell className="px-3 py-6 text-sm text-muted-foreground">
-                    {loading
+                    {running
+                      ? "Running report…"
+                      : previewMeta
+                        ? "This report returned no rows for the selected filters."
+                        : loading
                       ? "Loading report data and checking access…"
                       : loadIssues.length
                         ? "A preview is unavailable because one or more report sources could not be loaded."
@@ -1136,7 +1310,8 @@ export function ReportsAnalyticsView({ embedded = false }: { embedded?: boolean 
             </StandardTableBody>
           </StandardTable>
         </div>
-      </Surface>
+      </Surface> : null}
+      </div>
     </>
   )
 
