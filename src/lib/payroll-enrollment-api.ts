@@ -226,8 +226,10 @@ export type EnrollmentDetail = EnrollmentSummary & {
   }
   approvals: EnrollmentApprovalStep[]
   history: EnrollmentHistoryEntry[]
-  /** The actor may decide the current level. */
+  /** The actor may approve the current level. */
   canApprove: boolean
+  /** The actor may reject or return the current level. */
+  canReject?: boolean
   /** DRAFT/REJECTED and the actor has payroll:profiles. */
   canEdit: boolean
   validationSummary: EnrollmentValidationSummary | null

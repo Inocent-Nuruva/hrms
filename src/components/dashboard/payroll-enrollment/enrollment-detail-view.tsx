@@ -368,6 +368,7 @@ function EnrollmentWorkspace({
   const mine = preparedByMe(permissions.membershipId, detail)
   // The server decides: canApprove already accounts for self-approval.
   const canDecide = status === "PENDING_APPROVAL" && detail.canApprove
+  const canReject = status === "PENDING_APPROVAL" && (detail.canReject ?? detail.canApprove)
   const canWithdraw = ["PENDING_APPROVAL", "APPROVED", "SCHEDULED"].includes(status) && permissions.canWrite
   const canPreview = permissions.canRead || canDecide
 
@@ -593,16 +594,18 @@ function EnrollmentWorkspace({
           <Button appearance="secondary" disabled={isBusy} onClick={() => void giveReason("cancel")}>Cancel enrollment</Button>
         </>
       ) : null}
-      {canDecide ? (
+      {canReject ? (
         <>
           <Button appearance="secondary" disabled={isBusy} onClick={() => void giveReason("return")}>Return for correction</Button>
           <Button appearance="secondary" icon={<DismissCircle20Regular />} disabled={isBusy} onClick={() => void onReject()}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
           </Button>
-          <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => void onApprove()}>
-            {busy === "approve" ? "Approving…" : "Approve"}
-          </Button>
         </>
+      ) : null}
+      {canDecide ? (
+        <Button appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={isBusy} onClick={() => void onApprove()}>
+          {busy === "approve" ? "Approving…" : "Approve"}
+        </Button>
       ) : null}
     </div>
   )
