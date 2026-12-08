@@ -22,6 +22,7 @@ import {
 } from "@/components/dashboard/talent-visuals"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { useAuth } from "@/hooks/useAuth"
 import {
   approveHrProfileChangeRequest,
   extractProfilePhotoUrl,
@@ -35,7 +36,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
-import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -288,17 +289,41 @@ export function HrProfileChangeRequestsView() {
     ""
   ).trim()
   const actor = useDashboardActor()
-  const canAccess =
-    actor.ready &&
-    canAccessDashboardRoute("/dashboard/employees/profile-change-requests", actor.permissionLabels, actor.accessMode)
-  const leaveIfForbidden = useLeaveIfForbidden()
+  const canAccess = actor.ready && canPerformPermission(actor.permissionLabels, "profile_change_request:view_all")
   useForbiddenRouteGuard(canAccess)
+  if (!canAccess) return null
+
+  return (
+    <PageShell className="overflow-hidden">
+      <HrProfileFieldRequests highlightedRequestId={highlightedRequestId} />
+      {canPerformPermission(actor.permissionLabels, "self_service_requests:final_approve") ? (
+        <div className="border-t border-border px-3 py-4">
+          <h2 className="mb-3 text-base font-semibold">Profile record requests</h2>
+          <HrProfileRecordApprovals token={readStoredToken()} />
+        </div>
+      ) : null}
+    </PageShell>
+  )
+}
+
+export function HrProfileFieldRequests({
+  employeeId,
+  onApproved,
+  highlightedRequestId = "",
+}: {
+  employeeId?: number
+  onApproved?: () => Promise<void>
+  highlightedRequestId?: string
+}) {
+  const { permissionLabels } = useDashboardActor()
+  const { user } = useAuth()
+  const leaveIfForbidden = useLeaveIfForbidden()
 
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
-  const [statusFilter, setStatusFilter] = React.useState<"open" | "all" | "approved" | "rejected">("all")
+  const [statusFilter, setStatusFilter] = React.useState<"open" | "all" | "approved" | "rejected">(employeeId === undefined ? "all" : "open")
   const [detail, setDetail] = React.useState<AdminRecord | null>(null)
   const [formOpen, setFormOpen] = React.useState(false)
   const [form, setForm] = React.useState<Record<string, string>>({})
@@ -323,23 +348,19 @@ export function HrProfileChangeRequestsView() {
     setLoading(true)
     setError(null)
     try {
-      setRows(await listHrProfileChangeRequests(token, { limit: 50 }))
+      setRows(await listHrProfileChangeRequests(token, { limit: 50, employee_id: employeeId }))
     } catch (errorObject) {
-      if (leaveIfForbidden(errorObject)) {
-        setLoading(false)
-        return
-      }
+      if (employeeId === undefined && leaveIfForbidden(errorObject)) return
       setRows([])
       setError(errorObject instanceof Error ? errorObject.message : "Could not load profile change requests.")
     } finally {
       setLoading(false)
     }
-  }, [leaveIfForbidden])
+  }, [employeeId, leaveIfForbidden])
 
   React.useEffect(() => {
-    if (!canAccess) return
     void load()
-  }, [canAccess, load])
+  }, [load])
 
   const openRequestDetails = React.useCallback((row: AdminRecord) => {
     setDetail(row)
@@ -356,12 +377,12 @@ export function HrProfileChangeRequestsView() {
   }, [])
 
   React.useEffect(() => {
-    if (!canAccess || !highlightedRequestId) return
+    if (employeeId !== undefined || !highlightedRequestId) return
     if (openedHighlightedRequestRef.current === highlightedRequestId) return
     openedHighlightedRequestRef.current = highlightedRequestId
     const listedRow = rows.find((row) => rowId(row) === highlightedRequestId)
     openRequestDetails(listedRow ?? { id: highlightedRequestId })
-  }, [canAccess, highlightedRequestId, openRequestDetails, rows])
+  }, [employeeId, highlightedRequestId, openRequestDetails, rows])
 
   const detailId = rowId(detail)
   const previewFile = profileChangeFiles(detail).find(
@@ -381,7 +402,14 @@ export function HrProfileChangeRequestsView() {
       readString(photoChangeItems[0], ["old_value", "oldValue", "current_value", "currentValue"]),
     ) || employeeAvatarUrl(detail)
   const detailStatus = requestStatus(detail)
-  const detailIsOpen = isOpenRequest(detail)
+  const detailIsOpen = detailStatus === "PENDING_REVIEW" || detailStatus === "UNDER_REVIEW"
+  const ownRequest = user?.id != null && String(detail?.requested_by_user_id) === String(user.id)
+  const canApprove = canPerformPermission(permissionLabels, "profile_change_request:approve")
+  const canReject = canPerformPermission(permissionLabels, "profile_change_request:reject")
+  const canReturn = canPerformPermission(permissionLabels, "profile_change_request:request_correction")
+  const canStart = canPerformPermission(permissionLabels, "profile_change_request:review")
+  const canReadAudit = canPerformPermission(permissionLabels, "profile_change_request:view_audit")
+  const canReadFiles = canPerformPermission(permissionLabels, "profile_change_request:view_pending_files")
   const detailReason = readString(detail, ["reason"])
   const detailType = prettify(readString(detail, ["request_type", "requestType"], "Profile change"))
   const detailWhen = requestWhen(detail)
@@ -447,7 +475,7 @@ export function HrProfileChangeRequestsView() {
   React.useEffect(() => {
     setPhotoPreview(null)
     setPhotoPreviewError(null)
-    if (!detailId || !previewFileId) {
+    if (!detailId || !previewFileId || !canReadFiles) {
       setPhotoPreviewLoading(false)
       return
     }
@@ -483,7 +511,7 @@ export function HrProfileChangeRequestsView() {
       active = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [detailId, previewFileId, previewFileName])
+  }, [canReadFiles, detailId, previewFileId, previewFileName])
 
   const counts = React.useMemo(() => ({
     all: rows.length,
@@ -552,6 +580,7 @@ export function HrProfileChangeRequestsView() {
       setFormOpen(false)
       setDetail(null)
       await load()
+      if (form.mode === "approve") await onApproved?.()
     } catch (errorObject) {
       setFormError(errorObject instanceof Error ? errorObject.message : "Could not save.")
     } finally {
@@ -624,13 +653,12 @@ export function HrProfileChangeRequestsView() {
     },
   ], [openRequestDetails])
 
-  if (!canAccess) return null
-
   return (
-    <PageShell className="overflow-hidden">
+    <>
       <PageShellHeader
-        title="Profile changes"
-        description="Review employee change requests and return incomplete submissions"
+        title={employeeId === undefined ? "Profile changes" : "Profile field requests"}
+        as={employeeId === undefined ? undefined : "h2"}
+        description={employeeId === undefined ? "Review employee change requests and return incomplete submissions" : undefined}
         actions={
         <button
           type="button"
@@ -745,19 +773,19 @@ export function HrProfileChangeRequestsView() {
           detail ? (
             <div className="space-y-6">
               {detailContent}
-              {detailIsOpen ? (
+              {detailIsOpen && !ownRequest ? (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button type="button" className={declineButtonClass} onClick={() => openDecision(detail, "reject")}>
+                  {canReject ? <button type="button" className={declineButtonClass} onClick={() => openDecision(detail, "reject")}>
                     <XIcon className="size-4" /> Decline
-                  </button>
-                  <button type="button" className={returnButtonClass} onClick={() => openDecision(detail, "correct")}>
+                  </button> : null}
+                  {canReturn ? <button type="button" className={returnButtonClass} onClick={() => openDecision(detail, "correct")}>
                     <RotateCcwIcon className="size-4" /> Return
-                  </button>
-                  <button type="button" className={approveButtonClass} onClick={() => openDecision(detail, "approve")}>
+                  </button> : null}
+                  {canApprove ? <button type="button" className={approveButtonClass} onClick={() => openDecision(detail, "approve")}>
                     <CheckIcon className="size-4" /> Approve
-                  </button>
+                  </button> : null}
                 </div>
-              ) : null}
+              ) : detailIsOpen && ownRequest ? <p className="text-sm text-muted-foreground">Requires another reviewer</p> : null}
             </div>
           ) : undefined
         }
@@ -765,15 +793,15 @@ export function HrProfileChangeRequestsView() {
         footer={
           detail ? (
             <div className="flex w-full flex-wrap items-center gap-2">
-              <button
+              {canReadAudit ? <button
                 type="button"
                 className={actionButtonClass}
                 disabled={busyId === `hist-${detailId}`}
                 onClick={() => openHistory(detail)}
               >
                 <HistoryIcon className="size-3.5" /> History
-              </button>
-              {profileChangeFiles(detail).map((fileItem) => (
+              </button> : null}
+              {canReadFiles && profileChangeFiles(detail).map((fileItem) => (
                 <button
                   key={fileItem.id}
                   type="button"
@@ -794,7 +822,7 @@ export function HrProfileChangeRequestsView() {
                   Download {fileItem.mimeType.startsWith("image/") ? "photo" : fileItem.name}
                 </button>
               ))}
-              {detailIsOpen && detailStatus === "PENDING_REVIEW" ? (
+              {canStart && !ownRequest && detailIsOpen && detailStatus === "PENDING_REVIEW" ? (
                 <button
                   type="button"
                   className={actionButtonClass}
@@ -894,13 +922,6 @@ export function HrProfileChangeRequestsView() {
             {formError ? <p className="text-sm text-rose-600">{formError}</p> : null}
           </div>
       </AppDrawer>
-      <div className="border-t border-border px-3 py-4">
-        <h2 className="text-base font-semibold">Profile record requests</h2>
-        <p className="mb-3 text-sm text-muted-foreground">
-          IDs, bank accounts and next-of-kin changes, deletions and rollbacks that employees sent for approval.
-        </p>
-        <HrProfileRecordApprovals token={readStoredToken()} />
-      </div>
-    </PageShell>
+    </>
   )
 }

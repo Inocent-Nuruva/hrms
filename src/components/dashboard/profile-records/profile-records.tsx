@@ -4,6 +4,7 @@ import * as React from "react"
 import { PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react"
 import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { useRecordForm, type RecordFormField } from "@/components/dashboard/profile-records/record-form-dialog"
+import { useAuth } from "@/hooks/useAuth"
 import { adminRequest, type AdminRecord } from "@/lib/admin-api"
 import { cn } from "@/lib/utils"
 import { toast } from "@/components/ui/fluent-toast-store"
@@ -24,7 +25,7 @@ const opts = (...values: string[]) =>
   values.map((value) => ({ value, label: value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) }))
 
 /** Needs HR approval before it takes effect (create, edit or delete). */
-export const SENSITIVE_RECORD_TYPES: ProfileRecordType[] = ["relative", "identification", "bank_account"]
+export const SENSITIVE_RECORD_TYPES: ProfileRecordType[] = ["contact", "relative", "identification", "bank_account"]
 
 export const RECORD_LABELS: Record<ProfileRecordType, string> = {
   contact: "Contact",
@@ -164,8 +165,11 @@ function cancelMyChange(token: string, changeId: number) {
   }))
 }
 
-export function listHrRecordChanges(token: string, status?: string) {
-  const query = status ? `?status=${encodeURIComponent(status)}` : ""
+export function listHrRecordChanges(token: string, status?: string, employeeId?: number) {
+  const params = new URLSearchParams()
+  if (status) params.set("status", status)
+  if (employeeId !== undefined) params.set("employee_id", String(employeeId))
+  const query = params.size ? `?${params}` : ""
   return adminRequest<unknown>(`/api/hr/profile-record-changes${query}`, { token }).then(unwrapList)
 }
 
@@ -603,32 +607,47 @@ export function MyProfileRecordHistory({
 }
 
 /** HR queue: approve / reject employee profile record changes. */
-export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { token: string; notify?: Notify }) {
+export function HrProfileRecordApprovals({
+  token,
+  employeeId,
+  onApproved,
+  notify = defaultNotify,
+}: {
+  token: string
+  employeeId?: number
+  onApproved?: () => Promise<void>
+  notify?: Notify
+}) {
+  const { user } = useAuth()
   const [status, setStatus] = React.useState("PENDING_HR")
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const [reviewing, setReviewing] = React.useState(false)
 
   const load = React.useCallback(async () => {
     if (!token) return
     setLoading(true)
+    setError(null)
     try {
-      const data = await listHrRecordChanges(token, status || undefined)
-      setRows(Array.isArray(data) ? data : [])
+      const data = await listHrRecordChanges(token, status || undefined, employeeId)
+      setRows(data)
     } catch (error) {
       setRows([])
-      notify(errorText(error), "error")
+      setError(errorText(error))
     } finally {
       setLoading(false)
     }
-  }, [notify, status, token])
+  }, [employeeId, status, token])
 
   React.useEffect(() => {
     void load()
   }, [load])
 
   const review = async (change: AdminRecord, decision: "approve" | "reject") => {
-    const comment =
-      decision === "reject"
+    setReviewing(true)
+    try {
+      const comment = decision === "reject"
         ? await fluentPrompt("Tell the employee why this was rejected.", "", {
             title: "Reject request",
             confirmLabel: "Reject",
@@ -637,17 +656,19 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
             title: "Approve request",
             confirmLabel: "Approve",
           })
-    if (comment === null) return
-    if (decision === "reject" && !comment.trim()) {
-      notify("A rejection reason is required.", "error")
-      return
-    }
-    try {
+      if (comment === null) return
+      if (decision === "reject" && !comment.trim()) {
+        notify("A rejection reason is required.", "error")
+        return
+      }
       await reviewHrRecordChange(token, Number(change.id), decision, comment || undefined)
       notify(decision === "approve" ? "Approved and applied." : "Rejected.", "success")
       await load()
+      if (decision === "approve") await onApproved?.()
     } catch (error) {
       notify(errorText(error), "error")
+    } finally {
+      setReviewing(false)
     }
   }
 
@@ -664,6 +685,8 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
             key={label}
             type="button"
             onClick={() => setStatus(value)}
+            disabled={reviewing || loading}
+            aria-pressed={status === value}
             className={cn(
               "rounded-full border px-3 py-1 text-xs font-medium",
               status === value ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted",
@@ -674,7 +697,9 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
         ))}
       </div>
       <div className="rounded-xl border border-border bg-card">
-        {rows.length === 0 ? (
+        {error ? (
+          <p role="alert" className="px-3 py-4 text-sm text-destructive">{error}</p>
+        ) : loading || rows.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
             {loading ? "Loading…" : "No requests here."}
           </p>
@@ -682,15 +707,16 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
           <ul className="divide-y divide-border/50">
             {rows.map((change) => {
               const s = String(change.status ?? "")
+              const ownRequest = user?.id != null && String(change.requested_by_user_id) === String(user.id)
               return (
                 <li key={String(change.id)} className="flex flex-col gap-2 px-3 py-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold">
+                    {employeeId === undefined ? <p className="text-sm font-semibold">
                       {String(change.employee_name ?? `Employee #${change.employee_id}`)}
                       {change.employee_no ? (
                         <span className="ml-1.5 text-xs font-normal text-muted-foreground">{String(change.employee_no)}</span>
                       ) : null}
-                    </p>
+                    </p> : null}
                     <p className="text-sm">
                       {change.action === "ROLLBACK"
                         ? `Wants to roll back change #${String(change.rollback_of_change_id)}`
@@ -707,10 +733,11 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
                     <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide", STATUS_STYLE[s])}>
                       {STATUS_LABEL[s] ?? s}
                     </span>
-                    {s === "PENDING_HR" ? (
+                    {s === "PENDING_HR" && !ownRequest ? (
                       <>
                         <button
                           type="button"
+                          disabled={reviewing}
                           onClick={() => void review(change, "reject")}
                           className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
                         >
@@ -718,13 +745,14 @@ export function HrProfileRecordApprovals({ token, notify = defaultNotify }: { to
                         </button>
                         <button
                           type="button"
+                          disabled={reviewing}
                           onClick={() => void review(change, "approve")}
                           className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                         >
                           Approve
                         </button>
                       </>
-                    ) : null}
+                    ) : s === "PENDING_HR" && ownRequest ? <span className="text-xs text-muted-foreground">Requires another reviewer</span> : null}
                   </div>
                 </li>
               )

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  BadgeCheckIcon,
   TriangleAlertIcon,
   DownloadIcon,
   EyeIcon,
@@ -29,8 +30,11 @@ import {
   patchEmployeeSectionItem,
   removeEmployeeLinkedAccount,
   unlinkEmployeeCompanyUser,
+  verifyEmployeeBankAccount,
   type AdminRecord,
 } from "@/lib/admin-api"
+import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { toast } from "@/components/ui/fluent-toast-store"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
 import { FormField } from "@/components/ui/form-field"
 import { FileDropzone } from "@/components/ui/file-dropzone"
@@ -102,12 +106,14 @@ export function Section({
     })
   const [submitting, setSubmitting] = React.useState(false)
   const [downloadingId, setDownloadingId] = React.useState("")
+  const [verifying, setVerifying] = React.useState(false)
   const [viewingRecord, setViewingRecord] = React.useState<AdminRecord | null>(null)
   const [recordView, setRecordView] = useProfileRecordView()
   const token = readStoredToken()
   const apiSection = sectionTitleToApiSection(title)
   const isDocumentsSection = title.toLowerCase() === "documents"
   const isContactsSection = title.toLowerCase() === "contacts"
+  const isBankSection = title.toLowerCase() === "bank accounts"
   const routeKey = sectionTitleToRouteKey(title)
   const isHighlighted = requestedRouteKey === routeKey
   // The server needs employees:update for every profile record change, so
@@ -117,7 +123,40 @@ export function Section({
   const supportsMutations = Boolean((apiSection || isDocumentsSection) && employeeId && canManageRecords)
   const supportsAdd = supportsMutations
   const supportsDelete = supportsMutations
-  const supportsEdit = Boolean(apiSection && !isDocumentsSection)
+  const supportsEdit = supportsMutations && Boolean(apiSection && !isDocumentsSection)
+  const verificationLabel = isBankSection ? "Verify account" : "Verify contact"
+
+  function canVerify(item: AdminRecord) {
+    if (!canManageRecords || !employeeId || !token || readNumber(item.id) === null) return false
+    if (isBankSection) return String(item.verification_status).toUpperCase() === "PENDING"
+    return isContactsSection && item.is_verified !== true && Boolean(item.phone_number || item.email)
+  }
+
+  async function verifyRecord(item: AdminRecord) {
+    const itemId = readNumber(item.id)
+    if (!employeeId || itemId === null || !canVerify(item)) return
+    setVerifying(true)
+    setMutationError(null)
+    try {
+      const message = isBankSection
+        ? "Confirm that you checked this employee’s bank account details."
+        : "Confirm that you checked this employee’s contact information."
+      if (!(await fluentConfirm(message, { title: verificationLabel, confirmLabel: verificationLabel }))) return
+
+      if (isBankSection) await verifyEmployeeBankAccount(token, employeeId, itemId)
+      else await patchEmployeeSectionItem(token, employeeId, "contacts", itemId, { is_verified: true })
+
+      toast.success(isBankSection ? "Bank account verified." : "Contact verified.")
+      setViewingRecord(null)
+      await onMutated()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not verify this record."
+      setMutationError(message)
+      toast.error(message)
+    } finally {
+      setVerifying(false)
+    }
+  }
 
   React.useEffect(() => {
     setFormErrors({})
@@ -296,6 +335,19 @@ export function Section({
             <DownloadIcon className="size-4" />
           </button>
         ) : null}
+        {canVerify(item) ? (
+          <button
+            type="button"
+            title={verificationLabel}
+            aria-label={verificationLabel}
+            className={RECORD_ACTION_CLASS}
+            disabled={verifying}
+            onClick={() => void verifyRecord(item)}
+          >
+            <BadgeCheckIcon className="size-4" />
+            <span className="hidden sm:inline">{verificationLabel}</span>
+          </button>
+        ) : null}
         {supportsEdit && hasId ? (
           <button
             type="button"
@@ -395,6 +447,16 @@ export function Section({
             >
               Close
             </button>
+            {viewingRecord && canVerify(viewingRecord) ? (
+              <button
+                type="button"
+                disabled={verifying}
+                className="rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                onClick={() => void verifyRecord(viewingRecord)}
+              >
+                {verificationLabel}
+              </button>
+            ) : null}
             {viewingRecord && supportsEdit && readNumber(viewingRecord.id) !== null ? (
               <button
                 type="button"

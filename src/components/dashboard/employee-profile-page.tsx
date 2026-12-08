@@ -118,6 +118,8 @@ import {
   DepartmentAssignmentFormState,
 } from "@/components/dashboard/employee-profile/profile-shared"
 import { Section } from "@/components/dashboard/employee-profile/profile-record-section"
+import { HrProfileFieldRequests } from "@/components/dashboard/hr-profile-change-requests-view"
+import { HrProfileRecordApprovals } from "@/components/dashboard/profile-records/profile-records"
 import { ProfileCompletenessBar, ProfileGroupCard } from "@/components/dashboard/employee-profile/profile-record-views"
 import { FamilyContactsSection } from "@/components/dashboard/employee-profile/family-contacts-section"
 import { ProfileSectionTabs } from "@/components/dashboard/employee-profile/profile-section-tabs"
@@ -202,7 +204,7 @@ function resolveProfileSectionItems(employee: AdminRecord, def: (typeof PROFILE_
     : []
 }
 
-type ProfileGroupKey = "overview" | "personal" | "employment" | "payroll" | "leave" | "documents" | "skills" | "account"
+type ProfileGroupKey = "overview" | "personal" | "approvals" | "employment" | "payroll" | "leave" | "documents" | "skills" | "account"
 
 const PROFILE_GROUPS: Array<{
   key: Exclude<ProfileGroupKey, "overview">
@@ -292,6 +294,9 @@ function ProfileSectionsTabs({
     "overtime_requests:hr-review",
   ].some((permission) => canPerformPermission(actor.permissionLabels, permission))
   const canViewFamily = canPerformPermission(actor.permissionLabels, "employee_family_contacts:read")
+  const canReviewRecords = actor.ready && canPerformPermission(actor.permissionLabels, "self_service_requests:final_approve")
+  const canViewFieldRequests = actor.ready && canPerformPermission(actor.permissionLabels, "profile_change_request:view_all")
+  const canViewApprovals = Boolean(employeeId) && (canReviewRecords || canViewFieldRequests)
   const familyRequirements = employee.family_contact_requirements as ContactRequirements | undefined
   const sections = React.useMemo(
     () =>
@@ -349,7 +354,7 @@ function ProfileSectionsTabs({
   }, [canViewPayroll])
 
   const motionPreset = useDashboardMotion()
-  const groupOrder: ProfileGroupKey[] = ["overview", "payroll", ...PROFILE_GROUPS.map((group) => group.key)]
+  const groupOrder: ProfileGroupKey[] = ["overview", "approvals", "payroll", ...PROFILE_GROUPS.map((group) => group.key)]
   const [slideDirection, setSlideDirection] = React.useState(1)
 
   const selectGroup = React.useCallback(
@@ -386,12 +391,14 @@ function ProfileSectionsTabs({
 
   const currentGroup = PROFILE_GROUPS.find((group) => group.key === activeGroup) ?? null
   const payrollSelected = activeGroup === "payroll" && canViewPayroll
-  const selectedGroup = activeGroup === "payroll" && !canViewPayroll ? "overview" : activeGroup
+  const approvalsSelected = activeGroup === "approvals" && canViewApprovals
+  const selectedGroup = (activeGroup === "payroll" && !canViewPayroll) || (activeGroup === "approvals" && !canViewApprovals) ? "overview" : activeGroup
   const profileTabs = [
     { key: "overview" as const, label: "Overview", missing: 0, icon: Grid20Regular as React.ComponentType<{ className?: string }> },
     ...groupSummaries.map(({ group, missing }) => ({ key: group.key, label: group.label, missing: missing.length, icon: group.icon })),
   ]
   if (canViewPayroll) profileTabs.splice(3, 0, { key: "payroll", label: "Salary & Payroll", missing: 0, icon: PersonMoney20Regular })
+  if (canViewApprovals) profileTabs.splice(2, 0, { key: "approvals", label: "Profile approvals", missing: 0, icon: DocumentText20Regular })
   const currentSections = currentGroup
     ? currentGroup.sections
         .map((title) => sectionByTitle.get(title))
@@ -579,6 +586,20 @@ function ProfileSectionsTabs({
                   <Section title="Bank Accounts" items={sectionByTitle.get("Bank Accounts")?.items ?? []}
                     employeeId={employeeId} onMutated={onMutated} />
                 ) : undefined} />
+            ) : approvalsSelected && employeeId ? (
+              <div className="space-y-6" key={employeeId}>
+                {canReviewRecords ? (
+                  <section aria-label="Profile record requests">
+                    <h2 className="mb-3 text-base font-semibold">Profile record requests</h2>
+                    <HrProfileRecordApprovals token={readStoredToken()} employeeId={employeeId} onApproved={onMutated} />
+                  </section>
+                ) : null}
+                {canViewFieldRequests ? (
+                  <section aria-label="Profile field requests" className="overflow-hidden rounded-lg border border-border">
+                    <HrProfileFieldRequests employeeId={employeeId} onApproved={onMutated} />
+                  </section>
+                ) : null}
+              </div>
             ) : selectedGroup === "overview" || !active ? overview : renderSection(active)}
           </motion.div>
         </AnimatePresence>
