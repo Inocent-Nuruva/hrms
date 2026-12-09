@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payroll-enrollment-api"
 import type { FinancePayrollOverview, FinancePayslip } from "../src/lib/my-finance-api"
 import type { PeriodReadiness } from "../src/lib/payroll-activation-api"
-import type { PayrollRun } from "../src/lib/payroll-run-api"
+import type { PayrollReconciliation, PayrollRun } from "../src/lib/payroll-run-api"
 import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput, UpdatePayrollPeriodDatesInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
@@ -653,6 +653,64 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toBeVisible()
   await page.getByText("Override history", { exact: true }).click()
   await expect(page.getByText("The assigned reviewer is unavailable.", { exact: true })).toBeVisible()
+})
+
+test("Finance allocates an imported bank transaction from the locked period drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:payments-confirm"], () => detail("ACTIVE"))
+  const period: PeriodReadiness = {
+    id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "LOCKED", version: 4,
+    startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25",
+    openedAt: stamp, ready: true, blockingIssues: [], setup: { complete: true, incompleteSteps: [] },
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0, onHold: 0, awaitingActivation: 0, activeEmployeesNotEnrolled: 0 },
+    employees: [], notEnrolled: [],
+  }
+  const ledger: PayrollReconciliation = { balances: [{
+    target: "salary:125", label: employee.fullName, employeeId: employee.id, currency: "TZS",
+    due: "100.00", settled: "0.00", outstanding: "100.00", status: "PENDING", history: [],
+  }], statements: [] }
+  await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
+  await page.route("**/api/payroll/activation/periods/4/readiness", (route) => route.fulfill({ json: period }))
+  await page.route("**/api/payroll/runs/periods/4", (route) => route.fulfill({ json: {
+    id: 16, version: 4, preparedBy: 19, status: "LOCKED", reportContext: { source: "CALCULATION" },
+    results: [{ employeeId: employee.id, publishedPayslipId: 90, currency: "TZS", basicSalary: "100.00",
+      grossSalary: "100.00", netSalary: "100.00", totalDeductions: "0.00",
+      settlementStatus: ledger.balances[0].status, lines: [], journal: [], recoveries: [] }],
+  } }))
+  await page.route("**/api/payroll/runs/periods/4/reconciliation", (route) => route.fulfill({ json: ledger }))
+  const csv = "payroll_number,currency,amount,payment_date,transaction_reference\nAICL/125,TZS,100.00,2027-01-25,BANK-125"
+  await page.route("**/api/payroll/runs/periods/4/statements", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ source: "Operating account", file_name: "salary.csv", csv })
+    ledger.statements.push({
+      id: 99, source: "Operating account", fileName: "salary.csv",
+      rows: [{ lineNumber: 2, payrollNumber: "AICL/125", date: period.paymentDate, currency: "TZS", amount: "100.00",
+        reference: "BANK-125", recorded: false, suggestedTarget: "salary:125" }],
+    })
+    return route.fulfill({ status: 201, json: { imported: true, records: 1 } })
+  })
+  await page.route("**/api/payroll/runs/periods/4/settlements", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      target: "salary:125", currency: "TZS", kind: "SETTLEMENT", statement_id: 99, line_number: 2,
+    })
+    ledger.statements[0].rows[0].recorded = true
+    Object.assign(ledger.balances[0], { status: "PAID", settled: "100.00", outstanding: "0.00" })
+    return route.fulfill({ status: 201, json: { recorded: true } })
+  })
+
+  await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row").filter({ hasText: period.name }).click()
+  await page.getByRole("button", { name: /Reconcile payments/ }).click()
+  const reconciliation = page.getByRole("dialog", { name: "Payroll reconciliation" })
+  await expect(reconciliation.getByRole("row").filter({ hasText: employee.fullName })).toContainText("Pending")
+  await reconciliation.getByRole("button", { name: "Bank statements" }).click()
+  await reconciliation.getByRole("textbox", { name: "Bank account identifier" }).fill("Operating account")
+  await reconciliation.locator('input[type="file"]').setInputFiles({ name: "salary.csv", mimeType: "text/csv", buffer: Buffer.from(csv) })
+  await reconciliation.getByRole("button", { name: "Import statement" }).click()
+  await reconciliation.getByRole("row").filter({ hasText: "BANK-125" }).getByRole("button", { name: "Review match" }).click()
+  await page.getByRole("dialog", { name: "Allocate bank transaction" }).getByRole("button", { name: "Confirm allocation" }).click()
+  await expect(reconciliation.getByRole("row").filter({ hasText: "BANK-125" })).toContainText("Allocated")
+  await reconciliation.getByRole("button", { name: "Salaries" }).click()
+  await expect(reconciliation.getByRole("row").filter({ hasText: employee.fullName })).toContainText("Verified")
 })
 
 test("the salary and payroll tab starts enrollment without leaving the employee profile", async ({ page }) => {

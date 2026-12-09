@@ -1,5 +1,7 @@
 "use client"
 
+import { FluentSelect } from "@/components/ui/fluent-select"
+
 /**
  * Payroll → Setup → Step 3: statutory configuration.
  *
@@ -275,6 +277,9 @@ type VersionForm = {
   deductBeforePaye: boolean
   membershipRequired: boolean
   generatesLiability: boolean
+  remittanceBasis: "PERIOD_END" | "PAYMENT_DATE"
+  remittanceType: "" | "DAYS_AFTER" | "NEXT_MONTH_END"
+  remittanceDays: string
   legalReference: string
   changeReason: string
   bands: BandDraft[]
@@ -314,6 +319,9 @@ function formFromVersion(version: StatutorySchemeVersion, copy: boolean): Versio
     deductBeforePaye: version.deductBeforePaye,
     membershipRequired: version.membershipNumberRequired,
     generatesLiability: version.generatesLiability,
+    remittanceBasis: version.remittanceDueRule?.basis ?? "PERIOD_END",
+    remittanceType: version.remittanceDueRule?.type ?? "",
+    remittanceDays: version.remittanceDueRule?.days?.toString() ?? "",
     legalReference: version.legalReference ?? "",
     changeReason: copy ? "" : (version.changeReason ?? ""),
     bands: bandsFrom(version.taxBands),
@@ -339,6 +347,9 @@ function blankForm(type: SchemeType): VersionForm {
     deductBeforePaye: false,
     membershipRequired: false,
     generatesLiability: true,
+    remittanceBasis: "PERIOD_END",
+    remittanceType: "",
+    remittanceDays: "",
     legalReference: "",
     changeReason: "",
     bands: [],
@@ -408,6 +419,9 @@ function validateVersion(form: VersionForm): FieldErrors {
     if (bad) errors.bands = "Every band needs a lower bound, fixed amount and rate as numbers."
     if (!form.bands.length) errors.bands = "Add at least one tax band."
   }
+  if (form.generatesLiability && form.remittanceType === "DAYS_AFTER" &&
+      (!/^\d+$/.test(form.remittanceDays) || Number(form.remittanceDays) > 366))
+    errors.remittanceDays = "Enter a whole number of days from 0 to 366."
   return errors
 }
 
@@ -435,6 +449,9 @@ function payloadFrom(form: VersionForm, expectedVersion?: number): SaveStatutory
     deduct_before_paye: form.deductBeforePaye,
     membership_number_required: form.membershipRequired,
     generates_liability: form.generatesLiability,
+    remittance_basis: form.generatesLiability && form.remittanceType ? form.remittanceBasis : undefined,
+    remittance_due_type: form.generatesLiability && form.remittanceType ? form.remittanceType : undefined,
+    remittance_due_days: form.generatesLiability && form.remittanceType === "DAYS_AFTER" ? Number(form.remittanceDays) : undefined,
     legal_reference: form.legalReference.trim() || null,
     change_reason: form.changeReason.trim() || null,
     tax_bands: progressive
@@ -1170,6 +1187,9 @@ function VersionDetails({ version }: { version: StatutorySchemeVersion }) {
           { label: "Deduct before PAYE", value: yesNo(version.deductBeforePaye) },
           { label: "Membership number required", value: yesNo(version.membershipNumberRequired) },
           { label: "Generates liability", value: yesNo(version.generatesLiability) },
+          { label: "Remittance deadline", value: version.remittanceDueRule
+            ? `${version.remittanceDueRule.type === "DAYS_AFTER" ? `${version.remittanceDueRule.days} days after` : "End of month after"} ${version.remittanceDueRule.basis === "PERIOD_END" ? "period end" : "payment date"}`
+            : "—" },
           { label: "Legal reference", value: version.legalReference ?? "—" },
         ]}
       />
@@ -1490,6 +1510,22 @@ function VersionEditorDrawer({
           </div>
         </EditorSection>
 
+        {form.generatesLiability ? <EditorSection title="Remittance deadline">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Deadline rule">
+              <FluentSelect value={form.remittanceType} onChange={(value) => set("remittanceType", value as VersionForm["remittanceType"])}
+                options={[{ value: "", label: "No deadline configured" }, { value: "DAYS_AFTER", label: "Days after date" },
+                  { value: "NEXT_MONTH_END", label: "End of following month" }]} />
+            </FormField>
+            {form.remittanceType ? <FormField label="Deadline starts from">
+              <FluentSelect value={form.remittanceBasis} onChange={(value) => set("remittanceBasis", value as VersionForm["remittanceBasis"])}
+                options={[{ value: "PERIOD_END", label: "Period end date" }, { value: "PAYMENT_DATE", label: "Scheduled payment date" }]} />
+            </FormField> : null}
+            {form.remittanceType === "DAYS_AFTER" ? <FormField label="Number of days" required error={errors.remittanceDays}>
+              <Input inputMode="numeric" value={form.remittanceDays} onChange={(_, data) => set("remittanceDays", data.value)} />
+            </FormField> : null}
+          </div>
+        </EditorSection> : null}
         <EditorSection title="Reference">
           <div className="grid gap-4">
             <FormField label="Legal reference" hint="Act, schedule or authority notice these rates come from.">

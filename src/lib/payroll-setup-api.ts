@@ -265,6 +265,7 @@ export type StatutorySchemeVersion = Versioned & {
   deductBeforePaye: boolean
   membershipNumberRequired: boolean
   generatesLiability: boolean
+  remittanceDueRule?: { basis: "PERIOD_END" | "PAYMENT_DATE"; type: "DAYS_AFTER" | "NEXT_MONTH_END"; days?: number } | null
   legalReference: string | null
   changeReason: string | null
   requiresVerification: boolean
@@ -307,6 +308,9 @@ export type SaveStatutoryVersionInput = {
   deduct_before_paye: boolean
   membership_number_required: boolean
   generates_liability: boolean
+  remittance_basis?: "PERIOD_END" | "PAYMENT_DATE"
+  remittance_due_type?: "DAYS_AFTER" | "NEXT_MONTH_END"
+  remittance_due_days?: number
   legal_reference?: string | null
   change_reason?: string | null
   tax_bands?: Array<{
@@ -398,6 +402,7 @@ export type SalaryComponent = Versioned & {
   code: string
   name: string
   category: (typeof COMPONENT_CATEGORIES)[number]
+  reportGroup?: "ARREARS" | "ACTING" | "LOAN" | "ADVANCE" | null
   calculationMethod: (typeof COMPONENT_CALCULATION_METHODS)[number]
   calculationBase: (typeof COMPONENT_BASES)[number] | null
   defaultAmount: Decimal | null
@@ -430,6 +435,7 @@ export type SaveSalaryComponentInput = {
   code: string
   name: string
   category: string
+  report_group?: SalaryComponent["reportGroup"]
   calculation_method: string
   calculation_base?: string | null
   default_amount?: Decimal | null

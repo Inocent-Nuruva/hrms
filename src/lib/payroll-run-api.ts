@@ -27,6 +27,7 @@ export type PayrollRun = {
   version: number
   preparedBy: number
   status: "CALCULATED" | "APPROVED" | "LOCKED"
+  reportContext?: { source: "CALCULATION" | "CURRENT_RECORD_BACKFILL" } | null
   workflow?: {
     levels: Array<{
       levelOrder: number
@@ -52,9 +53,69 @@ export type PayrollRun = {
     paymentStatus?: "PENDING" | "FAILED" | "PAID"
     paymentDate?: string | null
     paymentReference?: string | null
+    report?: { identity: { name: string; number: string } }
+    settlementStatus?: SettlementStatus
+    confirmedAmount?: string
+    outstandingAmount?: string
+    employerContributions?: string
     journal: { componentCode: string; debitAccountId: number; creditAccountId: number; amount: string }[]
     recoveries: { accountId: number; amount: string }[]
   }[]
+}
+
+export type SettlementStatus = "PENDING" | "PARTIAL" | "PAID" | "FAILED" | "NOT_DUE"
+
+export type SettlementEntry = {
+  id: number
+  kind: "SETTLEMENT" | "FAILED" | "REVERSAL"
+  reference: string
+  date: string
+  amount: string
+  evidence: string | null
+  reversesId: number | null
+}
+
+export type SettlementBalance = {
+  target: string
+  label: string
+  employeeId?: number
+  currency: string
+  due: string
+  settled: string
+  outstanding: string
+  status: SettlementStatus
+  dueDate?: string | null
+  overdue?: boolean
+  legalReference?: string | null
+  reportedPayment?: { date: string | null; reference: string | null }
+  history: SettlementEntry[]
+}
+
+export type PayrollReconciliation = {
+  balances: SettlementBalance[]
+  statements: {
+    id: number
+    source: string
+    fileName: string
+    rows: { lineNumber: number; payrollNumber: string; date: string; currency: string;
+      amount: string; reference: string; recorded: boolean; suggestedTarget: string | null }[]
+  }[]
+}
+
+export const payrollMovementTypes = [
+  "Transfer", "New joiner", "Reinstated", "Terminated", "Salary change",
+  "Arrears", "Acting allowance", "Stopped pay", "Disciplinary adjustment",
+] as const
+
+export type PayrollMovement = {
+  employeeId: number
+  type: (typeof payrollMovementTypes)[number]
+  date: string
+  reason: string
+  reference: string
+  identity?: { number: string; name: string }
+  componentCode?: string
+  actingPositionSalary?: string
 }
 
 const base = "/api/payroll/runs"
@@ -65,6 +126,27 @@ export const payrollRunApi = {
   get: (token: string, periodId: number) => adminRequest<PayrollRun | null>(periodPath(periodId), { token }),
   downloadReport: (token: string, periodId: number) =>
     downloadAdminBlob(`${periodPath(periodId)}/report.xlsx`, token, `payroll-period-${periodId}.xlsx`),
+  reconciliation: (token: string, periodId: number) =>
+    adminRequest<PayrollReconciliation>(`${periodPath(periodId)}/reconciliation`, { token }),
+  importStatement: (token: string, periodId: number, body: { source: string; file_name: string; csv: string }) =>
+    adminRequest<{ imported: boolean; records: number }>(`${periodPath(periodId)}/statements`, { token, method: "POST", body }),
+  recordSettlement: (token: string, periodId: number, body: {
+    target: string; currency: string; kind: SettlementEntry["kind"]; date?: string; amount?: string;
+    reference?: string; evidence?: string; reverses_id?: number; statement_id?: number; line_number?: number
+  }) => adminRequest<{ recorded: boolean }>(`${periodPath(periodId)}/settlements`, { token, method: "POST", body }),
+  movements: (token: string, periodId: number) =>
+    adminRequest<PayrollMovement[]>(`${periodPath(periodId)}/movements`, { token }),
+  recordMovement: (token: string, periodId: number, movement: Omit<PayrollMovement, "employeeId"> & {
+    employeeId?: number; payrollNumber?: string; remove?: boolean
+  }) =>
+    adminRequest<PayrollMovement[]>(`${periodPath(periodId)}/movements`, {
+      token, method: "POST", body: {
+        employee_id: movement.employeeId, movement_type: movement.type, date: movement.date,
+        reason: movement.reason, reference: movement.reference,
+        payroll_number: movement.payrollNumber, remove: movement.remove,
+        component_code: movement.componentCode, acting_position_salary: movement.actingPositionSalary,
+      },
+    }),
   transition: (token: string, periodId: number, action: "calculate" | "review" | "approve" | "override" | "lock" | "close", version: number, override?: { stage: "Review" | "Approval"; reason: string }) =>
     adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version, ...override } }),
   inputs: (token: string, employeeId: number) => adminRequest<PeriodInputWorkspace>(inputPath(employeeId), { token }),

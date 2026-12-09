@@ -19,6 +19,7 @@ import {
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -155,6 +156,7 @@ type ComponentForm = {
   code: string
   name: string
   category: Category
+  reportGroup: string
   method: Method
   base: string
   defaultAmount: string
@@ -170,6 +172,7 @@ type ComponentForm = {
   includeInSdl: boolean
   includeInWcf: boolean
   allowOverride: boolean
+  includeInGross: boolean
   prorate: boolean
   showOnPayslip: boolean
   treatmentNote: string
@@ -184,6 +187,7 @@ function toForm(component: SalaryComponent | null, category: Category): Componen
     code: component?.code ?? "",
     name: component?.name ?? "",
     category: component?.category ?? category,
+    reportGroup: component?.reportGroup ?? "",
     method: component?.calculationMethod ?? "FIXED_AMOUNT",
     base: component?.calculationBase ?? "",
     defaultAmount: editableDecimal(component?.defaultAmount),
@@ -199,6 +203,7 @@ function toForm(component: SalaryComponent | null, category: Category): Componen
     includeInSdl: component ? component.includeInSdl : earning,
     includeInWcf: component ? component.includeInWcf : earning,
     allowOverride: component?.allowEmployeeOverride ?? false,
+    includeInGross: component?.includeInGross ?? earning,
     prorate: component?.prorate ?? earning,
     showOnPayslip: component?.showOnPayslip ?? true,
     treatmentNote: component?.statutoryTreatmentNote ?? "",
@@ -233,6 +238,8 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     code: form.code.trim().toUpperCase(),
     name: form.name.trim(),
     category: form.category,
+    report_group: (earning && form.includeInGross ? ["ARREARS", "ACTING"] : form.category === "DEDUCTION" ? ["LOAN", "ADVANCE"] : [])
+      .includes(form.reportGroup) ? form.reportGroup as SalaryComponent["reportGroup"] : null,
     calculation_method: method,
     calculation_base: usesBase ? form.base || null : null,
     default_amount: method === "FIXED_AMOUNT" ? decimalOrNull(form.defaultAmount) : null,
@@ -240,7 +247,7 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     calculation_config: hasConfig ? config : null,
     frequency: form.frequency,
     statutory_scheme_code: method === "STATUTORY" ? form.schemeCode || null : null,
-    include_in_gross: earning,
+    include_in_gross: earning && form.includeInGross,
     include_in_paye: earning && form.includeInPaye,
     include_in_pension: earning && form.includeInPension,
     include_in_sdl: earning && form.includeInSdl,
@@ -475,6 +482,7 @@ function ComponentDrawer({
         method: methods.includes(current.method) ? current.method : "FIXED_AMOUNT",
         base: isEarning && current.base === "GROSS" ? "BASIC" : current.base,
         includeInPaye: isEarning,
+        includeInGross: isEarning,
         includeInPension: isEarning,
         includeInSdl: isEarning,
         includeInWcf: isEarning,
@@ -733,11 +741,11 @@ function ComponentDrawer({
           {earning ? (
             <>
               <p className="text-xs text-muted-foreground">
-                Earnings are always part of gross salary. By law they are also part of the PAYE, pension, SDL and WCF bases;
-                turn one off only when the law exempts this earning, and record the legal basis.
+                Cash earnings increase gross and net pay. Set the statutory bases for each earning and record the legal basis for any exclusions.
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
-                <ToggleRow label="Gross salary" description="Earnings are always part of gross." checked disabled onChange={() => undefined} />
+                <ToggleRow label="Include in gross pay" description="Turn off for a non-cash benefit." checked={form.includeInGross}
+                  disabled={lockedField} onChange={(checked) => { set("includeInGross", checked); if (!checked) set("reportGroup", "") }} />
                 <ToggleRow
                   label="PAYE (taxable income)"
                   checked={form.includeInPaye}
@@ -807,7 +815,21 @@ function ComponentDrawer({
             />
           </div>
           <FormGrid>
-            <FormField label="Display order" error={fieldError("displayOrder")} hint="Lower numbers appear first on payslips.">
+            {form.category === "DEDUCTION" || (form.category === "EARNING" && form.includeInGross) ? (
+              <FormField label="Payroll report group">
+                <FluentSelect value={form.reportGroup} onChange={(value) => set("reportGroup", value)} options={[
+                  { value: "", label: "Default for component category" },
+                  ...(form.category === "EARNING" ? [
+                    { value: "ARREARS", label: "Salary arrears" },
+                    { value: "ACTING", label: "Acting allowance" },
+                  ] : [
+                    { value: "LOAN", label: "Loan repayment" },
+                    { value: "ADVANCE", label: "Salary advance" },
+                  ]),
+                ]} />
+              </FormField>
+            ) : null}
+            <FormField label="Display order" error={fieldError("displayOrder")} hint="Lower numbers appear first on payslips and payroll reports.">
               <Input
                 value={form.displayOrder}
                 disabled={readOnly}
