@@ -23,14 +23,8 @@ import {
   UserMinusIcon,
   UserXIcon,
   MoreHorizontalIcon,
-  BellRingIcon,
-  BriefcaseBusinessIcon,
   ChevronRightIcon,
-  CircleCheckBigIcon,
-  Clock3Icon,
-  ListChecksIcon,
   SparklesIcon,
-  UserRoundPlusIcon,
 } from "lucide-react";
 import {
   getAnalyticsDashboard,
@@ -56,16 +50,9 @@ import {
 import { DatePickerPresets } from "@/components/ui/date-picker-presets";
 import {
   Card as UiCard,
-  CardAction as UiCardAction,
   CardContent as UiCardContent,
-  CardDescription as UiCardDescription,
-  CardFooter as UiCardFooter,
-  CardHeader as UiCardHeader,
-  CardTitle as UiCardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AppDrawer } from "@/components/ui/app-drawer";
 import { IconBadge } from "@/components/ui/icon-badge";
 import {
   Badge as FluentBadge,
@@ -682,19 +669,6 @@ interface HrAnalyticsDashboardProps {
   showHrAnalytics?: boolean;
 }
 
-type DashboardPriorityTone = "urgent" | "warning" | "info";
-
-interface DashboardPriority {
-  id: string;
-  title: string;
-  description: string;
-  owner: string;
-  count: number;
-  href?: string;
-  tone: DashboardPriorityTone;
-  icon: React.ReactNode;
-}
-
 interface LifecycleStage {
   label: string;
   count: number;
@@ -707,61 +681,6 @@ interface LifecycleStage {
 interface DashboardInsight {
   title: string;
   href?: string;
-}
-
-const priorityToneClasses = {
-  urgent: "before:bg-destructive text-destructive",
-  warning: "before:bg-primary text-primary",
-  info: "before:bg-muted-foreground text-foreground",
-} satisfies Record<DashboardPriorityTone, string>;
-
-function DashboardPriorityCard({ priority }: { priority: DashboardPriority }) {
-  return (
-    <UiCard
-      size="sm"
-      className={cn(
-        "relative h-full gap-0 rounded-lg border-border/70 bg-card py-0 shadow-sm transition before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-r-full hover:-translate-y-px hover:border-primary/25 hover:shadow-md",
-        priorityToneClasses[priority.tone],
-      )}
-    >
-      <UiCardHeader className="border-b border-border/60 py-3">
-        <div className="flex items-start gap-2.5">
-          <IconBadge size="sm" tone="neutral" className="mt-0.5">
-            {priority.icon}
-          </IconBadge>
-          <div className="min-w-0">
-            <UiCardTitle className="text-foreground">
-              {priority.title}
-            </UiCardTitle>
-            <UiCardDescription className="mt-0.5 text-xs">
-              Responsible: {priority.owner}
-            </UiCardDescription>
-          </div>
-        </div>
-        <UiCardAction>
-          <Badge variant="secondary" className="tabular-nums">
-            {priority.count}
-          </Badge>
-        </UiCardAction>
-      </UiCardHeader>
-      <UiCardContent className="py-3">
-        <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
-          {priority.description}
-        </p>
-      </UiCardContent>
-      {priority.href ? (
-        <UiCardFooter className="justify-end border-border/60 bg-muted/20 py-2.5">
-          <Link
-            href={priority.href}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-          >
-            Review
-            <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-          </Link>
-        </UiCardFooter>
-      ) : null}
-    </UiCard>
-  );
 }
 
 function DashboardLifecycle({ stages }: { stages: LifecycleStage[] }) {
@@ -831,7 +750,7 @@ function DashboardIntelligence({ insights }: { insights: DashboardInsight[] }) {
           </p>
         </div>
       </div>
-      <div className="mt-3 grid sm:grid-cols-3 sm:divide-x sm:divide-border/70">
+      <div className="mt-3 grid sm:grid-cols-2 sm:divide-x sm:divide-border/70">
         {insights.map((insight) => (
           <div key={insight.title} className="flex min-h-16 flex-col px-3 py-2">
             <p className="text-sm font-medium text-foreground">
@@ -1619,7 +1538,6 @@ export default function HrAnalyticsDashboard({
 
   const toggleWelcomeBackground = () =>
     saveWelcomeBackground(nextWelcomeBackground);
-  const [reviewOpen, setReviewOpen] = React.useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = React.useState<Date | null>(null);
 
   const [employees, setEmployees] = React.useState<AdminRecord[]>(
@@ -2528,24 +2446,6 @@ export default function HrAnalyticsDashboard({
     },
   ];
 
-  const pendingLeaveRequests = leaveRequests.filter((request) => {
-    const status = getLeaveStatus(request);
-    return (
-      !status ||
-      status.includes("pending") ||
-      status.includes("submitted") ||
-      status.includes("review")
-    );
-  }).length;
-  const pendingActions =
-    readNumberDeep(analyticsSummary, [
-      "pending_actions",
-      "pending_approvals",
-      "actions_pending",
-    ]) ?? 0;
-  const riskIndicatorCount = Array.isArray(analyticsSummary?.risk_indicators)
-    ? analyticsSummary.risk_indicators.length
-    : 0;
   const invitedCount =
     readNumberDeep(analyticsSummary, [
       "pending_invitations",
@@ -2558,103 +2458,6 @@ export default function HrAnalyticsDashboard({
       "registrations",
       "registration_completed",
     ]) ?? 0;
-
-  const priorities: DashboardPriority[] = [
-    ...(pendingActions > 0
-      ? [
-          {
-            id: "approvals",
-            title: "Approvals waiting",
-            description:
-              "Requests are waiting for an assigned approver to make a decision.",
-            owner: "Assigned approvers",
-            count: pendingActions,
-            tone: "urgent" as const,
-            icon: <ListChecksIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingOnboarding > 0
-      ? [
-          {
-            id: "onboarding",
-            title: "Onboarding needs progress",
-            description:
-              "Open employee journeys still have readiness steps or responsible teams to follow up.",
-            owner: "HR and responsible teams",
-            count: pendingOnboarding,
-            href: canOpenOnboarding
-              ? "/dashboard/employees/onboarding"
-              : undefined,
-            tone: "warning" as const,
-            icon: <UserRoundPlusIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(todayAbsent > 0
-      ? [
-          {
-            id: "attendance",
-            title: "Attendance exceptions",
-            description:
-              "Employees are recorded absent today and may need verification or manager follow-up.",
-            owner: "HR and line managers",
-            count: todayAbsent,
-            href: attendanceHref,
-            tone: "urgent" as const,
-            icon: <Clock3Icon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingLeaveRequests > 0
-      ? [
-          {
-            id: "leave",
-            title: "Leave requests waiting",
-            description:
-              "Submitted leave requests are awaiting review or a final decision.",
-            owner: "Leave approvers",
-            count: pendingLeaveRequests,
-            href: canOpenLeaveRequests
-              ? "/dashboard/leave-management/requests"
-              : undefined,
-            tone: "info" as const,
-            icon: <CalendarIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingOffboarding > 0
-      ? [
-          {
-            id: "offboarding",
-            title: "Offboarding in progress",
-            description:
-              "Exit journeys still require completion, clearance, or ownership follow-up.",
-            owner: "HR and line managers",
-            count: pendingOffboarding,
-            href: canOpenOffboarding
-              ? "/dashboard/employees/offboarding"
-              : undefined,
-            tone: "warning" as const,
-            icon: <BriefcaseBusinessIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(riskIndicatorCount > 0
-      ? [
-          {
-            id: "risks",
-            title: "Workforce risk signals",
-            description:
-              "Analytics detected workforce conditions that deserve a closer HR review.",
-            owner: "HR leadership",
-            count: riskIndicatorCount,
-            tone: "urgent" as const,
-            icon: <BellRingIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-  ];
 
   const lifecycleStages: LifecycleStage[] = [
     {
@@ -2700,12 +2503,6 @@ export default function HrAnalyticsDashboard({
   ];
 
   const insights: DashboardInsight[] = [
-    {
-      title:
-        priorities.length > 0
-          ? `${priorities.length} areas need attention`
-          : "Your queue is clear",
-    },
     {
       title: partialSourceErrors.includes("Attendance history")
         ? "Attendance unavailable"
@@ -2921,14 +2718,6 @@ export default function HrAnalyticsDashboard({
                     Available
                   </FluentBadge>
                 </div>
-                <FluentText
-                  as="p"
-                  className="mt-0.5 text-sm text-muted-foreground dark:text-foreground/75"
-                >
-                  {priorities.length > 0
-                    ? `${priorities.length} areas need attention.`
-                    : "No urgent items."}
-                </FluentText>
                 <div
                   className="mt-2 flex flex-wrap items-center gap-2"
                   aria-label="Assigned roles"
@@ -3103,110 +2892,6 @@ export default function HrAnalyticsDashboard({
           </div>
         </FluentCard>
       </header>
-      <AppDrawer
-        open={reviewOpen}
-        onOpenChange={setReviewOpen}
-        size="md"
-        icon={<SparklesIcon />}
-        title="Guided HR review"
-        description="Today’s priority items."
-        footer={
-          <div className="flex w-full items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">
-              Updated {lastUpdatedLabel}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setReviewOpen(false)}
-            >
-              Close
-            </Button>
-          </div>
-        }
-      >
-          <div className="flex flex-col">
-            <div className="flex items-center gap-2 border-b border-border/70 px-1 py-2 text-xs">
-              <SparklesIcon
-                className="size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <span className="font-medium text-foreground">
-                Daily briefing
-              </span>
-              <span className="truncate text-muted-foreground">
-                {priorities.length > 0
-                  ? `${priorities.length} areas · urgent first`
-                  : "No urgent items."}
-              </span>
-            </div>
-            {priorities.length > 0 ? (
-              <div className="divide-y divide-border/70">
-                {priorities.map((priority) => {
-                  const row = (
-                    <div className="flex min-h-16 items-center gap-2.5 px-1 py-2 transition hover:bg-muted/25">
-                      <IconBadge
-                        size="sm"
-                        tone={priority.tone === "urgent" ? "danger" : "muted"}
-                      >
-                        {priority.icon}
-                      </IconBadge>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {priority.title}
-                          </p>
-                          <Badge
-                            variant="secondary"
-                            className="shrink-0 tabular-nums"
-                          >
-                            {priority.count}
-                          </Badge>
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {priority.owner} · {priority.description}
-                        </p>
-                      </div>
-                      {priority.href ? (
-                        <ChevronRightIcon
-                          className="size-4 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </div>
-                  );
-                  return priority.href ? (
-                    <Link
-                      key={priority.id}
-                      href={priority.href}
-                      prefetch={false}
-                      className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                      {row}
-                    </Link>
-                  ) : (
-                    <div key={priority.id}>{row}</div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 px-1 py-4">
-                <CircleCheckBigIcon
-                  className="size-6 shrink-0 text-emerald-500"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Review complete
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    No action required.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-      </AppDrawer>
 
       <div className="w-full px-1 sm:px-2 lg:px-3">
         <motion.section
@@ -3214,70 +2899,6 @@ export default function HrAnalyticsDashboard({
           variants={motionPreset.item}
         >
           <div className="flex flex-col gap-3">
-            <section className="border-b border-border/70 pb-4">
-              <div className="flex flex-wrap items-start justify-between gap-3 px-1">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-foreground">
-                      Needs your attention
-                    </h2>
-                    <Badge
-                      variant={priorities.length > 0 ? "default" : "secondary"}
-                    >
-                      {priorities.length > 0
-                        ? `${priorities.length} areas`
-                        : "All clear"}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Approvals and workforce exceptions.
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => setReviewOpen(true)}
-                  className="gap-1.5"
-                  style={{
-                    backgroundColor: "var(--primary)",
-                    borderColor: "var(--primary)",
-                    color: "var(--primary-foreground)",
-                  }}
-                >
-                  <ListChecksIcon data-icon="inline-start" aria-hidden="true" />
-                  Review all
-                </Button>
-              </div>
-              <div className="mt-3">
-                {priorities.length > 0 ? (
-                  <div className="grid gap-3 lg:grid-cols-3">
-                    {priorities.slice(0, 3).map((priority) => (
-                      <DashboardPriorityCard
-                        key={priority.id}
-                        priority={priority}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-3 px-1 py-2">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center text-emerald-600 dark:text-emerald-400">
-                      <CircleCheckBigIcon
-                        className="size-4"
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <div>
-                      <p className="font-medium text-foreground">
-                        Nothing urgent is waiting
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        No urgent items right now.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-
             <DashboardLifecycle stages={lifecycleStages} />
             <DashboardIntelligence insights={insights} />
           </div>
