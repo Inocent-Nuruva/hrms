@@ -4,15 +4,12 @@ import * as React from "react"
 import Link from "next/link"
 import {
   ArrowClockwise20Regular,
-  CheckmarkCircle20Filled,
   CheckmarkCircle20Regular,
-  ErrorCircle20Regular,
   Open20Regular,
   PauseCircle20Regular,
   PlayCircle20Regular,
   ShieldCheckmark20Regular,
   Stop20Regular,
-  Warning20Regular,
 } from "@fluentui/react-icons"
 
 import {
@@ -35,19 +32,15 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { toast } from "@/components/ui/fluent-toast-store"
-import { IconBadge } from "@/components/ui/icon-badge"
 import {
   payrollActivationApi,
   type EnrollmentDetail,
   type EnrollmentPreview,
   type EnrollmentSummary,
   type EnrollmentValidation,
-  type ValidationCheck,
 } from "@/lib/payroll-activation-api"
-import { cn } from "@/lib/utils"
-import { ContractWarningNotice } from "@/components/dashboard/payroll-enrollment/contract-warning"
 
-import { groupChecks, isInternalHref, linesByCategory } from "./activation-helpers"
+import { linesByCategory } from "./activation-helpers"
 import { EnrollmentStatusTag, MetricTile, employeeLine, useKeyedData, type PayrollActivationPermissions } from "./activation-kit"
 
 type StoredValidation = Omit<EnrollmentValidation, "enrollmentId" | "preview"> & {
@@ -55,8 +48,8 @@ type StoredValidation = Omit<EnrollmentValidation, "enrollmentId" | "preview"> &
 }
 
 /**
- * One enrollment's validation: checks grouped by outcome with fix links, a net
- * pay preview, and the activation actions (activate, hold, release, end).
+ * One enrollment's details, net pay preview, and activation actions
+ * (activate, hold, release, end).
  * Users with payroll:activate get a fresh validation when it opens; others see
  * the last stored result.
  */
@@ -263,7 +256,7 @@ export function EnrollmentValidationDrawer({
           appearance="primary"
           icon={<CheckmarkCircle20Regular />}
           disabled={isBusy || !ready || onHold}
-          title={ready ? undefined : "Fix the failed checks first"}
+          title={ready ? undefined : "Open enrollment to review failed checks"}
           onClick={() => void activate()}
         >
           {busy === "activate" ? "Activating…" : "Activate"}
@@ -328,17 +321,10 @@ export function EnrollmentValidationDrawer({
         ) : detailQuery.loading && !detail && !shown ? (
           <ProfileLoadingState label="Loading enrollment…" rows={4} />
         ) : shown ? (
-          <>
-            <ValidationResult validation={shown} />
-            <PreviewSection validation={shown} currency={current.currency} canValidate={canValidate} />
-          </>
+          <PreviewSection validation={shown} currency={current.currency} canValidate={canValidate} />
         ) : detailQuery.error && !canValidate ? (
           <ProfileErrorState message={detailQuery.error} onRetry={() => void detailQuery.reload()} />
-        ) : (
-          <ProfileNotice tone="info">
-            Not validated yet.{canValidate ? " Run Re-validate to check it." : ""}
-          </ProfileNotice>
-        )}
+        ) : null}
       </div>
     </AppDrawer>
   )
@@ -367,89 +353,6 @@ function EnrollmentFacts({ current, detail }: { current: EnrollmentSummary; deta
         ]}
       />
     </StepSection>
-  )
-}
-
-/* ---------- Validation ---------- */
-
-function ValidationResult({ validation }: { validation: StoredValidation }) {
-  const grouped = groupChecks(validation.checks)
-  return (
-    <StepSection
-      title="Validation"
-      description={`Checked ${formatDateTime(validation.checkedAt)} against the company payroll configuration.`}
-    >
-      <div
-        className={cn(
-          "flex items-start gap-3 rounded-lg border px-3 py-3",
-          validation.ready
-            ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/60 dark:bg-emerald-950/30"
-            : "border-rose-200 bg-rose-50 dark:border-rose-900/60 dark:bg-rose-950/30",
-        )}
-      >
-        <IconBadge size="sm" tone={validation.ready ? "success" : "danger"}>
-          {validation.ready ? <CheckmarkCircle20Filled /> : <ErrorCircle20Regular />}
-        </IconBadge>
-        <div className="min-w-0 text-sm">
-          <p className="font-semibold text-foreground">
-            {validation.ready ? "Ready for payroll" : `Not ready: ${validation.errorCount} error${validation.errorCount === 1 ? "" : "s"} to fix`}
-          </p>
-          <p className="text-muted-foreground">
-            {validation.warningCount
-              ? `${validation.warningCount} warning${validation.warningCount === 1 ? "" : "s"} to review.`
-              : "No warnings."}
-          </p>
-        </div>
-      </div>
-      <CheckGroup title="Errors to fix" tone="danger" checks={grouped.errors} />
-      <CheckGroup title="Warnings" tone="warning" checks={grouped.warnings} />
-      <CheckGroup title="Passed" tone="success" checks={grouped.passed} />
-    </StepSection>
-  )
-}
-
-function CheckGroup({
-  title,
-  tone,
-  checks,
-}: {
-  title: string
-  tone: "danger" | "warning" | "success"
-  checks: ValidationCheck[]
-}) {
-  if (!checks.length) return null
-  const Icon = tone === "danger" ? ErrorCircle20Regular : tone === "warning" ? Warning20Regular : CheckmarkCircle20Filled
-  return (
-    <div className="min-w-0">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title} ({checks.length})
-      </h3>
-      <ul className="flex flex-col gap-2" aria-label={title}>
-        {checks.map((check) => (
-          <li key={check.code} className="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5">
-            <IconBadge size="xs" tone={tone}>
-              <Icon />
-            </IconBadge>
-            {check.contractWarning ? <ContractWarningNotice warning={check.contractWarning} /> : <>
-              <div className="min-w-0 flex-1 text-sm">
-              <p className="text-foreground">{check.message}</p>
-              {!check.passed && check.fixHint ? <p className="mt-0.5 text-xs text-muted-foreground">{check.fixHint}</p> : null}
-              <p className="mt-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">{humanize(check.code)}</p>
-            </div>
-            {!check.passed && isInternalHref(check.fixHref) ? (
-              <Link
-                href={check.fixHref}
-                className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                Fix
-                <Open20Regular aria-hidden="true" className="size-4" />
-              </Link>
-            ) : null}
-            </>}
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }
 
