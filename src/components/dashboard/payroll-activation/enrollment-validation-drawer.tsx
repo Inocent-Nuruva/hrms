@@ -5,11 +5,13 @@ import Link from "next/link"
 import {
   ArrowClockwise20Regular,
   CheckmarkCircle20Regular,
+  ErrorCircle20Regular,
   Open20Regular,
   PauseCircle20Regular,
   PlayCircle20Regular,
   ShieldCheckmark20Regular,
   Stop20Regular,
+  Warning20Regular,
 } from "@fluentui/react-icons"
 
 import {
@@ -18,7 +20,6 @@ import {
   ProfileNotice,
 } from "@/components/dashboard/employee-profile/profile-kit"
 import {
-  DetailGrid,
   SetupTable,
   StepSection,
   formatDate,
@@ -32,15 +33,20 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { toast } from "@/components/ui/fluent-toast-store"
+import { IconBadge } from "@/components/ui/icon-badge"
+import { ContractWarningNotice } from "@/components/dashboard/payroll-enrollment/contract-warning"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canAccessDashboardRoute, canPerformPermission } from "@/lib/dashboard-permissions"
 import {
   payrollActivationApi,
   type EnrollmentDetail,
   type EnrollmentPreview,
   type EnrollmentSummary,
   type EnrollmentValidation,
+  type ValidationCheck,
 } from "@/lib/payroll-activation-api"
 
-import { linesByCategory } from "./activation-helpers"
+import { groupChecks, isInternalHref, linesByCategory } from "./activation-helpers"
 import { EnrollmentStatusTag, MetricTile, employeeLine, useKeyedData, type PayrollActivationPermissions } from "./activation-kit"
 
 type StoredValidation = Omit<EnrollmentValidation, "enrollmentId" | "preview"> & {
@@ -279,13 +285,13 @@ export function EnrollmentValidationDrawer({
       busy={busy !== null}
       footer={footer}
     >
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {!permissions.canActivate ? (
           <ProfileNotice tone="info">
             Read only: you need the payroll activation permission to validate, activate, hold or end enrollments.
           </ProfileNotice>
         ) : null}
-        {onHold ? (
+        {onHold && (!shown || !shown.checks.some((check) => check.code === "PAYROLL_HOLD" && !check.passed)) ? (
           <ProfileNotice>
             Payroll is on hold{detail?.profile?.payrollHoldReason ? `: ${detail.profile.payrollHoldReason}` : ""}. The employee is
             left out of payroll until the hold is released.
@@ -312,6 +318,16 @@ export function EnrollmentValidationDrawer({
         ) : null}
 
         <EnrollmentFacts current={current} detail={detail} />
+        {shown ? (
+          <AttentionSection
+            checks={shown.checks}
+            enrollmentId={row.id}
+            employeeNumber={current.employee.employeeNumber}
+            canReleaseHold={permissions.canActivate && onHold}
+            onReleaseHold={() => void release()}
+            releaseBusy={isBusy}
+          />
+        ) : null}
         {detailQuery.error && !detail ? (
           <ProfileNotice tone="warning">Enrollment details could not be loaded: {detailQuery.error}</ProfileNotice>
         ) : null}
@@ -330,29 +346,160 @@ export function EnrollmentValidationDrawer({
   )
 }
 
+/* ---------- Actionable issues ---------- */
+
+function fixLinkLabel(href: string) {
+  const params = new URLSearchParams(href.split("?")[1] ?? "")
+  if (href.startsWith("/dashboard/payroll/setup")) {
+    const step = params.get("step")
+    const names: Record<string, string> = {
+      general: "general settings",
+      calendars: "payroll calendars",
+      statutory: "statutory setup",
+      components: "pay components",
+      grades: "salary grades",
+      structures: "salary structures",
+      policies: "payroll policies",
+      accounting: "payroll accounting",
+    }
+    return step && names[step] ? `Open ${names[step]}` : "Open payroll setup"
+  }
+  if (href.startsWith("/dashboard/employees/profile/")) {
+    const missing = params.get("missing")
+    if (missing === "identifications") return "Open employee identifications"
+    if (missing === "statutory-memberships") return "Open statutory memberships"
+    return "Open employee profile"
+  }
+  if (href.startsWith("/dashboard/payroll/enrollment/")) return "Open enrollment"
+  return "Open fix page"
+}
+
+function AttentionSection({
+  checks,
+  enrollmentId,
+  employeeNumber,
+  canReleaseHold,
+  onReleaseHold,
+  releaseBusy,
+}: {
+  checks: ValidationCheck[]
+  enrollmentId: number
+  employeeNumber: string | null
+  canReleaseHold: boolean
+  onReleaseHold: () => void
+  releaseBusy: boolean
+}) {
+  const actor = useDashboardActor()
+  const { errors, warnings } = groupChecks(checks)
+  const issues = [...errors, ...warnings]
+  if (!issues.length) return null
+
+  return (
+    <section aria-labelledby="activation-attention-title" className="min-w-0 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="activation-attention-title" className="text-sm font-semibold text-foreground">Needs attention</h2>
+        <p className="text-xs text-muted-foreground">
+          {errors.length ? `${errors.length} error${errors.length === 1 ? "" : "s"}` : null}
+          {errors.length && warnings.length ? " · " : null}
+          {warnings.length ? `${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : null}
+        </p>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {issues.map((check) => {
+          const isError = check.severity === "ERROR"
+          const fallback = check.code === "EMPLOYEE_STATUS" && check.severity === "WARNING" && employeeNumber
+            ? `/dashboard/employees/profile/${encodeURIComponent(employeeNumber)}`
+            : `/dashboard/payroll/enrollment/${enrollmentId}`
+          const requestedHref = check.fixHref ?? (check.code === "PAYROLL_HOLD" ? null : fallback)
+          const href = isInternalHref(requestedHref) && actor.ready &&
+            canAccessDashboardRoute(requestedHref.split("?")[0], actor.permissionLabels, actor.accessMode)
+              ? requestedHref
+              : null
+          const contractHref = check.contractWarning?.fixHref
+          const canFixContract = isInternalHref(contractHref) && actor.ready &&
+            canPerformPermission(actor.permissionLabels, "employment_contracts:manage") &&
+            canAccessDashboardRoute(contractHref.split("?")[0], actor.permissionLabels, actor.accessMode)
+          return (
+            <li key={check.code} className={`flex min-w-0 items-start gap-3 rounded-lg border p-3 ${isError ? "border-rose-200 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20" : "border-amber-200 bg-amber-50/40 dark:border-amber-900/60 dark:bg-amber-950/20"}`}>
+              <IconBadge size="xs" tone={isError ? "danger" : "warning"}>
+                {isError ? <ErrorCircle20Regular /> : <Warning20Regular />}
+              </IconBadge>
+              <div className="min-w-0 flex-1 space-y-1 text-sm">
+                {check.contractWarning ? <ContractWarningNotice warning={check.contractWarning} /> : (
+                  <>
+                    <p className="font-medium text-foreground">{check.message}</p>
+                    {check.fixHint ? <p className="text-xs text-muted-foreground">{check.fixHint}</p> : null}
+                  </>
+                )}
+                {!check.contractWarning && href ? (
+                  <Link href={href} className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2">
+                    {fixLinkLabel(href)}
+                    <Open20Regular aria-hidden="true" className="size-4" />
+                  </Link>
+                ) : null}
+                {check.code === "PAYROLL_HOLD" && canReleaseHold ? (
+                  <Button appearance="secondary" size="sm" disabled={releaseBusy} onClick={onReleaseHold}>Release hold</Button>
+                ) : null}
+                {actor.ready && !check.contractWarning && !href && !(check.code === "PAYROLL_HOLD" && canReleaseHold) ? (
+                  <p className="text-xs text-muted-foreground">Ask a payroll administrator to resolve this item.</p>
+                ) : null}
+                {actor.ready && check.contractWarning && !canFixContract ? (
+                  <p className="text-xs text-muted-foreground">Ask HR to review this employment contract.</p>
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 /* ---------- Facts ---------- */
 
 function EnrollmentFacts({ current, detail }: { current: EnrollmentSummary; detail: EnrollmentDetail | null }) {
+  const payrollDetails = [
+    { label: "Calendar", value: current.calendarName || "—" },
+    { label: "Salary structure", value: current.salaryStructureCode || "—" },
+    { label: "Effective", value: `${formatDate(current.effectiveFrom)}${current.effectiveTo ? ` – ${formatDate(current.effectiveTo)}` : " onwards"}` },
+    { label: "Payroll number", value: detail?.profile?.payrollNumber ?? "—" },
+    { label: "Payment method", value: detail ? humanize(detail.paymentMethod) : "—" },
+  ]
+  const activity = [
+    { label: "Approved", value: formatDateTime(current.approvedAt) },
+    { label: "Activated", value: formatDateTime(current.activatedAt) },
+    { label: "Payroll hold", value: detail?.profile ? (detail.profile.payrollHold ? "On hold" : "No") : "—" },
+  ]
+
   return (
-    <StepSection title="Enrollment">
-      <DetailGrid
-        columns={3}
-        items={[
-          { label: "Calendar", value: current.calendarName || "—" },
-          { label: "Salary structure", value: current.salaryStructureCode || "—" },
-          { label: "Base salary", value: formatMoney(current.baseSalary, current.currency) },
-          {
-            label: "Effective",
-            value: `${formatDate(current.effectiveFrom)}${current.effectiveTo ? ` – ${formatDate(current.effectiveTo)}` : " onwards"}`,
-          },
-          { label: "Payroll number", value: detail?.profile?.payrollNumber ?? "—" },
-          { label: "Payment method", value: detail ? humanize(detail.paymentMethod) : "—" },
-          { label: "Approved", value: formatDateTime(current.approvedAt) },
-          { label: "Activated", value: formatDateTime(current.activatedAt) },
-          { label: "Payroll hold", value: detail?.profile ? (detail.profile.payrollHold ? "On hold" : "No") : "—" },
-        ]}
-      />
-    </StepSection>
+    <div className="grid min-w-0 gap-3 @3xl/drawer:grid-cols-[minmax(0,1.6fr)_minmax(15rem,1fr)]">
+      <section aria-labelledby="activation-enrollment-title" className="min-w-0 rounded-xl border border-border bg-card p-4">
+        <h2 id="activation-enrollment-title" className="text-sm font-semibold text-foreground">Enrollment</h2>
+        <dl className="mt-3 rounded-lg bg-muted/40 px-3 py-2.5">
+          <dt className="text-xs text-muted-foreground">Base salary</dt>
+          <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{formatMoney(current.baseSalary, current.currency)}</dd>
+        </dl>
+        <dl className="mt-4 grid min-w-0 gap-x-6 gap-y-3 @sm/drawer:grid-cols-2">
+          {payrollDetails.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-0.5 text-sm font-medium wrap-anywhere text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section aria-labelledby="activation-activity-title" className="min-w-0 rounded-xl border border-border bg-card p-4">
+        <h2 id="activation-activity-title" className="text-sm font-semibold text-foreground">Status & dates</h2>
+        <dl className="mt-3 grid min-w-0 gap-3 @sm/drawer:grid-cols-3 @3xl/drawer:grid-cols-1">
+          {activity.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-0.5 text-sm font-medium wrap-anywhere text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </div>
   )
 }
 
@@ -376,7 +523,7 @@ function PreviewSection({
   const preview = validation.preview
   if (preview === undefined) {
     return (
-      <StepSection title="Net pay preview">
+      <StepSection title="Net pay preview" className="rounded-xl border border-border bg-card p-4">
         <ProfileNotice tone="info">
           The preview is calculated when the enrollment is validated.{canValidate ? " Run Re-validate to see it." : ""}
         </ProfileNotice>
@@ -385,15 +532,15 @@ function PreviewSection({
   }
   if (preview === null) {
     return (
-      <StepSection title="Net pay preview">
+      <StepSection title="Net pay preview" className="rounded-xl border border-border bg-card p-4">
         <ProfileNotice>The salary could not be built for a preview. Fix the salary and structure checks first.</ProfileNotice>
       </StepSection>
     )
   }
   const negative = Number(preview.netPay) < 0
   return (
-    <StepSection title="Net pay preview" description="A dry run of one month at the effective date. Nothing is paid or posted.">
-      <div className="grid grid-cols-2 gap-2 @lg/drawer:grid-cols-3 @3xl/drawer:grid-cols-5">
+    <StepSection title="Net pay preview" description="One month at the effective date. No payment is made." className="rounded-xl border border-border bg-card p-4">
+      <div className="grid gap-2 @sm/drawer:grid-cols-2 @lg/drawer:grid-cols-3 @3xl/drawer:grid-cols-5">
         <MetricTile label="Gross pay" value={formatMoney(preview.grossPay, currency)} />
         <MetricTile label="Taxable income" value={formatMoney(preview.taxableIncome, currency)} />
         <MetricTile label="Deductions" value={formatMoney(preview.totalDeductions, currency)} />
