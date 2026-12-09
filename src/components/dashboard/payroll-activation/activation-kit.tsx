@@ -44,7 +44,8 @@ export function usePayrollActivationPermissions(): PayrollActivationPermissions 
 /**
  * Loads data and reloads when `key` changes (filters, selected calendar).
  * `reload` refetches without clearing what is shown. Responses that arrive
- * after a newer request started are ignored.
+ * after a newer request started are ignored. A GET invalidated by a mutation
+ * is retried once so its expected cancellation is not shown as an error.
  */
 export function useKeyedData<T>(load: (token: string) => Promise<T>, key: string, enabled = true) {
   const [data, setData] = React.useState<T | null>(null)
@@ -65,13 +66,19 @@ export function useKeyedData<T>(load: (token: string) => Promise<T>, key: string
     const request = ++requestRef.current
     setLoading(true)
     try {
-      const result = await loadRef.current(token)
-      if (request !== requestRef.current) return
-      setData(result)
-      setError(null)
-    } catch (cause) {
-      if (request !== requestRef.current) return
-      setError(errorMessage(cause, "This could not be loaded"))
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const result = await loadRef.current(token)
+          if (request !== requestRef.current) return
+          setData(result)
+          setError(null)
+          break
+        } catch (cause) {
+          if (request !== requestRef.current) return
+          if (cause instanceof Error && cause.name === "AbortError" && attempt === 0) continue
+          setError(errorMessage(cause, "This could not be loaded"))
+        }
+      }
     } finally {
       if (request === requestRef.current) setLoading(false)
     }

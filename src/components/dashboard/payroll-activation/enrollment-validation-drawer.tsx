@@ -105,10 +105,10 @@ export function EnrollmentValidationDrawer({
   // Fresh validation on open for users who may run it.
   const autoValidated = React.useRef(false)
   React.useEffect(() => {
-    if (autoValidated.current || !canValidate) return
+    if (autoValidated.current || !canValidate || !detail || detailQuery.loading) return
     autoValidated.current = true
     void revalidate({ quiet: true })
-  }, [canValidate, revalidate])
+  }, [canValidate, detail, detailQuery.loading, revalidate])
 
   const shown: StoredValidation | null = validation ?? detail?.validationSummary ?? null
   const onHold = detail?.profile?.payrollHold ?? false
@@ -229,7 +229,7 @@ export function EnrollmentValidationDrawer({
         <Button
           appearance="secondary"
           icon={<ArrowClockwise20Regular />}
-          disabled={isBusy}
+          disabled={isBusy || (!detail && detailQuery.loading)}
           onClick={() => void revalidate()}
         >
           {validating ? "Validating…" : "Re-validate"}
