@@ -51,6 +51,7 @@ export function PageShellHeader({
   actions,
   hidden,
   withTabs = false,
+  compact = false,
   as,
 }: {
   title: React.ReactNode
@@ -63,11 +64,12 @@ export function PageShellHeader({
   hidden?: boolean
   /** Tabs follow directly below: no bottom rule here (the tab row draws it). */
   withTabs?: boolean
+  compact?: boolean
   as?: React.ComponentProps<typeof PageHeader>["as"]
 }) {
   return (
-    <div hidden={hidden} className={cn("px-4 pt-4 sm:px-6", withTabs ? "pb-0" : "border-b border-border pb-4")}>
-      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} as={as} />
+    <div hidden={hidden} className={cn("px-4 sm:px-6", compact ? "pt-3" : "pt-4", withTabs ? "pb-0" : "border-b border-border pb-4")}>
+      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} compact={compact} as={as} />
     </div>
   )
 }

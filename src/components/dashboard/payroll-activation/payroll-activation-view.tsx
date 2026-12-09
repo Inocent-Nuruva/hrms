@@ -101,9 +101,9 @@ export function PayrollActivationView() {
     <PageShell>
       <PageShellHeader
         withTabs
+        compact
         icon={shownTab === "periods" ? CalendarLtr20Regular : ShieldCheckmark20Regular}
         title={shownTab === "periods" ? "Payroll periods" : "Payroll activation"}
-        description={shownTab === "employees" ? "Track scheduled activations and resolve validation issues." : undefined}
         stats={
           shownTab === "employees" && permissions.canReadEnrollments
             ? [

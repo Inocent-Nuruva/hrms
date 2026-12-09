@@ -296,7 +296,7 @@ export function PayrollEnrollmentView({ approvalsOnly = false }: { approvalsOnly
   ]
 
   const enrollButton = permissions.canWrite && !approvalsOnly ? (
-    <Button appearance="primary" icon={<Add20Regular />} onClick={() => setEnrolling(true)}>
+    <Button appearance="primary" size="sm" icon={<Add20Regular />} onClick={() => setEnrolling(true)}>
       Enroll employees
     </Button>
   ) : null
@@ -335,9 +335,9 @@ export function PayrollEnrollmentView({ approvalsOnly = false }: { approvalsOnly
     <PageShell>
       <PageShellHeader
         withTabs={!approvalsOnly}
+        compact
         icon={PersonMoney20Regular}
         title={approvalsOnly ? "My payroll approvals" : "Payroll enrollment"}
-        description={approvalsOnly ? undefined : "Prepare and validate enrollments before approval. Approved enrollments activate on their effective date."}
         stats={stats}
         actions={
           <div className="flex flex-wrap gap-2">

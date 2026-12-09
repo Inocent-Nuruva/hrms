@@ -16,10 +16,7 @@ const toneClass: Record<NonNullable<PageStat["tone"]>, string> = {
   info: "text-sky-600 dark:text-sky-400",
 }
 
-/**
- * Shared header for list pages: title and description on the left, count
- * tiles and actions on the right. Stacks on phones, one row on wider screens.
- */
+/** Shared header for list pages, with an inline summary option for dense pages. */
 export function PageHeader({
   title,
   description,
@@ -28,6 +25,7 @@ export function PageHeader({
   stats,
   actions,
   className,
+  compact = false,
   as: Heading = "h1",
 }: {
   title: React.ReactNode
@@ -38,12 +36,13 @@ export function PageHeader({
   stats?: PageStat[]
   actions?: React.ReactNode
   className?: string
+  compact?: boolean
   as?: "h1" | "h2" | "h3"
 }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3", className)}>
-      <div className="flex min-w-0 flex-[1_1_24rem] items-start gap-3">
-        {icon ? <IconBadge icon={icon} size="md" className="shrink-0" /> : null}
+    <div className={cn("flex flex-wrap justify-between", compact ? "items-center gap-x-4 gap-y-2" : "items-start gap-3", className)}>
+      <div className={cn("flex min-w-0 items-start", compact ? "flex-[1_1_12rem] gap-2" : "flex-[1_1_24rem] gap-3")}>
+        {icon ? <IconBadge icon={icon} size={compact ? "sm" : "md"} className="shrink-0" /> : null}
         <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-1">
             <Heading className="min-w-0 text-base font-semibold tracking-tight text-foreground">{title}</Heading>
@@ -53,18 +52,18 @@ export function PageHeader({
         </div>
       </div>
       {stats?.length || actions ? (
-        <div className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-2", (stats?.length ?? 0) > 1 && "max-sm:w-full")}>
+        <div className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-2", compact ? "w-full justify-between lg:w-auto lg:justify-end" : (stats?.length ?? 0) > 1 && "max-sm:w-full")}>
           {stats?.length ? (
-            <div className={cn("min-w-0 gap-2", stats.length > 1 ? "grid w-full grid-cols-2 sm:flex sm:w-auto sm:flex-wrap" : "flex")}>
+            <div className={cn("min-w-0", compact ? "flex flex-wrap items-center gap-x-3 gap-y-1" : stats.length > 1 ? "grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap" : "flex gap-2")}>
               {stats.map((stat) => (
-                <div key={stat.label} className="min-w-20 max-w-full rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-center wrap-anywhere">
-                  <div className={cn("text-lg font-semibold tabular-nums", toneClass[stat.tone ?? "default"])}>{stat.value}</div>
-                  <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{stat.label}</div>
+                <div key={stat.label} className={cn("max-w-full wrap-anywhere", compact ? "inline-flex items-baseline gap-1 text-xs" : "min-w-20 rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-center")}>
+                  <div className={cn("font-semibold tabular-nums", compact ? "text-sm" : "text-lg", toneClass[stat.tone ?? "default"])}>{stat.value}</div>
+                  <div className={cn("text-muted-foreground", !compact && "text-[11px] uppercase tracking-wide")}>{stat.label}</div>
                 </div>
               ))}
             </div>
           ) : null}
-          {actions ? <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">{actions}</div> : null}
         </div>
       ) : null}
     </div>
