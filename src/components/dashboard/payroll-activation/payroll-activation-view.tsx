@@ -101,11 +101,11 @@ export function PayrollActivationView() {
     <PageShell>
       <PageShellHeader
         withTabs
-        icon={ShieldCheckmark20Regular}
-        title="Payroll activation"
-        description="Track scheduled activations, resolve validation issues, and open payroll periods when enrollments are ready."
+        icon={shownTab === "periods" ? CalendarLtr20Regular : ShieldCheckmark20Regular}
+        title={shownTab === "periods" ? "Payroll periods" : "Payroll activation"}
+        description={shownTab === "employees" ? "Track scheduled activations and resolve validation issues." : undefined}
         stats={
-          permissions.canReadEnrollments
+          shownTab === "employees" && permissions.canReadEnrollments
             ? [
                 {
                   label: "Awaiting activation",
@@ -124,7 +124,7 @@ export function PayrollActivationView() {
             : undefined
         }
         actions={
-          permissions.canReadEnrollments ? (
+          shownTab === "employees" && permissions.canReadEnrollments ? (
             <Button
               variant="outline"
               size="sm"

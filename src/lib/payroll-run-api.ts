@@ -50,6 +50,8 @@ export type PayrollRun = {
     lines: FinanceSalaryLine[]
     publishedPayslipId?: number
     paymentStatus?: "PENDING" | "FAILED" | "PAID"
+    paymentDate?: string | null
+    paymentReference?: string | null
     journal: { componentCode: string; debitAccountId: number; creditAccountId: number; amount: string }[]
     recoveries: { accountId: number; amount: string }[]
   }[]
