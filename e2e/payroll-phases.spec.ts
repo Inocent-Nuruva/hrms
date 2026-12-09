@@ -630,13 +630,10 @@ test("HR records a reason when overriding the assigned payroll review", async ({
 
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
   await page.getByRole("row").filter({ hasText: period.name }).click()
-  await expect(page.getByText(new RegExp(`${employee.fullName}.*1,495,000`))).toBeVisible()
-  await page.getByText("Calculation details", { exact: true }).click()
-  const calculationDetails = page.locator("details").filter({ hasText: "Calculation details" })
-  await expect(calculationDetails.getByText("Eligible payable days", { exact: true }).locator("..")).toContainText("28")
-  await expect(calculationDetails.getByText("90.32%", { exact: true })).toBeVisible()
-  await expect(calculationDetails.getByText("Prorated basic salary", { exact: true }).locator("..")).toContainText("1,400,000")
-  await expect(calculationDetails).toContainText("Income tax")
+  await expect(page.getByText("Total employees", { exact: true }).locator("..")).toContainText("1")
+  await expect(page.getByText("Total earnings", { exact: true }).locator("..")).toContainText("1,550,000")
+  await expect(page.getByText("Total deductions", { exact: true }).locator("..")).toContainText("55,000")
+  await expect(page.getByText("Net pay", { exact: true }).locator("..")).toContainText("1,495,000")
   const [report] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download Excel report" }).click(),
