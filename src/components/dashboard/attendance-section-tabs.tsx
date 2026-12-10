@@ -1,28 +1,26 @@
 "use client"
 
-import * as React from "react"
+import { usePathname } from "next/navigation"
 
 import { DashboardSectionTabs } from "@/components/dashboard/dashboard-section-tabs"
-import { useDashboardActor } from "@/hooks/use-dashboard-actor"
-import {
-  resolveAttendanceSectionTabGroups,
-} from "@/lib/dashboard-sections"
+import { attendanceWorkspaceSectionTabGroups } from "@/lib/dashboard-sections"
 
 export function AttendanceSectionTabs() {
-  const actor = useDashboardActor()
+  const pathname = usePathname() ?? ""
+  const activePath = pathname === "/dashboard/attendance/punch-action"
+    ? "/dashboard/attendance/attendance-history"
+    : pathname
+  const group = attendanceWorkspaceSectionTabGroups.find(({ items }) =>
+    items.some(({ url }) => activePath === url || activePath.startsWith(`${url}/`)),
+  )
 
-  if (!actor.ready) {
-    return null
-  }
+  if (!group) return null
 
   return (
     <DashboardSectionTabs
-      groups={resolveAttendanceSectionTabGroups(
-        actor.permissionLabels,
-        actor.accessMode,
-        actor.isAdmin,
-      )}
-      showGroupNavigation
+      groups={[group]}
+      activePath={activePath}
+      ariaLabel={`${group.title} pages`}
     />
   )
 }

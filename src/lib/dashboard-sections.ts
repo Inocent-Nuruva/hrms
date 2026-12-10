@@ -1,11 +1,9 @@
-import {
-  canAccessDashboardRoute,
-  type DashboardAccessMode,
-} from "@/lib/dashboard-permissions";
+import { canAccessDashboardRoute } from "@/lib/dashboard-permissions";
 
 export type DashboardSectionTab = {
   title: string;
   url: string;
+  overflow?: boolean;
 };
 
 export type DashboardSectionTabGroup = {
@@ -90,126 +88,71 @@ export const toDoQueues: DashboardSectionTab[] = [
 ];
 
 export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
-  { title: "Today", items: [{ title: "Today's Attendance", url: "/dashboard/attendance/operations-today" }] },
   {
-    title: "Records",
+    title: "Attendance Operations",
     items: [
-      {
-        title: "Daily Summaries",
-        url: "/dashboard/attendance/daily-summaries",
-      },
-      { title: "Import Punches", url: "/dashboard/attendance/punch-imports" },
-      {
-        title: "Processing Exceptions",
-        url: "/dashboard/attendance/processing-exceptions",
-      },
-      {
-        title: "Recalculation Jobs",
-        url: "/dashboard/attendance/recalculation-jobs",
-      },
-      {
-        title: "Exemptions",
-        url: "/dashboard/attendance/exemptions",
-      },
-      { title: "Unmatched Logs", url: "/dashboard/attendance/unmatched-logs" },
-      {
-        title: "Device Sync Logs",
-        url: "/dashboard/attendance/device-sync-logs",
-      },
-    ],
-  },
-  {
-    title: "Approvals",
-    items: [
-      { title: "Correction Requests", url: "/dashboard/attendance/correction-requests" },
+      { title: "Today's Attendance", url: "/dashboard/attendance/operations-today" },
+      { title: "Daily Summaries", url: "/dashboard/attendance/daily-summaries" },
       { title: "Mobile Punch Review", url: "/dashboard/attendance/mobile-punches" },
       { title: "Attendance Periods", url: "/dashboard/attendance/periods" },
-      { title: "Schedule Changes", url: "/dashboard/attendance/schedule-change-requests" },
+      { title: "Import Punches", url: "/dashboard/attendance/punch-imports", overflow: true },
+      { title: "Processing Exceptions", url: "/dashboard/attendance/processing-exceptions", overflow: true },
+      { title: "Recalculation Jobs", url: "/dashboard/attendance/recalculation-jobs", overflow: true },
+      { title: "Exemptions", url: "/dashboard/attendance/exemptions", overflow: true },
+      { title: "Unmatched Logs", url: "/dashboard/attendance/unmatched-logs", overflow: true },
+      { title: "Device Sync Logs", url: "/dashboard/attendance/device-sync-logs", overflow: true },
+      { title: "Overtime requests", url: "/dashboard/attendance/overtime", overflow: true },
     ],
   },
   {
-    title: "Settings",
+    title: "Shift Management",
+    items: [
+      { title: "Shifts", url: "/dashboard/attendance/shifts" },
+      { title: "Shift Schedules", url: "/dashboard/attendance/shift-schedules" },
+      { title: "Shift Assignments", url: "/dashboard/attendance/shift-assignments" },
+      { title: "Shift Breaks", url: "/dashboard/attendance/shift-breaks", overflow: true },
+      { title: "Scope Assignments", url: "/dashboard/attendance/scope-assignments", overflow: true },
+      { title: "Saturday Rotations", url: "/dashboard/attendance/saturday-rotations", overflow: true },
+      { title: "Rotation Groups", url: "/dashboard/attendance/shift-rotation-groups", overflow: true },
+      { title: "Rotation Rules", url: "/dashboard/attendance/shift-rotation-rules", overflow: true },
+      { title: "Schedule Changes", url: "/dashboard/attendance/schedule-change-requests", overflow: true },
+    ],
+  },
+  {
+    title: "Timetable Management",
+    items: [
+      { title: "Timetables", url: "/dashboard/attendance/timetables" },
+      { title: "Employee Timetables", url: "/dashboard/attendance/employee-timetables" },
+      { title: "Generated Schedules", url: "/dashboard/attendance/timetable-generated-schedules" },
+      { title: "Timetable Days", url: "/dashboard/attendance/timetable-days", overflow: true },
+      { title: "Timetable Shift Options", url: "/dashboard/attendance/timetable-shift-rules", overflow: true },
+      { title: "Timetable Holiday Rules", url: "/dashboard/attendance/timetable-holiday-rules", overflow: true },
+      { title: "Timetable Rotations", url: "/dashboard/attendance/timetable-rotations", overflow: true },
+      { title: "Timetable Rotation Rules", url: "/dashboard/attendance/timetable-rotation-rules", overflow: true },
+    ],
+  },
+  {
+    title: "Attendance Setup",
     items: [
       { title: "Policies", url: "/dashboard/attendance/policies" },
-      { title: "Holiday Groups", url: "/dashboard/attendance/holiday-groups" },
       { title: "Holidays", url: "/dashboard/attendance/holidays" },
-      { title: "Geofences", url: "/dashboard/attendance/geofences" },
-      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks" },
-      { title: "Checkpoints", url: "/dashboard/attendance/checkpoints" },
-    ],
-  },
-  {
-    title: "Schedule",
-    items: [
-      {
-        title: "Shift Schedules",
-        url: "/dashboard/attendance/shift-schedules",
-      },
-      {
-        title: "Generated Schedules",
-        url: "/dashboard/attendance/timetable-generated-schedules",
-      },
-      { title: "Shifts", url: "/dashboard/attendance/shifts" },
-      { title: "Shift Breaks", url: "/dashboard/attendance/shift-breaks" },
-      {
-        title: "Shift Assignments",
-        url: "/dashboard/attendance/shift-assignments",
-      },
-      { title: "Scope Assignments", url: "/dashboard/attendance/scope-assignments" },
-      { title: "Saturday Rotations", url: "/dashboard/attendance/saturday-rotations" },
-      {
-        title: "Rotation Groups",
-        url: "/dashboard/attendance/shift-rotation-groups",
-      },
-      {
-        title: "Rotation Rules",
-        url: "/dashboard/attendance/shift-rotation-rules",
-      },
-      { title: "Timetables", url: "/dashboard/attendance/timetables" },
-      { title: "Timetable Days", url: "/dashboard/attendance/timetable-days" },
-      {
-        title: "Timetable Shift Options",
-        url: "/dashboard/attendance/timetable-shift-rules",
-      },
-      {
-        title: "Timetable Holiday Rules",
-        url: "/dashboard/attendance/timetable-holiday-rules",
-      },
-      {
-        title: "Timetable Rotations",
-        url: "/dashboard/attendance/timetable-rotations",
-      },
-      {
-        title: "Timetable Rotation Rules",
-        url: "/dashboard/attendance/timetable-rotation-rules",
-      },
-      {
-        title: "Employee Timetables",
-        url: "/dashboard/attendance/employee-timetables",
-      },
+      { title: "Holiday Groups", url: "/dashboard/attendance/holiday-groups" },
+      { title: "Geofences", url: "/dashboard/attendance/geofences", overflow: true },
+      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks", overflow: true },
+      { title: "Checkpoints", url: "/dashboard/attendance/checkpoints", overflow: true },
     ],
   },
 ];
 
 export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "My attendance",
+    title: "My Attendance",
     items: [
-      {
-        title: "My Attendance History",
-        url: "/dashboard/attendance/attendance-history",
-      },
+      { title: "My Attendance History", url: "/dashboard/attendance/attendance-history" },
       { title: "My Schedule", url: "/dashboard/attendance/schedule-preview" },
       { title: "My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests" },
-      {
-        title: "My Attendance Correction Requests",
-        url: "/dashboard/attendance/corrections",
-      },
+      { title: "My Attendance Correction Requests", url: "/dashboard/attendance/corrections" },
     ],
-  },
-  {
-    title: "Overtime",
-    items: [{ title: "Overtime requests", url: "/dashboard/attendance/overtime" }],
   },
 ];
 
@@ -217,29 +160,6 @@ export const attendanceWorkspaceSectionTabGroups: DashboardSectionTabGroup[] = [
   ...employeeAttendanceSectionTabGroups,
   ...attendanceSectionTabGroups,
 ];
-
-/**
- * HR staff can intentionally use the employee shell while retaining access to
- * operational attendance pages. Route permissions, rather than the shell
- * label alone, decide whether Attendance opens the HR or personal workspace.
- */
-export function resolveAttendanceSectionTabGroups(
-  permissionLabels: string[],
-  accessMode: DashboardAccessMode,
-  isAdmin: boolean,
-): DashboardSectionTabGroup[] {
-  const canAccessAttendanceOperations = Boolean(
-    findFirstAccessibleSectionUrl(
-      attendanceSectionTabGroups,
-      permissionLabels,
-      accessMode,
-    ),
-  );
-
-  return isAdmin || canAccessAttendanceOperations
-    ? attendanceWorkspaceSectionTabGroups
-    : employeeAttendanceSectionTabGroups;
-}
 
 export const selfRequestSectionTabGroups: DashboardSectionTabGroup[] = [
   {

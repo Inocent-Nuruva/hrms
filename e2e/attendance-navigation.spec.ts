@@ -1,6 +1,87 @@
 import { expect, test, type Page } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
+async function mockAttendanceNavigation(page: Page, scope: "company" | "employee", grants: string[]) {
+  const user = await installDashboardFixture(page, scope, grants)
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const identity = ["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)
+    return route.fulfill({ json: identity ? { ...user, data: user } : { data: [], items: [], total: 0 } })
+  })
+}
+
+test("attendance navigation keeps shifts, timetables and the correction queue separate", async ({ page }) => {
+  await mockAttendanceNavigation(page, "company", [
+    "attendance_summaries:read", "attendance_policies:read", "attendance_processing:read",
+    "shifts:read", "shift_schedules:read", "shift_assignments:read", "shift_breaks:read",
+    "timetables:read", "employee_timetables:read", "timetable_days:read", "self_service_requests:final_approve",
+  ])
+  const attendance = "/dashboard/attendance"
+  await page.goto(attendance)
+  await expect(page).toHaveURL(`${attendance}/operations-today`)
+  const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
+  await expect(sidebar.getByText("Attendance Operations", { exact: true })).toBeVisible()
+  await expect(page.getByRole("tablist", { name: "Workspace areas" })).toHaveCount(0)
+
+  await sidebar.getByText("Shift Management", { exact: true }).click()
+  await expect(page).toHaveURL(`${attendance}/shifts`)
+  const shiftTabs = page.getByRole("tablist", { name: "Shift Management pages" })
+  await expect(shiftTabs).toMatchAriaSnapshot(`
+    - tablist "Shift Management pages":
+      - /children: equal
+      - tab "Shifts" [selected]
+      - tab "Shift Schedules"
+      - tab "Shift Assignments"
+  `)
+  await page.getByRole("button", { name: "More pages", exact: true }).click()
+  const more = page.getByRole("menu")
+  await expect(more.getByRole("menuitem", { name: "Rotation Rules" })).toHaveCount(0)
+  await more.getByRole("menuitem", { name: "Shift Breaks" }).click()
+  await expect(page).toHaveURL(`${attendance}/shift-breaks`)
+  await expect(page.getByRole("button", { name: "More pages, Shift Breaks selected" })).toBeVisible()
+
+  await sidebar.getByText("Timetable Management", { exact: true }).click()
+  await expect(page).toHaveURL(`${attendance}/timetables`)
+  const timetableTabs = page.getByRole("tablist", { name: "Timetable Management pages" })
+  await expect(timetableTabs).toMatchAriaSnapshot(`
+    - tablist "Timetable Management pages":
+      - /children: equal
+      - tab "Timetables" [selected]
+      - tab "Employee Timetables"
+      - tab "Generated Schedules"
+  `)
+  await page.getByRole("button", { name: "More pages", exact: true }).click()
+  await more.getByRole("menuitem", { name: "Timetable Days" }).click()
+  await expect(page).toHaveURL(`${attendance}/timetable-days`)
+
+  await sidebar.getByText("To do", { exact: true }).click()
+  await sidebar.getByText("Correction Requests", { exact: true }).click()
+  await expect(page).toHaveURL(`${attendance}/correction-requests`)
+  await expect(page.getByRole("tablist", { name: /Attendance.*pages/ })).toHaveCount(0)
+  await expect(sidebar.getByRole("button", { name: "Attendance", exact: true })).not.toHaveAttribute("data-active-category", "true")
+})
+
+test("employee attendance opens personal tabs on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockAttendanceNavigation(page, "employee", ["attendance_summaries:read", "shift_change_requests:read"])
+  await page.goto("/dashboard/attendance")
+  await expect(page).toHaveURL("/dashboard/attendance/attendance-history")
+  const tabs = page.getByRole("tablist", { name: "My Attendance pages" })
+  await expect(tabs).toMatchAriaSnapshot(`
+    - tablist "My Attendance pages":
+      - /children: equal
+      - tab "My Attendance History" [selected]
+      - tab "My Schedule"
+      - tab "My Schedule Requests"
+      - tab "My Attendance Correction Requests"
+  `)
+  await page.getByRole("button", { name: "Open navigation" }).click()
+  const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
+  await expect(sidebar.getByText("Attendance", { exact: true })).toBeVisible()
+  await expect(sidebar.getByText("Shift Management", { exact: true })).toHaveCount(0)
+  await expect(sidebar.getByText("Timetable Management", { exact: true })).toHaveCount(0)
+})
+
 async function attendanceWorkspace(page: Page, operator: boolean) {
   const grants = ["attendance_processing:read", "team_attendance:read"]
   if (operator) grants.push("attendance_processing:execute")

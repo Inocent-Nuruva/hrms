@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   activitySectionTabGroups,
+  attendanceSectionTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
   employeeAttendanceSectionTabGroups,
@@ -10,40 +11,50 @@ import {
   managementKpiSectionTabGroups,
   officialDutySectionTabGroups,
   operationsReportSectionTabGroups,
-  resolveAttendanceSectionTabGroups,
+  toDoQueues,
 } from "@/lib/dashboard-sections"
 
 describe("attendance section selection", () => {
+  const landingGroups = [...attendanceSectionTabGroups, ...employeeAttendanceSectionTabGroups]
+
   it("opens attendance operations for HR staff using the employee shell", () => {
     expect(
-      resolveAttendanceSectionTabGroups(
+      findFirstAccessibleSectionUrl(
+        landingGroups,
         ["attendance_summaries:read"],
         "employee",
-        false,
       ),
-    ).toBe(attendanceWorkspaceSectionTabGroups)
+    ).toBe("/dashboard/attendance/operations-today")
   })
 
   it("keeps ordinary employees in My Attendance", () => {
-    expect(resolveAttendanceSectionTabGroups([], "employee", false)).toBe(
-      employeeAttendanceSectionTabGroups,
-    )
-  })
-
-  it("preserves the attendance operations workspace for administrators", () => {
-    const groups = resolveAttendanceSectionTabGroups([], "admin", true)
-    expect(groups).toBe(attendanceWorkspaceSectionTabGroups)
-    expect(findFirstAccessibleSectionUrl(groups, [], "admin")).toBe(
+    expect(findFirstAccessibleSectionUrl(landingGroups, ["data_scope:self", "attendance_summaries:read"], "employee")).toBe(
       "/dashboard/attendance/attendance-history",
     )
   })
 
-  it("keeps employee corrections and the approval queue accessible from their attendance groups", () => {
-    const approvals = attendanceWorkspaceSectionTabGroups.find((group) => group.title === "Approvals")
-    expect(approvals?.items).toContainEqual({
+  it("gives Shifts and Timetables separate landing pages and primary tabs", () => {
+    expect(attendanceWorkspaceSectionTabGroups.map(({ title }) => title)).toEqual([
+      "My Attendance", "Attendance Operations", "Shift Management", "Timetable Management", "Attendance Setup",
+    ])
+    const shifts = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Shift Management")!
+    const timetables = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Timetable Management")!
+    expect(shifts.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
+      "Shifts", "Shift Schedules", "Shift Assignments",
+    ])
+    expect(timetables.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
+      "Timetables", "Employee Timetables", "Generated Schedules",
+    ])
+    expect(findFirstAccessibleSectionUrl([shifts], ["shift_breaks:read"], "admin")).toBe("/dashboard/attendance/shift-breaks")
+  })
+
+  it("keeps correction approvals in To do and personal requests in My Attendance", () => {
+    expect(toDoQueues).toContainEqual({
       title: "Correction Requests",
       url: "/dashboard/attendance/correction-requests",
     })
+    expect(attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url)))
+      .not.toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
       title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",
