@@ -106,7 +106,9 @@ async function mockPayroll(page: Page, grants: string[], current: () => Enrollme
       taxDetails: [], memberships: [], schemes: [], maskedTin: null,
       payrollNumber: employee.employeeNumber, externalPayrollNumber: null,
     } })
-    if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path))
+    if (path === "/api/auth/session")
+      return route.fulfill({ json: { ...actor, companyWidePermissions: grants } })
+    if (["/api/users/me", "/api/auth/me"].includes(path))
       return route.fulfill({ json: { ...actor, data: actor } })
     if (path === "/api/payroll/setup/status")
       return route.fulfill({ json: {
@@ -578,7 +580,7 @@ test("activation shows a future approval as scheduled", async ({ page }) => {
 })
 
 test("HR records a reason when overriding the assigned payroll review", async ({ page }) => {
-  const actor = await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:workflow-manage", "payroll:workflow-override"], () => detail("ACTIVE"))
+  const actor = await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:runs-export", "payroll:workflow-manage", "payroll:workflow-override"], () => detail("ACTIVE"))
   const period: PeriodReadiness = {
     id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "PROCESSING", version: 3,
     startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25", openedAt: stamp,
@@ -700,6 +702,8 @@ test("payroll run readers see salary reconciliation for the selected locked or c
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
   await page.getByRole("row", { name: /January 2027/ }).click({ timeout: 60_000 })
   const januaryDrawer = page.getByRole("dialog", { name: january.name })
+  await expect(januaryDrawer.getByText("Total employees", { exact: true })).toBeVisible()
+  await expect(januaryDrawer.getByRole("button", { name: "Download Excel report" })).toHaveCount(0)
   await januaryDrawer.getByRole("tab", { name: "Reconciliation" }).click()
   const januarySalary = januaryDrawer.getByRole("table", { name: "Salary payments" }).getByRole("row", { name: new RegExp(employee.fullName) })
   await expect(januarySalary).toContainText("Reported paid")
