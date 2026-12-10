@@ -246,6 +246,10 @@ function Surface({
 
 export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { embedded?: boolean; domain?: OperationalReportDomain }) {
   const actor = useDashboardActor()
+  const canExportOperational = actor.ready && hasPermission(actor.permissionLabels, {
+    permissions: ["analytics:reports", "analytics:exports"],
+    mode: "all",
+  })
   const [workspace, setWorkspace] = React.useState<"overview" | "run" | "build" | "saved">("overview")
   const [token, setToken] = React.useState("")
   const [tokenReady, setTokenReady] = React.useState(false)
@@ -540,6 +544,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   }
 
   async function exportOperational() {
+    if (!canExportOperational) return
     if (!selectedOperationalCode) {
       toast.error("Choose an operational report first.")
       return
@@ -963,10 +968,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
                 {running ? <FluentLoadingIndicator data-icon="inline-start" className="animate-spin" /> : <PlayIcon data-icon="inline-start" />}
                 Run report
               </Button>
-              <Button type="button" variant="outline" onClick={() => void exportOperational()} disabled={exporting || loading || !selectedOperationalCode}>
+              {canExportOperational ? <Button type="button" variant="outline" onClick={() => void exportOperational()} disabled={exporting || loading || !selectedOperationalCode}>
                 {exporting ? <FluentLoadingIndicator data-icon="inline-start" className="animate-spin" /> : <DownloadIcon data-icon="inline-start" />}
                 Export {outputFormat}
-              </Button>
+              </Button> : null}
             </div>
           </div>
 

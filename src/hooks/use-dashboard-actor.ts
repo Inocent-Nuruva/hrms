@@ -26,6 +26,8 @@ function snapshotsEqual(a: DashboardActorSnapshot, b: DashboardActorSnapshot) {
     a.isAdmin === b.isAdmin &&
     a.permissionLabels.length === b.permissionLabels.length &&
     a.permissionLabels.every((label, index) => label === b.permissionLabels[index]) &&
+    (a.companyWidePermissionLabels ?? []).length === (b.companyWidePermissionLabels ?? []).length &&
+    (a.companyWidePermissionLabels ?? []).every((label, index) => label === b.companyWidePermissionLabels?.[index]) &&
     (a.roleNames ?? []).length === (b.roleNames ?? []).length &&
     (a.roleNames ?? []).every((role, index) => role === (b.roleNames ?? [])[index])
   )

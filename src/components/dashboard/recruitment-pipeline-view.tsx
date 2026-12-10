@@ -30,6 +30,8 @@ import { PhoneInput } from "@/components/ui/phone-input"
 import { LetterWizard } from "@/components/dashboard/letters/letter-wizard"
 import { LetterDetailPanel } from "@/components/dashboard/letters/letter-detail-panel"
 import { useLetterPermissions } from "@/components/dashboard/letters/letter-shared"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
 import type { Letter, LetterRecipient } from "@/lib/letters-api"
 
 type FormMode = "request" | "reject-request" | "candidate" | "interview" | "score" | "check" | "offer" | "convert"
@@ -86,6 +88,12 @@ export function RecruitmentPipelineView() {
   const [offerLetterId, setOfferLetterId] = React.useState<number | null>(null)
   const [offerDraft, setOfferDraft] = React.useState<Letter | null>(null)
   const letterPermissions = useLetterPermissions()
+  const actor = useDashboardActor()
+  const has = (permission: string) => actor.ready && canPerformPermission(actor.permissionLabels, permission)
+  const manageRecruitment = has("recruitment:manage")
+  const financeReview = actor.ready && canPerformPermission(actor.companyWidePermissionLabels ?? [], "recruitment:finance-review")
+  const canOpenRequest = manageRecruitment || has("recruitment:request")
+  const showCandidates = manageRecruitment || financeReview
 
   const request = requests.find((row) => idOf(row) === requestId)
   const candidate = candidates.find((row) => idOf(row) === candidateId)
@@ -96,7 +104,7 @@ export function RecruitmentPipelineView() {
     try {
       const [nextRequests, candidateResult] = await Promise.all([
         listRecruitmentRequests(accessToken),
-        selectedRequestId ? listRecruitmentCandidates(accessToken, selectedRequestId).then((rows) => ({ rows, unavailable: false })).catch(() => ({ rows: [], unavailable: true })) : Promise.resolve({ rows: [], unavailable: false }),
+        selectedRequestId && showCandidates ? listRecruitmentCandidates(accessToken, selectedRequestId).then((rows) => ({ rows, unavailable: false })).catch(() => ({ rows: [], unavailable: true })) : Promise.resolve({ rows: [], unavailable: false }),
       ])
       setRequests(nextRequests)
       setCandidates(candidateResult.rows)
@@ -104,7 +112,7 @@ export function RecruitmentPipelineView() {
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Recruitment records could not be loaded")
     } finally { setLoading(false) }
-  }, [])
+  }, [showCandidates])
 
   React.useEffect(() => {
     const accessToken = readToken()
@@ -232,7 +240,7 @@ export function RecruitmentPipelineView() {
         <Button variant="outline" className="h-9 w-9 p-0" onClick={() => void refresh(token, requestId)} disabled={loading} title="Refresh" aria-label="Refresh">
           <RefreshCw className={cn("size-4", loading && "animate-spin")} />
         </Button>
-        <Button className="h-9 px-4" onClick={() => open("request")}><Plus className="size-4" /> New request</Button>
+        {canOpenRequest ? <Button className="h-9 px-4" onClick={() => open("request")}><Plus className="size-4" /> New request</Button> : null}
       </>}
     />
     <PageShellBody>
@@ -269,7 +277,7 @@ export function RecruitmentPipelineView() {
         ) : (
           <EmptyState icon={<BriefcaseBusiness className="size-5" />} title={requests.length ? "No requests match" : "No hiring requests yet"}
             text={requests.length ? "Try another search." : "Create a request to start hiring for a position."}
-            action={requests.length ? null : <Button className="h-9" onClick={() => open("request")}><Plus className="size-4" /> New request</Button>} />
+            action={!requests.length && canOpenRequest ? <Button className="h-9" onClick={() => open("request")}><Plus className="size-4" /> New request</Button> : null} />
         )}
       </section>
 
@@ -290,9 +298,9 @@ export function RecruitmentPipelineView() {
                 <p className="mt-1 text-xs text-muted-foreground">Request #{idOf(request)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {requestStatus.startsWith("PENDING_") ? <><Button className="h-9" onClick={() => void command(`requests/${requestId}/approve`)} disabled={busy}><CheckCircle2 className="size-4" /> Approve</Button><Button variant="outline" className="h-9" onClick={() => open("reject-request")} disabled={busy}>Reject</Button></> : null}
-                {requestStatus === "APPROVED" ? <Button className="h-9" onClick={() => void command(`requests/${requestId}/post`)} disabled={busy}><Megaphone className="size-4" /> Post vacancy</Button> : null}
-                {requestStatus === "POSTED" ? <Button className="h-9" variant="outline" onClick={() => void command(`requests/${requestId}/close`)} disabled={busy}>Close vacancy</Button> : null}
+                {request.canDecide === true ? <><Button className="h-9" onClick={() => void command(`requests/${requestId}/approve`)} disabled={busy}><CheckCircle2 className="size-4" /> Approve</Button><Button variant="outline" className="h-9" onClick={() => open("reject-request")} disabled={busy}>Reject</Button></> : null}
+                {manageRecruitment && requestStatus === "APPROVED" ? <Button className="h-9" onClick={() => void command(`requests/${requestId}/post`)} disabled={busy}><Megaphone className="size-4" /> Post vacancy</Button> : null}
+                {manageRecruitment && requestStatus === "POSTED" ? <Button className="h-9" variant="outline" onClick={() => void command(`requests/${requestId}/close`)} disabled={busy}>Close vacancy</Button> : null}
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-4 border-b border-border p-4 sm:grid-cols-3">
@@ -309,12 +317,12 @@ export function RecruitmentPipelineView() {
             ) : null}
           </section>
 
-          <section aria-label="Candidates" className="flex flex-col gap-3">
+          {showCandidates ? <section aria-label="Candidates" className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-foreground">
                 Candidates <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{candidates.length}</span>
               </h3>
-              {requestStatus === "POSTED" ? <Button variant="outline" className="h-9" onClick={() => open("candidate")}><UserPlus className="size-4" /> Add applicant</Button> : null}
+              {manageRecruitment && requestStatus === "POSTED" ? <Button variant="outline" className="h-9" onClick={() => open("candidate")}><UserPlus className="size-4" /> Add applicant</Button> : null}
             </div>
             {candidatesUnavailable ? <p className="text-sm text-muted-foreground">Candidate details are unavailable. Check your access or try again.</p> : candidates.length ? (
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -339,9 +347,9 @@ export function RecruitmentPipelineView() {
               <EmptyState icon={<UsersRound className="size-5" />} title="No applicants yet"
                 text={requestStatus === "POSTED" ? "Add applicants as they apply." : "Post the vacancy to start adding applicants."} />
             )}
-          </section>
+          </section> : null}
 
-          {candidate ? (
+          {showCandidates && candidate ? (
             <section aria-label="Candidate" className="rounded-lg border border-border bg-background">
               <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
@@ -390,16 +398,16 @@ export function RecruitmentPipelineView() {
                 <div className="flex flex-col gap-2">
                   <p className="text-xs font-medium text-muted-foreground">Next steps</p>
                   <div className="flex flex-wrap gap-2">
-                    {candidateStatus === "APPLIED" || candidateStatus === "SHORTLISTED" ? <UploadButton label="Upload CV" accept=".pdf,.doc,.docx" onFile={(file) => void upload("cv", file)} /> : null}
-                    {candidateStatus === "APPLIED" ? <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/shortlist`)} disabled={busy}>Shortlist</Button> : null}
-                    {candidateStatus === "SHORTLISTED" ? <>
+                    {manageRecruitment && (candidateStatus === "APPLIED" || candidateStatus === "SHORTLISTED") ? <UploadButton label="Upload CV" accept=".pdf,.doc,.docx" onFile={(file) => void upload("cv", file)} /> : null}
+                    {manageRecruitment && candidateStatus === "APPLIED" ? <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/shortlist`)} disabled={busy}>Shortlist</Button> : null}
+                    {manageRecruitment && candidateStatus === "SHORTLISTED" ? <>
                       <Button variant="outline" className="h-9" onClick={() => open("interview")}><CalendarClock className="size-4" /> Schedule interview</Button>
                       <Button variant="outline" className="h-9" onClick={() => open("score")}>Record score</Button>
                       <Button variant="outline" className="h-9" onClick={() => open("check")}><ShieldCheck className="size-4" /> Add check</Button>
                       <Button className="h-9" onClick={() => open("offer")}>Draft offer</Button>
                     </> : null}
                     {candidateStatus === "OFFER_DRAFT" ? <>
-                      {letterPermissions.create && letterPermissions.read && <Button variant="outline" className="h-9" onClick={() => {
+                      {manageRecruitment && letterPermissions.create && letterPermissions.read && <Button variant="outline" className="h-9" onClick={() => {
                         setOfferDraft(null)
                         setOfferRecipient({
                           kind: "candidate", id: idOf(candidate),
@@ -407,12 +415,12 @@ export function RecruitmentPipelineView() {
                           position: value(request, "jobTitle"), email: value(candidate, "email"), status: candidateStatus,
                         })
                       }}>Generate offer letter</Button>}
-                      <UploadButton label="Upload offer letter" accept=".pdf" onFile={(file) => void upload("offer-letter", file)} />
-                      <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/offer/approve`)} disabled={busy}>Approve offer</Button>
+                      {manageRecruitment ? <UploadButton label="Upload offer letter" accept=".pdf" onFile={(file) => void upload("offer-letter", file)} /> : null}
+                      {financeReview && candidate.offerDocumentId ? <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/offer/approve`)} disabled={busy}>Approve offer</Button> : null}
                     </> : null}
-                    {candidateStatus === "OFFER_APPROVED" ? <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/offer/send`)} disabled={busy}><Send className="size-4" /> Send offer</Button> : null}
-                    {candidateStatus === "OFFER_ACCEPTED" ? <Button className="h-9" onClick={() => open("convert")}><MailPlus className="size-4" /> Create invitation</Button> : null}
-                    {["APPLIED", "SHORTLISTED", "OFFER_DRAFT", "OFFER_APPROVED"].includes(candidateStatus) ? (
+                    {manageRecruitment && candidateStatus === "OFFER_APPROVED" ? <Button className="h-9" onClick={() => void command(`candidates/${candidateId}/offer/send`)} disabled={busy}><Send className="size-4" /> Send offer</Button> : null}
+                    {manageRecruitment && candidateStatus === "OFFER_ACCEPTED" ? <Button className="h-9" onClick={() => open("convert")}><MailPlus className="size-4" /> Create invitation</Button> : null}
+                    {manageRecruitment && ["APPLIED", "SHORTLISTED", "OFFER_DRAFT", "OFFER_APPROVED"].includes(candidateStatus) ? (
                       <Button variant="outline" className="h-9 border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-300" onClick={() => void command(`candidates/${candidateId}/reject`)} disabled={busy}>Reject</Button>
                     ) : null}
                     {!["APPLIED", "SHORTLISTED", "OFFER_DRAFT", "OFFER_APPROVED", "OFFER_ACCEPTED"].includes(candidateStatus) ? (

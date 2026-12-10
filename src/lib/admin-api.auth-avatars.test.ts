@@ -202,7 +202,7 @@ describe("documented auth and avatar leftovers", () => {
           profile_photo_url: "/uploads/profile-photos/company-7/employee-15.png",
         },
       }),
-    ).toBe("http://localhost:8888/uploads/profile-photos/company-7/employee-15.png");
+    ).toBe("/api/profile-media/7/employee-15.png");
     expect(
       extractDefaultAvatarImageUrl({
         id: 8,

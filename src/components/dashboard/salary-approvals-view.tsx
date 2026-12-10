@@ -89,7 +89,7 @@ export function SalaryApprovalsView() {
     permissions: ["payroll:config-read", "employee_salary:read", "employee_salary:assign"],
     mode: "any",
   })
-  const canAssignApprovers = canApprove || canPerformPermission(actor.permissionLabels, "company_users:update")
+  const canAssignApprovers = canPerformPermission(actor.companyWidePermissionLabels ?? [], "company_users:manage-salary-approvers")
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [structures, setStructures] = React.useState<PayrollSalaryStructureSummary[]>([])
   const [loading, setLoading] = React.useState(true)

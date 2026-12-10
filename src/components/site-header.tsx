@@ -45,6 +45,8 @@ interface SiteHeaderProps {
   adminAvatar?: string | null
   companyName: string | null
   scope?: AuthScope | null
+  notificationsEnabled?: boolean
+  attendanceEnabled?: boolean
   searchItems?: HeaderSearchItem[]
 }
 
@@ -109,6 +111,8 @@ export function SiteHeader({
   adminAvatar = null,
   companyName,
   scope = null,
+  notificationsEnabled = scope !== "platform",
+  attendanceEnabled = scope !== "platform",
   searchItems = [],
 }: SiteHeaderProps) {
   const { isMobile, state: sidebarState } = useSidebar()
@@ -120,7 +124,7 @@ export function SiteHeader({
     loadNotifications,
     loadUnreadCount,
     unreadCount: unreadNotificationCount,
-  } = useNotifications()
+  } = useNotifications(notificationsEnabled)
 
   const clockParts = currentTime
     ? new Intl.DateTimeFormat(undefined, {
@@ -138,11 +142,11 @@ export function SiteHeader({
   })
 
   React.useEffect(() => {
-    if (scope === "platform") return
+    if (!notificationsEnabled) return
     void loadNotifications()
     void loadUnreadCount()
     connectSocket()
-  }, [connectSocket, loadNotifications, loadUnreadCount, scope])
+  }, [connectSocket, loadNotifications, loadUnreadCount, notificationsEnabled])
 
   React.useEffect(() => {
     const updateFullscreen = () => setFullscreen(Boolean(document.fullscreenElement))
@@ -189,7 +193,7 @@ export function SiteHeader({
         />
 
         <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5">
-          {scope !== "platform" ? (
+          {attendanceEnabled ? (
             <div className="hidden shrink-0 md:block">
               <DashboardAttendanceQuickActions />
             </div>
@@ -230,9 +234,9 @@ export function SiteHeader({
 
           <HeaderPageControls onRefresh={onRefresh} loading={loading} />
 
-          {scope !== "platform" ? <NetworkCheckButton iconOnly className={headerActionButtonClass} /> : null}
+          {attendanceEnabled ? <NetworkCheckButton iconOnly className={headerActionButtonClass} /> : null}
 
-          {scope !== "platform" ? (
+          {notificationsEnabled ? (
             <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen}>
               <div className="relative">
                 <DialogTrigger
@@ -286,7 +290,7 @@ export function SiteHeader({
           />
         </div>
       </div>
-      {scope !== "platform" ? (
+      {attendanceEnabled ? (
         <div className="flex w-full items-center justify-center border-t border-border/60 px-2.5 py-2 md:hidden">
           <DashboardAttendanceQuickActions mobile />
         </div>

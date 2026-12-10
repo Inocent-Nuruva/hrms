@@ -1742,14 +1742,16 @@ const actions: NotificationsActions = {
   setViewState,
 };
 
-export function useNotifications() {
+const skipNotificationSubscription = () => () => {};
+
+export function useNotifications(enabled = true) {
   // Initialize eagerly so the first drawer open / badge render already has a token.
-  if (typeof window !== "undefined") {
+  if (enabled && typeof window !== "undefined") {
     ensureInitialized();
   }
 
   const snapshot = React.useSyncExternalStore(
-    subscribe,
+    enabled ? subscribe : skipNotificationSubscription,
     getPublicState,
     getPublicState,
   );

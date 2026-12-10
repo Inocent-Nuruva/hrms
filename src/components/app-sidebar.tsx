@@ -704,6 +704,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   employeeLinked?: boolean
   /** False until the dashboard shell has read the signed-in identity. */
   identityReady?: boolean
+  notificationsEnabled?: boolean
   activeResource?: AdminResourceKey
   onSelectResource?: (resource: AdminResourceKey) => void
   searchItems?: HeaderSearchItem[]
@@ -865,6 +866,7 @@ export function AppSidebar({
   employeeLinked,
   permissionLabels = [],
   identityReady = false,
+  notificationsEnabled = scope !== "platform",
   activeResource,
   onSelectResource,
   searchItems = [],
@@ -872,8 +874,8 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
-  const attentionUrls = useNotificationAttentionRoutes()
-  const { attentionItems, markAsRead } = useNotifications()
+  const attentionUrls = useNotificationAttentionRoutes(notificationsEnabled)
+  const { attentionItems, markAsRead } = useNotifications(notificationsEnabled)
   const acknowledgingAttentionIds = React.useRef(new Set<number>())
   const normalizedPermissions = React.useMemo(
     () => normalizePermissionLabels(permissionLabels),
@@ -902,7 +904,7 @@ export function AppSidebar({
   // Once that exact page is open, acknowledge only its notifications so the
   // page/tab dot disappears without clearing attention elsewhere.
   React.useEffect(() => {
-    if (!pathname) return
+    if (!pathname || !notificationsEnabled) return
 
     const ids = notificationAttentionIdsForRoute(attentionItems, pathname)
       .filter((id) => !acknowledgingAttentionIds.current.has(id))
@@ -913,7 +915,7 @@ export function AppSidebar({
     void Promise.allSettled(ids.map((id) => markAsRead(id))).finally(() => {
       ids.forEach((id) => acknowledgingAttentionIds.current.delete(id))
     })
-  }, [attentionItems, markAsRead, pathname])
+  }, [attentionItems, markAsRead, notificationsEnabled, pathname])
 
   const permissionsResolved = navReady && identityReady
 
@@ -970,7 +972,7 @@ export function AppSidebar({
         {permissionsResolved ? (
           <NavMain
             items={navData.navMain}
-            attentionUrls={attentionUrls}
+            attentionUrls={notificationsEnabled ? attentionUrls : undefined}
             activeResource={activeResource}
             onSelectResource={onSelectResource}
           />

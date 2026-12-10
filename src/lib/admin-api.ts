@@ -13393,7 +13393,7 @@ export async function getCompanyModules(token: string, id: string | number) {
 export async function updateCompanyModules(
   token: string,
   id: string | number,
-  modules: { roles: boolean; permissions: boolean },
+  modules: { roles: boolean; permissions: boolean; features?: Record<string, boolean> },
 ) {
   const payload = await adminRequest<unknown>(`/api/companies/${id}/modules`, {
     method: "PATCH",
@@ -13401,6 +13401,7 @@ export async function updateCompanyModules(
     body: {
       roles: modules.roles !== false,
       permissions: modules.permissions !== false,
+      ...(modules.features ? { features: modules.features } : {}),
     },
   });
   return extractCompanyModulesRecord(payload);

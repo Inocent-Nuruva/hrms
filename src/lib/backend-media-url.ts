@@ -4,6 +4,11 @@ function getApiOrigin() {
   return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/api$/i, "")
 }
 
+function privateProfilePhoto(path: string): string | null {
+  const photo = /^\/uploads\/profile-photos\/company-([1-9]\d*)\/((?:employee|user)-\d+(?:-[a-z0-9_.-]{1,180})?\.(?:jpe?g|webp|png|gif))$/i.exec(path)
+  return photo ? `/api/profile-media/${photo[1]}/${photo[2]}` : null
+}
+
 /**
  * Resolve backend-hosted media (uploads, avatars, profile photos) against
  * the active API origin. Kept outside admin-api so the dashboard shell does
@@ -29,7 +34,7 @@ export function resolveBackendMediaUrl(
       const protocol = backendOrigins[0] ? new URL(backendOrigins[0]).protocol : "https:";
       const url = new URL(raw, `${protocol}//media.invalid`);
       if (backendOrigins.includes(url.origin) && url.pathname.startsWith("/uploads/")) {
-        return `${base}${url.pathname}${url.search}${url.hash}`;
+        return privateProfilePhoto(url.pathname) ?? `${base}${url.pathname}${url.search}${url.hash}`;
       }
     } catch {
       return raw;
@@ -49,5 +54,6 @@ export function resolveBackendMediaUrl(
       path = `/${path}`
     }
   }
-  return `${base}${path}`
+  if (path.startsWith("/api/profile-media/")) return path
+  return privateProfilePhoto(path.split(/[?#]/, 1)[0]) ?? `${base}${path}`
 }

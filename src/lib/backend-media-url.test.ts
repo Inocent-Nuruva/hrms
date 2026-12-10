@@ -20,4 +20,11 @@ describe("media host boundaries", () => {
     expect(resolveBackendMediaUrl("https://backend.example.com/uploads/user.png?version=1")).toBe("/uploads/user.png?version=1");
     expect(resolveBackendMediaUrl("https://third-party.example.com/uploads/user.png")).toBe("https://third-party.example.com/uploads/user.png");
   });
+  it("routes stored employee photos through the authenticated app endpoint", () => {
+    env.NEXT_PUBLIC_API_BASE_URL = "https://backend.example.com";
+    const path = "/uploads/profile-photos/company-7/employee-15-avatar.webp";
+    expect(resolveBackendMediaUrl(path)).toBe("/api/profile-media/7/employee-15-avatar.webp");
+    expect(resolveBackendMediaUrl(`https://backend.example.com${path}`)).toBe("/api/profile-media/7/employee-15-avatar.webp");
+    expect(resolveBackendMediaUrl(`https://cdn.example.com${path}`)).toBe(`https://cdn.example.com${path}`);
+  });
 });

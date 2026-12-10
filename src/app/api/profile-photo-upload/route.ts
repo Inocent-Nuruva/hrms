@@ -6,6 +6,7 @@ import { z } from "zod";
 import { backendUrl, ContractError, errorResponse, HttpError, readLimitedBody } from "@/lib/server/http";
 import { enforceRateLimit, RateLimitError } from "@/lib/server/rate-limit";
 import { requireSession } from "@/lib/server/session";
+import { resolveBackendMediaUrl } from "@/lib/backend-media-url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -168,7 +169,9 @@ export async function POST(request: Request): Promise<Response> {
       if (!['http:', 'https:'].includes(resolved.protocol) || resolved.origin !== destination.origin || !resolved.pathname.startsWith("/uploads/")) {
         throw new ContractError("The upload service returned an invalid media location.");
       }
-      url = new URL(`${resolved.pathname}${resolved.search}`, new URL(request.url).origin).toString();
+      const mediaUrl = resolveBackendMediaUrl(resolved.pathname);
+      const publicPath = mediaUrl?.startsWith("/api/profile-media/") ? mediaUrl : `${resolved.pathname}${resolved.search}`;
+      url = new URL(publicPath, new URL(request.url).origin).toString();
     }
     return Response.json({ ...result.data, url }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {

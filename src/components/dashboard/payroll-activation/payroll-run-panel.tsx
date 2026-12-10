@@ -25,7 +25,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   onChanged: () => void
 }) {
   const actor = useDashboardActor()
-  const has = (permission: string) => canPerformPermission(actor.permissionLabels, permission)
+  const has = (permission: string) => canPerformPermission(actor.companyWidePermissionLabels ?? [], permission)
   const visible = actor.ready && has("payroll:runs-read") && status !== "SCHEDULED"
   const query = useSetupData((token) => payrollRunApi.get(token, periodId), visible, String(periodId))
   const { busy, run } = useSetupAction()
@@ -127,9 +127,9 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
         {["OPEN", "PROCESSING", "LOCKED", "CLOSED"].includes(status) ? (
           <Button appearance="secondary" onClick={() => setMovementsOpen(true)}>Payroll movements</Button>
         ) : null}
-        {batch ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
+        {batch && has("payroll:runs-export") ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
           onClick={() => void downloadReport()}>{busy === "report" ? "Downloading report…" : "Download Excel report"}</Button> : null}
-        {batch?.status === "LOCKED" ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
+        {batch?.status === "LOCKED" && has("payroll:runs-export") ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
       </div>
       {overrideReason !== null && pending && workflow?.canOverride ? (
         <div className="mt-4 space-y-3 rounded-lg border border-border p-3">

@@ -7,6 +7,7 @@ import type { AuthScope } from "@/types"
 export const DASHBOARD_ACTOR_EVENT = "hrms:dashboard-actor-changed"
 export const DASHBOARD_ACCESS_REFRESH_EVENT = "hrms:dashboard-access-refresh-requested"
 export const DASHBOARD_PERMISSION_STORAGE_KEY = "hrms.dashboard.actorPermissions"
+const DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY = "hrms.dashboard.companyWidePermissions"
 export const DASHBOARD_ACCESS_MODE_STORAGE_KEY = "hrms.dashboard.accessMode"
 export const DASHBOARD_IS_ADMIN_STORAGE_KEY = "hrms.dashboard.isAdmin"
 export const DASHBOARD_ROLES_STORAGE_KEY = "hrms.dashboard.actorRoles"
@@ -38,6 +39,7 @@ export type DashboardAccessMode = "admin" | "employee"
 
 export type DashboardActorSnapshot = {
   permissionLabels: string[]
+  companyWidePermissionLabels?: string[]
   roleNames: string[]
   scope: AuthScope | null
   accessMode: DashboardAccessMode
@@ -986,7 +988,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   // Any shell restriction is handled separately so this remains the permission source of truth.
   "/dashboard/company-overview": COMPANY_DASHBOARD_PERMISSION,
   "/dashboard/operations/promotion": MOVEMENT_ROUTE_PERMISSION,
-  "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "payroll:config"], mode: "any" },
+  "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "recruitment:finance-review"], mode: "any" },
   // Old link; the page redirects to Payroll → Setup.
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
   "/dashboard/payroll": PAYROLL_LANDING_ROUTE_PERMISSION,
@@ -1757,9 +1759,14 @@ export function buildDashboardActorSnapshotFromSources(
 ): DashboardActorSnapshot {
   const { permissionLabels, roleNames, scope, accessMode, isAdmin } =
     resolveDashboardActorIdentity(...sources)
+  const companyWidePermissions = sources.map((source) => asRecord(source)?.companyWidePermissions).find(Array.isArray)
+  const companyWidePermissionLabels = companyWidePermissions
+    ? normalizePermissionLabels(companyWidePermissions.filter((entry): entry is string => typeof entry === "string"))
+    : undefined
 
   return {
     permissionLabels,
+    ...(companyWidePermissionLabels ? { companyWidePermissionLabels } : {}),
     roleNames,
     scope,
     accessMode,
@@ -1781,6 +1788,8 @@ export function publishDashboardActorSnapshot(snapshot: DashboardActorSnapshot) 
     DASHBOARD_ACCESS_MODE_STORAGE_KEY,
   )
   const previousScope = window.sessionStorage.getItem(DASHBOARD_SCOPE_STORAGE_KEY)
+  const previousCompanyWide = window.sessionStorage.getItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
+  const nextCompanyWide = snapshot.companyWidePermissionLabels ? JSON.stringify(snapshot.companyWidePermissionLabels) : null
   let previousPermissions: string[] = []
   try {
     const parsed = previousPermissionsRaw ? JSON.parse(previousPermissionsRaw) : []
@@ -1801,13 +1810,15 @@ export function publishDashboardActorSnapshot(snapshot: DashboardActorSnapshot) 
     snapshot.scope ?? "",
     ...normalizePermissionLabels(snapshot.permissionLabels).sort(),
   ].join("|")
-  const accessChanged = Boolean(previousPermissionsRaw) && previousFingerprint !== nextFingerprint
+  const accessChanged = Boolean(previousPermissionsRaw) && (previousFingerprint !== nextFingerprint || previousCompanyWide !== nextCompanyWide)
 
   dashboardActorVerifiedThisPage = true
   window.sessionStorage.setItem(
     DASHBOARD_PERMISSION_STORAGE_KEY,
     JSON.stringify(snapshot.permissionLabels)
   )
+  if (nextCompanyWide !== null) window.sessionStorage.setItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY, nextCompanyWide)
+  else window.sessionStorage.removeItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
   window.sessionStorage.setItem(DASHBOARD_ACCESS_MODE_STORAGE_KEY, snapshot.accessMode)
   if (snapshot.scope) {
     window.sessionStorage.setItem(DASHBOARD_SCOPE_STORAGE_KEY, snapshot.scope)
@@ -1854,6 +1865,7 @@ export function clearDashboardActorSnapshot() {
 
   dashboardActorVerifiedThisPage = false
   window.sessionStorage.removeItem(DASHBOARD_PERMISSION_STORAGE_KEY)
+  window.sessionStorage.removeItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_ACCESS_MODE_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_IS_ADMIN_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_ROLES_STORAGE_KEY)
@@ -1961,6 +1973,11 @@ export function readDashboardActorSnapshotFromBrowser(): DashboardActorSnapshot 
       const permissionLabels = normalizePermissionLabels(
         Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === "string") : []
       )
+      const rawCompanyWide = window.sessionStorage.getItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
+      const companyWide = rawCompanyWide ? JSON.parse(rawCompanyWide) as unknown : undefined
+      const companyWidePermissionLabels = Array.isArray(companyWide)
+        ? normalizePermissionLabels(companyWide.filter((entry): entry is string => typeof entry === "string"))
+        : undefined
       const derivedSnapshot = buildDashboardActorSnapshotFromSources(
         ...readDashboardActorBrowserSources()
       )
@@ -1988,6 +2005,7 @@ export function readDashboardActorSnapshotFromBrowser(): DashboardActorSnapshot 
         // An empty list is a valid, authoritative revocation result. Never
         // refill it from a stale local user record or JWT.
         permissionLabels,
+        ...(companyWidePermissionLabels ? { companyWidePermissionLabels } : {}),
         roleNames,
         scope:
           storedScope === "platform" || storedScope === "company"
@@ -2073,6 +2091,7 @@ export function subscribeToDashboardActorSnapshot(
         "hrms.admin.accessToken",
         LEGACY_ADMIN_USER_STORAGE_KEY,
         DASHBOARD_PERMISSION_STORAGE_KEY,
+        DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY,
         DASHBOARD_ACCESS_MODE_STORAGE_KEY,
         DASHBOARD_IS_ADMIN_STORAGE_KEY,
         DASHBOARD_SCOPE_STORAGE_KEY,
