@@ -283,6 +283,206 @@ test("manages configuration, access, synchronization and history for one device"
   await expect(users.getByRole("button", { name: "Retry", exact: true })).toBeEnabled()
 })
 
+test("device employee picker displays and searches active employees by name and number", async ({ page }) => {
+  await installDeviceFixture(page, [...permissions, "employee_device_assignments:create"])
+  const employees = [
+    { id: 31, fullName: "Already Assigned", employeeNo: "100", employmentStatus: "active" },
+    { id: 32, fullName: "Amina Joseph Mwakalinga", employeeNo: "00000072", employmentStatus: "active" },
+    { id: 33, first_name: "Daniel", last_name: "Mushi", employee_no: "00000073", employmentStatus: "active" },
+    { id: 34, fullName: "Inactive Employee", employeeNo: "00000074", employmentStatus: "inactive" },
+    { id: 35, fullName: "Suspended Employee", employeeNo: "00000075", employmentStatus: "suspended" },
+  ]
+  await page.route(/\/api\/employees(?:\?.*)?$/, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("employment_status")
+    return route.fulfill({ json: {
+      data: employees.filter((employee) => !status || employee.employmentStatus === status),
+    } })
+  })
+
+  await page.goto("/dashboard/access-control/devices/1")
+  await page.getByRole("tab", { name: "Employees & credentials" }).click()
+  await page.getByRole("button", { name: "Assign", exact: true }).click()
+
+  const drawer = page.getByRole("dialog", { name: "Assign Employee To Device" })
+  await drawer.getByRole("button", { name: /^Select employee/ }).click()
+  const directoryEmployee = drawer.getByRole("button", { name: "Amina Joseph Mwakalinga 00000072", exact: true })
+  const employeeWithSplitName = drawer.getByRole("button", { name: "Daniel Mushi 00000073", exact: true })
+  await expect(directoryEmployee).toBeVisible()
+  await expect(employeeWithSplitName).toBeVisible()
+  await expect(drawer.getByRole("button", { name: /Already Assigned|Inactive Employee|Suspended Employee/ })).toHaveCount(0)
+
+  const search = drawer.getByPlaceholder("Search employees by number or name")
+  for (const query of ["Suspended Employee", "Mwakalinga", "00000072"]) {
+    const directorySearch = page.waitForRequest((request) => {
+      const url = new URL(request.url())
+      return url.pathname === "/api/employees" && url.searchParams.get("search") === query
+    })
+    await search.fill(query)
+    const request = await directorySearch
+    expect(new URL(request.url()).searchParams.get("employment_status")).toBe("active")
+    await expect(directoryEmployee).toHaveCount(query === "Suspended Employee" ? 0 : 1)
+    await expect(drawer.getByRole("button", { name: /Suspended Employee/ })).toHaveCount(0)
+    await expect(employeeWithSplitName).toHaveCount(0)
+  }
+
+  await directoryEmployee.click()
+  await expect(drawer.getByRole("button", { name: /^Amina Joseph Mwakalinga \(00000072\)/ })).toBeVisible()
+})
+
+const deviceRegistrationCases = [
+  { label: "links an existing device user", employeeNo: "00000072", conflict: false },
+  { label: "registers a new device user", employeeNo: null, conflict: false },
+  { label: "reports a device number conflict", employeeNo: "00000072", conflict: true },
+]
+
+for (const { label, employeeNo, conflict } of deviceRegistrationCases) {
+  test(`device assignment ${label} with one request`, async ({ page }) => {
+    const exactLookup = Boolean(employeeNo && !conflict)
+    await installDeviceFixture(page, [...permissions, "employee_device_assignments:create", "employee_device_assignments:read"])
+    await page.route(/\/api\/employees(?:\?.*)?$/, (route) => route.fulfill({ json: {
+      data: [{ id: 32, fullName: "Amina Joseph Mwakalinga", employeeNo: "HR/072", employmentStatus: "active" }],
+    } }))
+    await page.route(/\/api\/access-control\/groups(?:\?.*)?$/, (route) => route.fulfill({ json: {
+      data: [{ id: 5, group_name: "Reception staff", status: "ACTIVE" }],
+    } }))
+    let lookupAttempts = 0
+    await page.route("**/employee-device-assignment-matches?*", (route) => {
+      lookupAttempts += 1
+      if (exactLookup && lookupAttempts === 1) {
+        return route.fulfill({ status: 503, json: { message: "Try again shortly" } })
+      }
+      const number = new URL(route.request().url()).searchParams.get("deviceEmployeeNo")
+      return route.fulfill({ json: {
+        data: employeeNo && (!exactLookup || number === employeeNo)
+          ? [{ id: 52, employee_name: "Amina Mwakalinga", employee_no: employeeNo }]
+          : [],
+      } })
+    })
+    const conflictMessage = "Device employee_no 00000072 is already linked to employee 41"
+    const registerPath = "/api/access-control/employees/32/devices/1/users/register"
+    await page.route(`**${registerPath}`, (route) => conflict
+      ? route.fulfill({ status: 409, json: { statusCode: 409, message: conflictMessage } })
+      : route.fulfill({ json: { result: {
+          status: employeeNo ? "LINKED" : "SYNCED",
+          device_employee_no: employeeNo ?? "00000073",
+          assignment: { reader_verification: { status: employeeNo ? "MISMATCH" : "VERIFIED" } },
+        } } }))
+    const writes: { path: string; payload: unknown }[] = []
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === "POST" && path.startsWith("/api/access-control/employees/32/devices")) {
+        writes.push({ path, payload: request.postDataJSON() })
+      }
+    })
+
+    await page.goto("/dashboard/access-control/devices/1")
+    await page.getByRole("tab", { name: "Employees & credentials" }).click()
+    await page.getByRole("button", { name: "Assign", exact: true }).click()
+    const drawer = page.getByRole("dialog", { name: "Assign Employee To Device" })
+    await drawer.getByRole("button", { name: /^Select employee/ }).click()
+    await drawer.getByRole("button", { name: /Amina Joseph Mwakalinga/ }).click()
+
+    const deviceUser = drawer.getByRole("combobox", { name: "Device User", exact: true })
+    await drawer.getByRole("combobox", { name: "User Verify Mode", exact: true }).click()
+    await page.getByRole("option", { name: "Fingerprint Only", exact: true }).click()
+    const assign = drawer.getByRole("button", { name: "Assign To Device", exact: true })
+    await expect(assign).toBeDisabled()
+    if (exactLookup && employeeNo) {
+      await expect(drawer.getByRole("alert")).toContainText("Could not look up device users")
+      await expect(deviceUser).toBeDisabled()
+      await drawer.getByRole("button", { name: "Retry", exact: true }).click()
+      await expect(drawer.getByText(/No imported users matched by name/)).toBeVisible()
+      await drawer.getByLabel("Find by device user number").fill(employeeNo)
+      await drawer.getByRole("button", { name: "Find", exact: true }).click()
+    }
+    await deviceUser.click()
+    await page.getByRole("option", {
+      name: employeeNo ? `Amina Mwakalinga (${employeeNo})` : "Register as a new device user",
+      exact: true,
+    }).click()
+    await assign.click()
+
+    if (conflict) {
+      await expect(drawer.getByText(conflictMessage)).toBeVisible()
+    } else {
+      await expect(drawer.getByText(/Employee linked in HRMS/)).toContainText(employeeNo ? "Reader settings differ" : "Verified on reader")
+      await expect(drawer.getByText(/HRMS Employee No.*HR\/072/)).toBeVisible()
+      await expect(drawer.getByText(`Device User No. ${employeeNo ?? "00000073"}`)).toBeVisible()
+    }
+    expect(writes).toEqual([{ path: registerPath, payload: {
+      ...(employeeNo ? { employee_no: employeeNo, link_existing: true } : {}),
+      access_group_id: 5,
+      user_verify_mode: "fp",
+      sync_now: true,
+    } }])
+  })
+}
+
+test("device employee actions stay in their column on desktop and mobile", async ({ page }) => {
+  await installDeviceFixture(page, [...permissions, "employee_device_assignments:read", "employee_device_assignments:delete"])
+  await page.route(/\/api\/access-control\/attendance-devices\/1\/employees(?:\?.*)?$/, (route) => route.fulfill({ json: {
+    data: [
+      { id: 11, employee_id: 31, employee_name: "Amina Joseph Mwakalinga", employee_no: "00000072", hrms_employee_no: "HR/072",
+        reader_verification: { status: "VERIFIED", checked_at: "2026-11-20T16:32:00.000Z" }, assigned_at: "2026-11-20T16:32:00.000Z" },
+      { id: 12, employee_id: null, employee_name: "Unlinked Device User", employee_no: "00000059",
+        sync_status: "SYNCED", assigned_at: "2026-11-20T16:32:00.000Z" },
+    ],
+  } }))
+
+  await page.goto("/dashboard/access-control/devices/1")
+  await page.getByRole("tab", { name: "Employees & credentials" }).click({ timeout: 60_000 })
+  const region = page.getByRole("region", { name: "Device employees scroll area" })
+  const table = region.getByRole("table", { name: "Device employees" })
+  const linked = table.getByRole("row").filter({ hasText: "Amina Joseph Mwakalinga" })
+  const unlinked = table.getByRole("row").filter({ hasText: "Unlinked Device User" })
+  const search = page.getByPlaceholder("Search name, HRMS number or device number…")
+  await expect(linked.getByRole("cell", { name: "Verified on reader", exact: false })).toBeVisible()
+  for (const number of ["HR/072", "00000072"]) {
+    await search.fill(number)
+    await expect(linked.getByRole("cell", { name: number, exact: true })).toBeVisible()
+    await expect(unlinked).toHaveCount(0)
+  }
+  await search.clear()
+  const actionNames = ["View imported fingerprints", "Sync user", "Manage credentials", "Access history", "Remove employee"]
+  for (const name of actionNames) {
+    const action = linked.getByRole("button", { name, exact: true })
+    await expect(action).toBeEnabled()
+    await expect(action).toHaveText("")
+    await expect(action.locator("svg")).toBeVisible()
+  }
+  await expect(unlinked.getByRole("button", { name: "View imported fingerprints" })).toBeEnabled()
+  await expect(unlinked.getByRole("button", { name: "Manage credentials" })).toBeDisabled()
+  await expect(unlinked.getByRole("button", { name: "Access history" })).toBeDisabled()
+  await expect(unlinked.getByRole("button", { name: "Remove employee" })).toBeDisabled()
+
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const layout = await linked.evaluate((row: HTMLTableRowElement) => {
+      const assigned = row.cells[5]
+      const actions = row.cells[6]
+      const assignedBounds = assigned.getBoundingClientRect()
+      const actionBounds = actions.getBoundingClientRect()
+      const date = document.createRange()
+      date.selectNodeContents(assigned)
+      return {
+        dateFits: date.getBoundingClientRect().right <= assignedBounds.right,
+        actionsFit: [...actions.querySelectorAll("button")].every((button) => {
+          const bounds = button.getBoundingClientRect()
+          return bounds.left >= actionBounds.left && bounds.right <= actionBounds.right
+        }),
+      }
+    })
+    expect(layout, `${width}px device employees table`).toEqual({ dateFits: true, actionsFit: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+
+  await region.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+  await linked.getByRole("button", { name: "Access history" }).click()
+  await expect(page.getByRole("dialog", { name: "Access history" })).toBeVisible()
+})
+
 test("keeps a read-only device workspace usable on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const requests = await installDeviceFixture(page, ["attendance_devices:read"])

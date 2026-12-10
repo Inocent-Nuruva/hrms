@@ -38,12 +38,12 @@ describe("attendance section selection", () => {
     )
   })
 
-  it("lists my correction requests under My attendance and keeps the review queue in To do", () => {
-    const urls = attendanceWorkspaceSectionTabGroups.flatMap((group) =>
-      group.items.map((item) => item.url),
-    )
-    // The reviewer queue lives under the sidebar "To do" approvals menu.
-    expect(urls).not.toContain("/dashboard/attendance/correction-requests")
+  it("keeps employee corrections and the approval queue accessible from their attendance groups", () => {
+    const approvals = attendanceWorkspaceSectionTabGroups.find((group) => group.title === "Approvals")
+    expect(approvals?.items).toContainEqual({
+      title: "Correction Requests",
+      url: "/dashboard/attendance/correction-requests",
+    })
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
       title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",

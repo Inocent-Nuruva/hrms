@@ -895,6 +895,13 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/device-sync-logs": "attendance_device_sync_logs:read",
   "/dashboard/attendance/daily-summaries": "attendance_summaries:read",
   "/dashboard/attendance/exemptions": "attendance_summaries:read",
+  "/dashboard/attendance/periods": "attendance_processing:read",
+  "/dashboard/attendance/punch-imports": "attendance_processing:execute",
+  "/dashboard/attendance/operations-today": "attendance_summaries:read",
+  "/dashboard/attendance/scope-assignments": "shift_assignments:read",
+  "/dashboard/attendance/saturday-rotations": "shift_schedules:read",
+  "/dashboard/attendance/schedule-change-requests": "shift_change_requests:update",
+  "/dashboard/attendance/my-schedule-requests": "shift_change_requests:read",
   "/dashboard/attendance/processing-exceptions": "attendance_processing:read",
   "/dashboard/attendance/recalculation-jobs": {
     permissions: ["attendance_processing:read", "attendance_recalculation:execute"],
@@ -1638,7 +1645,7 @@ export function canAccessDashboardRoute(
   // The shared Reports page also hosts personal KPI reports. Self-scoped
   // employees may enter it, while the page keeps operational data out of view.
   if (path === "/dashboard/operations/reports" && selfOnly && reportsEnabled) return true
-  const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests"]
+  const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests", "my-schedule-requests"]
   const personalBusinessTrip = path === "/dashboard/leave-management/business-trips" || path === "/dashboard/attendance/business-trips"
   if (selfOnly && !personalBusinessTrip && (path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
     return false

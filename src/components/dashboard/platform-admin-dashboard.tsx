@@ -30,6 +30,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { hasPermission } from "@/lib/dashboard-permissions"
+import { ROLES_AND_PERMISSIONS_TITLE } from "@/lib/dashboard-sections"
 import {
   confirmPlatformRoute,
   forgetForbiddenRoute,
@@ -301,7 +302,7 @@ export function PlatformAdminDashboard() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Platform administration</p>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Platform Control Center</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Manage tenant companies, platform access governance, and shared communication services.
+              Manage tenant companies, platform roles and permissions, and shared communication services.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -375,7 +376,7 @@ export function PlatformAdminDashboard() {
               <h2 className="mt-1 text-base font-semibold text-foreground">Platform API readiness</h2>
             </div>
             <ServiceRow title="Tenant registry" description="Company registry is responding." error={summary.errors.companies} loading={loading} />
-            <ServiceRow title="Access governance" description="Role and permission catalogs are responding." error={summary.errors.governance} loading={loading} />
+            <ServiceRow title={ROLES_AND_PERMISSIONS_TITLE} description="Role and permission catalogs are responding." error={summary.errors.governance} loading={loading} />
             <ServiceRow title="Notification delivery" description="Platform notification settings and mail logs are responding." error={summary.errors.notifications} loading={loading} />
             <ServiceRow title="SMS infrastructure" description="Platform SMS settings and logs are responding." error={summary.errors.sms} loading={loading} />
           </div>
@@ -389,7 +390,7 @@ export function PlatformAdminDashboard() {
             <div className="mt-4 space-y-2">
               {[
                 ["Company administration", canCompanies],
-                ["Role governance", canRoles],
+                ["Role management", canRoles],
                 ["Permission catalog", canPermissions],
                 ["Notification operations", canNotifications],
                 ["SMS operations", canSms],

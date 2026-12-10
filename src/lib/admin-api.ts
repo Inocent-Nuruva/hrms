@@ -9013,11 +9013,13 @@ export async function listAttendanceDeviceAssignmentMatches(
   token: string,
   deviceId: string | number,
   employeeId: string | number,
+  deviceEmployeeNo?: string,
 ) {
   const query = new URLSearchParams({
     deviceId: String(deviceId),
     employeeId: String(employeeId),
   });
+  if (deviceEmployeeNo) query.set("deviceEmployeeNo", deviceEmployeeNo);
 
   const payload = await adminRequest<unknown>(
     `/api/access-control/attendance-devices/employee-device-assignment-matches?${query.toString()}`,

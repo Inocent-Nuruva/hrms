@@ -90,17 +90,15 @@ export const toDoQueues: DashboardSectionTab[] = [
 ];
 
 export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
+  { title: "Today", items: [{ title: "Today's Attendance", url: "/dashboard/attendance/operations-today" }] },
   {
-    title: "Attendance Operations",
+    title: "Records",
     items: [
       {
         title: "Daily Summaries",
         url: "/dashboard/attendance/daily-summaries",
       },
-      {
-        title: "Mobile Punch Review",
-        url: "/dashboard/attendance/mobile-punches",
-      },
+      { title: "Import Punches", url: "/dashboard/attendance/punch-imports" },
       {
         title: "Processing Exceptions",
         url: "/dashboard/attendance/processing-exceptions",
@@ -121,7 +119,16 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
     ],
   },
   {
-    title: "Attendance Setup",
+    title: "Approvals",
+    items: [
+      { title: "Correction Requests", url: "/dashboard/attendance/correction-requests" },
+      { title: "Mobile Punch Review", url: "/dashboard/attendance/mobile-punches" },
+      { title: "Attendance Periods", url: "/dashboard/attendance/periods" },
+      { title: "Schedule Changes", url: "/dashboard/attendance/schedule-change-requests" },
+    ],
+  },
+  {
+    title: "Settings",
     items: [
       { title: "Policies", url: "/dashboard/attendance/policies" },
       { title: "Holiday Groups", url: "/dashboard/attendance/holiday-groups" },
@@ -132,7 +139,7 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
     ],
   },
   {
-    title: "Shift Management",
+    title: "Schedule",
     items: [
       {
         title: "Shift Schedules",
@@ -148,6 +155,8 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         title: "Shift Assignments",
         url: "/dashboard/attendance/shift-assignments",
       },
+      { title: "Scope Assignments", url: "/dashboard/attendance/scope-assignments" },
+      { title: "Saturday Rotations", url: "/dashboard/attendance/saturday-rotations" },
       {
         title: "Rotation Groups",
         url: "/dashboard/attendance/shift-rotation-groups",
@@ -156,11 +165,6 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         title: "Rotation Rules",
         url: "/dashboard/attendance/shift-rotation-rules",
       },
-    ],
-  },
-  {
-    title: "Timetable Management",
-    items: [
       { title: "Timetables", url: "/dashboard/attendance/timetables" },
       { title: "Timetable Days", url: "/dashboard/attendance/timetable-days" },
       {
@@ -196,6 +200,7 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/attendance/attendance-history",
       },
       { title: "My Schedule", url: "/dashboard/attendance/schedule-preview" },
+      { title: "My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests" },
       {
         title: "My Attendance Correction Requests",
         url: "/dashboard/attendance/corrections",
@@ -584,7 +589,9 @@ const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
   ] },
 ];
 
-const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
+export const ROLES_AND_PERMISSIONS_TITLE = "Roles & Permissions";
+
+const ROLES_AND_PERMISSIONS_TABS: DashboardSectionTab[] = [
   { title: "Roles", url: "/dashboard/roles" },
   { title: "Permissions", url: "/dashboard/permissions" },
 ];
@@ -594,12 +601,12 @@ export const accessControlDeviceSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 export const accessGovernanceSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: ACCESS_GOVERNANCE_TABS },
+  { items: ROLES_AND_PERMISSIONS_TABS },
 ];
 
 export const accessControlSectionTabGroups: DashboardSectionTabGroup[] = [
   ...ACCESS_CONTROL_OPERATIONS,
-  { title: "Governance", items: [...ACCESS_GOVERNANCE_TABS, { title: "Users", url: "/dashboard/users" }] },
+  { title: ROLES_AND_PERMISSIONS_TITLE, items: [...ROLES_AND_PERMISSIONS_TABS, { title: "Users", url: "/dashboard/users" }] },
 ];
 
 export const officialDutySectionTabGroups: DashboardSectionTabGroup[] = [

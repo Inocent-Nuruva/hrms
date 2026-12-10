@@ -167,7 +167,7 @@ describe("search labels follow the sidebar's Module / Group / Page path", () => 
     ["fully permitted employee shell", "employee", ["data_scope:company", ...allPermissions]],
   ]
   it.each(cases)("every %s search label starts with a sidebar module name", (_label, accessMode, permissionLabels, scope = "company") => {
-    const allowed = [...CANONICAL_MODULE_NAMES, ...GENERAL, ...(scope === "platform" ? ["Access Governance", "Public policies"] : [])]
+    const allowed = [...CANONICAL_MODULE_NAMES, ...GENERAL, ...(scope === "platform" ? ["Roles & Permissions", "Public policies"] : [])]
     const items = resolveDashboardSearchItems({ scope, permissionLabels, accessMode })
     expect(items.length).toBeGreaterThan(0)
     const offenders = items.map((item) => item.title).filter((title) => !allowed.includes(title.split(" / ")[0]))

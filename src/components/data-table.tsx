@@ -42,9 +42,6 @@ import {
   RESOURCE_LABELS, USER_TWO_FACTOR_FIELDS, assignPermissionToCurrentCompanyUser, assignPermissionToRole, assignUserAvatar, disableUserTwoFactor, enableUserTwoFactor, readForceTwoFactor, setUserForceTwoFactor, extractDefaultAvatarImageUrl, getPermissionById, getRoleById, isSelectableDefaultAvatar, listAllCurrentCompanyUsers, listDefaultAvatars, listResource, listRolePermissions, readDefaultAvatarId, listRoleUsers, readTwoFactorEnabled, revokePermissionFromCurrentCompanyUser, revokePermissionFromRole, revokeUserFromRole, } from "@/lib/admin-api";
 import {
   PermissionPicker, canonicalizePermissionNames, isPermissionSelected, permissionGroupFromName, permissionTokenFromAssignment, toPermissionOptions, type PermissionOption, } from "@/components/dashboard/permission-picker";
-import { RoleSuggestionStrip } from "@/components/dashboard/role-suggestion-strip";
-import {
-  availableRoleSuggestions, resolveSuggestionPermissions, type ResolvedRoleSuggestion, } from "@/components/dashboard/role-suggestions";
 import {
   CheckIcon, CopyIcon, EllipsisVerticalIcon, ImageIcon, KeyRoundIcon, PencilIcon, PlusIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon, UsersIcon, UserPlusIcon, UserMinusIcon } from "lucide-react";
 import {
@@ -56,7 +53,6 @@ import { Tab, TabList } from "@fluentui/react-components"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
-import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 
 interface DataTableProps {
   token: string;
@@ -1057,7 +1053,6 @@ export function DataTable({
   const shouldReduceMotion = useReducedMotion();
   const shouldAnimateRows = !shouldReduceMotion;
   const companyModules = usePublishedCompanyModules();
-  const dashboardActor = useDashboardActor();
   const canUsePermissionCatalog = companyModules.permissions !== false;
   const canUsePermissionCatalogRef = React.useRef(canUsePermissionCatalog);
   React.useEffect(() => {
@@ -1103,8 +1098,6 @@ export function DataTable({
   const [createAccessOpen, setCreateAccessOpen] = React.useState(false);
   const [createRecordOpen, setCreateRecordOpen] = React.useState(false);
   const [roleKeyTouched, setRoleKeyTouched] = React.useState(false);
-  const [activeRoleSuggestion, setActiveRoleSuggestion] =
-    React.useState<ResolvedRoleSuggestion | null>(null);
   const [companyForm, setCompanyForm] =
     React.useState<CompanyForm>(EMPTY_COMPANY_FORM);
   const [scopeTarget, setScopeTarget] = React.useState<{
@@ -1236,14 +1229,6 @@ export function DataTable({
       ),
     [permissionOptions],
   );
-  const roleSuggestions = React.useMemo(
-    () =>
-      activeResource === "roles"
-        ? availableRoleSuggestions(rows, permissionOptions)
-        : [],
-    [activeResource, permissionOptions, rows],
-  );
-
   React.useEffect(() => {
     permissionOptionsRef.current = permissionOptions;
   }, [permissionOptions]);
@@ -1365,43 +1350,6 @@ export function DataTable({
     },
     [permissionOptions],
   );
-
-  const applyRoleSuggestion = React.useCallback(
-    (suggestion: ResolvedRoleSuggestion) => {
-      const resolved = resolveSuggestionPermissions(
-        suggestion,
-        permissionOptions.map((option) => option.name),
-      );
-      setRoleForm({
-        name: slugifyRoleKey(`${suggestion.displayName} custom`),
-        display_name: `${suggestion.displayName} (custom)`,
-        description: suggestion.description,
-        default_scope_type: suggestion.defaultScope,
-      });
-      setRolePermissionNames(
-        canonicalizePermissionNames(
-          resolved.length > 0 ? resolved : suggestion.permissionNames,
-          permissionOptions,
-        ),
-      );
-      setRoleKeyTouched(true);
-      setActiveRoleSuggestion(suggestion);
-      setCreateAccessOpen(true);
-    },
-    [permissionOptions],
-  );
-
-  React.useEffect(() => {
-    if (!activeRoleSuggestion || permissionOptions.length === 0) return;
-    setRolePermissionNames((current) => {
-      if (current.length > 0) return current;
-      const resolved = resolveSuggestionPermissions(
-        activeRoleSuggestion,
-        permissionOptions.map((option) => option.name),
-      );
-      return canonicalizePermissionNames(resolved, permissionOptions);
-    });
-  }, [activeRoleSuggestion, permissionOptions]);
 
   const canCreateResource = hasActorPermission(
     actorPermissions,
@@ -1552,7 +1500,6 @@ export function DataTable({
         setRoleForm(EMPTY_ENTITY_FORM);
         setRolePermissionNames([]);
         setRoleKeyTouched(false);
-        setActiveRoleSuggestion(null);
         setCreateAccessOpen(false);
       }
 
@@ -2711,10 +2658,7 @@ export function DataTable({
       <Button
         type="button"
         size="sm"
-        onClick={() => {
-          setActiveRoleSuggestion(null);
-          setCreateAccessOpen(true);
-        }}
+        onClick={() => setCreateAccessOpen(true)}
       >
         <PlusIcon data-icon="inline-start" />
         {isCreatingRole ? "Create role" : "Create permission"}
@@ -2730,7 +2674,6 @@ export function DataTable({
             setRoleForm(EMPTY_ENTITY_FORM);
             setRolePermissionNames([]);
             setRoleKeyTouched(false);
-            setActiveRoleSuggestion(null);
           }
         }}
         size="md"
@@ -2738,9 +2681,7 @@ export function DataTable({
         title={isCreatingRole ? "Create role" : "Create permission"}
         description={
           isCreatingRole
-            ? activeRoleSuggestion
-              ? `Started from ${activeRoleSuggestion.displayName}. Review the selected permissions, then create.`
-              : "Give it a name, then pick what this role can do."
+            ? "Give it a name, then pick what this role can do."
             : "Add a permission key and a short label."
         }
         footer={
@@ -2862,16 +2803,10 @@ export function DataTable({
                       </span>
                     ) : null}
                   </Label>
-                  {activeRoleSuggestion ? (
-                    <p className="text-[11px] text-muted-foreground">
-                      Selected permissions are shown first. Uncheck anything this role should not have.
-                    </p>
-                  ) : null}
                   <div className="rounded-md border border-slate-200 p-2 dark:border-border">
                     <PermissionPicker
                       compact
                       loading={pickerPermissionsLoading}
-                      reviewSelected={Boolean(activeRoleSuggestion)}
                       options={rolePermissionOptions}
                       selectedNames={rolePermissionNames}
                       onChange={setRolePermissionNames}
@@ -3297,16 +3232,6 @@ export function DataTable({
                 {error}
               </div>
             ) : (
-              <div>
-              {activeResource === "roles" &&
-              canCreateResource &&
-              dashboardActor.scope !== "platform" ? (
-                <RoleSuggestionStrip
-                  className="border-b border-border px-4 py-4 sm:px-6"
-                  suggestions={roleSuggestions}
-                  onUse={applyRoleSuggestion}
-                />
-              ) : null}
               <ResizableTable
                 key={`access-control-${activeResource}`}
                 title={RESOURCE_LABELS[activeResource]}
@@ -3378,7 +3303,6 @@ export function DataTable({
                   />
                 }
               />
-              </div>
             )}
             {accessControlCreateDrawer}
           </div>

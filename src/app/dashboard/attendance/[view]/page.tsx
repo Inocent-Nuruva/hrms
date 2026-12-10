@@ -7,6 +7,12 @@ import { ScheduleManagementClient } from "@/components/dashboard/schedule-manage
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
 import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { AttendancePeriodsView } from "@/components/dashboard/attendance-periods-view"
+import { AttendancePunchImportView } from "@/components/dashboard/attendance-punch-import-view"
+import { AttendanceScopeAssignmentsView } from "@/components/dashboard/attendance-scope-assignments-view"
+import { AttendanceSaturdayRotationView } from "@/components/dashboard/attendance-saturday-rotation-view"
+import { AttendanceScheduleRequestsView } from "@/components/dashboard/attendance-schedule-requests-view"
+import { AttendanceOperationsToday } from "@/components/dashboard/attendance-operations-today"
 
 const ALLOWED_VIEWS = new Set([
   "settings",
@@ -50,6 +56,13 @@ const ALLOWED_VIEWS = new Set([
   "employee-timetables",
   "work-from-home-requests",
   "exemptions",
+  "periods",
+  "punch-imports",
+  "scope-assignments",
+  "saturday-rotations",
+  "schedule-change-requests",
+  "my-schedule-requests",
+  "operations-today",
 ])
 
 const ACCESS_CONTROL_ATTENDANCE_VIEWS = new Set([
@@ -154,6 +167,14 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   if (normalized === "exemptions") {
     return <AttendanceExemptionsClient />
   }
+
+  if (normalized === "periods") return <AttendancePeriodsView />
+  if (normalized === "punch-imports") return <AttendancePunchImportView />
+  if (normalized === "scope-assignments") return <AttendanceScopeAssignmentsView />
+  if (normalized === "saturday-rotations") return <AttendanceSaturdayRotationView />
+  if (normalized === "schedule-change-requests") return <AttendanceScheduleRequestsView mine={false} />
+  if (normalized === "my-schedule-requests") return <AttendanceScheduleRequestsView mine />
+  if (normalized === "operations-today") return <AttendanceOperationsToday />
 
   if (SCHEDULE_ATTENDANCE_VIEWS.has(normalized)) {
     return <ScheduleManagementClient section={normalized} />
