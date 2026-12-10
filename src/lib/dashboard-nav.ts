@@ -67,6 +67,7 @@ const PERSONAL_ATTENDANCE_ROUTES = new Set([
   "/dashboard/attendance/schedule-preview",
   "/dashboard/attendance/corrections",
   "/dashboard/attendance/work-from-home-requests",
+  "/dashboard/attendance/my-schedule-requests",
 ])
 
 export function isSelfServiceDashboardRoute(url: string) {
