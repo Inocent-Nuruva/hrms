@@ -14,7 +14,6 @@ import { type PayrollPeriodStatus, type PeriodReadinessEmployee } from "@/lib/pa
 import { payrollRunApi, type PayrollRun } from "@/lib/payroll-run-api"
 import { MetricTile } from "./activation-kit"
 import { summarizePeriodResults } from "./period-summary"
-import { PayrollReconciliationWorkspace } from "./payroll-reconciliation-workspace"
 import { PayrollMovementWorkspace } from "./payroll-movement-workspace"
 
 type RunAction = "calculate" | "review" | "approve" | "override" | "lock" | "close"
@@ -31,7 +30,6 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const query = useSetupData((token) => payrollRunApi.get(token, periodId), visible, String(periodId))
   const { busy, run } = useSetupAction()
   const [movementsOpen, setMovementsOpen] = React.useState(false)
-  const [reconciliationOpen, setReconciliationOpen] = React.useState(false)
   const [overrideReason, setOverrideReason] = React.useState<string | null>(null)
   if (!visible) return null
   const batch = query.data
@@ -39,7 +37,6 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const requiresEvidence = batch?.reportContext?.source === "CALCULATION"
   const unpaidCount = batch?.results.filter((row) => row.settlementStatus !== "NOT_DUE" &&
     (requiresEvidence ? row.settlementStatus !== "PAID" : row.paymentStatus !== "PAID")).length ?? 0
-  const canRecordPayment = has("payroll:payments-confirm") || has("payroll:workflow-manage")
   const canRecordMovement = has("payroll:inputs-approve") || has("payroll:workflow-manage")
   const workflow = batch?.workflow
   const pending = workflow?.levels.find((level) => !level.decision)
@@ -127,11 +124,6 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
         {actions.map((action) => <Button key={action.id} appearance={action.id === "lock" ? "primary" : "secondary"}
           disabled={busy !== null || query.loading || Boolean(query.error) || overrideReason !== null || (action.id === "close" && unpaidCount > 0)}
           onClick={() => action.id === "override" ? setOverrideReason("") : void transition(action)}>{action.label}</Button>)}
-        {(batch?.status === "LOCKED" && canRecordPayment) ? (
-          <Button appearance="secondary" onClick={() => setReconciliationOpen(true)}>
-            Reconcile payments{unpaidCount ? ` (${unpaidCount} outstanding)` : ""}
-          </Button>
-        ) : null}
         {["OPEN", "PROCESSING", "LOCKED", "CLOSED"].includes(status) ? (
           <Button appearance="secondary" onClick={() => setMovementsOpen(true)}>Payroll movements</Button>
         ) : null}
@@ -152,8 +144,6 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
           </div>
         </div>
       ) : null}
-      {reconciliationOpen ? <PayrollReconciliationWorkspace periodId={periodId} canRemit={has("payroll:payments-confirm")}
-        onClose={() => setReconciliationOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
       {movementsOpen ? <PayrollMovementWorkspace periodId={periodId} employees={employees}
         canRecord={canRecordMovement && ["OPEN", "PROCESSING"].includes(status)}
         onClose={() => setMovementsOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}

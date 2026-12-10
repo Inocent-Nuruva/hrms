@@ -1,9 +1,8 @@
 "use client"
 
-import { PayrollRunPanel } from "./payroll-run-panel"
-
 import * as React from "react"
 import Link from "next/link"
+import { Tab, TabList } from "@fluentui/react-components"
 import {
   ArrowClockwise20Regular,
   CalendarLtr20Regular,
@@ -41,6 +40,8 @@ import {
   useKeyedData,
   type PayrollActivationPermissions,
 } from "./activation-kit"
+import { PayrollReconciliationWorkspace } from "./payroll-reconciliation-workspace"
+import { PayrollRunPanel } from "./payroll-run-panel"
 
 /** Live readiness of one period, and the action that opens it. */
 export function PeriodReadinessDrawer({
@@ -58,10 +59,21 @@ export function PeriodReadinessDrawer({
   const query = useKeyedData((token) => payrollActivationApi.periodReadiness(token, period.id), String(period.id))
   const { busy, run } = useSetupAction()
   const [refreshVersion, setRefreshVersion] = React.useState(0)
+  const [tab, setTab] = React.useState<"overview" | "reconciliation">("overview")
+  const tabId = React.useId()
   const readiness = query.data
   const status = readiness?.status ?? period.status
   const scheduled = status === "SCHEDULED"
   const canOpen = permissions.canActivate && status === "SCHEDULED" && Boolean(readiness?.ready)
+  const canReconcile = permissions.canConfirmPayments || permissions.canManageWorkflow
+  const canViewReconciliation = canReconcile || permissions.canReadRuns
+  const showReconciliation = canViewReconciliation && tab === "reconciliation"
+  const hasLockedRun = status === "LOCKED" || status === "CLOSED"
+
+  function refreshDetails() {
+    setRefreshVersion((version) => version + 1)
+    void query.reload()
+  }
 
   async function openPeriod() {
     if (!readiness) return
@@ -91,12 +103,9 @@ export function PeriodReadinessDrawer({
         appearance="secondary"
         icon={<ArrowClockwise20Regular />}
         disabled={busy !== null || query.loading}
-        onClick={() => {
-          setRefreshVersion((version) => version + 1)
-          void query.reload()
-        }}
+        onClick={refreshDetails}
       >
-        {scheduled ? "Check readiness" : "Refresh"}
+        {scheduled && !showReconciliation ? "Check readiness" : "Refresh"}
       </Button>
       {permissions.canActivate && status === "SCHEDULED" ? (
         <Button
@@ -126,66 +135,92 @@ export function PeriodReadinessDrawer({
       busy={busy !== null}
       footer={footer}
     >
-      {query.loading && !readiness ? (
-        <ProfileLoadingState label="Checking period readiness…" rows={4} />
-      ) : query.error && !readiness ? (
-        <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
-      ) : readiness ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
-            <span>Cut-off: {formatDate(readiness.cutoffDate)}</span>
-            {readiness.openedAt ? <span>Opened: {formatDateTime(readiness.openedAt)}</span> : null}
-          </div>
+      {canViewReconciliation ? (
+        <TabList aria-label="Payroll period views" selectedValue={showReconciliation ? "reconciliation" : "overview"}
+          onTabSelect={(_event, data) => setTab(data.value === "reconciliation" ? "reconciliation" : "overview")}
+          className="mb-4 border-b border-border">
+          <Tab value="overview" id={`${tabId}-overview-tab`} aria-controls={`${tabId}-overview`}>Overview</Tab>
+          <Tab value="reconciliation" id={`${tabId}-reconciliation-tab`} aria-controls={`${tabId}-reconciliation`}>Reconciliation</Tab>
+        </TabList>
+      ) : null}
+      <div hidden={showReconciliation} role={canViewReconciliation ? "tabpanel" : undefined}
+        id={canViewReconciliation ? `${tabId}-overview` : undefined}
+        aria-labelledby={canViewReconciliation ? `${tabId}-overview-tab` : undefined}>
+        {query.loading && !readiness ? (
+          <ProfileLoadingState label="Checking period readiness…" rows={4} />
+        ) : query.error && !readiness ? (
+          <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
+        ) : readiness ? (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+              <span>Cut-off: {formatDate(readiness.cutoffDate)}</span>
+              {readiness.openedAt ? <span>Opened: {formatDateTime(readiness.openedAt)}</span> : null}
+            </div>
 
-          {scheduled ? (
-            <>
-              <ReadinessBanner ready={readiness.ready} blockingIssues={readiness.blockingIssues} />
-              {!readiness.setup.complete ? (
-                <StepSection title="Payroll setup">
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-                    <p className="font-medium">Setup is not complete.</p>
-                    {readiness.setup.incompleteSteps.length ? (
-                      <ul className="mt-1 list-disc pl-5">
-                        {readiness.setup.incompleteSteps.map((step) => (
-                          <li key={step}>{humanize(step)}</li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <Link
-                      href="/dashboard/payroll/setup"
-                      className="mt-2 inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      Open payroll setup
-                      <Open20Regular aria-hidden="true" className="size-4" />
-                    </Link>
+            {scheduled ? (
+              <>
+                <ReadinessBanner ready={readiness.ready} blockingIssues={readiness.blockingIssues} />
+                {!readiness.setup.complete ? (
+                  <StepSection title="Payroll setup">
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                      <p className="font-medium">Setup is not complete.</p>
+                      {readiness.setup.incompleteSteps.length ? (
+                        <ul className="mt-1 list-disc pl-5">
+                          {readiness.setup.incompleteSteps.map((step) => (
+                            <li key={step}>{humanize(step)}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <Link
+                        href="/dashboard/payroll/setup"
+                        className="mt-2 inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        Open payroll setup
+                        <Open20Regular aria-hidden="true" className="size-4" />
+                      </Link>
+                    </div>
+                  </StepSection>
+                ) : null}
+
+                <StepSection title="Readiness">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <MetricTile label="Employees" value={readiness.totals.activeEnrollments} />
+                    <MetricTile label="Ready" value={readiness.totals.ready} tone={readiness.totals.ready ? "success" : "default"} />
+                    <MetricTile label="Errors" value={readiness.totals.withErrors} tone={readiness.totals.withErrors ? "danger" : "default"} />
+                    <MetricTile label="Warnings" value={readiness.totals.withWarnings} tone={readiness.totals.withWarnings ? "warning" : "default"} />
                   </div>
                 </StepSection>
-              ) : null}
+                {readiness.notEnrolled.length ? (
+                  <ProfileNotice tone="info">
+                    {readiness.notEnrolled.length} active employee{readiness.notEnrolled.length === 1 ? " is" : "s are"} not enrolled in this period and will not be paid. {" "}
+                    <Link href="/dashboard/payroll/enrollment" className="font-medium underline">Review enrollments</Link>
+                  </ProfileNotice>
+                ) : null}
+              </>
+            ) : null}
 
-              <StepSection title="Readiness">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <MetricTile label="Employees" value={readiness.totals.activeEnrollments} />
-                  <MetricTile label="Ready" value={readiness.totals.ready} tone={readiness.totals.ready ? "success" : "default"} />
-                  <MetricTile label="Errors" value={readiness.totals.withErrors} tone={readiness.totals.withErrors ? "danger" : "default"} />
-                  <MetricTile label="Warnings" value={readiness.totals.withWarnings} tone={readiness.totals.withWarnings ? "warning" : "default"} />
-                </div>
-              </StepSection>
-              {readiness.notEnrolled.length ? (
-                <ProfileNotice tone="info">
-                  {readiness.notEnrolled.length} active employee{readiness.notEnrolled.length === 1 ? " is" : "s are"} not enrolled in this period and will not be paid. {" "}
-                  <Link href="/dashboard/payroll/enrollment" className="font-medium underline">Review enrollments</Link>
-                </ProfileNotice>
-              ) : null}
-            </>
-          ) : null}
-
-          <PayrollRunPanel
-            key={`${period.id}:${refreshVersion}`}
-            periodId={period.id}
-            status={status}
-            employees={readiness.employees}
-            onChanged={() => { void query.reload(); onChanged() }}
-          />
+            <PayrollRunPanel
+              key={`${period.id}:${refreshVersion}`}
+              periodId={period.id}
+              status={status}
+              employees={readiness.employees}
+              onChanged={() => { void query.reload(); onChanged() }}
+            />
+          </div>
+        ) : null}
+      </div>
+      {canViewReconciliation ? (
+        <div hidden={!showReconciliation} role="tabpanel" id={`${tabId}-reconciliation`} aria-labelledby={`${tabId}-reconciliation-tab`}>
+          {showReconciliation ? hasLockedRun ? (
+            <PayrollReconciliationWorkspace
+              key={`${period.id}:${canReconcile}:${permissions.canConfirmPayments}`}
+              periodId={period.id}
+              refreshVersion={refreshVersion}
+              canReconcile={canReconcile}
+              canRemit={permissions.canConfirmPayments}
+              onChanged={() => { refreshDetails(); onChanged() }}
+            />
+          ) : <ProfileNotice tone="info">Reconciliation is available after payroll is locked.</ProfileNotice> : null}
         </div>
       ) : null}
     </AppDrawer>

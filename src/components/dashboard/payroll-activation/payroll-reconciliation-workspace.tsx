@@ -8,18 +8,55 @@ import { FormField } from "@/components/ui/form-field"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
 import { ProfileErrorState } from "@/components/dashboard/employee-profile/profile-kit"
-import { formatDate, formatMoney, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
+import { formatDate, formatMoney, useSetupAction } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { payrollRunApi, type PayrollReconciliation, type SettlementBalance, type SettlementEntry } from "@/lib/payroll-run-api"
+import { useKeyedData } from "./activation-kit"
 
 type StatementLine = PayrollReconciliation["statements"][number]["rows"][number]
+type ReconciliationRow = SettlementBalance & { paymentDate?: string | null; paymentReference?: string | null }
+type ReconciliationData = Omit<PayrollReconciliation, "balances"> & { balances: ReconciliationRow[] }
 
 const labels = { PENDING: "Pending", PAID: "Verified", PARTIAL: "Partially paid", FAILED: "Failed", NOT_DUE: "No payment due" }
 const cell = "py-2 pr-3 align-top"
 
-export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, onChanged }: {
-  periodId: number; canRemit: boolean; onClose: () => void; onChanged: () => void
+async function loadSalaryReconciliation(token: string, periodId: number): Promise<ReconciliationData | null> {
+  const batch = await payrollRunApi.get(token, periodId)
+  if (batch?.status !== "LOCKED") return null
+  return {
+    statements: [],
+    balances: batch.results.map((row) => {
+      const status = row.settlementStatus ?? row.paymentStatus ?? "PENDING"
+      return {
+        target: `salary:${row.employeeId}`,
+        label: row.report?.identity.name ?? batch.reportContext?.legacyIdentities?.[row.employeeId]?.name ?? `Employee #${row.employeeId}`,
+        employeeId: row.employeeId,
+        currency: row.currency,
+        due: row.netSalary,
+        settled: row.confirmedAmount ?? (status === "PAID" ? row.netSalary : "0.00"),
+        outstanding: row.outstandingAmount ?? (status === "PAID" ? "0.00" : row.netSalary),
+        status,
+        paymentDate: row.paymentDate,
+        paymentReference: row.paymentReference,
+        reportedPayment: row.paymentStatus === "PAID" && status !== "PAID"
+          ? { date: row.paymentDate ?? null, reference: row.paymentReference ?? null }
+          : undefined,
+        history: [],
+      }
+    }),
+  }
+}
+
+export function PayrollReconciliationWorkspace({ periodId, refreshVersion, canReconcile, canRemit, onChanged }: {
+  periodId: number
+  refreshVersion: number
+  canReconcile: boolean
+  canRemit: boolean
+  onChanged: () => void
 }) {
-  const query = useSetupData((token) => payrollRunApi.reconciliation(token, periodId), true, String(periodId))
+  const query = useKeyedData<ReconciliationData | null>(
+    (token) => canReconcile ? payrollRunApi.reconciliation(token, periodId) : loadSalaryReconciliation(token, periodId),
+    `${periodId}:${refreshVersion}`,
+  )
   const { busy, run } = useSetupAction()
   const [view, setView] = React.useState("salary")
   const [search, setSearch] = React.useState("")
@@ -39,31 +76,30 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
   const pageSize = 50
   const currentPage = Math.min(page, Math.max(0, Math.ceil(totalRows / pageSize) - 1))
   const slice = <T,>(items: T[]) => items.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-  const refresh = () => { void query.reload(); onChanged() }
   const upload = async () => {
     if (!file) return
     if (await run("statement", async (token) => payrollRunApi.importStatement(token, periodId, {
       source: source.trim(), file_name: file.name, csv: await file.text(),
-    }), { success: "Statement processed" })) { setFile(null); refresh() }
+    }), { success: "Statement processed" })) { setFile(null); onChanged() }
   }
   const acceptMatch = async () => {
     if (!match || !target) return
     if (await run("match", (token) => payrollRunApi.recordSettlement(token, periodId, {
       target, currency: match.line.currency, kind: "SETTLEMENT",
       statement_id: match.statementId, line_number: match.line.lineNumber,
-    }), { success: "Statement transaction allocated" })) { setMatch(null); refresh() }
+    }), { success: "Statement transaction allocated" })) { setMatch(null); onChanged() }
   }
   const eligible = match ? all.filter((item) => (canRemit || item.employeeId) && item.currency === match.line.currency &&
     new Decimal(item.outstanding).gte(match.line.amount)) : []
   return (
-    <AppDrawer open onOpenChange={(open) => { if (!open) onClose() }} size="lg"
-      title="Payroll reconciliation" footer={<Button appearance="secondary" onClick={onClose}>Close</Button>}>
+    <>
       <div className="space-y-4">
         {query.error ? <ProfileErrorState message={query.error} onRetry={() => void query.reload()} /> : null}
-        <div className="flex flex-wrap gap-2" aria-label="Reconciliation views">
+        {canReconcile ? <div className="flex flex-wrap gap-2" role="group" aria-label="Reconciliation views">
           {[["salary", "Salaries"], ["statutory", "Statutory remittances"], ["bank", "Bank statements"]].map(([key, label]) =>
-            <Button key={key} appearance={key === view ? "primary" : "secondary"} onClick={() => { setView(key); setPage(0); setSearch("") }}>{label}</Button>)}
-        </div>
+            <Button key={key} aria-pressed={key === view} appearance={key === view ? "primary" : "secondary"}
+              onClick={() => { setView(key); setPage(0); setSearch("") }}>{label}</Button>)}
+        </div> : null}
         {view === "bank" ? (
           <div className="rounded-lg border p-3">
             <p className="mb-2 text-sm text-muted-foreground">Import a CSV with payroll_number, currency, amount, payment_date and transaction_reference. Use YYYY-MM-DD dates and preserve leading zeros in payroll numbers.</p>
@@ -82,10 +118,15 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
         <Input aria-label="Filter reconciliation records" placeholder={view === "bank" ? "Search references or payroll numbers" : "Search names or statuses"}
           value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} />
         {query.loading && !query.data ? <p className="text-sm text-muted-foreground">Loading reconciliation…</p> : null}
-        {query.data && totalRows === 0 ? <p className="text-sm text-muted-foreground">No matching records.</p> : null}
+        {!query.loading && !query.error && !query.data ? (
+          <p className="text-sm text-muted-foreground">No locked payroll run was found for this period.</p>
+        ) : null}
+        {query.data && totalRows === 0 ? <p className="text-sm text-muted-foreground">{search.trim() ? "No matching records."
+          : view === "bank" ? "No bank statements for this period."
+            : view === "statutory" ? "No statutory remittances for this period." : "No salary payments for this period."}</p> : null}
         {totalRows ? <div className="overflow-x-auto">
           {view === "bank" ? (
-            <table className="w-full text-left text-sm">
+            <table aria-label="Bank statement transactions" className="w-full text-left text-sm">
               <thead className="border-b"><tr>{["Bank account", "Payroll number", "Date", "Reference", "Amount", "Allocation"].map((label) =>
                 <th key={label} className={cell}>{label}</th>)}</tr></thead>
               <tbody className="divide-y">{slice(statementRows).map(({ statement, line }) => (
@@ -103,9 +144,9 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
               ))}</tbody>
             </table>
           ) : (
-            <table className="w-full text-left text-sm">
+            <table aria-label={view === "salary" ? "Salary payments" : "Statutory remittances"} className="w-full text-left text-sm">
               <thead className="border-b"><tr>{[view === "salary" ? "Employee" : "Scheme", "Due", "Confirmed", "Outstanding",
-                ...(view === "statutory" ? ["Due date"] : []), "Status", "Evidence"].map((label) =>
+                ...(view === "statutory" ? ["Due date"] : []), "Status", canReconcile ? "Evidence" : "Payment record"].map((label) =>
                 <th key={label} className={cell}>{label}</th>)}</tr></thead>
               <tbody className="divide-y">{slice(matching).map((item) => (
                 <tr key={`${item.target}:${item.currency}`}>
@@ -115,7 +156,11 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
                   <td className={cell}>{formatMoney(item.outstanding, item.currency)}</td>
                   {view === "statutory" ? <td className={cell}>{item.dueDate ? formatDate(item.dueDate) : "Not configured"}</td> : null}
                   <td className={cell}>{item.reportedPayment ? "Reported paid • verify evidence" : item.overdue ? "Overdue" : labels[item.status]}</td>
-                  <td className={cell}><Button size="small" appearance="secondary" onClick={() => setBalance(item)}>{item.history.length ? "View evidence" : "Review"}</Button></td>
+                  <td className={cell}>{canReconcile ? (
+                    <Button size="small" appearance="secondary" onClick={() => setBalance(item)}>{item.history.length ? "View evidence" : "Review"}</Button>
+                  ) : (
+                    [item.paymentDate ? formatDate(item.paymentDate) : null, item.paymentReference].filter(Boolean).join(" · ") || "—"
+                  )}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -128,7 +173,7 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
         </div> : null}
       </div>
       {balance ? <SettlementDetail periodId={periodId} item={balance} readOnly={!canRemit && !balance.employeeId}
-        onClose={() => setBalance(null)} onSaved={() => { setBalance(null); refresh() }} /> : null}
+        onClose={() => setBalance(null)} onSaved={() => { setBalance(null); onChanged() }} /> : null}
       {match ? (
         <AppDrawer open title="Allocate bank transaction" onOpenChange={(open) => { if (!open) setMatch(null) }}
           footer={<Button disabled={!eligible.some((item) => item.target === target) || busy !== null}
@@ -144,7 +189,7 @@ export function PayrollReconciliationWorkspace({ periodId, canRemit, onClose, on
           </div>
         </AppDrawer>
       ) : null}
-    </AppDrawer>
+    </>
   )
 }
 

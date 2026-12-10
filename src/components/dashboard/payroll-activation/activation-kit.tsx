@@ -25,6 +25,9 @@ export type PayrollActivationPermissions = {
   canReadEnrollments: boolean
   /** Period readiness (payroll:activate or payroll:periods-read). */
   canReadPeriods: boolean
+  canReadRuns: boolean
+  canConfirmPayments: boolean
+  canManageWorkflow: boolean
 }
 
 export function usePayrollActivationPermissions(): PayrollActivationPermissions {
@@ -36,6 +39,9 @@ export function usePayrollActivationPermissions(): PayrollActivationPermissions 
     canActivate,
     canReadEnrollments: canActivate || canPerformPermission(labels, "payroll:profiles-read"),
     canReadPeriods: canActivate || canPerformPermission(labels, "payroll:periods-read"),
+    canReadRuns: canPerformPermission(labels, "payroll:runs-read"),
+    canConfirmPayments: canPerformPermission(labels, "payroll:payments-confirm"),
+    canManageWorkflow: canPerformPermission(labels, "payroll:workflow-manage"),
   }
 }
 

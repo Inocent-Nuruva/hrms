@@ -27,7 +27,10 @@ export type PayrollRun = {
   version: number
   preparedBy: number
   status: "CALCULATED" | "APPROVED" | "LOCKED"
-  reportContext?: { source: "CALCULATION" | "CURRENT_RECORD_BACKFILL" } | null
+  reportContext?: {
+    source: "CALCULATION" | "CURRENT_RECORD_BACKFILL"
+    legacyIdentities?: Record<number, { name: string; number: string }>
+  } | null
   workflow?: {
     levels: Array<{
       levelOrder: number

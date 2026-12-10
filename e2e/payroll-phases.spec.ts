@@ -629,7 +629,11 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   })
 
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
-  await page.getByRole("row").filter({ hasText: period.name }).click()
+  await page.getByRole("row").filter({ hasText: period.name }).click({ timeout: 60_000 })
+  const dialog = page.getByRole("dialog", { name: period.name })
+  await dialog.getByRole("tab", { name: "Reconciliation" }).click()
+  await expect(dialog.getByRole("tabpanel", { name: "Reconciliation" })).toContainText("Reconciliation is available after payroll is locked.")
+  await dialog.getByRole("tab", { name: "Overview" }).click()
   await expect(page.getByText("Total employees", { exact: true }).locator("..")).toContainText("1")
   await expect(page.getByText("Total earnings", { exact: true }).locator("..")).toContainText("1,550,000")
   await expect(page.getByText("Total deductions", { exact: true }).locator("..")).toContainText("55,000")
@@ -641,7 +645,6 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   expect(report.suggestedFilename()).toBe("payroll-2027-01-01-period-4.xlsx")
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
   await page.getByRole("button", { name: "Override review" }).click()
-  const dialog = page.getByRole("dialog", { name: period.name })
   const confirm = dialog.getByRole("button", { name: "Confirm override" })
   await expect(confirm).toBeDisabled()
   await dialog.getByRole("textbox", { name: "Reason" }).fill("The assigned reviewer is unavailable.")
@@ -653,6 +656,66 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toBeVisible()
   await page.getByText("Override history", { exact: true }).click()
   await expect(page.getByText("The assigned reviewer is unavailable.", { exact: true })).toBeVisible()
+})
+
+test("payroll run readers see salary reconciliation for the selected locked or closed period", async ({ page }) => {
+  await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read"], () => detail("ACTIVE"))
+  const january: PeriodReadiness = {
+    id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "CLOSED", version: 5,
+    startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25",
+    openedAt: stamp, ready: true, blockingIssues: [], setup: { complete: true, incompleteSteps: [] },
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0, onHold: 0, awaitingActivation: 0, activeEmployeesNotEnrolled: 0 },
+    employees: [], notEnrolled: [],
+  }
+  const february: PeriodReadiness = {
+    ...january, id: 5, sequence: 2, name: "February 2027", status: "LOCKED", version: 4,
+    startDate: "2027-02-01", endDate: "2027-02-28", cutoffDate: "2027-02-21", paymentDate: "2027-02-25",
+  }
+  const salary: PayrollRun["results"][number] = {
+    employeeId: employee.id, currency: "TZS", basicSalary: "100.00", grossSalary: "100.00", netSalary: "100.00",
+    totalDeductions: "0.00", lines: [], journal: [], recoveries: [],
+  }
+  const januaryRun: PayrollRun = {
+    id: 16, status: "LOCKED", version: 4, preparedBy: 19,
+    reportContext: { source: "CURRENT_RECORD_BACKFILL", legacyIdentities: { [employee.id]: { name: employee.fullName, number: employee.employeeNumber } } },
+    results: [{ ...salary, paymentStatus: "PAID", paymentDate: january.paymentDate, paymentReference: "JAN-125",
+      settlementStatus: "PENDING", confirmedAmount: "0.00", outstandingAmount: "100.00" }],
+  }
+  const februaryRun: PayrollRun = {
+    id: 17, status: "LOCKED", version: 4, preparedBy: 19,
+    results: [{ ...salary, report: { identity: { name: employee.fullName, number: employee.employeeNumber } },
+      settlementStatus: "PARTIAL", confirmedAmount: "60.00", outstandingAmount: "40.00" }],
+  }
+  await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [january, february] }))
+  for (const [period, batch] of [[january, januaryRun], [february, februaryRun]] as const) {
+    await page.route(`**/api/payroll/activation/periods/${period.id}/readiness`, (route) => route.fulfill({ json: period }))
+    await page.route(`**/api/payroll/runs/periods/${period.id}`, (route) => route.fulfill({ json: batch }))
+  }
+  const ledgerRequests: string[] = []
+  await page.route("**/api/payroll/runs/periods/*/reconciliation", (route) => {
+    ledgerRequests.push(route.request().url())
+    return route.fulfill({ status: 403, json: { message: "Permission required" } })
+  })
+
+  await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row", { name: /January 2027/ }).click({ timeout: 60_000 })
+  const januaryDrawer = page.getByRole("dialog", { name: january.name })
+  await januaryDrawer.getByRole("tab", { name: "Reconciliation" }).click()
+  const januarySalary = januaryDrawer.getByRole("table", { name: "Salary payments" }).getByRole("row", { name: new RegExp(employee.fullName) })
+  await expect(januarySalary).toContainText("Reported paid")
+  await expect(januarySalary).toContainText("JAN-125")
+  await expect(januaryDrawer.getByRole("button", { name: "Bank statements" })).toHaveCount(0)
+  await expect(januarySalary.getByRole("button")).toHaveCount(0)
+  await januaryDrawer.locator('[data-slot="app-drawer-footer"]').getByRole("button", { name: "Close", exact: true }).click()
+
+  await page.getByRole("row", { name: /February 2027/ }).click()
+  const februaryDrawer = page.getByRole("dialog", { name: february.name })
+  await februaryDrawer.getByRole("tab", { name: "Reconciliation" }).click()
+  const februarySalary = februaryDrawer.getByRole("table", { name: "Salary payments" }).getByRole("row", { name: new RegExp(employee.fullName) })
+  await expect(februarySalary).toContainText("Partially paid")
+  await expect(februarySalary).toContainText("TZS 40.00")
+  await expect(februarySalary).not.toContainText("JAN-125")
+  expect(ledgerRequests).toEqual([])
 })
 
 test("Finance allocates an imported bank transaction from the locked period drawer", async ({ page }) => {
@@ -698,9 +761,10 @@ test("Finance allocates an imported bank transaction from the locked period draw
   })
 
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
-  await page.getByRole("row").filter({ hasText: period.name }).click()
-  await page.getByRole("button", { name: /Reconcile payments/ }).click()
-  const reconciliation = page.getByRole("dialog", { name: "Payroll reconciliation" })
+  await page.getByRole("row").filter({ hasText: period.name }).click({ timeout: 60_000 })
+  const drawer = page.getByRole("dialog", { name: period.name })
+  await drawer.getByRole("tab", { name: "Reconciliation" }).click()
+  const reconciliation = drawer.getByRole("tabpanel", { name: "Reconciliation" })
   await expect(reconciliation.getByRole("row").filter({ hasText: employee.fullName })).toContainText("Pending")
   await reconciliation.getByRole("button", { name: "Bank statements" }).click()
   await reconciliation.getByRole("textbox", { name: "Bank account identifier" }).fill("Operating account")
