@@ -8429,12 +8429,16 @@ export async function deleteTimetableResourceById(
 export async function listAccessControlResources(
   token: string,
   resource: AccessControlResourceKey,
-  params: UsersQueryParams & { device_id?: number } = {},
+  params: UsersQueryParams & { device_id?: number; door_id?: number; employee_id?: number } = {},
 ) {
-  if (params.device_id !== undefined) {
+  if (params.device_id !== undefined || params.door_id !== undefined || params.employee_id !== undefined) {
     const query = buildUsersQuery(params);
+    const filters = new URLSearchParams(query);
+    for (const key of ["device_id", "door_id", "employee_id"] as const) {
+      if (params[key] !== undefined) filters.set(key, String(params[key]));
+    }
     const payload = await adminRequest<unknown>(
-      `${accessControlResourcePath(resource)}${query}${query ? "&" : "?"}device_id=${params.device_id}`,
+      `${accessControlResourcePath(resource)}?${filters}`,
       { token },
     );
     return { rows: normalizeList(payload), ...extractUsersPagination(payload, params.page ?? 1, params.limit ?? 20) };
@@ -8589,8 +8593,8 @@ export async function retryDeviceReconciliationOperation(token: string, deviceId
     { method: "POST", token },
   );
 }
-export async function listGroupReconciliationOperations(token: string, groupId: string | number) {
-  return adminRequest<{ group_id: number; data: AccessReconciliationOperation[]; warning: string }>(`/api/access-control/groups/${groupId}/reconciliation-operations`, { token });
+export async function listGroupReconciliationOperations(token: string, groupId: string | number, employeeId?: number) {
+  return adminRequest<{ group_id: number; data: AccessReconciliationOperation[]; warning: string }>(`/api/access-control/groups/${groupId}/reconciliation-operations${buildRecordQuery({ employee_id: employeeId })}`, { token });
 }
 
 export type AccessReconciliationInspection = {
@@ -8721,6 +8725,7 @@ export async function assignAccessGroupEmployees(
   token: string,
   groupId: string | number,
   employeeIds: Array<string | number>,
+  activeOnly?: boolean,
 ) {
   return adminRequest<unknown>(
     `/api/access-control/groups/${groupId}/employees`,
@@ -8731,6 +8736,7 @@ export async function assignAccessGroupEmployees(
         employee_ids: employeeIds
           .map((employeeId) => Number(employeeId))
           .filter((employeeId) => Number.isFinite(employeeId)),
+        ...(activeOnly && { active_only: true }),
       },
     },
   );

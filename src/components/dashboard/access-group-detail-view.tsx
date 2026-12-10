@@ -53,6 +53,7 @@ import {
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
+import { ManageEmployeeAccessButton } from "./manage-employee-access"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
@@ -1275,9 +1276,10 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                 <h3 className="text-base font-semibold text-slate-900">Assigned Employees</h3>
                 <p className="text-sm text-slate-500">Employees currently linked to this access group.</p>
               </div>
+              <ManageEmployeeAccessButton entry={{ group: { id: Number(groupId), label: groupName } }} onChanged={() => void fetchGroupData()} />
               <button
                 type="button"
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm !text-white disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50"
                 onClick={() => setAssignEmployeeOpen(true)}
               >
                 <PlusIcon className="h-4 w-4" />
@@ -1324,6 +1326,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                     const rowId =
                       readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) ??
                       `employee-${index}`
+                    const personId = readNumberFromRecord(employee, ["resolved_employee_id", "employee_id", "employeeId"])
+                    const personName = readStringFromRecord(employee, ["resolved_employee_name", "employee_name", "fullName"]) ?? `Employee ${personId}`
                     return (
                       <StandardTableRow
                         key={String(rowId)}
@@ -1347,7 +1351,12 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                           </StandardTableCell>
                         ))}
                         <StandardTableCell className="px-4 py-4">
-                          <div className="flex justify-end">
+                          <div className="flex justify-end gap-2">
+                            {personId && <ManageEmployeeAccessButton entry={{
+                              group: { id: Number(groupId), label: groupName },
+                              employee: { id: personId, label: personName, number: readStringFromRecord(employee, ["resolved_employee_no", "employee_no"]) ?? undefined },
+                              tab: "current",
+                            }} label={"Manage access for " + personName} iconOnly onChanged={() => void fetchGroupData()} />}
                             <button
                               type="button"
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"

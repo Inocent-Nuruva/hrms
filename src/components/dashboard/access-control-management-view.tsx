@@ -1,5 +1,7 @@
 "use client"
 
+import { ManageEmployeeAccessButton } from "./manage-employee-access"
+
 import { Input } from "@/components/ui/input"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
@@ -1636,6 +1638,11 @@ export function AccessControlManagementView({
                           <Eye16Regular className="size-4 text-blue-600 dark:text-blue-400" />
                         </Link>
                       ) : null}
+                      {activeSection === "doors" && Number(row.id) > 0 && <ManageEmployeeAccessButton
+                        entry={{
+                          door: { id: Number(row.id), label: readStringFromRecord(row, ["door_name", "name"]) ?? `Door ${row.id}` },
+                          device: Number(row.device_id) > 0 ? { id: Number(row.device_id), label: readStringFromRecord(row, ["device_name"]) ?? `Reader ${row.device_id}` } : undefined,
+                        }} label="Manage door access" iconOnly />}
                       {activeSection === "doors" && canUpdate ? (
                         <button
                           type="button"

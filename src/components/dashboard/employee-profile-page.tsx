@@ -141,6 +141,8 @@ import {
 } from "@/components/dashboard/employee-profile/profile-record-views"
 import { EmployeeIdentitySheet } from "@/components/dashboard/employee-profile/employee-identity-sheet"
 import { EmployeeProfileHero } from "@/components/dashboard/employee-profile/employee-profile-hero"
+import { ManageEmployeeAccessButton } from "@/components/dashboard/manage-employee-access"
+import { accessEmployee } from "@/lib/employee-access-management"
 import { EmployeePayrollPanel } from "@/components/dashboard/payroll-enrollment/employee-payroll-panel"
 import { FormField } from "@/components/ui/form-field"
 
@@ -2893,10 +2895,12 @@ export function EmployeeProfilePage({
     )
   }
 
+  const accessPerson = accessEmployee(employee)
   return (
     <PageShell>
       <EmployeeProfileHero
         employee={employee}
+        actions={accessPerson && <ManageEmployeeAccessButton entry={{ employee: accessPerson, tab: "current" }} />}
         onUpdateProfile={canUpdateProfile ? () => setIdentityDialogOpen(true) : undefined}
         onUpdateStatus={canChangeStatus ? () => setStatusDialogOpen(true) : undefined}
         searchSlot={

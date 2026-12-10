@@ -15,6 +15,7 @@ import { DeviceConfigurationDrawer } from "./attendance-management-view";
 import { AccessControlActivityView } from "./access-control-activity-view";
 import { EmployeeDeviceCards } from "./device-credentials";
 import { DeviceAccessSettings } from "./device-access-settings";
+import { ManageEmployeeAccessButton } from "./manage-employee-access";
 import { DeviceActivity, DeviceAttendanceRecords, DeviceReconciliationOperations } from "./device-activity";
 import {
   ArrowLeftIcon,
@@ -3274,20 +3275,21 @@ export function AttendanceDeviceDetailView({
                 {linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
                 {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
               </p>
+              <ManageEmployeeAccessButton entry={{ device: { id: Number(deviceId), label: deviceName } }} onChanged={() => void fetchDeviceData()} />
               <button
                 type="button"
-                className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium !text-white hover:brightness-95 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-sm disabled:opacity-50"
                 onClick={() => setAssignEmployeeOpen(true)}
                 disabled={!canAssignEmployees}
               >
                 <PlusIcon className="h-4 w-4" />
-                Assign
+                Advanced enrollment
               </button>
             </div>
 
             {assignedEmployees.length > linkedEmployeeCount && (
               <p className="text-xs text-slate-500">
-                Use Assign to link a device user to an HR employee. HR employee actions become available after linking.
+                Link imported reader users to HRMS to manage their access.
               </p>
             )}
 
@@ -3389,6 +3391,12 @@ export function AttendanceDeviceDetailView({
                           </StandardTableCell>
                           <StandardTableCell>
                             <div className="ms-auto flex w-max items-center gap-1">
+                              <ManageEmployeeAccessButton entry={{
+                                device: { id: Number(deviceId), label: deviceName },
+                                employee: linkedEmployeeId ? { id: linkedEmployeeId, label: name, number: hrmsEmployeeNo === "—" ? undefined : hrmsEmployeeNo } : undefined,
+                                readerNumber: !linked && deviceEmployeeNo !== "—" ? deviceEmployeeNo : undefined,
+                                tab: linked ? "current" : "add",
+                              }} label={linked ? "Manage access for " + name : "Link reader user " + name} iconOnly onChanged={() => void fetchDeviceData()} />
                               {canViewDeviceFingerprints && (
                                 <Button
                                   appearance="subtle"

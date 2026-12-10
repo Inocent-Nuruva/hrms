@@ -1,5 +1,7 @@
 "use client"
 
+import { ManageEmployeeAccessButton } from "./manage-employee-access"
+
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { AppDrawer } from "@/components/ui/app-drawer"
@@ -273,9 +275,10 @@ function DeviceDoors({ deviceId, allows, live }: { deviceId: string; allows: All
           {
             label: "Actions",
             render: (row) => (
-              <Button size="sm" variant="ghost" onClick={() => setSelected(row)}>
-                Manage door
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <ManageEmployeeAccessButton entry={{ door: { id: Number(row.id), label: nameOf(row) }, device: { id: Number(deviceId), label: deviceRecordText(row, "device_name") || `Reader ${deviceId}` } }} label="Manage door access" />
+                <Button size="sm" variant="ghost" onClick={() => setSelected(row)}>Manage door</Button>
+              </div>
             ),
           },
         ]}

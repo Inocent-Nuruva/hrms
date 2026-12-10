@@ -301,7 +301,7 @@ test("device employee picker displays and searches active employees by name and 
 
   await page.goto("/dashboard/access-control/devices/1")
   await page.getByRole("tab", { name: "Employees & credentials" }).click()
-  await page.getByRole("button", { name: "Assign", exact: true }).click()
+  await page.getByRole("button", { name: "Advanced enrollment", exact: true }).click()
 
   const drawer = page.getByRole("dialog", { name: "Assign Employee To Device" })
   await drawer.getByRole("button", { name: /^Select employee/ }).click()
@@ -377,7 +377,7 @@ for (const { label, employeeNo, conflict } of deviceRegistrationCases) {
 
     await page.goto("/dashboard/access-control/devices/1")
     await page.getByRole("tab", { name: "Employees & credentials" }).click()
-    await page.getByRole("button", { name: "Assign", exact: true }).click()
+    await page.getByRole("button", { name: "Advanced enrollment", exact: true }).click()
     const drawer = page.getByRole("dialog", { name: "Assign Employee To Device" })
     await drawer.getByRole("button", { name: /^Select employee/ }).click()
     await drawer.getByRole("button", { name: /Amina Joseph Mwakalinga/ }).click()
@@ -417,6 +417,101 @@ for (const { label, employeeNo, conflict } of deviceRegistrationCases) {
     } }])
   })
 }
+
+test("manage access adds membership, retries the reader, enrolls a fingerprint, and previews remaining doors", async ({ page }) => {
+  await installDeviceFixture(page, [...permissions, "employee_device_assignments:create", "employee_device_assignments:read", "data_scope:company"])
+  const group = { id: 5, name: "Reception staff", status: "ACTIVE", organization_id: 7 }
+  const reader = { device_id: 1, device_name: "Main Gate", employee_no: "00000072", user_verify_mode: "fp", reader_verification: { status: "VERIFIED" } }
+  let membership = false
+  let enrolled = false
+  let fingerprintCaptured = false
+  let membershipWrites = 0
+  let readerWrites = 0
+  await page.route(/\/api\/employees(?:\?.*)?$/, (route) => route.fulfill({ json: { data: [
+    { id: 32, fullName: "Amina Joseph Mwakalinga", employeeNo: "HR/072", employmentStatus: "active" },
+  ] } }))
+  await page.route(/\/api\/access-control\/groups(?:\?.*)?$/, (route) => {
+    const params = new URL(route.request().url()).searchParams
+    return route.fulfill({ json: { data: params.has("employee_id") && !membership ? [] : [group] } })
+  })
+  await page.route("**/api/access-control/groups/5", (route) => route.fulfill({ json: { data: group } }))
+  await page.route("**/api/access-control/groups/5/doors", (route) => route.fulfill({ json: { data: [
+    { id: 8, door_id: 3, device_id: 1, door_no: 1, door_name: "Reception door", schedule_template_name: "Office hours" },
+    { id: 9, door_id: 4, device_id: 1, door_no: 2, door_name: "Storage door", schedule_template_name: "Office hours" },
+  ] } }))
+  await page.route("**/api/access-control/groups/5/devices", (route) => route.fulfill({ json: { data: [{ device_id: 1, device_name: "Main Gate" }] } }))
+  await page.route("**/api/access-control/groups/5/employees", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ employee_ids: [32], active_only: true })
+    membershipWrites += 1
+    membership = true
+    return route.fulfill({ json: { data: { created: 1 } } })
+  })
+  await page.route("**/api/access-control/groups/5/employees/32", (route) => {
+    membership = false
+    return route.fulfill({ json: { message: "Membership removed" } })
+  })
+  await page.route("**/api/access-control/attendance-devices/employee-device-assignment-matches?*", (route) => route.fulfill({ json: { data: [
+    { id: 52, employee_name: "Amina Mwakalinga", employee_no: "00000072", user_verify_mode: "fp" },
+  ] } }))
+  await page.route("**/api/access-control/employees/32/devices", (route) => route.fulfill({ json: { data: enrolled ? [reader] : [] } }))
+  await page.route("**/api/access-control/employees/32/devices/1/users/register", (route) => {
+    readerWrites += 1
+    expect(route.request().postDataJSON()).toMatchObject({ access_group_id: 5, employee_no: "00000072", link_existing: true, include_existing_groups: true, user_verify_mode: "fp" })
+    if (readerWrites === 1) return route.fulfill({ status: 503, json: { message: "Reader temporarily unavailable" } })
+    enrolled = true
+    return route.fulfill({ json: { result: { assignment: reader, device_employee_no: "00000072" } } })
+  })
+  await page.route("**/api/access-control/employees/32/devices/1/users/fingerprints", (route) => route.fulfill({
+    json: { data: fingerprintCaptured ? [{ id: 4, finger_no: 2, status: "ACTIVE", sync_status: "SYNCED" }] : [] },
+  }))
+  await page.route("**/api/access-control/employees/32/devices/1/users/fingerprints/capture", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ finger_no: 2, sync_to_device: true })
+    fingerprintCaptured = true
+    return route.fulfill({ json: { data: { id: 4 } } })
+  })
+  await page.route(/\/api\/access-control\/employees\/32\/devices\/1\/effective-access(?:\?.*)?$/, (route) => {
+    const exclude = new URL(route.request().url()).searchParams.has("exclude_group_id")
+    const sharedGroup = { id: 6, name: "Staff access" }
+    return route.fulfill({ json: { device_name: "Main Gate", issues: [], desired_rights: [
+      { door_no: 1, door_name: "Reception door", groups: exclude ? [sharedGroup] : [{ id: 5, name: "Reception staff" }, sharedGroup] },
+      ...(exclude ? [] : [{ door_no: 2, door_name: "Storage door", groups: [{ id: 5, name: "Reception staff" }] }]),
+    ] } })
+  })
+
+  await page.goto("/dashboard/access-control/devices/1")
+  await page.getByRole("tab", { name: "Employees & credentials" }).click()
+  await page.getByRole("button", { name: "Manage access", exact: true }).click()
+  const drawer = page.getByRole("dialog", { name: "Manage access", exact: true })
+  await drawer.getByRole("combobox", { name: "Employee", exact: true }).click()
+  await page.getByRole("option", { name: /Amina Joseph Mwakalinga/ }).click()
+  await drawer.getByRole("combobox", { name: "Access group", exact: true }).click()
+  await page.getByRole("option", { name: "Reception staff", exact: true }).click()
+  await expect(drawer.getByText("Storage door", { exact: true })).toBeVisible()
+  await drawer.getByRole("combobox", { name: "Device user", exact: true }).click()
+  await page.getByRole("option", { name: "Amina Mwakalinga (00000072)", exact: true }).click()
+  await drawer.getByRole("button", { name: "Add to group and link reader user", exact: true }).click()
+  await expect(drawer.getByText(/temporarily unavailable/i)).toBeVisible()
+  await drawer.getByRole("button", { name: "Retry this reader", exact: true }).click()
+  await expect(drawer.getByText(/Verified on reader/)).toBeVisible()
+  expect(membershipWrites).toBe(1)
+  expect(readerWrites).toBe(2)
+
+  await drawer.getByRole("combobox", { name: "Credential type" }).click()
+  await page.getByRole("option", { name: "Fingerprint", exact: true }).click()
+  await drawer.getByRole("combobox", { name: "Finger position" }).click()
+  await page.getByRole("option", { name: "Left index", exact: true }).click()
+  await drawer.getByRole("button", { name: "Capture fingerprint" }).click()
+  await expect(drawer.getByText("Credential updated.")).toBeVisible()
+  await expect(drawer.getByText("Left index · active")).toBeVisible()
+
+  await drawer.getByRole("button", { name: "Current access", exact: true }).click()
+  await drawer.getByRole("button", { name: "Review removal", exact: true }).click()
+  await expect(drawer.getByText(/Still granted · Reception door through Staff access/)).toBeVisible()
+  await expect(drawer.getByText(/Removed from the HRMS plan · Storage door/)).toBeVisible()
+  await drawer.getByRole("button", { name: "Confirm group removal", exact: true }).click()
+  await expect(drawer.getByText(/Group membership removed in HRMS/)).toBeVisible()
+  expect(enrolled).toBe(true)
+})
 
 test("device employee actions stay in their column on desktop and mobile", async ({ page }) => {
   await installDeviceFixture(page, [...permissions, "employee_device_assignments:read", "employee_device_assignments:delete"])
