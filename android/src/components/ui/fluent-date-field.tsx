@@ -33,9 +33,9 @@ export function FluentDateTrigger({ label, value, placeholder = 'Select a date..
       onPress={onPress}
       style={[styles.trigger, {
         backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
-        borderColor: isDark ? COLORS.outlineDark : '#D1D1D1',
+        borderColor: active ? accent : isDark ? COLORS.outlineDark : '#D1D1D1',
         borderBottomColor: active ? accent : isDark ? COLORS.outlineDark : '#616161',
-        borderBottomWidth: active ? 3 : 1,
+        borderBottomWidth: active ? 2 : 1,
       }]}
     >
       <FluentText style={[styles.value, { color: value ? foreground : muted }]} numberOfLines={1}>{display}</FluentText>

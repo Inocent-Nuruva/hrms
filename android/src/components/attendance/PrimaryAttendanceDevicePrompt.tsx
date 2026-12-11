@@ -3,6 +3,7 @@ import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { useAuth } from '../../hooks/useAuth';
 import { api, getAttendanceDeviceDescriptor } from '../../lib/api';
 import * as SecureStore from '../../lib/secure-store';
+import { primaryAttendanceChoiceKey } from '../../lib/attendance-storage-keys';
 import { useToast } from '../../hooks/useToast';
 import { FluentButton } from '../ui/fluent-button';
 import { Text } from '../ui/text';
@@ -13,7 +14,7 @@ export function PrimaryAttendanceDevicePrompt() {
   const [visible, setVisible] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const account = auth.user?.email?.trim().toLowerCase();
-  const key = account ? `hrms.attendance.primary-choice.${account}` : null;
+  const key = primaryAttendanceChoiceKey(account);
 
   React.useEffect(() => {
     if (Platform.OS === 'web' || !auth.isAuthenticated || !account || !key || !auth.employee) {

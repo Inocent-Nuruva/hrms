@@ -9,6 +9,7 @@ export type ScorecardEntry = {
   target?: Record<string, unknown> | null;
   actual?: unknown;
   achievement?: string | null;
+  rawAchievement?: string | null;
   weightedScore?: string | null;
   status?: string;
   managerFeedback?: string | null;
@@ -35,6 +36,7 @@ export type Scorecard = {
   rating?: string | null;
   completenessPercent?: string | null;
   performanceStatus: string;
+  missingAssignmentIds?: number[];
 };
 
 export const scoreNumber = (value: unknown): number | null => {

@@ -49,6 +49,27 @@ function pinControl(label: string) {
 }
 
 describe("sidebar navigation pin controls", () => {
+  it("closes the previous accordion when another group opens", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<NavMain items={[
+        { title: "Employees", items: [
+          { title: "Onboarding", url: "/dashboard/employees/onboarding" },
+          { title: "Directory", url: "/dashboard/employees/all" },
+        ] },
+        { title: "KPI Management", items: [
+          { title: "Library", url: "/dashboard/kpi" },
+          { title: "Scorecards", url: "/dashboard/kpi/scorecards" },
+        ] },
+      ]} />)
+    })
+    expect(JSON.parse(localStorage.getItem("hrms.sidebar.fluent-open-groups.v1")!)).toEqual(["category:Employees"])
+    const kpiGroup = Array.from(container.querySelectorAll<HTMLButtonElement>(".fui-NavCategoryItem"))
+      .find((button) => button.textContent?.includes("KPI Management"))!
+    await act(async () => kpiGroup.click())
+    expect(JSON.parse(localStorage.getItem("hrms.sidebar.fluent-open-groups.v1")!)).toEqual(["category:KPI Management"])
+  })
+
   it("retains the module name when only one permitted destination remains", async () => {
     await act(async () => {
       root = createRoot(container)

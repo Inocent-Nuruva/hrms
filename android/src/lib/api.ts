@@ -609,7 +609,7 @@ export const api = {
     });
   },
   async getMyPrimaryAttendanceDevice(deviceIdentifier: string) {
-    return request<{ status: 'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY'; can_check_in: boolean }>(`/api/attendance/mobile-punches/devices/my?deviceIdentifier=${encodeURIComponent(deviceIdentifier)}`);
+    return request<{ status: 'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY'; can_check_in: boolean; can_enroll?: boolean; device_unavailable_reason?: 'ASSIGNED_TO_OTHER_EMPLOYEE' | null }>(`/api/attendance/mobile-punches/devices/my?deviceIdentifier=${encodeURIComponent(deviceIdentifier)}`);
   },
   async setPrimaryAttendanceDevice(data: { deviceIdentifier: string; deviceInfo: Record<string, unknown> }) {
     return request<Record<string, unknown>>('/api/attendance/mobile-punches/devices/primary', { method: 'POST', body: data });
@@ -635,6 +635,18 @@ export const api = {
 
   async getMyAttendanceSchedule(params: Record<string, unknown> = {}) {
     return request<unknown>(`/api/me/attendance/schedule${buildQuery(params)}`);
+  },
+
+  async listMyScheduleChangeRequests() {
+    return request<unknown>('/api/attendance/my-schedule-change-requests');
+  },
+
+  async listRequestableShifts() {
+    return request<unknown>('/api/attendance/my-schedule-change-requests/shifts');
+  },
+
+  async createMyScheduleChangeRequest(data: Record<string, unknown>) {
+    return request<unknown>('/api/attendance/my-schedule-change-requests', { method: 'POST', body: data });
   },
 
   async listMyAttendanceHistory(params: Record<string, unknown> = {}) {
@@ -948,6 +960,9 @@ export const api = {
   async listMyKpiLinkedDailyActivities(assignmentId: number) {
     return normalizeList(await request<unknown>(`/api/me/activities/kpi-assignments/${assignmentId}/entries`));
   },
+  async getMyKpiActivityResultPreview(assignmentId: number) {
+    return request<{ mode: 'manual' | 'sum' | 'ratio'; available: boolean; value: number | null; unit?: string | null; numerator?: number; denominator?: number; reason?: string | null; sources: Array<{ id: number; title: string; activityDate: string; measurement: Record<string, number> }>; excluded: Array<{ id: number; title: string; reason: string }> }>(`/api/hr/kpi/me/assignments/${assignmentId}/activity-result-preview`);
+  },
 
   async uploadMyKpiActivityEvidence(achievementId: number, activityId: number, rowVersion: number, file: { fileName: string; fileSize: number; mimeType: string; fileString: string }) {
     return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${achievementId}/activities/${activityId}/evidence`, {
@@ -1036,6 +1051,11 @@ export const api = {
     return normalizeList(await request<unknown>('/api/me/activities?page=1&limit=50'));
   },
 
+  async listMyActivityReportsPage(page: number) {
+    const payload = await request<{ data?: Record<string, unknown>[]; meta?: { page?: number; total?: number; total_pages?: number } }>(`/api/me/activities?page=${Math.max(1, page)}&limit=50`);
+    return { rows: await normalizeList(payload), totalPages: Math.max(1, Number(payload.meta?.total_pages ?? 1)), total: Number(payload.meta?.total ?? 0) };
+  },
+
   async listMyActivityTasks() {
     return normalizeList(await request<unknown>('/api/me/activities/tasks?page=1&limit=100'));
   },
@@ -1046,6 +1066,10 @@ export const api = {
 
   async getMyActivityToday() {
     return request<Record<string, unknown>>('/api/me/activities/today');
+  },
+
+  async listMyActivityKpiAssignments(activityDate: string) {
+    return normalizeList(await request<unknown>(`/api/me/activities/kpi-assignments?activity_date=${encodeURIComponent(activityDate)}`));
   },
 
   async createMyActivityTask(data: Record<string, unknown>) {
@@ -1080,6 +1104,38 @@ export const api = {
 
   async addMyActivityEntry(reportId: number | string, data: Record<string, unknown>) {
     return request<Record<string, unknown>>(`/api/me/activities/reports/${reportId}/entries`, { method: 'POST', body: data });
+  },
+
+  async addMyActivityEvidence(entryId: number | string, documentId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence`, { method: 'POST', body: { document_id: Number(documentId) } });
+  },
+
+  async replaceMyActivityEvidence(entryId: number | string, evidenceId: number | string, documentId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence/${evidenceId}`, { method: 'PATCH', body: { document_id: Number(documentId) } });
+  },
+
+  async removeMyActivityEvidence(entryId: number | string, evidenceId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence/${evidenceId}`, { method: 'DELETE' });
+  },
+
+  async downloadMyActivityEvidenceDocument(documentId: number | string) {
+    const url = `${API_BASE_URL}/api/me/documents/${encodeURIComponent(String(documentId))}/download`;
+    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetchFile(await getBearerToken());
+    if (response.status === 401) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) response = await fetchFile(refreshedToken);
+    }
+    if (!response.ok) throw new Error(`Evidence could not be opened (${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    const disposition = response.headers.get('content-disposition') ?? '';
+    return { base64: globalThis.btoa(binary), fileName: disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `evidence-${documentId}`, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
+  },
+
+  async uploadMyActivityEvidenceDocument(data: { title: string; file: { fileName: string; fileSize: number; mimeType: string; fileString: string } }) {
+    return request<Record<string, unknown>>('/api/me/documents', { method: 'POST', body: data });
   },
 
   async updateMyActivityEntry(reportId: number | string, entryId: number | string, data: Record<string, unknown>) {

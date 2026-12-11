@@ -377,7 +377,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
                   onPress={action.onPress}
                   style={styles.shortcut}
                 >
-                  <View style={[styles.shortcutIcon, { backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surfaceVariant }]}>
+                  <View style={styles.shortcutIcon}>
                     <FluentSystemIcon name={action.icon} size={22} color={profileCardAccent} />
                   </View>
                   <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.shortcutLabel, { color: textColor }]}>
@@ -1009,7 +1009,7 @@ const styles = StyleSheet.create({
   },
   shortcutDivider: { width: StyleSheet.hairlineWidth, marginVertical: 10 },
   shortcut: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 13, paddingHorizontal: 4, gap: 8 },
-  shortcutIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  shortcutIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   shortcutLabel: { fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'center' },
   attendanceCard: {
     marginHorizontal: 16,

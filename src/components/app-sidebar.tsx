@@ -36,8 +36,6 @@ import {
   DataTrending24Color,
   DocumentFolder24Regular,
   DocumentFolder24Color,
-  LocationRipple24Regular,
-  LocationRipple24Color,
   PeopleCommunity24Regular,
   PeopleCommunity24Color,
   PeopleTeam24Regular,
@@ -968,7 +966,8 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="offcanvas" className="app-sidebar" {...props}>
-      <SidebarContent className="gap-2 px-0 pb-2 pt-10">
+      <SidebarContent className="gap-2 px-0 pb-2 pt-14">
+        {isMobile && <button type="button" className="absolute left-3 top-2 z-10 flex size-10 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" className="size-5"><path d="M3 8h26M3 16h26M3 24h26" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>}
         {permissionsResolved && <div className="mx-3 mb-1 lg:hidden"><HeaderGlobalSearch items={searchItems} placement="sidebar" shortcutBreakpoint="small" /></div>}
         {permissionsResolved ? (
           <NavMain

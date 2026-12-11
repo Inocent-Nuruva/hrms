@@ -5,10 +5,15 @@ import * as SecureStore from '../lib/secure-store'; // use wrapper (fixes ExpoSe
 import {
   authenticateWithBiometrics as promptBiometricAuth,
   getBiometricStatus,
+  hasBiometricSession,
+  loadBiometricSession,
+  saveBiometricSession,
+  clearBiometricSession,
   setBiometricEnabled as storeBiometricEnabled,
 } from '../lib/biometrics';
 import { normalizeSingle } from '../lib/api';
 import { unregisterRemotePushDeviceAsync } from '../lib/notification-settings';
+import { useQueryClient } from '@tanstack/react-query';
 
 type AnyRecord = Record<string, unknown>;
 type AuthEmployee = AnyRecord & {
@@ -33,9 +38,12 @@ interface AuthState {
   biometricLocked: boolean;
   biometricSupported: boolean;
   biometricTypeLabel: string;
+  biometricAccountEmail: string | null;
+  pendingLoginEmail: string | null;
 }
 
 function useProvideAuth() {
+  const queryClient = useQueryClient();
   const [state, setState] = useState<AuthState>({
     isLoading: true,
     isSubmitting: false,
@@ -51,6 +59,8 @@ function useProvideAuth() {
     biometricLocked: false,
     biometricSupported: false,
     biometricTypeLabel: 'Fingerprint',
+    biometricAccountEmail: null,
+    pendingLoginEmail: null,
   });
 
   const resetOtp = useCallback(() => {
@@ -58,6 +68,7 @@ function useProvideAuth() {
       ...s,
       requiresOtp: false,
       tempToken: null,
+      pendingLoginEmail: null,
       error: null,
       isLoading: false,
       isSubmitting: false,
@@ -70,51 +81,52 @@ function useProvideAuth() {
 
   const loadSession = useCallback(async ({ skipBiometricLock = false, quiet = false }: { skipBiometricLock?: boolean; quiet?: boolean } = {}) => {
     if (!quiet) setState((s) => ({ ...s, isLoading: true }));
-    const [tokens, biometricStatus] = await Promise.all([
+    const [tokens, cachedUserJson] = await Promise.all([
       loadTokensFromStorage(),
-      getBiometricStatus(),
+      SecureStore.getItemAsync('hrms.user').catch(() => null),
     ]);
+    let cachedUser: AuthUser | null = null;
+    try { cachedUser = cachedUserJson ? extractUser(JSON.parse(cachedUserJson)) : null; } catch { /* Refresh from the server. */ }
+    const biometricStatus = await getBiometricStatus(cachedUser?.email);
+    const boundStatus = await getBiometricStatus();
+    const savedBiometricSession = boundStatus.enabled && boundStatus.boundAccountEmail
+      ? await hasBiometricSession(boundStatus.boundAccountEmail)
+      : false;
     if (!tokens) {
       setState((s) => ({
         ...s,
         isLoading: false,
         isSubmitting: quiet ? s.isSubmitting : false,
         isAuthenticated: false,
-        hasStoredSession: biometricStatus.enabled,
+        hasStoredSession: savedBiometricSession,
         user: null,
         employee: null,
-        biometricEnabled: biometricStatus.enabled,
+        biometricEnabled: boundStatus.enabled,
         biometricEnrolled: biometricStatus.enrolled,
         biometricLocked: false,
         biometricSupported: biometricStatus.supported,
         biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: boundStatus.boundAccountEmail,
       }));
       return;
     }
 
     try {
       if (!quiet) {
-        const cachedUser = await SecureStore.getItemAsync('hrms.user').catch(() => null);
         if (cachedUser) {
-          try {
-            const user = extractUser(JSON.parse(cachedUser));
-            if (user) {
-              setState((current) => ({
-                ...current,
-                isLoading: false,
-                isAuthenticated: !biometricStatus.enabled || skipBiometricLock,
-                hasStoredSession: true,
-                biometricLocked: biometricStatus.enabled && !skipBiometricLock,
-                user,
-                biometricEnabled: biometricStatus.enabled,
-                biometricEnrolled: biometricStatus.enrolled,
-                biometricSupported: biometricStatus.supported,
-                biometricTypeLabel: biometricStatus.label,
-              }));
-            }
-          } catch {
-            // Refresh from the server when the cached profile is unreadable.
-          }
+          setState((current) => ({
+            ...current,
+            isLoading: false,
+            isAuthenticated: !biometricStatus.enabled || skipBiometricLock,
+            hasStoredSession: true,
+            biometricLocked: biometricStatus.enabled && !skipBiometricLock,
+            user: cachedUser,
+            biometricEnabled: biometricStatus.enabled,
+            biometricEnrolled: biometricStatus.enrolled,
+            biometricSupported: biometricStatus.supported,
+            biometricTypeLabel: biometricStatus.label,
+            biometricAccountEmail: boundStatus.boundAccountEmail,
+          }));
         }
       }
       // Try to hydrate current user + employee
@@ -122,6 +134,8 @@ function useProvideAuth() {
         api.getCurrentUser().catch(() => null),
         api.getCurrentEmployee().catch(() => null),
       ]);
+      const liveTokens = await loadTokensFromStorage();
+      if (!liveTokens) throw new Error('Session expired');
 
       const user = extractUser(userPayload);
       const normalizedEmployee = await normalizeSingle(empPayload);
@@ -137,12 +151,16 @@ function useProvideAuth() {
         fullName: empName || 'Employee',
         email: employee?.email || '',
       };
+      const verifiedBiometricStatus = await getBiometricStatus(finalUser.email);
+      if (user && verifiedBiometricStatus.enabled) {
+        await saveBiometricSession(finalUser.email, liveTokens).catch(() => {});
+      }
 
       // Persist lightly
       if (user) void SecureStore.setItemAsync('hrms.user', JSON.stringify(user)).catch(() => {});
       if (employee) void SecureStore.setItemAsync('hrms.employee', JSON.stringify(employee)).catch(() => {});
 
-      const biometricLocked = biometricStatus.enabled && !skipBiometricLock;
+      const biometricLocked = verifiedBiometricStatus.enabled && !skipBiometricLock;
 
       setState((s) => ({
         isLoading: false,
@@ -154,11 +172,13 @@ function useProvideAuth() {
         error: null,
         requiresOtp: false,
         tempToken: null,
-        biometricEnabled: biometricStatus.enabled,
-        biometricEnrolled: biometricStatus.enrolled,
+        biometricEnabled: verifiedBiometricStatus.enabled,
+        biometricEnrolled: verifiedBiometricStatus.enrolled,
         biometricLocked,
-        biometricSupported: biometricStatus.supported,
-        biometricTypeLabel: biometricStatus.label,
+        biometricSupported: verifiedBiometricStatus.supported,
+        biometricTypeLabel: verifiedBiometricStatus.label,
+        biometricAccountEmail: boundStatus.boundAccountEmail,
+        pendingLoginEmail: null,
       }));
     } catch {
       // Invalid token probably
@@ -167,7 +187,7 @@ function useProvideAuth() {
         isLoading: false,
         isSubmitting: quiet ? s.isSubmitting : false,
         isAuthenticated: false,
-        hasStoredSession: biometricStatus.enabled,
+        hasStoredSession: savedBiometricSession,
         user: null,
         employee: null,
         error: null,
@@ -178,6 +198,8 @@ function useProvideAuth() {
         biometricLocked: false,
         biometricSupported: biometricStatus.supported,
         biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: boundStatus.boundAccountEmail,
+        pendingLoginEmail: null,
       }));
     }
   }, []);
@@ -208,6 +230,7 @@ function useProvideAuth() {
           ...s,
           requiresOtp: true,
           tempToken: tempToken as string,
+          pendingLoginEmail: email.trim().toLowerCase(),
           error: null,
         }));
         return { requiresOtp: true };
@@ -219,6 +242,7 @@ function useProvideAuth() {
           ...s,
           requiresOtp: true,
           tempToken: tempToken as string | null,
+          pendingLoginEmail: email.trim().toLowerCase(),
           error: null,
         }));
         return { requiresOtp: true };
@@ -226,6 +250,7 @@ function useProvideAuth() {
 
       const tokens = extractTokens(res);
       if (!tokens) throw new Error('Sign in did not return a session. Please try again.');
+      queryClient.clear();
       await saveTokens(tokens);
       const responseUser = extractUser(res);
       const immediateUser = responseUser || {
@@ -233,6 +258,9 @@ function useProvideAuth() {
         fullName: email.trim(),
         email: email.trim(),
       };
+      const biometricStatus = await getBiometricStatus(immediateUser.email);
+      const boundStatus = await getBiometricStatus();
+      await SecureStore.setItemAsync('hrms.user', JSON.stringify(immediateUser));
       setState((current) => ({
         ...current,
         isLoading: false,
@@ -240,12 +268,15 @@ function useProvideAuth() {
         hasStoredSession: true,
         user: immediateUser,
         employee: null,
+        biometricEnabled: biometricStatus.enabled,
+        biometricEnrolled: biometricStatus.enrolled,
+        biometricSupported: biometricStatus.supported,
+        biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: boundStatus.boundAccountEmail,
+        pendingLoginEmail: null,
         requiresOtp: false,
         tempToken: null,
       }));
-      if (responseUser) {
-        void SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser)).catch(() => {});
-      }
       void loadSession({ skipBiometricLock: true, quiet: true });
       return { requiresOtp: false };
     } catch (e: unknown) {
@@ -255,7 +286,7 @@ function useProvideAuth() {
     } finally {
       setState((s) => ({ ...s, isSubmitting: false }));
     }
-  }, [loadSession]);
+  }, [loadSession, queryClient]);
 
   const verifyOtp = useCallback(async (code: string) => {
     if (!state.tempToken) throw new Error('No OTP session. Please login again.');
@@ -266,8 +297,14 @@ function useProvideAuth() {
       const res: AnyRecord = await api.verifyOtp(state.tempToken, code.trim()) as AnyRecord;
       const tokens = extractTokens(res);
       if (!tokens) throw new Error('Verification did not return a session. Please try again.');
+      queryClient.clear();
       await saveTokens(tokens);
       const responseUser = extractUser(res);
+      const loginEmail = responseUser?.email || state.pendingLoginEmail;
+      const biometricStatus = await getBiometricStatus(loginEmail);
+      const boundStatus = await getBiometricStatus();
+      if (responseUser) await SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser));
+      else await SecureStore.deleteItemAsync('hrms.user').catch(() => {});
       setState((current) => ({
         ...current,
         isLoading: false,
@@ -275,12 +312,15 @@ function useProvideAuth() {
         hasStoredSession: true,
         user: responseUser || { id: 'me', fullName: 'Employee', email: '' },
         employee: null,
+        biometricEnabled: biometricStatus.enabled,
+        biometricEnrolled: biometricStatus.enrolled,
+        biometricSupported: biometricStatus.supported,
+        biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: boundStatus.boundAccountEmail,
+        pendingLoginEmail: null,
         requiresOtp: false,
         tempToken: null,
       }));
-      if (responseUser) {
-        void SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser)).catch(() => {});
-      }
       void loadSession({ skipBiometricLock: true, quiet: true });
     } catch (e: unknown) {
       const msg = (e as Error)?.message || 'Invalid code. Please try again.';
@@ -289,33 +329,41 @@ function useProvideAuth() {
     } finally {
       setState((s) => ({ ...s, isSubmitting: false }));
     }
-  }, [state.tempToken, loadSession]);
+  }, [state.tempToken, state.pendingLoginEmail, loadSession, queryClient]);
 
-  const logout = useCallback(async () => {
-    const rt = (await SecureStore.getItemAsync('hrms.refreshToken')) || undefined;
-    const biometricStatus = await getBiometricStatus();
+  const logout = useCallback(async (forceRevoke = false) => {
+    const tokens = await loadTokensFromStorage();
+    const biometricStatus = await getBiometricStatus(state.user?.email);
+    const boundStatus = await getBiometricStatus();
+    const preserveBiometricSession = !forceRevoke && biometricStatus.enabled && Boolean(tokens && state.user?.email);
     await unregisterRemotePushDeviceAsync().catch(() => {});
-    await api.logout(rt);
-    if (!biometricStatus.enabled) {
-      await clearTokens();
+    if (preserveBiometricSession && tokens && state.user?.email) {
+      await saveBiometricSession(state.user.email, tokens);
+    } else {
+      await api.logout(tokens?.refreshToken);
+      if (forceRevoke && biometricStatus.enabled) await clearBiometricSession();
     }
+    await clearTokens();
+    queryClient.clear();
     setState({
       isLoading: false,
       isSubmitting: false,
       isAuthenticated: false,
-      hasStoredSession: biometricStatus.enabled,
+      hasStoredSession: preserveBiometricSession || Boolean(boundStatus.boundAccountEmail && await hasBiometricSession(boundStatus.boundAccountEmail)),
       user: null,
       employee: null,
       error: null,
       requiresOtp: false,
       tempToken: null,
-      biometricEnabled: biometricStatus.enabled,
+      biometricEnabled: boundStatus.enabled,
       biometricEnrolled: biometricStatus.enrolled,
       biometricLocked: false,
       biometricSupported: biometricStatus.supported,
       biometricTypeLabel: biometricStatus.label,
+      biometricAccountEmail: boundStatus.boundAccountEmail,
+      pendingLoginEmail: null,
     });
-  }, []);
+  }, [queryClient, state.user]);
 
   const refreshProfile = useCallback(async () => {
     await loadSession({ skipBiometricLock: true });
@@ -325,7 +373,11 @@ function useProvideAuth() {
     setState((s) => ({ ...s, isLoading: true, error: null }));
 
     try {
-      const biometricStatus = await getBiometricStatus();
+      const biometricStatus = await getBiometricStatus(state.user?.email);
+      const boundStatus = await getBiometricStatus();
+      if (boundStatus.boundAccountEmail && boundStatus.boundAccountEmail !== state.user?.email?.trim().toLowerCase()) {
+        throw new Error('Biometric sign-in is already linked to another account on this device. The linked account must disable it first.');
+      }
       if (!biometricStatus.supported || !biometricStatus.enrolled) {
         throw new Error(
           Platform.OS === 'web'
@@ -343,7 +395,10 @@ function useProvideAuth() {
         throw new Error(`${biometricStatus.label} confirmation was cancelled.`);
       }
 
-      await storeBiometricEnabled(true);
+      const tokens = await loadTokensFromStorage();
+      if (!tokens || !state.user?.email) throw new Error('Sign in to your account before enabling biometrics.');
+      await storeBiometricEnabled(true, state.user.email);
+      await saveBiometricSession(state.user.email, tokens);
       setState((s) => ({
         ...s,
         isLoading: false,
@@ -352,6 +407,7 @@ function useProvideAuth() {
         biometricEnrolled: biometricStatus.enrolled,
         biometricSupported: biometricStatus.supported,
         biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: state.user?.email?.trim().toLowerCase() ?? null,
       }));
       return true;
     } catch (e: unknown) {
@@ -359,11 +415,15 @@ function useProvideAuth() {
       setState((s) => ({ ...s, isLoading: false, error: message }));
       throw e;
     }
-  }, []);
+  }, [state.user]);
 
   const disableBiometricLogin = useCallback(async () => {
+    const boundStatus = await getBiometricStatus();
+    if (boundStatus.boundAccountEmail && boundStatus.boundAccountEmail !== state.user?.email?.trim().toLowerCase()) {
+      throw new Error('Only the linked account can turn off biometric sign-in on this device.');
+    }
     await storeBiometricEnabled(false);
-    const biometricStatus = await getBiometricStatus();
+    const biometricStatus = await getBiometricStatus(state.user?.email);
     setState((s) => ({
         ...s,
         biometricEnabled: false,
@@ -371,30 +431,54 @@ function useProvideAuth() {
         biometricLocked: false,
         biometricSupported: biometricStatus.supported,
         biometricTypeLabel: biometricStatus.label,
+        biometricAccountEmail: null,
       }));
-  }, []);
+  }, [state.user]);
 
   const authenticateWithBiometricLogin = useCallback(async () => {
-    if (!state.biometricEnabled) {
+    if (!state.biometricEnabled || !state.hasStoredSession || !state.biometricAccountEmail) {
       return false;
     }
 
     setState((s) => ({ ...s, isSubmitting: true, error: null }));
-
+    let invalidSession = false;
+    let restoredSession = false;
     try {
+      const account = state.biometricAccountEmail;
+      const status = await getBiometricStatus(account);
+      if (!status.enabled || !(await hasBiometricSession(account))) {
+        throw new Error('This biometric sign-in is unavailable. Sign in with your password.');
+      }
       const confirmed = await promptBiometricAuth(
         state.biometricTypeLabel,
-        `Use ${state.biometricTypeLabel.toLowerCase()} to sign in`
+        `Sign in to ${account} with ${state.biometricTypeLabel.toLowerCase()}`
       );
 
       if (confirmed) {
-        setState((current) => ({
-          ...current,
-          isAuthenticated: true,
-          biometricLocked: false,
-          isLoading: false,
-        }));
-        void loadSession({ skipBiometricLock: true, quiet: true });
+        const session = await loadBiometricSession(account);
+        if (!session) throw new Error('This biometric session is unavailable. Sign in with your password.');
+        queryClient.clear();
+        await saveTokens(session);
+        restoredSession = true;
+        let currentUser: AuthUser | null = null;
+        try {
+          currentUser = extractUser(await api.getCurrentUser());
+        } catch (error) {
+          const status = (error as { status?: number })?.status;
+          invalidSession = status === 401 || status === 403;
+          throw new Error(invalidSession
+            ? 'This biometric session has expired. Sign in with your password.'
+            : 'Could not verify this account. Check your connection and try again.');
+        }
+        if (!currentUser || currentUser.email.trim().toLowerCase() !== account) {
+          invalidSession = true;
+          throw new Error('This session belongs to another account. Sign in with your password.');
+        }
+        await SecureStore.setItemAsync('hrms.user', JSON.stringify(currentUser));
+        const refreshedTokens = await loadTokensFromStorage();
+        if (refreshedTokens) await saveBiometricSession(account, refreshedTokens).catch(() => {});
+        setState((s) => ({ ...s, user: currentUser, isAuthenticated: true, biometricLocked: false, hasStoredSession: true }));
+        await loadSession({ skipBiometricLock: true, quiet: true });
       } else {
         setState((s) => ({
           ...s,
@@ -405,13 +489,17 @@ function useProvideAuth() {
 
       return confirmed;
     } catch (e: unknown) {
+      if (restoredSession) await clearTokens();
+      if (invalidSession) {
+        await clearBiometricSession();
+      }
       const message = e instanceof Error ? e.message : 'Fingerprint authentication failed.';
-      setState((s) => ({ ...s, error: message }));
+      setState((s) => ({ ...s, isAuthenticated: false, biometricLocked: true, hasStoredSession: invalidSession ? false : s.hasStoredSession, error: message }));
       throw e;
     } finally {
       setState((s) => ({ ...s, isSubmitting: false }));
     }
-  }, [state.biometricEnabled, state.biometricTypeLabel, loadSession]);
+  }, [state.biometricEnabled, state.biometricTypeLabel, state.hasStoredSession, state.biometricAccountEmail, loadSession, queryClient]);
 
   return {
     ...state,

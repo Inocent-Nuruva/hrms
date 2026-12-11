@@ -9,9 +9,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { ButtonV1 as FluentButtonV1 } from '@fluentui-react-native/button';
+import { Menu } from 'lucide-react-native';
 
 import { COLORS } from '../../lib/config';
 import type { ProfileCardArtworkId } from '../../lib/profile-card-background';
@@ -60,6 +61,7 @@ export function MobileTopBar({
   const { isDark, toggleTheme } = useThemePreference();
   const notifications = useNotifications();
   const { width: screenWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   const [slideAnim] = React.useState(() => new Animated.Value(-400));
@@ -114,7 +116,7 @@ export function MobileTopBar({
     { label: 'Field work', route: '/field', icon: 'field' },
     { label: 'My location', route: '/my-location', icon: 'field' },
     { label: 'Finance', route: '/finance', icon: 'finance' },
-    { label: 'Activities', route: '/activities', icon: 'work' },
+    { label: 'Daily activities', route: '/activities', icon: 'work' },
     { label: 'Documents', route: '/documents', icon: 'documents' },
   ];
 
@@ -122,7 +124,6 @@ export function MobileTopBar({
   const barBackground = dashboardAppearance?.backgroundColor ?? (isDark ? COLORS.surfaceDark : COLORS.surface);
   const headerForeground = dashboardAppearance?.foregroundColor ?? (isDark ? COLORS.onSurfaceDark : COLORS.onSurface);
   const dividerColor = isDark ? COLORS.outlineDark : COLORS.outline;
-  const primaryTextColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const actionIconColor = headerForeground;
 
   return (
@@ -137,9 +138,16 @@ export function MobileTopBar({
               <ProfileCardDoodles artwork={dashboardAppearance.artwork} onLight={dashboardAppearance.onLight} />
             </View>
           ) : null}
-          <FluentButtonV1 appearance="subtle" accessibilityLabel={showBackButton ? 'Go back' : 'Open menu'} onClick={showBackButton ? (onBackPress ?? (() => router.back())) : openMenu} style={styles.appBarAction}>
-            <FluentSystemIcon name={showBackButton ? 'chevron-left' : 'menu'} size={24} color={actionIconColor} />
-          </FluentButtonV1>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showBackButton ? 'Go back' : 'Open menu'}
+            onPress={showBackButton ? (onBackPress ?? (() => router.back())) : openMenu}
+            style={styles.appBarAction}
+          >
+            {showBackButton
+              ? <FluentSystemIcon name="chevron-left" size={24} color={actionIconColor} />
+              : <Menu size={26} color={actionIconColor} strokeWidth={2.5} />}
+          </Pressable>
           <FluentText numberOfLines={1} style={[styles.appBarTitle, { color: headerForeground }, titleWeight ? { fontWeight: titleWeight } : null]}>{headerTitle}</FluentText>
           <View style={styles.topRightActions}>
             <FluentButtonV1 appearance="subtle" accessibilityLabel={isDark ? 'Use light theme' : 'Use dark theme'} onClick={toggleTheme} style={styles.appBarAction}>
@@ -167,12 +175,12 @@ export function MobileTopBar({
               <Animated.View style={[styles.drawerPanel, {
                 backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
                 width: drawerWidth,
+                paddingTop: Math.max(insets.top, 24) + 12,
                 borderTopRightRadius: 0,
                 borderBottomRightRadius: 0,
                 transform: [{ translateX: slideAnim }],
               }]}>
                 <MenuContent
-                  closeLabelIcon={<FluentSystemIcon name="menu" size={22} color={primaryTextColor} />}
                   closeMenu={closeMenu}
                   drawerItems={drawerItems}
                   pathname={pathname}
@@ -187,7 +195,6 @@ export function MobileTopBar({
           ) : (
             <View style={[styles.dropdownPanel, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
               <MenuContent
-                closeLabelIcon={null}
                 closeMenu={closeMenu}
                 drawerItems={drawerItems}
                 pathname={pathname}
@@ -212,7 +219,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   appBarArtwork: {
     position: 'absolute',
@@ -228,6 +235,8 @@ const styles = StyleSheet.create({
     height: 40,
     minHeight: 40,
     paddingHorizontal: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   appBarTitle: {
     flex: 1,
@@ -242,8 +251,8 @@ const styles = StyleSheet.create({
   },
   notificationBadge: {
     position: 'absolute',
-    top: -2,
-    right: -2,
+    top: 1,
+    right: 1,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
@@ -267,7 +276,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.24)',
   },
   drawerPanel: {
-    paddingTop: 14,
     paddingHorizontal: 12,
     paddingBottom: 14,
   },
@@ -306,12 +314,6 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 5,
   },
-  drawerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
   drawerAccount: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   drawerAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   drawerAvatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
@@ -324,13 +326,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 12,
     fontWeight: '600',
-  },
-  drawerCloseButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   drawerItem: {
     flexDirection: 'row',
@@ -399,7 +394,6 @@ const styles = StyleSheet.create({
 });
 
 function MenuContent({
-  closeLabelIcon,
   closeMenu,
   drawerItems,
   pathname,
@@ -408,7 +402,6 @@ function MenuContent({
   unreadCount,
   router,
 }: {
-  closeLabelIcon: React.ReactNode;
   closeMenu: () => void;
   drawerItems: Array<{ label: string; route: string; icon: React.ComponentProps<typeof FluentSystemIcon>['name'] }>;
   pathname: string;
@@ -422,26 +415,12 @@ function MenuContent({
   const mutedTextColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const groups = [
     { title: 'Workspace', labels: ['Home', 'Notifications', 'Profile', 'Attendance history'] },
-    { title: 'My work', labels: ['Shift', 'Field work', 'My location', 'Activities', 'Promotions'] },
-    { title: 'Performance', labels: ['My KPIs', 'My Scorecards', 'My Evaluations'] },
+    { title: 'My work', labels: ['Shift', 'Field work', 'My location', 'Promotions'] },
+    { title: 'Performance', labels: ['My KPIs', 'Daily activities', 'My Scorecards', 'My Evaluations'] },
     { title: 'Records', labels: ['Finance', 'Documents'] },
   ];
   return (
     <>
-      <View style={styles.drawerHeader}>
-        {closeLabelIcon ? (
-          <TouchableScale
-            style={styles.drawerCloseButton}
-            onPress={closeMenu}
-            pressedScale={0.92}
-            accessibilityRole="button"
-            accessibilityLabel="Close navigation"
-          >
-            {closeLabelIcon}
-          </TouchableScale>
-        ) : null}
-      </View>
-
       <View style={[styles.drawerAccount, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
         <View style={[styles.drawerAvatar, { backgroundColor: appAccent }]}>
           <Text style={styles.drawerAvatarText}>{(auth.user?.fullName || 'Employee').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</Text>
@@ -505,7 +484,7 @@ function MenuContent({
         pressedScale={0.98}
       >
         <FluentSystemIcon name="logout" size={20} color={appAccent} />
-        <Text style={[styles.logoutText, { color: appAccent }]}>Logout</Text>
+        <Text style={[styles.logoutText, { color: appAccent }]}>{auth.biometricEnabled ? 'Lock app' : 'Logout'}</Text>
       </TouchableScale>
     </>
   );

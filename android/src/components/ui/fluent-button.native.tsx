@@ -4,6 +4,8 @@ import { ButtonV1 } from '@fluentui-react-native/button';
 import { FluentActivityIndicator } from './fluent-activity-indicator';
 import { useAppAccent } from '../../hooks/useAppAccent';
 import { useAppAccentForeground } from '../../hooks/useAppAccent';
+import { useThemePreference } from '../../hooks/useThemePreference';
+import { COLORS } from '../../lib/config';
 import { FluentText } from './fluent-text';
 
 interface Props {
@@ -21,7 +23,10 @@ interface Props {
 export function FluentButton({ children, onPress, style, disabled, loading, block, centered, size = 'medium', appearance = 'primary' }: Props) {
   const accent = useAppAccent();
   const accentForeground = useAppAccentForeground();
-  if (appearance === 'primary') {
+  const { isDark } = useThemePreference();
+  if (appearance === 'primary' || appearance === 'secondary' || appearance === 'outline') {
+    const isPrimary = appearance === 'primary';
+    const labelColor = isPrimary ? accentForeground : isDark ? COLORS.onSurfaceDark : accent;
     const button = (
       <Pressable
         accessibilityRole="button"
@@ -39,13 +44,15 @@ export function FluentButton({ children, onPress, style, disabled, loading, bloc
             gap: 8,
             alignSelf: block ? 'stretch' : 'flex-start',
             opacity: disabled ? 0.5 : pressed ? 0.84 : 1,
+            borderWidth: 1,
+            borderColor: accent,
+            backgroundColor: isPrimary ? accent : 'transparent',
           },
           style,
-          { backgroundColor: accent },
         ]}
       >
-        {loading ? <FluentActivityIndicator size="small" color={accentForeground} /> : null}
-        <FluentText style={{ color: accentForeground, fontWeight: '600', textAlign: 'center' }}>{children}</FluentText>
+        {loading ? <FluentActivityIndicator size="small" color={labelColor} /> : null}
+        <FluentText style={{ color: labelColor, fontWeight: '600', textAlign: 'center' }}>{children}</FluentText>
       </Pressable>
     );
     return centered ? <View style={{ alignSelf: 'center' }}>{button}</View> : button;
@@ -58,15 +65,12 @@ export function FluentButton({ children, onPress, style, disabled, loading, bloc
       onClick={onPress}
       disabled={disabled || loading}
       style={[
-        appearance === 'secondary' || appearance === 'outline' ? { borderColor: accent } : undefined,
         centered ? { alignSelf: 'center' } : undefined,
         style,
       ]}
     >
       {loading ? <FluentActivityIndicator size="small" color={accent} /> : null}
-      {appearance === 'secondary' || appearance === 'outline'
-          ? <FluentText style={{ color: accent, fontWeight: '600' }}>{children}</FluentText>
-          : children}
+      {children}
     </ButtonV1>
   );
 

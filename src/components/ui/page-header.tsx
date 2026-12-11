@@ -45,7 +45,7 @@ export function PageHeader({
         {icon ? <IconBadge icon={icon} size={compact ? "sm" : "md"} className="shrink-0" /> : null}
         <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-1">
-            <Heading className="min-w-0 text-base font-semibold tracking-tight text-foreground">{title}</Heading>
+            <Heading className="min-w-0 text-2xl font-semibold tracking-tight text-foreground md:text-[1.75rem]">{title}</Heading>
             {titleAddon}
           </div>
           {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}

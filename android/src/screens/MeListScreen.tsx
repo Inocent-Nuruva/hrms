@@ -70,7 +70,7 @@ export function MeListScreen({
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor }]} edges={hideHeader ? [] : ['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor }]} edges={[]}>
       {!hideHeader ? <MobileTopBar auth={auth} title={title} showBackButton variant="compact" /> : null}
       <ScrollView
         contentContainerStyle={styles.content}

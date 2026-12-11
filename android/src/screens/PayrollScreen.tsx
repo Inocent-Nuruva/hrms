@@ -1,6 +1,6 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React from "react";
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -199,7 +199,7 @@ function PayrollScreen() {
 
   const saveBankForm = async () => {
     if (!bankAccountId && !bankForm.account_number.trim()) {
-      Alert.alert("Account number required", "Enter the full account number for HR to review.");
+      showFluentDialog("Account number required", "Enter the full account number for HR to review.");
       return;
     }
     setBankSaving(true);
@@ -210,21 +210,21 @@ function PayrollScreen() {
           .map(([key, value]) => [key, value.trim()]),
       );
       if (!Object.keys(data).length) {
-        Alert.alert("No changes", "Update a field before sending a request to HR.");
+        showFluentDialog("No changes", "Update a field before sending a request to HR.");
         return;
       }
       const result = await api.requestMyBankAccountChange(data, bankAccountId ?? undefined);
       setBankFormOpen(false);
       await auth.refreshProfile();
       await summaryQuery.refetch();
-      Alert.alert(
+      showFluentDialog(
         "Bank account change sent",
         String(result.status ?? asRecord(result.data).status).toUpperCase() === "PENDING_HR"
           ? "HR will review your bank account change before it takes effect."
           : "Your bank account change was saved.",
       );
     } catch (error) {
-      Alert.alert("Could not send change", error instanceof Error ? error.message : "Please try again.");
+      showFluentDialog("Could not send change", error instanceof Error ? error.message : "Please try again.");
     } finally {
       setBankSaving(false);
     }
@@ -239,7 +239,7 @@ function PayrollScreen() {
       const detail = await api.getMyPayslip(id);
       if (detail) setSelectedPayslip(detail);
     } catch (error) {
-      Alert.alert("Payslip details", error instanceof Error ? error.message : "Details are unavailable.");
+      showFluentDialog("Payslip details", error instanceof Error ? error.message : "Details are unavailable.");
     } finally {
       setDetailLoading(false);
     }
@@ -263,13 +263,13 @@ function PayrollScreen() {
           UTI: "com.adobe.pdf",
         });
       } else {
-        Alert.alert(
+        showFluentDialog(
           "Payslip downloaded",
           `Saved ${safeFilename} to temporary app storage.`,
         );
       }
     } catch (error) {
-      Alert.alert(
+      showFluentDialog(
         "Download failed",
         error instanceof Error
           ? error.message

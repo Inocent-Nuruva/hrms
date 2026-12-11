@@ -34,11 +34,21 @@ export function LoginScreen({ auth }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberedEmails, setRememberedEmails] = useState<string[]>([]);
   const [showRememberedEmails, setShowRememberedEmails] = useState(false);
+  const [useOtherAccount, setUseOtherAccount] = useState(false);
   const [authAlert, setAuthAlert] = useState<{ title: string; message: string; onRetry?: () => void } | null>(null);
 
   const fieldStyle = { ...authFieldStyle(colors.field), minHeight: 46 };
   const showOtp = auth.requiresOtp;
-  const showBiometricLogin = auth.biometricEnabled && auth.hasStoredSession && !showOtp;
+  const selectedEmailMatchesLinkedAccount = Boolean(
+    auth.biometricAccountEmail && email.trim().toLowerCase() === auth.biometricAccountEmail.trim().toLowerCase(),
+  );
+  const linkedAccountMode = Boolean(auth.biometricAccountEmail && (!useOtherAccount || selectedEmailMatchesLinkedAccount));
+  const signInEmail = linkedAccountMode ? auth.biometricAccountEmail! : email.trim();
+  const showBiometricLogin = linkedAccountMode && auth.biometricEnabled && auth.hasStoredSession && !showOtp;
+
+  React.useEffect(() => {
+    if (auth.isAuthenticated) setUseOtherAccount(false);
+  }, [auth.isAuthenticated]);
 
   React.useEffect(() => {
     let active = true;
@@ -52,12 +62,12 @@ export function LoginScreen({ auth }: LoginScreenProps) {
   }, []);
 
   const saveCurrentEmail = async () => {
-    const updated = await rememberSuccessfulEmail(email);
+    const updated = await rememberSuccessfulEmail(signInEmail);
     setRememberedEmails(updated);
   };
 
   const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
+    if (!signInEmail || !password.trim()) {
       setAuthAlert({
         title: 'Complete sign in',
         message: 'Enter your email and password to continue.',
@@ -65,7 +75,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
       return;
     }
     try {
-      const result = await auth.login(email.trim(), password);
+      const result = await auth.login(signInEmail, password);
       if (!result.requiresOtp) {
         void saveCurrentEmail();
       }
@@ -119,7 +129,9 @@ export function LoginScreen({ auth }: LoginScreenProps) {
             <View style={[styles.credentialPanel, { backgroundColor: colors.sheet }]}>
               <View style={styles.credentialRow}>
                 <FluentSystemIcon name="mail" size={19} color={colors.link} />
-                <Input
+                {linkedAccountMode ? (
+                  <Text accessibilityLabel={`Linked account ${signInEmail}`} numberOfLines={1} style={[styles.credentialEmail, { color: colors.text }]}>{signInEmail}</Text>
+                ) : <Input
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -132,7 +144,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
               placeholder="Email address"
               style={styles.credentialInput}
               chrome="none"
-            />
+            />}
               </View>
               <View style={[styles.credentialRow, styles.passwordRow, { borderTopColor: colors.line }]}>
                 <FluentSystemIcon name="account-key" size={19} color={colors.link} />
@@ -156,7 +168,10 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                 />
               </View>
             </View>
-            <Pressable
+            {auth.biometricAccountEmail ? <Pressable accessibilityRole="button" onPress={() => { setUseOtherAccount((value) => !value); setEmail(''); setPassword(''); }} style={styles.storedEmailTrigger}>
+              <Text style={[styles.storedEmailTriggerText, { color: colors.link }]}>{linkedAccountMode ? 'Log in to another account' : `Sign in as ${auth.biometricAccountEmail}`}</Text>
+            </Pressable> : null}
+            {!linkedAccountMode ? <Pressable
               accessibilityRole="button"
               accessibilityLabel="Select stored emails"
               onPress={() => setShowRememberedEmails(true)}
@@ -164,13 +179,13 @@ export function LoginScreen({ auth }: LoginScreenProps) {
             >
               <Text style={[styles.storedEmailTriggerText, { color: colors.muted }]}>Saved emails</Text>
               <FluentSystemIcon name="chevron-down" size={14} color={colors.muted} />
-            </Pressable>
+            </Pressable> : null}
             <View style={styles.forgotRow}><Pressable
                 accessibilityRole="link"
                 onPress={() => {
                   router.push({
                     pathname: '/forgot-password',
-                    params: { email: email.trim().toLowerCase() },
+                    params: { email: signInEmail.toLowerCase() },
                   });
                 }}
                 hitSlop={8}
@@ -213,7 +228,12 @@ export function LoginScreen({ auth }: LoginScreenProps) {
               accessibilityLabel={`Sign in with ${auth.biometricTypeLabel || 'biometrics'}`}
               onPress={() => {
                 if (auth.isSubmitting) return;
-                void auth.authenticateWithBiometricLogin();
+                void auth.authenticateWithBiometricLogin().catch((error: unknown) => {
+                  setAuthAlert({
+                    title: 'Biometric sign-in unavailable',
+                    message: error instanceof Error ? error.message : 'Sign in with your password to continue.',
+                  });
+                });
               }}
               style={[styles.biometricAction, { opacity: auth.isSubmitting ? 0.6 : 1 }]}
             >
@@ -270,6 +290,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
             {rememberedEmails.length ? (
               rememberedEmails.map((storedEmail, index) => {
                 const isSelected = storedEmail === email.trim().toLowerCase();
+                const isBiometricAccount = storedEmail === auth.biometricAccountEmail?.trim().toLowerCase();
                 return (
                   <Pressable
                     accessibilityRole="button"
@@ -277,6 +298,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                     onPress={() => {
                       setEmail(storedEmail);
                       setPassword('');
+                      setUseOtherAccount(!isBiometricAccount);
                       setShowRememberedEmails(false);
                     }}
                     style={[
@@ -288,6 +310,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                     <Text numberOfLines={1} style={[styles.emailOptionText, { color: colors.text }]}>
                       {storedEmail}
                     </Text>
+                    {isBiometricAccount && auth.biometricEnabled && auth.hasStoredSession ? <FluentSystemIcon name="fingerprint" size={19} color={accent} /> : null}
                     {isSelected ? <FluentSystemIcon name="check" size={16} color={colors.text} /> : null}
                   </Pressable>
                 );
@@ -320,6 +343,7 @@ const styles = StyleSheet.create({
   credentialRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, gap: 8 },
   passwordRow: { borderTopWidth: 1, borderTopColor: '#EDF0F5' },
   credentialInput: { flex: 1, minHeight: 48, fontSize: 14, paddingLeft: 0 },
+  credentialEmail: { flex: 1, minHeight: 48, textAlignVertical: 'center', fontSize: 14 },
   forgotRow: { alignItems: 'center', marginTop: 10 },
   headline: {
     fontSize: 31,
