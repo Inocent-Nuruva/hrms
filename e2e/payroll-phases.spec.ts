@@ -1036,6 +1036,9 @@ async function installMyFinanceFixture(page: Page, employeeProfile?: Record<stri
     if (pathname.startsWith("/api/me/finance/") && selfEmployee === null) {
       return route.fulfill({ status: 403, json: { message: "An employee profile is required" } })
     }
+    if (pathname === "/api/payroll/my-deductions" || pathname === "/api/payroll/my-final-settlements") {
+      return route.fulfill({ json: [] })
+    }
     if (pathname === "/api/me/finance/payroll/overview") return route.fulfill({ json: overview })
     if (pathname === "/api/me/finance/payslips") {
       const payment = searchParams.get("payment_status")
@@ -1315,6 +1318,7 @@ test("My Finance distinguishes estimates from published pay and downloads only a
   await openSection("Earnings & Allowances", "earnings")
   await expect(page.getByRole("table", { name: "Earnings for this period" }).getByText("Housing allowance")).toBeVisible()
   await openSection("Deductions & Contributions", "deductions")
+  await expect(page.getByRole("region", { name: "Deduction notices" })).toContainText("You have no deduction notices.")
   await expect(page.getByRole("table", { name: "Employer contributions" }).getByText("Employer pension")).toBeVisible()
 
   await openSection("Payslips", "payslips")

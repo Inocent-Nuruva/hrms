@@ -33,7 +33,10 @@ export function DeductionNotices({ token }: { token: string }) {
   useEffect(() => {
     const request = new AbortController()
     void adminRequest<Notice[]>(noticesPath, { token, signal: request.signal })
-      .then((rows) => { if (!request.signal.aborted) setNotices(rows) })
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error("Deduction notices could not be loaded.")
+        if (!request.signal.aborted) setNotices(rows)
+      })
       .catch((cause: unknown) => {
         if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Deduction notices could not be loaded.")
       })

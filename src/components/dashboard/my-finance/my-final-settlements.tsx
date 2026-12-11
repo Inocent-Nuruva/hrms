@@ -17,7 +17,10 @@ export function MyFinalSettlements({ token }: { token: string }) {
   useEffect(() => {
     const request = new AbortController()
     void adminRequest<Statement[]>(settlementsPath, { token, signal: request.signal })
-      .then((data) => { if (!request.signal.aborted) setStatements(data) })
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error("Final settlement statements could not be loaded.")
+        if (!request.signal.aborted) setStatements(data)
+      })
       .catch((cause: unknown) => {
         if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Final settlement statements could not be loaded.")
       })
