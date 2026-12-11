@@ -1,8 +1,8 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React from 'react';
 import * as Location from 'expo-location';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   RefreshControl,
@@ -55,7 +55,7 @@ export function MyLocationScreen({ auth }: Props) {
     mutationFn: (noticeId: number) => api.acknowledgeMyLocationPrivacyNotice(noticeId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['mobileLocationPrivacyNotice'] });
-      Alert.alert('Acknowledgement recorded', 'Your acknowledgement of the current location notice has been recorded.');
+      showFluentDialog('Acknowledgement recorded', 'Your acknowledgement of the current location notice has been recorded.');
     },
   });
   const privacyResult = asRecord(privacyQuery.data);
@@ -141,7 +141,7 @@ export function MyLocationScreen({ auth }: Props) {
     const latitude = currentLocation?.latitude;
     const longitude = currentLocation?.longitude;
     if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
-    Alert.alert(
+    showFluentDialog(
       'Share location with Google Maps?',
       'Google receives these coordinates when Maps opens. Continue only if you want to share this location with Google.',
       [

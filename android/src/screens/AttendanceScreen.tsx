@@ -5,6 +5,8 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Linking,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,10 +19,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import NetInfo from '@react-native-community/netinfo';
+import * as Location from 'expo-location';
+import * as LocalAuthentication from 'expo-local-authentication';
 
 import { api, normalizeList, buildMobilePunchPayload, getAttendanceDeviceDescriptor, formatAttendancePunchError } from '../lib/api';
 import { authenticateAttendancePunch } from '../lib/biometrics';
 import * as SecureStore from '../lib/secure-store';
+import { attendanceDeviceApprovalKey, primaryAttendanceChoiceKey } from '../lib/attendance-storage-keys';
 import { COLORS } from '../lib/config';
 import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteForeground } from '../lib/profile-card-background';
 import { MobileTopBar } from '../components/layout/MobileTopBar';
@@ -32,6 +37,7 @@ import { useToast } from '../hooks/useToast';
 import { Text } from '../components/ui/text';
 import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
 import { FluentSwitch } from '../components/ui/fluent-switch';
+import { FluentButton } from '../components/ui/fluent-button';
 import { AttendanceQrScannerModal } from '../components/attendance/AttendanceQrScannerModal';
 import {
   enqueueOfflineAttendancePunch,
@@ -66,6 +72,10 @@ export function AttendanceScreen({ auth }: Props) {
   const [biometricPending, setBiometricPending] = useState(false);
   const [deviceApprovalPending, setDeviceApprovalPending] = useState(false);
   const [deviceStatus, setDeviceStatus] = useState<'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY' | null>(null);
+  const [deviceConflict, setDeviceConflict] = useState(false);
+  const [readiness, setReadiness] = useState<{ locationGranted: boolean; locationCanAskAgain: boolean; locationServices: boolean; biometricReady: boolean; deviceCanCheckIn: boolean } | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(true);
+  const [readinessError, setReadinessError] = useState<string | null>(null);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [remoteAttendance, setRemoteAttendance] = useState(false);
@@ -78,19 +88,7 @@ export function AttendanceScreen({ auth }: Props) {
   const [offlineNeedsReview, setOfflineNeedsReview] = useState<OfflinePunchNeedsReviewItem[]>([]);
   const toast = useToast();
   const [fingerprintPulse] = React.useState(() => new Animated.Value(1));
-
-  useEffect(() => {
-    if (!auth.isAuthenticated) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { deviceIdentifier } = await getAttendanceDeviceDescriptor();
-        const status = await api.getMyPrimaryAttendanceDevice(deviceIdentifier);
-        if (!cancelled) setDeviceStatus(status.status);
-      } catch { /* A punch still checks the server before submission. */ }
-    })();
-    return () => { cancelled = true; };
-  }, [auth.isAuthenticated]);
+  const isFocused = useIsFocused();
 
   const punchesQuery = useQuery({
     queryKey: ['mobileAttendancePunches'],
@@ -110,6 +108,55 @@ export function AttendanceScreen({ auth }: Props) {
     enabled: auth.isAuthenticated,
   });
   const punchPolicy = React.useMemo(() => punchPolicyQuery.data ?? {}, [punchPolicyQuery.data]);
+
+  const refreshReadiness = React.useCallback(async () => {
+    if (!auth.isAuthenticated) return;
+    setReadinessLoading(true);
+    setReadinessError(null);
+    try {
+      const descriptor = await getAttendanceDeviceDescriptor();
+      const [permission, locationServices, hardware] = await Promise.all([
+        Location.getForegroundPermissionsAsync(),
+        Location.hasServicesEnabledAsync(),
+        LocalAuthentication.hasHardwareAsync(),
+      ]);
+      const enrolled = hardware && await LocalAuthentication.isEnrolledAsync();
+      let status: 'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY' = 'NONE';
+      let canCheckIn = false;
+      let conflict = false;
+      try {
+        const device = await api.getMyPrimaryAttendanceDevice(descriptor.deviceIdentifier);
+        status = device.status;
+        canCheckIn = device.can_check_in;
+        conflict = device.device_unavailable_reason === 'ASSIGNED_TO_OTHER_EMPLOYEE';
+      } catch (error) {
+        const offline = error instanceof TypeError || (error instanceof Error && /network request failed|failed to fetch|network error/i.test(error.message));
+        const approvalKey = attendanceDeviceApprovalKey(auth.user?.companyId, auth.user?.id, descriptor.deviceIdentifier);
+        const approvedOffline = offline && punchPolicy.allow_offline_punches === true &&
+          await SecureStore.getItemAsync(approvalKey).catch(() => null) === 'true';
+        if (!approvedOffline) throw error;
+        status = 'CURRENT_PRIMARY';
+        canCheckIn = true;
+      }
+      setDeviceStatus(status);
+      setDeviceConflict(conflict);
+      setReadiness({
+        locationGranted: permission.granted,
+        locationCanAskAgain: permission.canAskAgain,
+        locationServices,
+        biometricReady: Boolean(enrolled),
+        deviceCanCheckIn: canCheckIn,
+      });
+    } catch (error) {
+      setReadinessError(error instanceof Error ? error.message : 'Could not check attendance readiness.');
+    } finally {
+      setReadinessLoading(false);
+    }
+  }, [auth.isAuthenticated, auth.user, punchPolicy]);
+
+  React.useEffect(() => {
+    if (isFocused && auth.isAuthenticated) void refreshReadiness();
+  }, [auth.isAuthenticated, isFocused, refreshReadiness]);
 
   const refreshOfflineQueueStatus = React.useCallback(async () => {
     const companyId = auth.user?.companyId;
@@ -285,8 +332,48 @@ export function AttendanceScreen({ auth }: Props) {
       punchesQuery.refetch(),
       todayQuery.refetch(),
       punchPolicyQuery.refetch(),
+      refreshReadiness(),
     ]);
-  }, [punchesQuery, todayQuery, punchPolicyQuery]);
+  }, [punchesQuery, todayQuery, punchPolicyQuery, refreshReadiness]);
+
+  const setThisPhoneAsPrimary = React.useCallback(async () => {
+    if (deviceConflict || deviceStatus === 'OTHER_PRIMARY') return;
+    setDeviceApprovalPending(true);
+    try {
+      const descriptor = await getAttendanceDeviceDescriptor();
+      await api.setPrimaryAttendanceDevice(descriptor);
+      const choiceKey = primaryAttendanceChoiceKey(auth.user?.email);
+      if (choiceKey) await SecureStore.setItemAsync(choiceKey, 'primary');
+      toast.success('This phone is now your primary attendance device.');
+      await refreshReadiness();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not set this phone as primary.';
+      if (/assigned to another employee|pending request for another employee/i.test(message)) setDeviceConflict(true);
+      if (/another phone is already your primary/i.test(message)) setDeviceStatus('OTHER_PRIMARY');
+      toast.error(message);
+    } finally {
+      setDeviceApprovalPending(false);
+    }
+  }, [auth.user, deviceConflict, deviceStatus, refreshReadiness, toast]);
+
+  const enableLocation = React.useCallback(async () => {
+    try {
+      if (readiness?.locationCanAskAgain) await Location.requestForegroundPermissionsAsync();
+      else await Linking.openSettings();
+      await refreshReadiness();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Open Settings and allow location access.'); }
+  }, [readiness, refreshReadiness, toast]);
+
+  const enableLocationServices = React.useCallback(async () => {
+    try {
+      if (Platform.OS === 'android') await Location.enableNetworkProviderAsync();
+      else await Linking.openSettings();
+      await refreshReadiness();
+    } catch {
+      toast.info('Turn on device location in Settings, then return to Attendance.');
+      await Linking.openSettings().catch(() => {});
+    }
+  }, [refreshReadiness, toast]);
 
   const attendanceSummary = useMemo(
     () => buildAttendanceSummary(punchesQuery.data, todayQuery.data),
@@ -308,6 +395,9 @@ export function AttendanceScreen({ auth }: Props) {
     return () => pulse.stop();
   }, [busy, fingerprintPulse]);
   const attendanceLoading = punchesQuery.isLoading || todayQuery.isLoading;
+  const attendanceReady = !readinessLoading && !readinessError && !punchPolicyQuery.isLoading && !punchPolicyQuery.isError &&
+    punchPolicy.allow_mobile_punches === true && readiness?.locationGranted === true && readiness.locationServices &&
+    readiness.biometricReady && readiness.deviceCanCheckIn && deviceStatus === 'CURRENT_PRIMARY' && !deviceConflict;
   const actionPending = busy || attendanceLoading || biometricPending || deviceApprovalPending;
   const actionLabel = attendanceLoading
     ? 'Loading attendance…'
@@ -357,6 +447,33 @@ export function AttendanceScreen({ auth }: Props) {
         refreshControl={<RefreshControl refreshing={punchesQuery.isFetching || todayQuery.isFetching} onRefresh={onRefresh} colors={[actionColor]} />}
       >
         <ScreenTransition style={{ flex: 1 }}>
+          {!attendanceReady ? <View style={styles.readinessPage}>
+            <View style={styles.readinessHeading}>
+              <FluentSystemIcon name="attendance" size={27} color={actionColor} />
+              <Text style={[styles.sectionTitle, { color: textColor }]}>Get ready to record attendance</Text>
+              <Text style={[styles.readinessBody, { color: mutedColor }]}>Complete the requirements below before checking in or out on this phone.</Text>
+            </View>
+            {readinessLoading || punchPolicyQuery.isLoading ? <View style={styles.readinessLoading}><ActivityIndicator size="large" color={actionColor} /><Text style={[styles.readinessBody, { color: mutedColor }]}>Checking this phone…</Text></View> : null}
+            {!readinessLoading && (readinessError || punchPolicyQuery.isError) ? <View style={[styles.readinessRow, { borderColor: lineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}><Text style={[styles.readinessTitle, { color: textColor }]}>Could not check attendance access</Text><Text style={[styles.readinessBody, { color: mutedColor }]}>{readinessError || 'Attendance policy is unavailable.'}</Text><FluentButton size="small" appearance="secondary" onPress={() => { void punchPolicyQuery.refetch(); void refreshReadiness(); }}>Try again</FluentButton></View> : null}
+            {!readinessLoading && !readinessError && !punchPolicyQuery.isLoading && !punchPolicyQuery.isError && readiness ? <View style={styles.readinessList}>
+              {punchPolicy.allow_mobile_punches !== true ? <View style={[styles.readinessRow, { borderColor: lineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}><Text style={[styles.readinessTitle, { color: textColor }]}>Mobile attendance is unavailable</Text><Text style={[styles.readinessBody, { color: mutedColor }]}>Your company policy does not currently allow mobile punches. Ask HR to review your attendance options.</Text></View> : null}
+              <View style={[styles.readinessRow, { borderColor: lineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+                <View style={styles.readinessRowTop}><FluentSystemIcon name="attendance" size={20} color={actionColor} /><View style={styles.readinessCopy}><Text style={[styles.readinessTitle, { color: textColor }]}>Primary attendance phone</Text><Text style={[styles.readinessBody, { color: mutedColor }]}>{deviceConflict ? 'This phone is assigned to another employee. Ask an administrator to release it before you can enable it.' : deviceStatus === 'OTHER_PRIMARY' ? 'Another phone is your primary attendance device. Ask an administrator to release it before switching.' : deviceStatus === 'CURRENT_PRIMARY' && readiness.deviceCanCheckIn ? 'This phone is approved for your attendance.' : 'Set this phone as your primary attendance device.'}</Text></View><FluentSwitch label="Use this phone as primary attendance device" checked={deviceStatus === 'CURRENT_PRIMARY' && readiness.deviceCanCheckIn} disabled={deviceConflict || deviceStatus !== 'NONE' || deviceApprovalPending || punchPolicy.allow_mobile_punches !== true} onChange={() => void setThisPhoneAsPrimary()} /></View>
+                {deviceApprovalPending ? <ActivityIndicator size="small" color={actionColor} /> : null}
+              </View>
+              <View style={[styles.readinessRow, { borderColor: lineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+                <View style={styles.readinessRowTop}><FluentSystemIcon name="location" size={20} color={actionColor} /><View style={styles.readinessCopy}><Text style={[styles.readinessTitle, { color: textColor }]}>Location access</Text><Text style={[styles.readinessBody, { color: mutedColor }]}>{readiness.locationGranted ? 'Location permission is enabled.' : 'Allow location access so the app can verify your attendance location.'}</Text></View></View>
+                {!readiness.locationGranted ? <FluentButton size="small" appearance="secondary" onPress={() => void enableLocation()}>{readiness.locationCanAskAgain ? 'Allow location' : 'Open app settings'}</FluentButton> : null}
+                {readiness.locationGranted && !readiness.locationServices ? <><Text style={[styles.readinessBody, { color: mutedColor }]}>Device location is turned off.</Text><FluentButton size="small" appearance="secondary" onPress={() => void enableLocationServices()}>Turn on location</FluentButton></> : null}
+              </View>
+              <View style={[styles.readinessRow, { borderColor: lineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+                <View style={styles.readinessRowTop}><FluentSystemIcon name="fingerprint" size={20} color={actionColor} /><View style={styles.readinessCopy}><Text style={[styles.readinessTitle, { color: textColor }]}>Device biometrics</Text><Text style={[styles.readinessBody, { color: mutedColor }]}>{readiness.biometricReady ? 'Fingerprint or supported face unlock is ready.' : 'Set up a fingerprint or supported face unlock in your phone security settings.'}</Text></View></View>
+                {!readiness.biometricReady ? <FluentButton size="small" appearance="secondary" onPress={() => { toast.info('Add a fingerprint or face unlock in your phone security settings, then return here.'); void Linking.openSettings(); }}>Open settings</FluentButton> : null}
+              </View>
+              <FluentButton size="small" appearance="subtle" onPress={() => void refreshReadiness()}>Check again</FluentButton>
+            </View> : null}
+            <Pressable accessibilityRole="button" onPress={() => router.navigate('/(tabs)/attendance/history')} style={styles.readinessHistory}><Text style={{ color: actionColor, fontWeight: '700' }}>View my attendance history</Text><FluentSystemIcon name="chevron-right" size={16} color={actionColor} /></Pressable>
+          </View> : <>
           <View style={styles.pageHeading}>
             <View style={styles.headingCopy}>
               <Text style={[styles.sectionTitle, { color: textColor }]}>
@@ -453,7 +570,7 @@ export function AttendanceScreen({ auth }: Props) {
               setDeviceApprovalPending(true);
               try {
                 const device = await getAttendanceDeviceDescriptor();
-                const approvalKey = `hrms.attendance.approved.${auth.user?.companyId}.${auth.user?.id}.${String(device.deviceIdentifier)}`;
+                const approvalKey = attendanceDeviceApprovalKey(auth.user?.companyId, auth.user?.id, String(device.deviceIdentifier));
                 const enrollment = await api.getMyPrimaryAttendanceDevice(device.deviceIdentifier);
                 setDeviceStatus(enrollment.status);
                 if (!enrollment.can_check_in) {
@@ -466,7 +583,7 @@ export function AttendanceScreen({ auth }: Props) {
                 await SecureStore.setItemAsync(approvalKey, 'true');
               } catch (error) {
                 const device = await buildMobilePunchPayload();
-                const approvalKey = `hrms.attendance.approved.${auth.user?.companyId}.${auth.user?.id}.${String(device.deviceIdentifier)}`;
+                const approvalKey = attendanceDeviceApprovalKey(auth.user?.companyId, auth.user?.id, String(device.deviceIdentifier));
                 const previouslyApproved = await SecureStore.getItemAsync(approvalKey).catch(() => null);
                 const offline = error instanceof TypeError || (error instanceof Error && /network request failed|failed to fetch|network error/i.test(error.message));
                 if (!offline || previouslyApproved !== 'true' || punchPolicy.allow_offline_punches !== true) {
@@ -492,18 +609,6 @@ export function AttendanceScreen({ auth }: Props) {
             )}
             <Text style={[styles.punchButtonText, { color: actionForeground }]}>{actionLabel}</Text>
           </Pressable>
-          {deviceStatus === 'NONE' ? <Pressable accessibilityRole="button" onPress={async () => {
-            setDeviceApprovalPending(true);
-            try {
-              const device = await getAttendanceDeviceDescriptor();
-              await api.setPrimaryAttendanceDevice(device);
-              await SecureStore.setItemAsync(`hrms.attendance.primary-choice.${auth.user?.email?.trim().toLowerCase()}`, 'primary');
-              setDeviceStatus('CURRENT_PRIMARY');
-              toast.success('This phone is now your primary attendance device.');
-            } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not set this phone as primary.'); }
-            finally { setDeviceApprovalPending(false); }
-          }}><Text style={[styles.locationHintText, { color: actionColor, marginTop: 12, textAlign: 'center' }]}>Set this phone as primary for attendance</Text></Pressable> : null}
-          {deviceStatus === 'OTHER_PRIMARY' ? <Text style={[styles.locationHintText, { color: mutedColor, marginTop: 12, textAlign: 'center' }]}>Another phone is your primary attendance device. Contact an administrator to change it.</Text> : null}
         </View>
       </View>
 
@@ -533,6 +638,7 @@ export function AttendanceScreen({ auth }: Props) {
               <FluentSystemIcon name="chevron-right" size={16} color={mutedColor} />
             </Pressable>
           </View>
+          </>}
         </ScreenTransition>
       </ScrollView>
       <AttendanceQrScannerModal
@@ -750,6 +856,16 @@ function formatTime(value: string) {
 
 
 const styles = StyleSheet.create({
+  readinessPage: { flex: 1, paddingTop: 22, gap: 18 },
+  readinessHeading: { gap: 8, paddingHorizontal: 2 },
+  readinessList: { gap: 12 },
+  readinessRow: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 12 },
+  readinessRowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  readinessCopy: { flex: 1, gap: 4 },
+  readinessTitle: { fontSize: 15, fontWeight: '700' },
+  readinessBody: { fontSize: 12, lineHeight: 19 },
+  readinessLoading: { minHeight: 180, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  readinessHistory: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: 12 },
   content: {
     paddingHorizontal: 16,
     paddingTop: 18,

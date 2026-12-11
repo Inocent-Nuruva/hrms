@@ -54,6 +54,13 @@ export const evaluationResponse = (row: Evaluation) => row.ackStatus === 'acknow
 export function displayEvaluationValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const result = value as Record<string, unknown>;
+    if (result.min != null && result.max != null) return `${displayEvaluationValue(result.min)}–${displayEvaluationValue(result.max)}`;
+    if (result.value !== null && result.value !== undefined) return displayEvaluationValue(result.value);
+    if (typeof result.completed === 'boolean') return result.completed ? 'Yes' : 'No';
+    if (typeof result.description === 'string' && result.description.trim()) return result.description;
+  }
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 }

@@ -20636,16 +20636,18 @@ export async function getMyActivitiesToday(token: string) {
 }
 
 export async function listMyActivityKpiAssignments(token: string, activityDate: string) {
-  return adminRequest<Array<{ id: number; name: string; periodId: number; periodLabel: string; startDate: string; endDate: string }>>(
+  const payload = await adminRequest<unknown>(
     `/api/me/activities/kpi-assignments?activity_date=${encodeURIComponent(activityDate)}`,
     { token },
   );
+  return normalizeList(payload) as Array<{ id: number; name: string; periodId: number; periodLabel: string; startDate: string; endDate: string; activityAggregation?: 'manual' | 'sum' | 'ratio'; measurementUnit?: string }>;
 }
 
 export async function listMyKpiLinkedDailyActivities(token: string, assignmentId: number) {
-  return adminRequest<Array<{ id: number; title: string; description: string; status: string; reviewStatus: string; reportId: number; activityDate: string; reportStatus: string }>>(
+  const payload = await adminRequest<unknown>(
     `/api/me/activities/kpi-assignments/${assignmentId}/entries`, { token },
   );
+  return normalizeList(payload) as Array<{ id: number; title: string; description: string; status: string; reviewStatus: string; reportId: number; activityDate: string; reportStatus: string; kpiMeasurement?: { value?: number; numerator?: number; denominator?: number } | null }>;
 }
 
 export async function listMyActivityTasks(

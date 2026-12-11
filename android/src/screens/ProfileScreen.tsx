@@ -111,6 +111,7 @@ export function ProfileScreen({ auth }: Props) {
   const department = readString(employee, ['department_name']) || readString(employee?.department || {}, ['name']) || readString(employee?.primary_department || {}, ['name']) || 'Not assigned';
   const position = readString(employee, ['position_name']) || readString(employee?.position || {}, ['name']) || readString(employee?.primary_position || {}, ['name']) || 'Not assigned';
   const email = readString(user, ['email']) || '—';
+  const biometricLinkedElsewhere = Boolean(auth.biometricAccountEmail && auth.biometricAccountEmail !== email.trim().toLowerCase());
   const phoneDisplay = readString(employee, ['phone', 'phone_number'], '—');
   const employmentStatus = readString(employee, ['employment_status', 'status']) || 'Active';
   const hireDate = formatDate(employee?.hire_date || employee?.joining_date);
@@ -238,7 +239,9 @@ export function ProfileScreen({ auth }: Props) {
                   label={biometricLabel}
                   value={
                     auth.biometricEnabled
-                      ? 'Enabled for this device'
+                      ? `Linked to ${email}`
+                      : biometricLinkedElsewhere
+                        ? 'Linked to another account on this device'
                       : Platform.OS === 'web'
                         ? 'Available in the Android app only'
                       : auth.biometricSupported && auth.biometricEnrolled
@@ -248,6 +251,11 @@ export function ProfileScreen({ auth }: Props) {
                   textColor={textColor}
                   mutedColor={mutedColor}
                 />
+                <Text style={{ color: mutedColor, fontSize: 12, marginTop: 8 }}>
+                  {biometricLinkedElsewhere
+                    ? 'Only the linked account can turn off biometric sign-in before another account enables it.'
+                    : 'Signing out locks this account. Its saved biometric session stays available until you turn this setting off or the session expires.'}
+                </Text>
                 <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 8 }} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text style={{ color: textColor, fontSize: 15, fontWeight: '600' }}>
@@ -258,7 +266,7 @@ export function ProfileScreen({ auth }: Props) {
                     onValueChange={() => void onToggleBiometric()}
                     trackColor={{ false: isDark ? '#3f3f46' : '#d1d5db', true: accentColor }}
                     thumbColor={auth.biometricEnabled ? '#fff' : '#f4f3f4'}
-                    disabled={Platform.OS === 'web' || !auth.biometricSupported || !auth.biometricEnrolled}
+                    disabled={Platform.OS === 'web' || !auth.biometricSupported || !auth.biometricEnrolled || biometricLinkedElsewhere}
                   />
                 </View>
               </View>

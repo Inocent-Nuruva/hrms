@@ -15,5 +15,5 @@ interface Props {
 export function FluentActivityIndicator({ size = 'medium', color, style, animating = true }: Props) {
   const accent = useAppAccent();
   const indicatorColor = color ?? accent ?? COLORS.primary;
-  return <ActivityIndicator size={size === 'xSmall' || size === 'small' || size === 'medium' ? 'small' : 'large'} color={indicatorColor} style={style} animating={animating} />;
+  return <ActivityIndicator size={size === 'xSmall' || size === 'small' || size === 'medium' ? 'small' : 'large'} color={indicatorColor} style={[{ alignSelf: 'center' }, style]} animating={animating} />;
 }

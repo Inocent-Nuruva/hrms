@@ -53,11 +53,12 @@ const Home = Home24Regular
 const useStyles = makeStyles({
   nav: {
     backgroundColor: "var(--sidebar)",
-    color: tokens.colorNeutralForeground1,
+    color: "var(--sidebar-foreground)",
     fontFamily: 'var(--font-comfortaa), "Comfortaa", sans-serif',
+    rowGap: 0,
   },
   iconBadge: {
-    color: "var(--sidebar-icon-color, var(--primary))",
+    color: "var(--sidebar-icon-color)",
     display: "inline-flex",
     width: "24px",
     height: "24px",
@@ -71,14 +72,16 @@ const useStyles = makeStyles({
   },
   item: {
     minHeight: "32px",
-    paddingInlineStart: "10px",
+    paddingTop: "2px",
+    paddingBottom: "2px",
+    paddingInlineStart: "12px",
     paddingInlineEnd: "8px",
     columnGap: tokens.spacingHorizontalS,
     backgroundColor: "var(--sidebar)",
-    color: tokens.colorNeutralForeground1,
+    color: "var(--sidebar-foreground)",
     fontFamily: 'var(--font-comfortaa), "Comfortaa", sans-serif',
-    fontSize: "12px",
-    lineHeight: "16px",
+    fontSize: "14px",
+    lineHeight: "20px",
     "& .fui-NavItem__icon": {
       minWidth: "18px",
       minHeight: "18px",
@@ -95,50 +98,56 @@ const useStyles = makeStyles({
       fontSize: "16px",
     },
     '&[data-active-category="true"] .fui-NavCategoryItem__icon': {
-      color: "var(--sidebar-active-link-color, var(--primary))",
+      color: "var(--sidebar-icon-color)",
     },
     '&[aria-current="page"], &[data-active="true"]': {
-      color: "var(--sidebar-active-link-color, var(--primary))",
+      color: "var(--sidebar-foreground)",
+      fontWeight: 600,
+      backgroundColor: "var(--sidebar-accent)",
       "&::after": {
-        backgroundColor: "var(--sidebar-active-link-color, var(--primary)) !important",
+        backgroundColor: "var(--sidebar-active-link-color) !important",
       },
       "& .fui-NavItem__icon": {
-        color: "var(--sidebar-active-link-color, var(--primary))",
+        color: "var(--sidebar-active-link-color)",
       },
     },
     "::after": {
       width: "3px",
       marginInlineStart: "-6px",
-      backgroundColor: "var(--sidebar-active-link-color, var(--primary))",
+      backgroundColor: "var(--sidebar-active-link-color)",
     },
     ":hover": {
-      backgroundColor: "var(--sidebar-accent)",
+      backgroundColor: "var(--sidebar-hover, var(--sidebar-accent))",
     },
   },
   subItem: {
     minHeight: "28px",
-    paddingInlineStart: "38px",
+    paddingTop: "2px",
+    paddingBottom: "2px",
+    paddingInlineStart: "40px",
     backgroundColor: "var(--sidebar)",
-    color: tokens.colorNeutralForeground1,
+    color: "var(--sidebar-foreground)",
     fontFamily: 'var(--font-comfortaa), "Comfortaa", sans-serif',
-    fontSize: "11px",
-    lineHeight: "16px",
+    fontSize: "13px",
+    lineHeight: "18px",
     '&[aria-current="page"], &[data-active="true"]': {
-      color: "var(--sidebar-active-link-color, var(--primary))",
+      color: "var(--sidebar-foreground)",
+      fontWeight: 600,
+      backgroundColor: "var(--sidebar-accent)",
       "&::after": {
-        backgroundColor: "var(--sidebar-active-link-color, var(--primary)) !important",
+        backgroundColor: "var(--sidebar-active-link-color) !important",
       },
       "& .fui-NavItem__icon": {
-        color: "var(--sidebar-active-link-color, var(--primary))",
+        color: "var(--sidebar-active-link-color)",
       },
     },
     "::after": {
       width: "3px",
       marginInlineStart: "-13px",
-      backgroundColor: "var(--sidebar-active-link-color, var(--primary))",
+      backgroundColor: "var(--sidebar-active-link-color)",
     },
     ":hover": {
-      backgroundColor: "var(--sidebar-accent)",
+      backgroundColor: "var(--sidebar-hover, var(--sidebar-accent))",
     },
   },
   label: {
@@ -196,17 +205,17 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: "4px",
-    padding: "6px 10px 3px",
+    marginTop: 0,
+    padding: "6px 12px 3px",
   },
   sectionLabel: {
-    padding: "7px 10px 3px",
-    color: tokens.colorNeutralForeground3,
+    padding: "0",
+    color: "var(--sidebar-foreground)",
     fontFamily: 'var(--font-comfortaa), "Comfortaa", sans-serif',
-    fontSize: "10px",
+    fontSize: "12px",
     fontWeight: 600,
-    letterSpacing: "0.12em",
-    textTransform: "uppercase",
+    letterSpacing: "0",
+    textTransform: "none",
   },
   arrangerButton: {
     display: "inline-flex",
@@ -452,10 +461,12 @@ export function NavMain({
   const navigateTo = React.useCallback(
     (url: string) => {
       setLinkUsage((current) => ({ ...current, [url]: (current[url] ?? 0) + 1 }))
+      const destinationGroup = items.find((item) => item.items?.length && nodeContainsCurrentPath(item, url))
+      setOpenCategories(destinationGroup ? [categoryValue(destinationGroup)] : [])
       router.push(url)
       if (isMobile) setOpenMobile(false)
     },
-    [isMobile, router, setOpenMobile],
+    [isMobile, items, router, setOpenMobile],
   )
 
   const togglePin = React.useCallback((url: string) => {
@@ -517,10 +528,9 @@ export function NavMain({
     }
   }, [])
 
-  // A new session starts collapsed, while a deep link expands its current group.
+  // A deep link opens its group and closes any previously expanded group.
   React.useEffect(() => {
-    if (!activeCategoryValue) return
-    setOpenCategories((current) => current.includes(activeCategoryValue) ? current : [...current, activeCategoryValue])
+    setOpenCategories(activeCategoryValue ? [activeCategoryValue] : [])
   }, [activeCategoryValue])
 
   React.useEffect(() => {
@@ -546,7 +556,6 @@ export function NavMain({
     <Nav
       aria-label="Main navigation"
       density="small"
-      multiple
       selectedValue={selectedValue}
       openCategories={openCategories}
       className={`${styles.nav} w-full min-w-0`}
@@ -554,8 +563,8 @@ export function NavMain({
         const value = String(data.categoryValue ?? data.value)
         setOpenCategories((current) =>
           current.includes(value)
-            ? current.filter((category) => category !== value)
-            : [...current, value],
+            ? []
+            : [value],
         )
       }}
       onNavItemSelect={(_event, data) => {
@@ -563,7 +572,6 @@ export function NavMain({
         if (url.startsWith("/")) navigateTo(url)
       }}
     >
-      <div className={styles.sectionLabel}>Favourites</div>
       <NavItem
         value="/dashboard"
         icon={<span className={styles.iconBadge} aria-hidden="true"><Home /></span>}
@@ -573,9 +581,6 @@ export function NavMain({
           title="Dashboard"
           attention={routesNeedAttention(["/dashboard"], attentionUrls)}
           className={styles.label}
-          fixedPinned
-          pinButtonClassName={styles.pinButton}
-          pinButtonFixedClassName={styles.pinButtonFixed}
         />
       </NavItem>
 
@@ -586,7 +591,7 @@ export function NavMain({
         return (
           <NavCategory key={value} value={value}>
             <NavCategoryItem
-              icon={Icon ? <span className={styles.iconBadge} style={{ color: "var(--primary)" }} aria-hidden="true"><Icon /></span> : undefined}
+              icon={Icon ? <span className={styles.iconBadge} aria-hidden="true"><Icon /></span> : undefined}
               className={styles.item}
               data-active-category={isActive ? "true" : undefined}
             >
@@ -622,7 +627,7 @@ export function NavMain({
           navItem={{
             value: item.url,
             disabled: item.disabled,
-            icon: <span className={styles.iconBadge} style={{ color: "var(--primary)" }} aria-hidden="true"><Pin20Filled /></span>,
+            icon: <span className={styles.iconBadge} aria-hidden="true"><Pin20Filled /></span>,
             className: styles.item,
           }}
           toggleButton={{
@@ -643,7 +648,7 @@ export function NavMain({
       ))}
 
       <div className={styles.arranger}>
-        <span className={styles.sectionLabel} style={{ padding: 0 }}>All workspaces</span>
+        <span className={styles.sectionLabel}>Workspaces</span>
         <Menu>
           <MenuTrigger disableButtonEnhancement>
             <button
@@ -684,7 +689,7 @@ export function NavMain({
           return (
             <NavCategory key={value} value={value}>
               <NavCategoryItem
-                icon={Icon ? <span className={styles.iconBadge} style={{ color: "var(--primary)" }} aria-hidden="true"><Icon /></span> : undefined}
+              icon={Icon ? <span className={styles.iconBadge} aria-hidden="true"><Icon /></span> : undefined}
                 className={styles.item}
                 data-active-category={isActiveCategory ? "true" : undefined}
               >
@@ -719,7 +724,7 @@ export function NavMain({
             className={styles.splitItem}
             navItem={{
               value: item.url,
-              icon: Icon ? <span className={styles.iconBadge} style={{ color: "var(--primary)" }} aria-hidden="true"><Icon /></span> : undefined,
+              icon: Icon ? <span className={styles.iconBadge} aria-hidden="true"><Icon /></span> : undefined,
               disabled: item.disabled,
               className: styles.item,
             }}

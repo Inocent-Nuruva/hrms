@@ -1356,8 +1356,8 @@ export default function AdminDashboardView({
       <SidebarProvider
         style={
           {
-            "--sidebar-width": "15.5rem",
-            "--header-height": "calc(var(--spacing) * 14)",
+            "--sidebar-width": "17.5rem",
+            "--header-height": "3.25rem",
           } as React.CSSProperties
         }
       >
@@ -1382,7 +1382,7 @@ export default function AdminDashboardView({
           }) : []}
         />
         <SidebarTrigger
-          className="fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] !hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-active-link-color)] md:!inline-flex [&_svg]:!size-5"
+          className="fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] !hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-foreground)] md:!inline-flex [&_svg]:!size-5"
           aria-label="Toggle navigation"
           title="Navigation"
         />

@@ -15,7 +15,7 @@ import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { getManagerActivityReport, listManagerPendingActivityReviews, reviewManagerActivityReport, type AdminRecord } from "@/lib/admin-api"
 import { readKpiToken } from "@/lib/kpi-session"
 
-type Report = { fieldVisits: FieldVisitReference[]; id: number; employeeId: number; activityDate: string; status: string; employeeSnapshot?: Record<string, unknown>; entries: Array<{ id: number; title: string; description: string; status: string; kpi_assignment_name?: string | null }> }
+type Report = { fieldVisits: FieldVisitReference[]; id: number; employeeId: number; activityDate: string; status: string; employeeSnapshot?: Record<string, unknown>; entries: Array<{ id: number; title: string; description: string; status: string; kpi_assignment_name?: string | null; kpiMeasurement?: { value?: number; numerator?: number; denominator?: number } | null }> }
 function asReport(value: AdminRecord): Report { return { fieldVisits: Array.isArray(value.field_visits) ? value.field_visits as FieldVisitReference[] : [], id: Number(value.id), employeeId: Number(value.employeeId), activityDate: String(value.activityDate ?? ""), status: String(value.status ?? ""), employeeSnapshot: value.employeeSnapshot as Record<string, unknown> | undefined, entries: Array.isArray(value.entries) ? value.entries as Report["entries"] : [] } }
 function employeeName(report: Report) { return String(report.employeeSnapshot?.full_name ?? report.employeeSnapshot?.name ?? `Employee #${report.employeeId}`) }
 
@@ -121,6 +121,7 @@ export function TeamDailyActivityReviews() {
               <div className="flex flex-wrap items-center gap-2"><strong>{entry.title}</strong><StatusChip value={entry.status} /></div>
               <p className="whitespace-pre-wrap text-sm text-muted-foreground">{entry.description}</p>
               {entry.kpi_assignment_name && <p className="text-sm text-primary">Supports KPI: {entry.kpi_assignment_name}</p>}
+              {entry.kpiMeasurement && <p className="text-sm font-medium">KPI measurement: {entry.kpiMeasurement.value !== undefined ? entry.kpiMeasurement.value : `${entry.kpiMeasurement.numerator} completed / ${entry.kpiMeasurement.denominator} eligible`}</p>}
             </li>)}
           </ul> : null}
           <FieldVisitReferences visits={selected.fieldVisits} manager />

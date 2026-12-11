@@ -75,8 +75,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow HRMS to take a selfie for attendance check-in.",
+          "cameraPermission": "Allow HRMS to take photos for attendance check-in and activity evidence.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow HRMS to take photos for attendance check-in and activity evidence.",
+          "photosPermission": "Allow HRMS to choose a photo for activity evidence."
         }
       ],
       [

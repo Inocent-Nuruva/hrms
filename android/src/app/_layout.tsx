@@ -25,7 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteContainer, profilePaletteForeground } from '../lib/profile-card-background';
 import { AppAccentProvider } from '../hooks/useAppAccent';
-import { PrimaryAttendanceDevicePrompt } from '../components/attendance/PrimaryAttendanceDevicePrompt';
+import { FluentDialogProvider } from '../components/ui/fluent-dialog';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -131,11 +131,12 @@ function PaletteThemedApp({ colorScheme }: { colorScheme: 'light' | 'dark' | nul
       <PaperProvider theme={appTheme}>
         <FluentThemeProvider isDark={colorScheme === 'dark'}>
           <ToastProvider>
-            <NotificationsProvider>
-              <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-              <RootNavigator backgroundColor={appTheme.colors.background} />
-              <PrimaryAttendanceDevicePrompt />
-            </NotificationsProvider>
+            <FluentDialogProvider>
+              <NotificationsProvider>
+                <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+                <RootNavigator backgroundColor={appTheme.colors.background} />
+              </NotificationsProvider>
+            </FluentDialogProvider>
           </ToastProvider>
         </FluentThemeProvider>
       </PaperProvider>
@@ -147,7 +148,7 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
   const auth = useAuth();
 
   return (
-    <MobileSessionBoundary authenticated={auth.isAuthenticated} logout={auth.logout}>
+    <MobileSessionBoundary authenticated={auth.isAuthenticated} logout={() => auth.logout(true)}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="login" />
         <Stack.Screen name="forgot-password" />
