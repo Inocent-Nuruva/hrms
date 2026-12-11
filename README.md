@@ -29,6 +29,13 @@ run `npm run build`, copy `public` and `.next/static` into `.next/standalone/` a
 when running Playwright. CI requires this suite to pass before deployment; failures
 retain browser traces and screenshots for seven days.
 
+`node scripts/browser-shards.cjs verify` checks that the two regression shards,
+the responsive sweep, and the database-fixture suite account for every discovered
+browser test. Run the fixture suite with `node scripts/browser-shards.cjs run fixtures`
+against a disposable frontend and PostgreSQL-backed API with the synthetic accounts
+and records required by the selected specs. The regular CI shards use mocked APIs.
+Run the independent responsive audit with `node scripts/browser-shards.cjs run sweep`.
+
 ## Employee onboarding workspace
 
 Requests open in a full-screen Fluent UI sheet with Overview, Employee details, Payroll &

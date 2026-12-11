@@ -50,6 +50,7 @@ export type PayrollRun = {
     proration?: FinancePayrollProration
     grossSalary: string
     netSalary: string
+    wageAdjustment?: { hold: { amount: string } | null; releases: { amount: string }[]; payable: string }
     totalDeductions: string
     lines: FinanceSalaryLine[]
     publishedPayslipId?: number
@@ -129,8 +130,29 @@ const base = "/api/payroll/runs"
 const inputPath = (employeeId: number) => `${base}/employees/${employeeId}/inputs`
 const periodPath = (periodId: number) => `${base}/periods/${periodId}`
 
+export type WageAdjustmentRequest = {
+  employee_id: number; source_hold_id?: number; evidence_id?: number; mode: "AMOUNT" | "PERCENTAGE"; value: string;
+  currency: string; reference: string; reason: string; authority_reference: string
+}
+export type WageAdjustment = {
+  id: number; employee_id: number; employee_name: string; period_id: number; period_name: string;
+  evidence_id: number | null; effective_from: string; effective_to: string;
+  source_hold_id: number | null; source_hold_reference: string | null; run_id: number | null;
+  entry_mode: WageAdjustmentRequest["mode"]; status: "REQUESTED" | "APPROVED" | "CANCELLED";
+  value: string; currency: string; reference: string; reason: string; authority_reference: string;
+  posted_amount: string | null; paid_amount: string; outstanding: string | null; available_to_release: string | null
+}
+
 export const payrollRunApi = {
   get: (token: string, periodId: number) => adminRequest<PayrollRun | null>(periodPath(periodId), { token }),
+  wageAdjustments: (token: string, periodId: number) =>
+    adminRequest<WageAdjustment[]>(`${periodPath(periodId)}/wage-adjustments`, { token }),
+  downloadWageAdjustments: (token: string, periodId: number) =>
+    downloadAdminBlob(`${periodPath(periodId)}/wage-adjustments.xlsx`, token, `payroll-wage-adjustments-${periodId}.xlsx`),
+  requestWageAdjustment: (token: string, periodId: number, body: WageAdjustmentRequest) =>
+    adminRequest<WageAdjustment>(`${periodPath(periodId)}/wage-adjustments`, { token, method: "POST", body }),
+  decideWageAdjustment: (token: string, periodId: number, id: number, decision: "APPROVED" | "CANCELLED", reason: string) =>
+    adminRequest<WageAdjustment>(`${periodPath(periodId)}/wage-adjustments/${id}/decision`, { token, method: "POST", body: { decision, reason } }),
   downloadReport: (token: string, periodId: number) =>
     downloadAdminBlob(`${periodPath(periodId)}/report.xlsx`, token, `payroll-period-${periodId}.xlsx`),
   reconciliation: (token: string, periodId: number) =>

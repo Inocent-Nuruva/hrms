@@ -1404,6 +1404,9 @@ export function LeaveManagementView({
     ],
     mode: "any",
   });
+  const canGenerateBalances = canPerformPermission(actor.permissionLabels, "leave_balances:generate");
+  const canCarryForwardBalances = canPerformPermission(actor.permissionLabels, "leave_balances:carry-forward");
+  const canAdjustBalancesManually = canPerformPermission(actor.permissionLabels, "leave_balances:adjust-manually");
   const canUseBalanceBulkImport = canPerformPermission(actor.permissionLabels, {
     permissions: [
       LEAVE_BALANCE_IMPORT_PERMISSIONS.export,
@@ -8276,7 +8279,7 @@ export function LeaveManagementView({
                 <div
                   className={cn(
                     "grid gap-2 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500",
-                    canAdjustBalances
+                    canAdjustBalancesManually
                       ? "grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_4.5rem_2rem]"
                       : "grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_4.5rem]",
                   )}
@@ -8285,7 +8288,7 @@ export function LeaveManagementView({
                   <span className="text-right">Allocated</span>
                   <span className="text-right">Used</span>
                   <span className="text-right">Available</span>
-                  {canAdjustBalances ? (
+                  {canAdjustBalancesManually ? (
                     <span className="sr-only">Actions</span>
                   ) : null}
                 </div>
@@ -8301,7 +8304,7 @@ export function LeaveManagementView({
                       className={cn(
                         "grid items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-xs last:border-b-0",
                         index % 2 === 1 ? "bg-primary/[0.08]" : "bg-background",
-                        canAdjustBalances
+                        canAdjustBalancesManually
                           ? "grid-cols-[minmax(0,1fr)_4.25rem_3.5rem_3.5rem_2rem]"
                           : "grid-cols-[minmax(0,1fr)_4.25rem_3.5rem_3.5rem]",
                       )}
@@ -8374,7 +8377,7 @@ export function LeaveManagementView({
                           ]),
                         )}
                       </span>
-                      {canAdjustBalances ? (
+                      {canAdjustBalancesManually ? (
                         <button
                           type="button"
                           className="admin-table-icon-button justify-self-end"
@@ -8908,6 +8911,164 @@ export function LeaveManagementView({
             </div>
           </section>
         ) : null}
+        </div>
+        </LeaveTabPage>
+      ) : null}
+
+      {tab === "balances" ? (
+        <LeaveTabPage
+          icon={CalendarLtr20Regular}
+          title="Leave balances"
+          description="Entitlements, usage and available days for every employee and leave type."
+          error={error}
+        >
+        <div className="space-y-2">
+          <ResizableTable
+            title="Leave Balances"
+            toolbarActions={
+              <>
+                <Input aria-label="Balance fiscal year" inputMode="numeric" maxLength={4} className="w-20" value={balanceYear} onChange={(event) => { setBalanceYear(event.target.value.replace(/[^\d]/g, "").slice(0, 4)); setMissingPage(1); }} />
+                <Input aria-label="Search employee balances" placeholder="Employee name or ID" className="w-36" value={balanceSearch} onChange={(event) => setBalanceSearch(event.target.value)} />
+                <FluentSelect className="w-44" size="small" ariaLabel="Filter department" value={balanceDepartment} onChange={setBalanceDepartment} options={[{ value: "all", label: "All departments" }, ...balanceDepartments.map((department) => ({ value: String(department.id), label: String(department.name) }))]} />
+                <FluentSelect className="w-44" size="small" ariaLabel="Filter leave type" value={balanceType} onChange={setBalanceType} options={[{ value: "all", label: "All leave types" }, ...types.map((type) => ({ value: String(type.id), label: readString(type, ["name", "code"]) }))]} />
+                <FluentSelect className="w-40" size="small" ariaLabel="Filter available balance" value={balanceStatus} onChange={setBalanceStatus} options={[{ value: "all", label: "All balances" }, { value: "low", label: "5 days or less" }, { value: "negative", label: "Negative" }]} />
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium disabled:opacity-60"
+                  disabled={reconciliationLoading}
+                  onClick={() => void runBalanceReconciliation()}
+                >
+                  {reconciliationLoading
+                    ? "Reconciling..."
+                    : "Reconcile balances"}
+                </button>
+                <RecalculateLeaveBalanceButton token={readStoredToken() || null} />
+                {canGenerateBalances ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={saving}
+                    onClick={() => openBalanceBulkDialog("generate")}
+                  >
+                    Generate
+                  </button>
+                ) : null}
+                {canCarryForwardBalances ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={saving}
+                    onClick={() => openBalanceBulkDialog("carry-forward")}
+                  >
+                    Carry forward
+                  </button>
+                ) : null}
+                {canAdjustBalancesManually ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold !text-white"
+                    onClick={() => void openBalanceDialog()}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Adjust Leave Balance
+                  </button>
+                ) : null}
+                {canUseBalanceBulkImport ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                    onClick={() =>
+                      router.push("/dashboard/leave-management/balance-import")
+                    }
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Bulk import
+                  </button>
+                ) : null}
+                {refreshButton}
+              </>
+            }
+            data={groupedBalances}
+            getRowId={(group) => group.key}
+            onRowSelect={(_, group) => {
+              if (group) {
+                openEmployeeBalanceDetails(group);
+              }
+            }}
+            columns={balanceGroupColumns}
+            itemsPerPage={20}
+            loading={loading}
+            storageKey="leave-balances-by-employee"
+          />
+          <section className="rounded-lg border border-border bg-card p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Employees with missing balance records</h3><p className="text-xs text-muted-foreground">FY {balanceYear}. Shows missing records for active leave types eligible for each employee&apos;s recorded gender, matching balance generation. Review policy eligibility before using a balance.</p></div><div className="flex gap-2 text-xs"><button type="button" disabled={missingPage <= 1 || missingLoading} onClick={() => setMissingPage((page) => page - 1)}>Previous</button><span>Page {missingPage}</span><button type="button" disabled={missingLoading || (missingTotalPages !== null ? missingPage >= missingTotalPages : missingBalances.length < 20)} onClick={() => setMissingPage((page) => page + 1)}>Next</button></div></div>
+            {!/^\d{4}$/.test(balanceYear) ? <p className="mt-2">Enter a four-digit fiscal year.</p> : missingLoading ? <p className="mt-2">Loading...</p> : missingError ? <p role="alert" className="mt-2">{missingError}</p> : missingBalances.length ? <ul className="mt-2 space-y-1">{missingBalances.map((employee) => <li key={String(employee.id)}>{personName(employee, "Employee")} - {readString(employee, ["employee_number"])} - {readString(asRecord(employee.department) ?? {}, ["name"])} - Missing: {Array.isArray(employee.missing_leave_types) ? employee.missing_leave_types.map((type: unknown) => readString(asRecord(type) ?? {}, ["name", "code"])).join(", ") : "-"}</li>)}</ul> : <p className="mt-2">{ /^\d{4}$/.test(balanceYear) ? "No missing records for active employees and leave types." : "Enter a four-digit fiscal year." }</p>}
+          </section>
+          <LeaveHrOperationsPanel
+            token={readStoredToken()}
+            leaveTypeLabel={leaveTypeLabel}
+          />
+          {balanceAdjustments.length > 0 ? (
+            <ResizableTable
+              title="Balance adjustments"
+              toolbarStart={
+                <span className="text-xs font-semibold text-foreground">
+                  Balance adjustments
+                </span>
+              }
+              data={balanceAdjustments}
+              columns={[
+                {
+                  key: "employee",
+                  label: "Employee",
+                  render: (r) => employeeLabelFromRow(r),
+                },
+                {
+                  key: "leave_type",
+                  label: "Leave type",
+                  render: (r) =>
+                    readString(asRecord(r.leave_type) ?? {}, [
+                      "name",
+                      "code",
+                    ]) || "—",
+                },
+                {
+                  key: "balance",
+                  label: "Balance",
+                  render: (r) =>
+                    `${readString(r, ["old_balance_days"]) || "—"} → ${readString(r, ["new_balance_days"]) || "—"}`,
+                },
+                {
+                  key: "days",
+                  label: "Days",
+                  render: (r) =>
+                    readString(r, [
+                      "adjustment_amount_days",
+                      "days",
+                      "adjustment_days",
+                      "amount",
+                    ]),
+                },
+                {
+                  key: "source",
+                  label: "Source",
+                  render: (r) =>
+                    readString(r, ["source"]) === "BULK_IMPORT"
+                      ? `Bulk import · ${readString(r, ["import_batch_id"]) || "—"}`
+                      : "Manual",
+                },
+                {
+                  key: "reason",
+                  label: "Reason",
+                  render: (r) => readString(r, ["reason", "remarks"]),
+                },
+              ]}
+              itemsPerPage={10}
+              loading={false}
+              showExport={false}
+              storageKey="leave-balance-adjustments"
+            />
+          ) : null}
         </div>
         </LeaveTabPage>
       ) : null}

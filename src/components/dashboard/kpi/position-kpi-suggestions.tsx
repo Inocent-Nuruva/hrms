@@ -14,6 +14,7 @@ import { HrEvidenceProvider } from "../hr-evidence-provider"
 type Suggestion = {
   employeeId: number
   status: string
+  reason?: string
   source?: {
     definitionId: number
     weight: string
@@ -521,6 +522,7 @@ export function PositionKpiSuggestions({
                     >
                       <strong>Employee #{row.employeeId}</strong> ·{" "}
                       {row.status.toLowerCase().replaceAll("_", " ")}
+                      {row.reason ? <p>{row.reason}</p> : null}
                       {row.source && (
                         <p>
                           {name(row.source.definitionId)} ·{" "}

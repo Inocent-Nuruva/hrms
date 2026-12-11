@@ -259,11 +259,33 @@ function PayslipDrawer({ token, row, close }: {
               { label: "Gross salary", value: formatFinanceMoney(details.grossSalary, details.currency) },
               { label: "Total deductions", value: formatFinanceMoney(details.totalDeductions, details.currency) },
               { label: "Net salary", value: formatFinanceMoney(details.netSalary, details.currency) },
+              ...(details.wageAdjustment?.hold ? [{
+                label: "Salary held", value: formatFinanceMoney(details.wageAdjustment.hold.amount, details.currency),
+              }] : []),
+              ...(details.wageAdjustment?.releases.map((release) => ({
+                label: ["Held salary approved for release", release.reference, release.originalPeriod, release.holdReference].filter(Boolean).join(" · "),
+                value: formatFinanceMoney(release.amount, details.currency),
+              })) ?? []),
+              ...(details.wageAdjustment ? [{ label: "Amount payable", value: formatFinanceMoney(details.wageAdjustment.payable, details.currency) }] : []),
               { label: "Employer contributions", value: formatFinanceMoney(details.employerContributions, details.currency) },
               { label: "Payment date", value: formatFinanceDate(details.paymentDate) },
               { label: "Published", value: formatFinanceDate(details.publishedAt) },
             ]} />
           </ProfileInfoCard>
+          {details.wagePayment ? <ProfileInfoCard title="Wage payment reconciliation">
+            <RecordFieldGrid fields={[
+              { label: "Confirmed payroll payments", value: formatFinanceMoney(details.wagePayment.confirmedPayroll, details.currency) },
+              ...(details.wagePayment.heldBalance === null ? [] : [{
+                label: "Current held balance", value: formatFinanceMoney(details.wagePayment.heldBalance, details.currency),
+              }]),
+              ...(details.wageAdjustment?.releases.flatMap((release) => {
+                const paid = details.wagePayment?.confirmedReleases[release.id]
+                return paid === undefined ? [] : [{
+                  label: `Confirmed release payment · ${release.reference}`, value: formatFinanceMoney(paid, details.currency),
+                }]
+              }) ?? []),
+            ]} />
+          </ProfileInfoCard> : null}
           <PayslipLines title="Earnings" currency={details.currency} lines={details.lines.filter((line) => FINANCE_EARNING_CATEGORIES.has(line.category))} />
           <PayslipLines title="Deductions" currency={details.currency} lines={details.lines.filter((line) => !FINANCE_EARNING_CATEGORIES.has(line.category) && line.category !== "EMPLOYER_CONTRIBUTION" && line.category !== "NON_CASH_BENEFIT")} />
           {details.lines.some((line) => line.category === "NON_CASH_BENEFIT") ? (

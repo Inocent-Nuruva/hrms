@@ -17,7 +17,7 @@ test("activity navigation resolves and historical review links preserve their qu
     maxRedirects: 0,
   })
   expect(legacy.status()).toBe(307)
-  expect(legacy.headers().location).toMatch(/\/dashboard\/activities\/team\?report=41$/)
+  expect(legacy.headers().location).toMatch(/\/dashboard\/official-duty\/team-activities\?report=41$/)
 })
 
 test("credentials stay out of page metadata and the private portal stays out of search", async ({
@@ -101,21 +101,30 @@ test("entry forms, recovery and the payroll table fit all eight target viewports
 }) => {
   test.setTimeout(240_000)
   const user = await installDashboardFixture(page, "company", [
+    "payroll:periods-read",
     "payroll:runs-read",
   ])
+  const period = {
+    id: 41, calendarId: 10, sequence: 1, name: "January 2027", status: "OPEN", version: 1,
+    startDate: "2027-01-01", endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25",
+    openedAt: "2027-01-01T00:00:00Z", ready: true,
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0 },
+    blockingIssues: [], employees: [], notEnrolled: [], setup: { complete: true, incompleteSteps: [] },
+  }
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === "/api/payroll/setup/status")
+      return route.fulfill({ json: { complete: true, target_date: period.startDate, steps: [] } })
+    if (path.startsWith("/api/payroll/setup/") || path === "/api/payroll/activation/enrollments")
+      return route.fulfill({ json: [] })
     const json = [
       "/api/users/me",
       "/api/auth/session",
       "/api/auth/me",
     ].includes(path)
       ? { ...user, data: user }
-      : path === "/api/payroll/runs"
-        ? {
-            data: [{ id: 41, run_no: "PR-41", status: "PENDING" }],
-            meta: { total: 1 },
-          }
+      : path === "/api/payroll/activation/periods"
+        ? [period]
         : { data: [] }
     return route.fulfill({ json })
   })
@@ -123,16 +132,11 @@ test("entry forms, recovery and the payroll table fit all eight target viewports
     "/login",
     "/forgot-password",
     "/offline",
-    "/dashboard/operations/payroll",
+    "/dashboard/payroll/activation?tab=periods",
   ]) {
     await page.goto(path, { waitUntil: "domcontentloaded", timeout: 90_000 })
-    if (path.endsWith("/payroll")) {
-      await page
-        .getByRole("tab", { name: "Runs", exact: true })
-        .click({ timeout: 90_000 })
-      await expect(
-        page.getByText("PR-41", { exact: true }).first(),
-      ).toBeVisible()
+    if (path.includes("/payroll/activation")) {
+      await expect(page.getByRole("row", { name: /January 2027/ })).toBeVisible()
       await expect(page).toHaveTitle(/payroll/i)
     }
     for (const [width, height] of [

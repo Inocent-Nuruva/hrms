@@ -77,6 +77,7 @@ type Case = {
   reason?: string
   evidenceReference?: string
   publicMessage?: string
+  announceOn?: string | null
   recipients: Recipient[]
   handoff?: { status: string; message: string | null }
 }
@@ -455,6 +456,7 @@ export function EngagementWorkspace({
                   )
                 : undefined,
             delivery_reference: form.delivery_reference || undefined,
+            announce_on: form.action === "PUBLISH" ? form.announce_on || undefined : undefined,
           }),
         "Decision recorded.",
       )
@@ -635,8 +637,9 @@ export function EngagementWorkspace({
                     Payroll handoff {row.handoff.status.toLowerCase()}{row.handoff.message && " · " + row.handoff.message}
                   </p>}
                   <span className="block text-sm text-muted-foreground">
-                    {row.publicMessage ?? row.reason ?? row.effectiveDate}
+                    {row.status === "PUBLISHED" ? row.publicMessage ?? row.effectiveDate : row.reason ?? row.effectiveDate}
                   </span>
+                  {row.announceOn ? <p className="text-sm">Announcement scheduled for {row.announceOn}</p> : null}
                 </TableCell>
                 <TableCell>
                   {row.recipients.map((item, index) => (
@@ -644,7 +647,7 @@ export function EngagementWorkspace({
                       {item.employeeName}
                       {item.amount ? ` · ${item.amount}` : ""}
                       {item.paymentStatus
-                        ? ` · ${item.paymentStatus.toLowerCase()}`
+                        ? ` · ${item.paymentStatus.toLowerCase().replaceAll("_", " ")}`
                         : ""}
                       {item.recoveredAmount
                         ? ` · ${item.recoveredAmount} recovered`
@@ -1077,6 +1080,7 @@ export function EngagementWorkspace({
                   onChange={(_, data) => set("comment", data.value)}
                 />
               </Field>
+              {form.action === "PUBLISH" && field("announce_on", "Announcement date (optional)", "date")}
               {form.action === "REVIEW" &&
                 selectedCampaign?.criteria.map((criterion, index) => (
                   <React.Fragment key={criterion.label}>

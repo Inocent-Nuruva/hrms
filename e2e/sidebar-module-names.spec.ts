@@ -1,26 +1,22 @@
 import { expect, test, type Page } from "@playwright/test"
+import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 /**
- * Browser check that sidebar module names are identical for every role and
- * screen size. The backend is fully mocked in the browser (no server or
- * database is contacted), so this verifies the real frontend layout only.
+ * Browser check that each role's sidebar module names stay consistent across
+ * screen sizes. The backend is mocked so this exercises the frontend layout.
  * Screenshots land in outputs/sidebar-module-names/.
  */
 
-const API_ORIGIN = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8888"
-
 type Persona = {
   key: string
-  roles: string[]
   permissions: string[]
-  dashboardType: "admin" | "employee"
+  scope: "company" | "employee"
 }
 
 const personas: Persona[] = [
-  { key: "employee", roles: ["EMPLOYEE"], permissions: ["data_scope:self"], dashboardType: "employee" },
+  { key: "employee", permissions: [], scope: "employee" },
   {
     key: "hr-manager",
-    roles: ["HR_MANAGER"],
     permissions: [
       "data_scope:company",
       "employees:read",
@@ -33,7 +29,7 @@ const personas: Persona[] = [
       "leave_types:read",
       "self_service_requests:final_approve",
     ],
-    dashboardType: "admin",
+    scope: "company",
   },
 ]
 
@@ -43,47 +39,15 @@ const viewports = [
   { key: "phone", width: 390, height: 844 },
 ]
 
-function fakeJwt(sub: number) {
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  return `${b64({ alg: "none" })}.${b64({ sub, companyId: 1, exp: 4_102_444_800 })}.sig`
-}
-
 async function signInAs(page: Page, persona: Persona) {
-  const user = {
-    id: 7,
-    fullName: `Test ${persona.key}`,
-    email: `${persona.key}@example.test`,
-    role: persona.roles[0],
-    roles: persona.roles,
-    scope: "company",
-    dashboardType: persona.dashboardType,
-    companyId: 1,
-    companyName: "Example Co",
-    permissions: persona.permissions,
-    accessContextResolved: true,
-  }
-
-  await page.route(`${API_ORIGIN}/**`, async (route) => {
+  const user = await installDashboardFixture(page, persona.scope, persona.permissions)
+  await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
-    if (url.pathname === "/api/users/me") {
-      return route.fulfill({ json: { data: user } })
+    if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(url.pathname)) {
+      return route.fulfill({ json: { ...user, data: user } })
     }
     return route.fulfill({ json: { data: [], items: [], total: 0 } })
   })
-
-  await page.context().addCookies([
-    { name: "hrms_dashboard_auth", value: "1", url: test.info().project.use.baseURL ?? "http://localhost:3000" },
-  ])
-  await page.addInitScript(
-    ([session, token]) => {
-      window.localStorage.setItem("hrms.auth.session.v1", session)
-      window.localStorage.setItem("hrms.admin.accessToken", token)
-    },
-    [
-      JSON.stringify({ tokens: { accessToken: fakeJwt(7), refreshToken: "r" }, user, credentialVersion: "e2e-1" }),
-      fakeJwt(7),
-    ] as const,
-  )
 }
 
 for (const persona of personas) {
@@ -98,7 +62,7 @@ for (const persona of personas) {
 
       // The first-login "Complete your profile" panel can cover the page; dismiss it if it appears.
       const finishLater = page.getByRole("button", { name: "Finish later" })
-      await finishLater.waitFor({ state: "visible", timeout: 20_000 }).then(() => finishLater.click()).catch(() => undefined)
+      await finishLater.waitFor({ state: "visible", timeout: 2_000 }).then(() => finishLater.click()).catch(() => undefined)
 
       // Below the md breakpoint (768px) the sidebar is a slide-over opened from the header.
       if (viewport.width < 768) {
@@ -111,11 +75,14 @@ for (const persona of personas) {
       await expect(nav).toBeVisible({ timeout: 60_000 })
       const sidebar = nav
 
-      // Module names are the same for every role. "My attendance" and
-      // "My employee workspace" are groups *inside* these modules and stay
-      // collapsed here, so they must not appear as top-level names.
       await expect(sidebar.getByRole("button", { name: "Attendance", exact: true })).toBeVisible({ timeout: 60_000 })
-      await expect(sidebar.getByRole("button", { name: "Employees", exact: true })).toBeVisible()
+      const employees = sidebar.getByRole("button", { name: "Employees", exact: true })
+      if (persona.scope === "employee") {
+        await expect(sidebar.getByRole("button", { name: "My space", exact: true })).toBeVisible()
+        await expect(employees).toHaveCount(0)
+      } else {
+        await expect(employees).toBeVisible()
+      }
       await expect(sidebar.getByRole("button", { name: "My profile", exact: true }).filter({ visible: true })).toHaveCount(0)
       await expect(sidebar.getByRole("button", { name: "My attendance", exact: true }).filter({ visible: true })).toHaveCount(0)
 

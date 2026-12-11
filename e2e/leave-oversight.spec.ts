@@ -1,6 +1,36 @@
 import { expect, test } from "@playwright/test";
 import { installDashboardFixture } from "./helpers/dashboard-fixture";
 
+test("HR opens an employee balance from the leave balances workspace", async ({ page }) => {
+  const user = await installDashboardFixture(page, "company", ["leave_balances:list"]);
+  const balance = {
+    id: 42,
+    employee_id: 7,
+    employee: { id: 7, employee_no: "TZ-007", first_name: "Asha", last_name: "Mushi" },
+    leave_type_id: 3,
+    leave_type: { id: 3, name: "Annual leave" },
+    fiscal_year: String(new Date().getFullYear()),
+    allocated_days: "20.00",
+    available_days: "12.00",
+  };
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (["/api/auth/session", "/api/auth/me", "/api/users/me"].includes(path)) {
+      return route.fulfill({ json: { ...user, data: user } });
+    }
+    const data = path === "/api/leave/balances" ? [balance] : [];
+    await route.fulfill({ json: { data, meta: { page: 1, total: data.length, totalPages: 1 } } });
+  });
+  await page.goto("/dashboard/leave-management/balances", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Leave balances", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adjust Leave Balance", exact: true })).toHaveCount(0);
+  const employee = page.getByRole("row", { name: /Asha Mushi/ });
+  await expect(employee.getByRole("cell", { name: "12.00 / 20.00" })).toBeVisible();
+  await employee.click();
+  const detail = page.getByRole("dialog", { name: "Asha Mushi" });
+  await expect(detail.getByText("Annual leave", { exact: true })).toBeVisible();
+});
+
 test("HR confirms return to work from the existing leave request drawer", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });

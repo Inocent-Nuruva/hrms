@@ -37,7 +37,7 @@ test("group HR filters the development dashboard and adopts a shared template", 
   await expect(page.getByText(/Adopted as LOCAL-SERVICE/)).toBeVisible()
 })
 
-test("group HR opens the dashboard and published templates from PostgreSQL", async ({ page }) => {
+test("group HR opens the dashboard and published templates from PostgreSQL", { tag: "@live-fixture" }, async ({ page }) => {
   const email = process.env.HRMS_LIVE_GROUP_HR_EMAIL
   const password = process.env.HRMS_LIVE_PERFORMANCE_PASSWORD
   test.skip(!email || !password, "Requires the disposable development database and API.")
@@ -108,7 +108,7 @@ test("training manager reviews a gap recommendation and previews the hours repor
   await expect(page.getByRole("table", { name: "Training hours by employee" }).getByRole("cell", { name: "3", exact: true })).toBeVisible()
 })
 
-test("training manager previews verified hours from PostgreSQL", async ({ page }) => {
+test("training manager previews verified hours from PostgreSQL", { tag: "@live-fixture" }, async ({ page }) => {
   const email = process.env.HRMS_LIVE_TRAINING_MANAGER_EMAIL
   const password = process.env.HRMS_LIVE_PERFORMANCE_PASSWORD
   test.skip(!email || !password, "Requires the disposable development fixture and running API.")
@@ -130,7 +130,7 @@ test("training manager previews verified hours from PostgreSQL", async ({ page }
   await expect(employee.getByRole("cell", { name: "3", exact: true })).toBeVisible()
 })
 
-test("employee signs in and views the training certificate and recognition from PostgreSQL", async ({ page }) => {
+test("employee signs in and views the training certificate and recognition from PostgreSQL", { tag: "@live-fixture" }, async ({ page }) => {
   const email = process.env.HRMS_LIVE_PERFORMANCE_EMAIL
   const password = process.env.HRMS_LIVE_PERFORMANCE_PASSWORD
   test.skip(!email || !password, "Requires the local PostgreSQL performance fixture and backend.")

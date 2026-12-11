@@ -619,6 +619,18 @@ test("HR records a reason when overriding the assigned payroll review", async ({
       "content-disposition": 'attachment; filename="payroll-2027-01-01-period-4.xlsx"',
     },
   }))
+  await page.route("**/api/payroll/runs/periods/4/wage-adjustments", (route) => route.fulfill({ json: [{
+    id: 7, employee_id: employee.id, employee_name: employee.fullName,
+    period_id: 4, period_name: period.name, effective_from: period.startDate, effective_to: period.endDate,
+    source_hold_id: 5, source_hold_reference: "NOV-HOLD", run_id: null, evidence_id: null,
+    entry_mode: "AMOUNT", status: "APPROVED", value: "150000.00", currency: "TZS", reference: "JAN-RELEASE",
+    reason: "Approved release", authority_reference: "AUTH-5", posted_amount: null, paid_amount: "0.00",
+    outstanding: null, available_to_release: null,
+  }] }))
+  await page.route("**/api/payroll/runs/periods/4/wage-adjustments.xlsx", (route) => route.fulfill({
+    body: "wage reports",
+    headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  }))
   await page.route("**/api/payroll/runs/periods/4/override", (route) => {
     const { reason } = route.request().postDataJSON() as { reason: string }
     batch.version++
@@ -645,6 +657,18 @@ test("HR records a reason when overriding the assigned payroll review", async ({
     page.getByRole("button", { name: "Download Excel report" }).click(),
   ])
   expect(report.suggestedFilename()).toBe("payroll-2027-01-01-period-4.xlsx")
+  await dialog.getByRole("button", { name: "Salary holds and releases" }).click()
+  const wages = page.getByRole("dialog", { name: "Salary holds and releases" })
+  await expect(wages.getByText(/Original hold NOV-HOLD/)).toBeVisible()
+  await wages.getByRole("textbox", { name: "Search adjustments" }).fill("missing reference")
+  await expect(wages.getByText("No wage adjustments match your filters.")).toBeVisible()
+  await wages.getByRole("textbox", { name: "Search adjustments" }).fill("nov-hold")
+  await expect(wages.getByText(/Original hold NOV-HOLD/)).toBeVisible()
+  await expect(wages.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0)
+  const wageReport = page.waitForEvent("download")
+  await wages.getByRole("button", { name: "Download wage adjustment reports" }).click()
+  expect((await wageReport).suggestedFilename()).toBe("payroll-wage-adjustments-4.xlsx")
+  await wages.getByLabel("Close", { exact: true }).click()
   await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
   await page.getByRole("button", { name: "Override review" }).click()
   const confirm = dialog.getByRole("button", { name: "Confirm override" })
@@ -1045,7 +1069,11 @@ async function installMyFinanceFixture(page: Page, employeeProfile?: Record<stri
       const items = statements.filter((row) => !payment || row.paymentStatus === payment)
       return route.fulfill({ json: { items, page: 1, limit: 15, total: items.length } })
     }
-    if (pathname === "/api/me/finance/payslips/17") return route.fulfill({ json: paid })
+    if (pathname === "/api/me/finance/payslips/17") return route.fulfill({ json: {
+      ...paid,
+      wageAdjustment: { hold: { id: 11, amount: "125000.00", reference: "APR-HOLD" }, releases: [], payable: "1600000.00" },
+      wagePayment: { confirmedPayroll: "1600000.00", heldBalance: "125000.00", confirmedReleases: {} },
+    } })
     if (pathname === "/api/me/finance/payslips/17/download") {
       documentAuthorized = Boolean((await request.headerValue("authorization"))?.startsWith("Bearer "))
       return route.fulfill({ body: "%PDF-1.4\n", contentType: "application/pdf", headers: {
@@ -1366,6 +1394,8 @@ test("My Finance distinguishes estimates from published pay and downloads only a
   await payslips.getByRole("button", { name: "View payslip for April 2026" }).click()
   const slip = page.getByRole("dialog", { name: /Payslip · April 2026/ })
   await expect(slip.getByText("Housing allowance")).toBeVisible()
+  await expect(slip.getByText("Confirmed payroll payments", { exact: true }).locator("..")).toContainText(/1,600,000/)
+  await expect(slip.getByText("Current held balance", { exact: true }).locator("..")).toContainText(/125,000/)
   const downloaded = page.waitForEvent("download")
   await slip.getByRole("button", { name: "Download PDF" }).click()
   expect((await downloaded).suggestedFilename()).toBe("PS-2026-04.pdf")

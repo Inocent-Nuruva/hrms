@@ -16,6 +16,7 @@ async function setup(page: Page, getTheme: () => "light" | "dark") {
     if (path === "/api/users/me/appearance") json = { theme: getTheme() };
     if (path === "/api/employees/me") json = { data: employee };
     if (path === "/api/me/leave/balances") json = { current_fiscal_year: "2026", data: [{ employee_id: employee.id, leave_balances: balances }] };
+    if (path === "/api/me/leave/policies") json = [{ leave_type_id: 3, leave_type_name: "Paternity Leave", policy: { encashment_enabled: true } }];
     if (path === "/api/leave/comp-off/eligibility") json = { types: [], convertible_overtime: [] };
     await route.fulfill({ json });
   });

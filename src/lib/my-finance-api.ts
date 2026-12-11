@@ -36,6 +36,19 @@ const Payslip = z.object({
   proration: PayrollProration.optional(),
   grossSalary: Money,
   netSalary: Money,
+  wageAdjustment: z.object({
+    hold: z.object({ id: z.number().int(), amount: Money, reference: z.string() }).nullable(),
+    releases: z.array(z.object({
+      id: z.number().int(), holdId: z.number().int(), amount: Money, reference: z.string(),
+      holdReference: z.string().optional(), originalPeriod: z.string().optional(),
+    })),
+    payable: Money,
+  }).optional(),
+  wagePayment: z.object({
+    confirmedPayroll: Money,
+    heldBalance: Money.nullable(),
+    confirmedReleases: z.record(z.string(), Money),
+  }).optional(),
   totalDeductions: Money,
   employerContributions: Money,
   lines: z.array(SalaryLine),

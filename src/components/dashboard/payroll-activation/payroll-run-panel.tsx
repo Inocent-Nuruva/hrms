@@ -15,6 +15,7 @@ import { payrollRunApi, type PayrollRun } from "@/lib/payroll-run-api"
 import { MetricTile } from "./activation-kit"
 import { summarizePeriodResults } from "./period-summary"
 import { PayrollMovementWorkspace } from "./payroll-movement-workspace"
+import { PayrollWageAdjustmentsWorkspace } from "./payroll-wage-adjustments-workspace"
 
 type RunAction = "calculate" | "review" | "approve" | "override" | "lock" | "close"
 
@@ -30,6 +31,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const query = useSetupData((token) => payrollRunApi.get(token, periodId), visible, String(periodId))
   const { busy, run } = useSetupAction()
   const [movementsOpen, setMovementsOpen] = React.useState(false)
+  const [wagesOpen, setWagesOpen] = React.useState(false)
   const [overrideReason, setOverrideReason] = React.useState<string | null>(null)
   if (!visible) return null
   const batch = query.data
@@ -38,6 +40,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const unpaidCount = batch?.results.filter((row) => row.settlementStatus !== "NOT_DUE" && row.settlementStatus !== "TRANSFERRED" &&
     (requiresEvidence ? row.settlementStatus !== "PAID" : row.paymentStatus !== "PAID")).length ?? 0
   const canRecordMovement = has("payroll:inputs-approve") || has("payroll:workflow-manage")
+  const canChangeWages = status === "OPEN" || status === "PROCESSING"
   const workflow = batch?.workflow
   const pending = workflow?.levels.find((level) => !level.decision)
   const managesWorkflow = has("payroll:workflow-manage")
@@ -130,6 +133,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
         {batch && has("payroll:runs-export") ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
           onClick={() => void downloadReport()}>{busy === "report" ? "Downloading report…" : "Download Excel report"}</Button> : null}
         {batch?.status === "LOCKED" && has("payroll:runs-export") ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
+        <Button appearance="secondary" onClick={() => setWagesOpen(true)}>Salary holds and releases</Button>
       </div>
       {overrideReason !== null && pending && workflow?.canOverride ? (
         <div className="mt-4 space-y-3 rounded-lg border border-border p-3">
@@ -147,6 +151,10 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
       {movementsOpen ? <PayrollMovementWorkspace periodId={periodId} employees={employees}
         canRecord={canRecordMovement && ["OPEN", "PROCESSING"].includes(status)}
         onClose={() => setMovementsOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
+      {wagesOpen ? <PayrollWageAdjustmentsWorkspace periodId={periodId} employees={employees}
+        canRequest={canChangeWages && has("payroll:inputs")} canApprove={canChangeWages && has("payroll:inputs-approve")}
+        canExport={has("payroll:runs-read") && has("payroll:runs-export")}
+        onClose={() => setWagesOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
     </ProfileInfoCard>
   )
 }
