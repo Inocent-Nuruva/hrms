@@ -62,7 +62,7 @@ describe("existing sidebar KPI integration", () => {
   it("shows KPI navigation to company and branch managers without phase flags", async () => {
     const admin = await renderFor("COMPANY_ADMIN", ["data_scope:company", "kpi_assignments:read", "kpi:administer", "kpi:manage", "kpi:read", "kpi:self-service"])
     expect(admin).toContain("/dashboard/kpi")
-    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["My KPI & Performance", "KPI Management"])
+    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["My Development", "My KPI & Performance", "KPI Management", "People & Development"])
     await act(async () => root?.unmount())
     root = undefined
     const branchManager = await renderFor("MANAGER", ["data_scope:branch", "kpi_assignments:read", "kpi:manage", "kpi:read"])
@@ -87,12 +87,12 @@ describe("existing sidebar KPI integration", () => {
   it("keeps read-only management and employee navigation restrictive", async () => {
     const management = await renderFor("VIEWER", ["data_scope:company", "kpi_assignments:read", "kpi:read", "kpi_analytics:company-read"])
     expect(management).toEqual(["/dashboard/kpi"])
-    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["KPI Management"])
+    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["KPI Management", "People & Development"])
     await act(async () => root?.unmount())
     root = undefined
     const employee = await renderFor("EMPLOYEE", ["data_scope:self", "kpi:self-service"], "employee")
     expect(employee).toEqual([])
-    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["My KPI & Performance"])
+    expect(capture.items.find((item) => item.title === "KPI & Performance")?.items?.map((item) => item.title)).toEqual(["My Development", "My KPI & Performance"])
   })
 })
 

@@ -60,13 +60,15 @@ export type PayrollRun = {
     settlementStatus?: SettlementStatus
     confirmedAmount?: string
     outstandingAmount?: string
+    transferredAmount?: string
+    correctionReference?: string
     employerContributions?: string
     journal: { componentCode: string; debitAccountId: number; creditAccountId: number; amount: string }[]
     recoveries: { accountId: number; amount: string }[]
   }[]
 }
 
-export type SettlementStatus = "PENDING" | "PARTIAL" | "PAID" | "FAILED" | "NOT_DUE"
+export type SettlementStatus = "PENDING" | "PARTIAL" | "PAID" | "FAILED" | "NOT_DUE" | "TRANSFERRED"
 
 export type SettlementEntry = {
   id: number
@@ -86,6 +88,8 @@ export type SettlementBalance = {
   due: string
   settled: string
   outstanding: string
+  transferred?: string
+  correctionReference?: string
   status: SettlementStatus
   dueDate?: string | null
   overdue?: boolean

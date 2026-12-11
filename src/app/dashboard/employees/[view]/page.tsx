@@ -8,6 +8,7 @@ import { SalaryApprovalsView } from "@/components/dashboard/salary-approvals-vie
 import { EmploymentLettersPage } from "@/components/dashboard/employment-letters-view"
 import { OnboardingView } from "@/components/dashboard/onboarding-view"
 import { OffboardingView } from "@/components/dashboard/offboarding-view"
+import { RetirementPlanningView } from "@/components/dashboard/retirement-planning-view"
 import { HrProfileUpdateApprovalsView } from "@/components/dashboard/hr-profile-update-approvals-view"
 import { HrProfileChangeRequestsView } from "@/components/dashboard/hr-profile-change-requests-view"
 
@@ -20,6 +21,7 @@ const ALLOWED_VIEWS = new Set([
   "letters",
   "salary-approvals",
   "offboarding",
+  "retirement",
   "onboarding",
   "profile-update-approvals",
   "profile-change-requests",
@@ -89,6 +91,10 @@ export default async function EmployeesViewPage({
 
   if (normalized === "offboarding") {
     return <OffboardingView />
+  }
+
+  if (normalized === "retirement") {
+    return <RetirementPlanningView />
   }
 
   if (normalized === "profile-update-approvals") {

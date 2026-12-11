@@ -16,7 +16,7 @@ type StatementLine = PayrollReconciliation["statements"][number]["rows"][number]
 type ReconciliationRow = SettlementBalance & { paymentDate?: string | null; paymentReference?: string | null }
 type ReconciliationData = Omit<PayrollReconciliation, "balances"> & { balances: ReconciliationRow[] }
 
-const labels = { PENDING: "Pending", PAID: "Verified", PARTIAL: "Partially paid", FAILED: "Failed", NOT_DUE: "No payment due" }
+const labels = { PENDING: "Pending", PAID: "Verified", PARTIAL: "Partially paid", FAILED: "Failed", NOT_DUE: "No payment due", TRANSFERRED: "Transferred to final settlement" }
 const cell = "py-2 pr-3 align-top"
 
 async function loadSalaryReconciliation(token: string, periodId: number): Promise<ReconciliationData | null> {
@@ -34,6 +34,8 @@ async function loadSalaryReconciliation(token: string, periodId: number): Promis
         due: row.netSalary,
         settled: row.confirmedAmount ?? (status === "PAID" ? row.netSalary : "0.00"),
         outstanding: row.outstandingAmount ?? (status === "PAID" ? "0.00" : row.netSalary),
+        transferred: row.transferredAmount,
+        correctionReference: row.correctionReference,
         status,
         paymentDate: row.paymentDate,
         paymentReference: row.paymentReference,
@@ -155,7 +157,8 @@ export function PayrollReconciliationWorkspace({ periodId, refreshVersion, canRe
                   <td className={cell}>{formatMoney(item.settled, item.currency)}</td>
                   <td className={cell}>{formatMoney(item.outstanding, item.currency)}</td>
                   {view === "statutory" ? <td className={cell}>{item.dueDate ? formatDate(item.dueDate) : "Not configured"}</td> : null}
-                  <td className={cell}>{item.reportedPayment ? "Reported paid • verify evidence" : item.overdue ? "Overdue" : labels[item.status]}</td>
+                  <td className={cell}>{item.reportedPayment ? "Reported paid • verify evidence" : item.overdue ? "Overdue" : labels[item.status]}
+                    {item.transferred && item.correctionReference ? <p className="text-xs text-muted-foreground">{formatMoney(item.transferred, item.currency)} · {item.correctionReference}</p> : null}</td>
                   <td className={cell}>{canReconcile ? (
                     <Button size="small" appearance="secondary" onClick={() => setBalance(item)}>{item.history.length ? "View evidence" : "Review"}</Button>
                   ) : (
@@ -208,7 +211,7 @@ function SettlementDetail({ item, periodId, readOnly, onClose, onSaved }: {
   const outstanding = new Decimal(item.outstanding).gt(0)
   const modes = [
     ...(outstanding ? [{ value: "SETTLEMENT", label: "Confirm payment" }, { value: "FAILED", label: "Record failed payment" }] : []),
-    ...(reversible.length ? [{ value: "REVERSAL", label: "Reverse settlement" }] : []),
+    ...(reversible.length && !item.correctionReference ? [{ value: "REVERSAL", label: "Reverse settlement" }] : []),
   ]
   const action = modes.some((option) => option.value === kind) ? kind : "REVERSAL"
   const validAmount = /^\d{1,16}(\.\d{1,2})?$/.test(amount) && new Decimal(amount).gt(0) && new Decimal(amount).lte(item.outstanding)

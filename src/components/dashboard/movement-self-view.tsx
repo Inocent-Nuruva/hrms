@@ -13,6 +13,7 @@ import {
 import { SelfServicePage, SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
 import { ProfileErrorState } from "@/components/dashboard/employee-profile/profile-kit"
 import { toast } from "@/components/ui/fluent-toast-store"
+import { fluentPrompt } from "@/components/ui/fluent-dialog-service"
 
 import {
   StatusChip,
@@ -25,13 +26,14 @@ import {
 } from "@/components/dashboard/talent-visuals"
 import {
   acknowledgeMyMovement,
+  appealMyMovement,
   getMyMovement,
   listMyMovements,
   type AdminRecord,
 } from "@/lib/admin-api"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useLeaveIfForbidden } from "@/hooks/use-forbidden-route-guard"
-import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
+import { canAccessDashboardRoute, canPerformPermission } from "@/lib/dashboard-permissions"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import Link from "next/link"
 import { movementAcknowledgement } from "@/lib/movement-acknowledgement"
@@ -42,6 +44,7 @@ function readStoredToken() {
 
 export function MovementSelfView() {
   const actor = useDashboardActor()
+  const canAppeal = canPerformPermission(actor.permissionLabels, "employee_movements:appeal-own")
   const canRecordMovements =
     actor.ready &&
     canAccessDashboardRoute("/dashboard/movements/cases", actor.permissionLabels, actor.accessMode)
@@ -105,6 +108,24 @@ export function MovementSelfView() {
       await load()
     } catch (errorObject) {
       toast.error(errorObject instanceof Error ? errorObject.message : "Could not acknowledge.")
+    } finally {
+      setBusyId("")
+    }
+  }
+
+  async function appeal(row: AdminRecord) {
+    const id = rowId(row)
+    const token = readStoredToken()
+    if (!id || !token) return
+    const reason = (await fluentPrompt("Explain why this decision should be reviewed.", "", { title: "Submit an appeal", confirmLabel: "Submit" }))?.trim()
+    if (!reason) return
+    setBusyId(id)
+    try {
+      await appealMyMovement(token, id, reason)
+      toast.success("Appeal submitted.")
+      await load()
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : "Unable to submit the appeal.")
     } finally {
       setBusyId("")
     }
@@ -211,6 +232,8 @@ export function MovementSelfView() {
                         </button>
                       </div>
                     ) : null}
+                    {canAppeal && row.appeal_available === true ? <button type="button" className={actionButtonClass} disabled={busyId === id} onClick={() => void appeal(row)}>Appeal</button> : null}
+                    {row.appeal_status ? <StatusChip value={prettify(String(row.appeal_status))} /> : null}
                   </div>
                   {changes.length > 0 ? (
                     <ul className="divide-y divide-border/70 border-t border-border/70">

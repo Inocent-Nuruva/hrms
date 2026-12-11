@@ -11,6 +11,7 @@ import { Button as FluentButton } from "@fluentui/react-components";
 import { ArrowSwap20Regular } from "@fluentui/react-icons";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { MovementCaseActions } from "@/components/dashboard/movement-case-actions";
 import { useSearchParams } from "next/navigation";
 import { PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store";
@@ -195,6 +196,7 @@ function movementSalaryOverrides(
 }
 
 function buildMovementForm(row: AdminRecord): Record<string, string> {
+  const terms = asPlainRecord(row.caseTerms);
   const salaryChange = Array.isArray(row.changes)
     ? row.changes.find(
         (entry) =>
@@ -222,6 +224,15 @@ function buildMovementForm(row: AdminRecord): Record<string, string> {
     title: readString(row, ["title"], ""),
     reason: readString(row, ["reason"], ""),
     effective_date: readString(row, ["effectiveDate", "effective_date"], ""),
+    temporary_end_date: formValue(row.temporaryEndDate),
+    demotion_category: formValue(terms.demotion_category),
+    legal_basis: formValue(terms.legal_basis),
+    consultation_reference: formValue(terms.consultation_reference),
+    agreement_reference: formValue(terms.agreement_reference),
+    related_case_reference: formValue(terms.related_case_reference),
+    performance_evaluation_id: formValue(terms.performance_evaluation_id),
+    duties_summary: formValue(terms.duties_summary),
+    require_pre_effective_acknowledgement: String(terms.require_pre_effective_acknowledgement === true),
     employee_acknowledgement_required: String(
       row.employeeAcknowledgementRequired === true ||
         row.employee_acknowledgement_required === true,
@@ -611,7 +622,16 @@ export function MovementOperationsView({
           );
         if (form.new_employment_type)
           payload.new_employment_type = form.new_employment_type;
-        if (["SALARY_REVISION", "COMPOSITE"].includes(form.movement_type)) {
+        const caseTerms = Object.fromEntries(["temporary_end_date", "demotion_category", "legal_basis", "consultation_reference", "agreement_reference", "related_case_reference", "duties_summary"].filter((key) => form[key]?.trim()).map((key) => [key, form[key].trim()]));
+        const evaluationId = form.demotion_category === "PERFORMANCE" && form.performance_evaluation_id?.trim()
+          ? Number(form.performance_evaluation_id) : undefined;
+        if (evaluationId !== undefined && (!Number.isSafeInteger(evaluationId) || evaluationId <= 0)) {
+          throw new Error("Enter a valid finalized evaluation ID.");
+        }
+        if (Object.keys(caseTerms).length || evaluationId || form.require_pre_effective_acknowledgement === "true") {
+          payload.case_terms = { ...caseTerms, performance_evaluation_id: evaluationId, require_pre_effective_acknowledgement: form.require_pre_effective_acknowledgement === "true" };
+        }
+        if (form.movement_type === "SALARY_REVISION" || (["COMPOSITE", "DEMOTION"].includes(form.movement_type) && form.base_salary)) {
           if (!form.base_salary || !form.currency) {
             throw new Error("Salary and currency are required.");
           }
@@ -790,6 +810,7 @@ export function MovementOperationsView({
                   ) : null}
                 </>
               ) : null}
+              <MovementCaseActions row={row} token={readStoredToken()} onSaved={load} />
               {canCancelMovement &&
               [
                 "DRAFT",
@@ -1295,6 +1316,33 @@ export function MovementOperationsView({
                     />
                     Require employee acknowledgement after the movement is applied
                   </label>
+                  <FormField label="Temporary assignment end">
+                    <DateInput value={form.temporary_end_date ?? ""} onChange={(event) => setForm((current) => ({ ...current, temporary_end_date: event.target.value }))} />
+                  </FormField>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={form.require_pre_effective_acknowledgement === "true"} onCheckedChange={(checked) => setForm((current) => ({ ...current, require_pre_effective_acknowledgement: String(checked) }))} />
+                    Require employee acknowledgement before application
+                  </label>
+                  {form.movement_type === "DEMOTION" ? (
+                    <FormField label="Demotion category">
+                      <FluentSelect ariaLabel="Demotion category" value={form.demotion_category ?? ""}
+                        onChange={(value) => setForm((current) => ({ ...current, demotion_category: value }))}
+                        options={[{ value: "", label: "Select category" }, ...["POSITION", "GRADE", "RESTRUCTURING", "PERFORMANCE", "DISCIPLINARY", "VOLUNTARY", "RESPONSIBILITY_CHANGE"].map((value) => ({ value, label: prettify(value) }))]} />
+                    </FormField>
+                  ) : null}
+                  {form.movement_type === "DEMOTION" && form.demotion_category === "PERFORMANCE" ? (
+                    <FormField label="Finalized evaluation ID" htmlFor="movement-performance-evaluation-id">
+                      <Input id="movement-performance-evaluation-id" inputMode="numeric" value={form.performance_evaluation_id ?? ""}
+                        onChange={(event) => setForm((current) => ({ ...current, performance_evaluation_id: event.target.value }))} />
+                    </FormField>
+                  ) : null}
+                  {(form.movement_type === "DEMOTION" || Boolean(form.base_salary)) ? (
+                    ([["legal_basis", "Employment or compensation basis"], ["consultation_reference", "Consultation evidence"], ["agreement_reference", "Employee agreement reference"], ["related_case_reference", "Related performance or disciplinary case"], ["duties_summary", "Revised responsibilities"]] as const).map(([key, label]) => (
+                      <FormField key={key} label={label}>
+                        <Input value={form[key] ?? ""} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} />
+                      </FormField>
+                    ))
+                  ) : null}
                   {showTarget &&
                   (form.movement_type === "BRANCH_TRANSFER" ||
                     form.movement_type === "COMPOSITE") ? (
@@ -1474,7 +1522,7 @@ export function MovementOperationsView({
                       />
                     </FormField>
                   ) : null}
-                  {["SALARY_REVISION", "COMPOSITE"].includes(
+                  {["SALARY_REVISION", "COMPOSITE", "DEMOTION"].includes(
                     form.movement_type,
                   ) ? (
                     <>

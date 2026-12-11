@@ -479,6 +479,11 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
                 </Field> : null}
                 {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
                 <div className="flex flex-wrap gap-2">
+                  {safeActionUrl && !requiresDetailedReview && !isApproval && !isTask ? (
+                    <Button render={<a href={safeActionUrl} />} size="sm">
+                      <OpenRegular data-icon="inline-start" aria-hidden />Open activity
+                    </Button>
+                  ) : null}
                   {isApproval && !requiresDetailedReview ? <>
                     <Button disabled={!canAct || busy || loading} onClick={() => void submit("approve")}>Approve and continue</Button>
                     {reference?.type === "LEAVE_REQUEST" ? <Button variant="outline" disabled={!canAct || busy || loading} onClick={() => void submit("return")}>Return for correction</Button> : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell";
 import { ResizableTable } from "@/components/ui/resizable-table";
@@ -298,9 +299,7 @@ const OFFBOARDING_SETTLEMENT_ITEM_TYPE_OPTIONS = [
 const OFFBOARDING_SETTLEMENT_STATUS_OPTIONS = [
   "pending",
   "in_progress",
-  "completed",
   "blocked",
-  "waived",
 ] as const;
 const OFFBOARDING_EXIT_INTERVIEW_STATUS_OPTIONS = [
   "draft",
@@ -421,6 +420,18 @@ export function OffboardingView() {
     ? actor.accessMode === "employee" || !actor.isAdmin
     : false;
   const canManage = actor.ready && actor.isAdmin;
+  const canReadSettlements =
+    actor.ready &&
+    canPerformPermission(actor.permissionLabels, "offboarding_settlements:read");
+  const canPrepareSettlements =
+    actor.ready &&
+    canPerformPermission(actor.permissionLabels, "offboarding_settlements:prepare");
+  const canVerifySettlements =
+    actor.ready &&
+    canPerformPermission(actor.permissionLabels, "offboarding_settlements:verify");
+  const canWaiveSettlements =
+    actor.ready &&
+    canPerformPermission(actor.permissionLabels, "offboarding_settlements:waive");
   const canViewWorkflows =
     actor.ready &&
     canPerformPermission(actor.permissionLabels, {
@@ -1411,7 +1422,9 @@ export function OffboardingView() {
           listOffboardingAssets(token, id).catch(() => []),
           listOffboardingLetters(token, id).catch(() => []),
           listOffboardingAccessOperations(token, id).catch(() => []),
-          listOffboardingSettlements(token, id).catch(() => []),
+          canReadSettlements
+            ? listOffboardingSettlements(token, id).catch(() => [])
+            : Promise.resolve([]),
           getOffboardingExitInterview(token, id).catch(() => null),
         ]);
         if (detail) {
@@ -1443,6 +1456,7 @@ export function OffboardingView() {
       }
     },
     [
+      canReadSettlements,
       ensureLookups,
       resetActionForm,
       resetAssetForm,
@@ -2031,6 +2045,7 @@ export function OffboardingView() {
   }
 
   async function submitRequestSettlement() {
+    if (!canPrepareSettlements) return;
     const token = readStoredToken();
     const requestId = readCurrentRequestId();
     if (!token || requestId === null) {
@@ -2067,6 +2082,38 @@ export function OffboardingView() {
         errorObject instanceof Error
           ? errorObject.message
           : "Failed to create settlement item.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function decideSettlementItem(
+    item: AdminRecord,
+    status: "completed" | "waived",
+  ) {
+    const token = readStoredToken();
+    const requestId = readCurrentRequestId();
+    const itemId = readNumber(item, ["id", "item_id"]);
+    if (!token || requestId === null || itemId === null) return;
+
+    const remarks = await fluentPrompt(
+      status === "waived" ? "Reason for waiver" : "Verification notes",
+      "",
+    );
+    if (!remarks?.trim()) return;
+
+    setSaving(true);
+    try {
+      await updateOffboardingSettlement(token, requestId, itemId, {
+        status,
+        remarks: remarks.trim(),
+      });
+      await reloadCurrentRequestActivity(requestId);
+      showSuccessAlert(status === "waived" ? "Item waived." : "Item verified.");
+    } catch (errorObject) {
+      showErrorAlert(
+        errorObject instanceof Error ? errorObject.message : "Update failed.",
       );
     } finally {
       setSaving(false);
@@ -3683,6 +3730,12 @@ export function OffboardingView() {
             </Button>
             {selectedRequest ? (
               <>
+                {canPerformPermission(actor.permissionLabels, "payroll:exit-settlement-read") && readNumber(selectedRequest, ["id", "request_id"]) ? (
+                  <Link className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-accent"
+                    href={`/dashboard/payroll/final-settlements?case=${readNumber(selectedRequest, ["id", "request_id"])}`}>
+                    Final settlement
+                  </Link>
+                ) : null}
                 {(canManage || canActOnSelected) &&
                 statusIsDraft(readString(selectedRequest, ["status"])) ? (
                   <Button
@@ -5436,275 +5489,260 @@ export function OffboardingView() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-lg border border-border bg-background p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">
-                        Settlements
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Final salary, recoveries, gratuity, and other financial
-                        closeout items.
-                      </p>
-                    </div>
-                    {canManage ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-8 px-3 text-xs"
-                        onClick={() => {
-                          resetSettlementForm();
-                          setShowSettlementComposer((current) => !current);
-                        }}
-                        disabled={saving}
-                      >
-                        {showSettlementComposer
-                          ? "Hide form"
-                          : "Add settlement"}
-                      </Button>
-                    ) : null}
-                  </div>
-
-                  {showSettlementComposer ? (
-                    <div className="grid gap-2 rounded-md border border-border/70 bg-muted/20 p-3 text-xs">
-                      <div className="grid gap-2 md:grid-cols-2">
-                        <FormField label="Item type">
-                          <FluentSelect
-                            ariaLabel="Item type"
-                            value={settlementForm.item_type}
-                            onChange={(value) =>
-                              setSettlementForm((prev) => ({
-                                ...prev,
-                                item_type: value,
-                              }))
-                            }
-                            options={OFFBOARDING_SETTLEMENT_ITEM_TYPE_OPTIONS.map(
-                              (type) => ({
-                                value: type,
-                                label: toTitleCaseWords(type),
-                              }),
-                            )}
-                          />
-                        </FormField>
-                        <FormField label="Status">
-                          <FluentSelect
-                            ariaLabel="Status"
-                            value={settlementForm.status}
-                            onChange={(value) =>
-                              setSettlementForm((prev) => ({
-                                ...prev,
-                                status: value,
-                              }))
-                            }
-                            options={OFFBOARDING_SETTLEMENT_STATUS_OPTIONS.map(
-                              (status) => ({
-                                value: status,
-                                label: toTitleCaseWords(status),
-                              }),
-                            )}
-                          />
-                        </FormField>
+                {canReadSettlements ? (
+                  <div className="space-y-3 rounded-lg border border-border bg-background p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          Settlements
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Final salary, recoveries, gratuity, and other financial
+                          closeout items.
+                        </p>
                       </div>
-                      <FormField label="Title">
-                        <Input
-                          value={settlementForm.title}
-                          onChange={(event) =>
-                            setSettlementForm((prev) => ({
-                              ...prev,
-                              title: event.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Leave encashment"
-                        />
-                      </FormField>
-                      <div className="grid gap-2 md:grid-cols-2">
-                        <FormField label="Amount">
-                          <Input
-                            value={settlementForm.amount}
-                            onChange={(event) =>
-                              setSettlementForm((prev) => ({
-                                ...prev,
-                                amount: event.target.value,
-                              }))
-                            }
-                            placeholder="Optional"
-                          />
-                        </FormField>
-                        <FormField label="Currency">
-                          <Input
-                            value={settlementForm.currency}
-                            onChange={(event) =>
-                              setSettlementForm((prev) => ({
-                                ...prev,
-                                currency: event.target.value,
-                              }))
-                            }
-                          />
-                        </FormField>
-                      </div>
-                      <FormField label="Owner">
-                        <FluentSelect
-                          ariaLabel="Owner"
-                          value={settlementForm.owner_company_user_id}
-                          placeholder="Optional owner"
-                          onChange={(value) =>
-                            setSettlementForm((prev) => ({
-                              ...prev,
-                              owner_company_user_id: value,
-                            }))
-                          }
-                          options={[
-                            { value: "", label: "Optional owner" },
-                            ...employeeCompanyUserOptions.map((option) => ({
-                              value: String(option.companyUserId),
-                              label: option.label,
-                            })),
-                          ]}
-                        />
-                      </FormField>
-                      <FormField label="Due date">
-                        <DateTimeInput
-                          aria-label="Settlement due date"
-                          value={settlementForm.due_date}
-                          onChange={(event) =>
-                            setSettlementForm((prev) => ({
-                              ...prev,
-                              due_date: event.target.value,
-                            }))
-                          }
-                        />
-                      </FormField>
-                      <FormField label="Remarks">
-                        <Textarea
-                          className="min-h-16"
-                          value={settlementForm.remarks}
-                          onChange={(event) =>
-                            setSettlementForm((prev) => ({
-                              ...prev,
-                              remarks: event.target.value,
-                            }))
-                          }
-                        />
-                      </FormField>
-                      <div className="flex justify-end gap-2">
+                      {canPrepareSettlements ? (
                         <Button
                           type="button"
                           variant="outline"
                           className="h-8 px-3 text-xs"
                           onClick={() => {
                             resetSettlementForm();
-                            setShowSettlementComposer(false);
+                            setShowSettlementComposer((current) => !current);
                           }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="button"
-                          className="h-8 px-3 text-xs"
                           disabled={saving}
-                          onClick={() => void submitRequestSettlement()}
                         >
-                          {saving ? "Creating..." : "Add settlement"}
+                          {showSettlementComposer
+                            ? "Hide form"
+                            : "Add settlement"}
                         </Button>
-                      </div>
+                      ) : null}
                     </div>
-                  ) : null}
 
-                  {requestSettlements.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No settlement items have been added yet.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {requestSettlements.map((settlementRow, index) => (
-                        <div
-                          key={`offboarding-settlement-${readNumber(settlementRow, ["id", "item_id"]) ?? index}`}
-                          className="rounded-md border border-border/70 bg-background p-3"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-medium text-foreground">
-                              {readString(settlementRow, ["title", "name"])}
-                            </p>
-                            <div className="flex items-center gap-2">
-                              <StatusDot
-                                status={readString(settlementRow, ["status"])}
-                              />
-                              <button
-                                type="button"
-                                className="text-xs font-medium text-primary"
-                                onClick={async () => {
-                                  const token = readStoredToken();
-                                  const requestId = readNumber(
-                                    selectedRequest,
-                                    ["id"],
-                                  );
-                                  const itemId = readNumber(settlementRow, [
-                                    "id",
-                                    "item_id",
-                                  ]);
-                                  const status = await fluentPrompt(
-                                    "New settlement status",
-                                    readString(settlementRow, ["status"]) ||
-                                      "PENDING",
-                                  );
-                                  if (
-                                    !token ||
-                                    requestId === null ||
-                                    itemId === null ||
-                                    !status
-                                  )
-                                    return;
-                                  void updateOffboardingSettlement(
-                                    token,
-                                    requestId,
-                                    itemId,
-                                    { status },
-                                  )
-                                    .then(() =>
-                                      showSuccessAlert("Settlement updated."),
-                                    )
-                                    .catch((errorObject) =>
-                                      showErrorAlert(
-                                        errorObject instanceof Error
-                                          ? errorObject.message
-                                          : "Update failed.",
-                                      ),
-                                    );
-                                }}
-                              >
-                                Update
-                              </button>
-                            </div>
-                          </div>
-                          <div className="mt-2 grid gap-2 text-xs">
-                            <div>
-                              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                Type
-                              </p>
-                              <p className="mt-0.5 text-foreground">
-                                {toTitleCaseWords(
-                                  readString(settlementRow, [
-                                    "item_type",
-                                    "type",
-                                  ]),
-                                )}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                Amount
-                              </p>
-                              <p className="mt-0.5 text-foreground">
-                                {readString(settlementRow, ["amount"])}{" "}
-                                {readString(settlementRow, ["currency"])}
-                              </p>
-                            </div>
-                          </div>
+                    {showSettlementComposer ? (
+                      <div className="grid gap-2 rounded-md border border-border/70 bg-muted/20 p-3 text-xs">
+                        <div className="grid gap-2 md:grid-cols-2">
+                          <FormField label="Item type">
+                            <FluentSelect
+                              ariaLabel="Item type"
+                              value={settlementForm.item_type}
+                              onChange={(value) =>
+                                setSettlementForm((prev) => ({
+                                  ...prev,
+                                  item_type: value,
+                                }))
+                              }
+                              options={OFFBOARDING_SETTLEMENT_ITEM_TYPE_OPTIONS.map(
+                                (type) => ({
+                                  value: type,
+                                  label: toTitleCaseWords(type),
+                                }),
+                              )}
+                            />
+                          </FormField>
+                          <FormField label="Status">
+                            <FluentSelect
+                              ariaLabel="Status"
+                              value={settlementForm.status}
+                              onChange={(value) =>
+                                setSettlementForm((prev) => ({
+                                  ...prev,
+                                  status: value,
+                                }))
+                              }
+                              options={OFFBOARDING_SETTLEMENT_STATUS_OPTIONS.map(
+                                (status) => ({
+                                  value: status,
+                                  label: toTitleCaseWords(status),
+                                }),
+                              )}
+                            />
+                          </FormField>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        <FormField label="Title">
+                          <Input
+                            value={settlementForm.title}
+                            onChange={(event) =>
+                              setSettlementForm((prev) => ({
+                                ...prev,
+                                title: event.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Leave encashment"
+                          />
+                        </FormField>
+                        <div className="grid gap-2 md:grid-cols-2">
+                          <FormField label="Amount">
+                            <Input
+                              value={settlementForm.amount}
+                              onChange={(event) =>
+                                setSettlementForm((prev) => ({
+                                  ...prev,
+                                  amount: event.target.value,
+                                }))
+                              }
+                              placeholder="Optional"
+                            />
+                          </FormField>
+                          <FormField label="Currency">
+                            <Input
+                              value={settlementForm.currency}
+                              onChange={(event) =>
+                                setSettlementForm((prev) => ({
+                                  ...prev,
+                                  currency: event.target.value,
+                                }))
+                              }
+                            />
+                          </FormField>
+                        </div>
+                        <FormField label="Owner">
+                          <FluentSelect
+                            ariaLabel="Owner"
+                            value={settlementForm.owner_company_user_id}
+                            placeholder="Optional owner"
+                            onChange={(value) =>
+                              setSettlementForm((prev) => ({
+                                ...prev,
+                                owner_company_user_id: value,
+                              }))
+                            }
+                            options={[
+                              { value: "", label: "Optional owner" },
+                              ...employeeCompanyUserOptions.map((option) => ({
+                                value: String(option.companyUserId),
+                                label: option.label,
+                              })),
+                            ]}
+                          />
+                        </FormField>
+                        <FormField label="Due date">
+                          <DateTimeInput
+                            aria-label="Settlement due date"
+                            value={settlementForm.due_date}
+                            onChange={(event) =>
+                              setSettlementForm((prev) => ({
+                                ...prev,
+                                due_date: event.target.value,
+                              }))
+                            }
+                          />
+                        </FormField>
+                        <FormField label="Remarks">
+                          <Textarea
+                            className="min-h-16"
+                            value={settlementForm.remarks}
+                            onChange={(event) =>
+                              setSettlementForm((prev) => ({
+                                ...prev,
+                                remarks: event.target.value,
+                              }))
+                            }
+                          />
+                        </FormField>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => {
+                              resetSettlementForm();
+                              setShowSettlementComposer(false);
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            className="h-8 px-3 text-xs"
+                            disabled={saving}
+                            onClick={() => void submitRequestSettlement()}
+                          >
+                            {saving ? "Creating..." : "Add settlement"}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {requestSettlements.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        No settlement items have been added yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {requestSettlements.map((settlementRow, index) => (
+                          <div
+                            key={`offboarding-settlement-${readNumber(settlementRow, ["id", "item_id"]) ?? index}`}
+                            className="rounded-md border border-border/70 bg-background p-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-medium text-foreground">
+                                {readString(settlementRow, ["title", "name"])}
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <StatusDot
+                                  status={readString(settlementRow, ["status"])}
+                                />
+                                {!['completed', 'waived'].includes(
+                                  readString(settlementRow, ["status"]).toLowerCase(),
+                                ) ? (
+                                  <>
+                                    {canVerifySettlements ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={saving}
+                                        onClick={() => void decideSettlementItem(settlementRow, "completed")}
+                                      >
+                                        Verify
+                                      </Button>
+                                    ) : null}
+                                    {canWaiveSettlements ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={saving}
+                                        onClick={() => void decideSettlementItem(settlementRow, "waived")}
+                                      >
+                                        Waive
+                                      </Button>
+                                    ) : null}
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+                            <div className="mt-2 grid gap-2 text-xs">
+                              <div>
+                                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                  Type
+                                </p>
+                                <p className="mt-0.5 text-foreground">
+                                  {toTitleCaseWords(
+                                    readString(settlementRow, [
+                                      "item_type",
+                                      "type",
+                                    ]),
+                                  )}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                  Amount
+                                </p>
+                                <p className="mt-0.5 text-foreground">
+                                  {readString(settlementRow, ["amount"])}{" "}
+                                  {readString(settlementRow, ["currency"])}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
               <div className="grid gap-3 lg:grid-cols-2">

@@ -537,6 +537,14 @@ export function FinanceOperationsView({
     setApplicationLoading(false);
   }, []);
 
+  const openedApplicationLink = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("applicationId"));
+    if (!Number.isSafeInteger(id) || id < 1 || openedApplicationLink.current === id) return;
+    const row = applications.find(item => Number(rowId(item)) === id);
+    if (row) { openedApplicationLink.current = id; void loadApplicationDetail(row); }
+  }, [applications, loadApplicationDetail]);
+
   const loadAccountDetail = React.useCallback(async (row: AdminRecord) => {
     const token = readStoredToken();
     const id = rowId(row);

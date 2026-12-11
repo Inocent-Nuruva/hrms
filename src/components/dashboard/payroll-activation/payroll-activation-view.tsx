@@ -147,9 +147,9 @@ export function PayrollActivationView() {
       />
       <PageShellBody idPrefix="payroll-activation" tabId={shownTab}>
         {shownTab === "employees" ? (
-          <EmployeesTab permissions={permissions} onChanged={refreshSummary} />
+          <EmployeesTab permissions={permissions} onChanged={refreshSummary} linkedEnrollmentId={Number(searchParams?.get("enrollment")) || undefined} />
         ) : (
-          <PeriodsTab permissions={permissions} />
+          <PeriodsTab permissions={permissions} linkedPeriodId={Number(searchParams?.get("period")) || undefined} />
         )}
       </PageShellBody>
     </PageShell>

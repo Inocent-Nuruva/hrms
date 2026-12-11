@@ -6,6 +6,7 @@ import {
   TriangleAlertIcon,
   DownloadIcon,
   EyeIcon,
+  MailIcon,
   PencilIcon,
   Trash2Icon,
   UnlinkIcon,
@@ -36,6 +37,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { notificationAutomationApi } from "@/lib/notification-automation-api"
 import { toast } from "@/components/ui/fluent-toast-store"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
 import { FormField } from "@/components/ui/form-field"
@@ -109,6 +111,7 @@ export function Section({
     })
   const [submitting, setSubmitting] = React.useState(false)
   const [downloadingId, setDownloadingId] = React.useState("")
+  const [mailingId, setMailingId] = React.useState<number | null>(null)
   const [verifying, setVerifying] = React.useState(false)
   const [viewingRecord, setViewingRecord] = React.useState<AdminRecord | null>(null)
   const [recordView, setRecordView] = useProfileRecordView()
@@ -124,6 +127,18 @@ export function Section({
   // the buttons only show for people who have it.
   const actor = useDashboardActor()
   const canManageRecords = actor.ready && canPerformPermission(actor.permissionLabels, "employees:update")
+  const canEmailDocument = isDocumentsSection && canManageRecords && canPerformPermission(actor.permissionLabels, "notifications:settings-update")
+  async function emailDocument(id: number) {
+    if (!token || !employeeId || mailingId !== null) return
+    if (!await fluentConfirm("Send this PDF to the employee’s verified account email?", { title: "Email employee document", confirmLabel: "Queue email" })) return
+    setMailingId(id)
+    try {
+      const result = await notificationAutomationApi.emailEmployeeDocument(token, employeeId, id)
+      if (result.queued) toast.success("Employee document queued for email delivery.")
+      else toast.error("The employee’s email notification channel is unavailable.")
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to queue the employee document.") }
+    finally { setMailingId(null) }
+  }
   const supportsMutations = Boolean((apiSection || isDocumentsSection) && employeeId && canManageRecords)
   const supportsAdd = supportsMutations
   const supportsDelete = supportsMutations
@@ -381,6 +396,11 @@ export function Section({
             <DownloadIcon className="size-4" />
           </button>
         ) : null}
+        {canEmailDocument && token && employeeId && item.mime_type === "application/pdf" && item.classification === "PRIVATE" &&
+          item.type !== "family_contact_support" && Number(item.id) > 0 && <button type="button" className={RECORD_ACTION_CLASS}
+            aria-label={`Email ${label} to employee`} title="Email to employee" disabled={mailingId !== null} onClick={() => void emailDocument(Number(item.id))}>
+            <MailIcon className="size-4" />
+          </button>}
         {canVerify(item) ? (
           <button
             type="button"

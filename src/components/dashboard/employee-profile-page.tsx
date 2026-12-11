@@ -123,6 +123,7 @@ import { HrProfileRecordApprovals } from "@/components/dashboard/profile-records
 import { ProfileCompletenessBar, ProfileGroupCard } from "@/components/dashboard/employee-profile/profile-record-views"
 import { FamilyContactsSection } from "@/components/dashboard/employee-profile/family-contacts-section"
 import { ProfileSectionTabs } from "@/components/dashboard/employee-profile/profile-section-tabs"
+import { ProfileTrainingHistory } from "@/components/dashboard/employee-profile/training-history"
 import { getContactFilter, type ContactRequirements } from "@/lib/family-contacts"
 import { PAGE_SHELL_WIDTH, PageShell } from "@/components/dashboard/page-shell"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
@@ -609,6 +610,7 @@ function ProfileSectionsTabs({
                 ) : null}
               </div>
             ) : selectedGroup === "overview" || !active ? overview : renderSection(active)}
+            {active?.title === "Professional Qualifications" && employeeId && <ProfileTrainingHistory key={employeeId} token={readStoredToken()} employeeId={employeeId} />}
           </motion.div>
         </AnimatePresence>
       </div>

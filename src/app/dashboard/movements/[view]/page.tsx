@@ -1,4 +1,5 @@
 import { MovementSettingsView } from "@/components/dashboard/movement-settings-view"
+import { IntercompanyEmploymentView } from "@/components/dashboard/intercompany-employment-view"
 import { redirect } from "next/navigation"
 
 import {
@@ -21,6 +22,7 @@ interface MovementsViewPageProps {
 export default async function MovementsViewPage({ params }: MovementsViewPageProps) {
   const { view } = await params
   if (view.toLowerCase() === "settings") return <MovementSettingsView />
+  if (view.toLowerCase() === "intercompany") return <IntercompanyEmploymentView />
   const normalized = view?.toLowerCase() as MovementOpsTab
   if (!ALLOWED_VIEWS.has(normalized)) {
     redirect("/dashboard/movements/overview")

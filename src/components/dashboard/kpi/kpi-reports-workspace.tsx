@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions";
 import { readKpiToken, reportsEnabled } from "@/lib/kpi-session";
-import { kpiReportApi, type KpiReportDocument, type KpiReportKind } from "@/lib/kpi-report-api";
+import { kpiReportApi, type KpiReportDocument, type KpiReportFormat, type KpiReportKind } from "@/lib/kpi-report-api";
 import { kpiAnalyticsApi } from "@/lib/kpi-analytics-api";
 import { kpiApi, type KpiAssignment, type KpiPeriod } from "@/lib/kpi-api";
 import { evaluationApi, type EvaluationCycle } from "@/lib/evaluation-api";
@@ -27,6 +27,8 @@ export function personalReportPeriods(assignments: KpiAssignment[]): KpiPeriod[]
 
 export function KpiReportsWorkspace({ personal = false, embedded = false }: { personal?: boolean; embedded?: boolean }) {
   const actor = useDashboardActor();
+  const canExport = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.exportReports) ||
+    (personal && kpiCan(actor.permissionLabels, KPI_PERMISSIONS.exportOwnReports));
   const admin = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer);
   const manager = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage);
   const executive = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read) && !admin && !manager;
@@ -49,13 +51,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [entryMode, setEntryMode] = React.useState<KpiEntryMode>("manual");
   const [wizardStep, setWizardStep] = React.useState(0);
-  const [exportFormat, setExportFormat] = React.useState<"pdf" | "xlsx">("pdf");
+  const [exportFormat, setExportFormat] = React.useState<KpiReportFormat>("pdf");
   const wizardSteps = [
     { title: "Report type", description: "Choose an authorized report. Personal and executive access remains restricted." },
     { title: "Scope", description: "Filter by permitted organizational subjects." },
     { title: "Period and cycle", description: "Choose a reporting period or evaluation cycle." },
     { title: "Preview", description: "Review actual authorized data and any report limitations." },
-    { title: "Download", description: "Export the same report and filters to PDF or Excel." },
+    { title: "Download", description: "Export the same report and filters." },
   ];
   const requestSequence = React.useRef(0);
   const token = actor.ready ? readKpiToken() : "";
@@ -106,7 +108,8 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   }, [token, kind, filters, admin, personal, executive]);
   React.useEffect(() => { if (token && reportsEnabled) void load(); }, [token, load]);
 
-  async function download(format: "pdf" | "xlsx") {
+  async function download(format: KpiReportFormat) {
+    if (!canExport) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const file = await kpiReportApi.download(token, kind, filters, format);
@@ -247,8 +250,9 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
             <Button appearance="subtle" icon={<DocumentEdit24Regular />} onClick={() => { setFiltersOpen(false); setWizardStep(0); setEntryMode("guided"); }}>Guided builder</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button appearance="secondary" icon={<DocumentPdf24Regular />} disabled={busy || !report} onClick={() => void download("pdf")}>PDF</Button>
-            <Button appearance="secondary" icon={<TableSimple24Regular />} disabled={busy || !report} onClick={() => void download("xlsx")}>Excel</Button>
+            <Button appearance="secondary" icon={<DocumentPdf24Regular />} disabled={busy || !report || !canExport} onClick={() => void download("pdf")}>PDF</Button>
+            <Button appearance="secondary" icon={<TableSimple24Regular />} disabled={busy || !report || !canExport} onClick={() => void download("xlsx")}>Excel</Button>
+            <Button appearance="secondary" disabled={busy || !report || !canExport} onClick={() => void download("csv")}>CSV</Button>
           </div>
         </div>
       {entryMode === "manual" && error && <KpiFeedback intent="error">{error}</KpiFeedback>}
@@ -278,13 +282,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
         icon={<DocumentTable24Regular />}
         title="Guided report builder"
         footer={<div className="flex w-full flex-col gap-2">
-          <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
+          <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report || !canExport} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
         </div>}
       >
             <div className="flex min-w-0 flex-col gap-4">
               <KpiWizardProgress steps={wizardSteps} step={wizardStep} compact />
               <section aria-label="Guided report fields">{filterFields}</section>
-              {wizardStep === 4 && <label className="block max-w-xs text-sm">Export format<KpiFluentSelect aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as "pdf" | "xlsx")}><option value="pdf">PDF</option><option value="xlsx">Excel</option></KpiFluentSelect></label>}
+              {wizardStep === 4 && <label className="block max-w-xs text-sm">Export format<KpiFluentSelect aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as KpiReportFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel</option><option value="csv">CSV</option></KpiFluentSelect></label>}
               {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
               {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
               {busy && !report && <Spinner size="small" label="Loading report" />}

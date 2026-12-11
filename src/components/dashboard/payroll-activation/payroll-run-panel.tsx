@@ -35,7 +35,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const batch = query.data
   const totals = batch ? summarizePeriodResults(batch.results) : []
   const requiresEvidence = batch?.reportContext?.source === "CALCULATION"
-  const unpaidCount = batch?.results.filter((row) => row.settlementStatus !== "NOT_DUE" &&
+  const unpaidCount = batch?.results.filter((row) => row.settlementStatus !== "NOT_DUE" && row.settlementStatus !== "TRANSFERRED" &&
     (requiresEvidence ? row.settlementStatus !== "PAID" : row.paymentStatus !== "PAID")).length ?? 0
   const canRecordMovement = has("payroll:inputs-approve") || has("payroll:workflow-manage")
   const workflow = batch?.workflow

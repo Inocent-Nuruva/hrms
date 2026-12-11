@@ -147,7 +147,8 @@ export const payrollActivationApi = {
       `/enrollments/${id}/activate`,
       expectedVersion === undefined ? {} : { expected_version: expectedVersion },
     ),
-  hold: (token: string, id: Id, reason: string) => post<EnrollmentDetail>(token, `/enrollments/${id}/hold`, { reason }),
+  hold: (token: string, id: Id, reason: string, dates?: { review_on?: IsoDate; expected_release_on?: IsoDate }) =>
+    post<EnrollmentDetail>(token, `/enrollments/${id}/hold`, { reason, ...dates }),
   release: (token: string, id: Id) => post<EnrollmentDetail>(token, `/enrollments/${id}/release`),
   end: (token: string, id: Id, body: { effective_to: IsoDate; reason: string; expected_version: number }) =>
     post<EnrollmentDetail>(token, `/enrollments/${id}/end`, body),

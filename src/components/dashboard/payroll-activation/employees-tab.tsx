@@ -70,10 +70,12 @@ function useDebounced<T>(value: T, delay = 300) {
 export function EmployeesTab({
   permissions,
   onChanged,
+  linkedEnrollmentId,
 }: {
   permissions: PayrollActivationPermissions
   /** Refreshes the page header counts. */
   onChanged: () => void
+  linkedEnrollmentId?: number
 }) {
   const [status, setStatus] = React.useState("all")
   const [ready, setReady] = React.useState("all")
@@ -96,6 +98,12 @@ export function EmployeesTab({
   )
 
   const { reload } = list
+  const openedLink = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    if (!linkedEnrollmentId || openedLink.current === linkedEnrollmentId || !list.data) return
+    const row = list.data.find(item => item.id === linkedEnrollmentId)
+    if (row) { openedLink.current = linkedEnrollmentId; setSelected(row) }
+  }, [linkedEnrollmentId, list.data])
   const refresh = React.useCallback(() => {
     void reload()
     onChanged()

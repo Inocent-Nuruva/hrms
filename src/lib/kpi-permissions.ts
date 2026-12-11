@@ -11,6 +11,8 @@ export const KPI_PERMISSIONS = {
   evaluationManagerReview: "kpi_evaluations:manager-review",
   evaluationHrReview: "kpi_evaluations:hr-review",
   evaluationHrOverride: "kpi_evaluations:hr-override",
+  exportReports: "kpi_reports:export",
+  exportOwnReports: "kpi_reports:export-own",
 } as const
 
 const RESPONSIBILITY_LABELS: Record<string, string> = {

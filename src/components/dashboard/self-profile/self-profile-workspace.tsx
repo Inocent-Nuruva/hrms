@@ -1,6 +1,7 @@
 "use client"
 
 import { FamilyContactsSection } from "@/components/dashboard/employee-profile/family-contacts-section"
+import { ProfileTrainingHistory } from "@/components/dashboard/employee-profile/training-history"
 import { getContactFilter, type ContactRequirements } from "@/lib/family-contacts"
 
 import * as React from "react"
@@ -989,7 +990,7 @@ export function SelfProfileWorkspace({
     positions: renderPositions,
     "work-schedule": renderWorkSchedule,
     "academic-qualifications": () => <RecordSection config={ACADEMIC} {...sectionProps} />,
-    "professional-qualifications": () => <RecordSection config={PROFESSIONAL} {...sectionProps} />,
+    "professional-qualifications": () => <><RecordSection config={PROFESSIONAL} {...sectionProps} /><ProfileTrainingHistory token={token} /></>,
     "experience-details": () => <RecordSection config={EXPERIENCE} {...sectionProps} />,
     "bank-accounts": () => <RecordSection config={BANK_ACCOUNTS} {...sectionProps} />,
     "tax-and-social-security": () => <RecordSection config={TAX_IDS} {...sectionProps} />,

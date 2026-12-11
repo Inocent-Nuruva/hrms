@@ -8,15 +8,18 @@ export type KpiDefinition = { id: number; code: string; status: string; createdB
 export type KpiVersion = { id: number; version: number; name: string; description: string | null; category: string; strategicObjective: string | null; measurementType: string; measurementUnit: string | null; direction: string; frequency: string; publishedAt: string | null; ownerEmployeeId?: number | null; preferredPeriodId?: number | null }
 export type KpiTemplate = KpiDefinitionForm & { id: number; status: string; departmentClassification: string | null }
 export type KpiPeriod = { id: number; label: string; frequency: string; startDate: string; endDate: string; timezone: string | null }
-export type KpiAssignment = { id: number; periodId: number; subjectType: string; subjectId: number; organizationSnapshot?: { departmentId?: number | null; branchId?: number | null; managerEmployeeId?: number | null }; status: string; managerEmployeeId: number | null; createdBy?: number; createdAt?: string; creatorName?: string; definitionVersion: KpiVersion; period: KpiPeriod; currentTarget: { revision: number; target: Record<string, unknown> } | null; targetHistory?: { revision: number; target: Record<string, unknown>; reason: string; changedAt: string }[] }
+export type KpiAssignment = { id: number; periodId: number; subjectType: string; subjectId: number; organizationSnapshot?: { departmentId?: number | null; branchId?: number | null; managerEmployeeId?: number | null; generation?: GeneratedKpiSource; assignmentProposal?: boolean; replacesAssignmentId?: number; replacementReason?: string }; status: string; managerEmployeeId: number | null; acknowledgedAt?: string | null; createdBy?: number; createdAt?: string; creatorName?: string; definitionVersion: KpiVersion; period: KpiPeriod; currentTarget: { revision: number; target: Record<string, unknown> } | null; targetHistory?: { revision: number; target: Record<string, unknown>; reason: string; changedAt: string }[] }
 export type KpiProposal = KpiAssignment & {
   proposalRevision: number
   definitionCode?: string
   rejectionReason?: string
 }
+export type GeneratedKpiSource = { responsibility: string; deliverable: string; weight: string; positionId: number; trainingProgramCode?: string;
+  operationalSource?: { type: "ATTENDANCE_HOURS" | "EXTERNAL_DAILY_METRIC"; providerCode?: string; metricCode?: string } }
 type ProposalInput = KpiDefinitionForm & { periodId: number; target: Record<string, unknown> }
 const root = "/api/hr/kpi"
 export const kpiApi = {
+  initiatives: (token: string) => adminRequest<Array<{ id: number; name: string; code: string; type: string }>>(`${root}/initiatives`, { token, dedupe: false }),
   definitions: (token: string, search = "", scope: "library" | "assignment" = "library") => adminRequest<KpiDefinition[]>(`${root}/definitions?search=${encodeURIComponent(search)}&scope=${scope}`, { token }),
   definition: (token: string, id: number) => adminRequest<KpiDefinition>(`${root}/definitions/${id}`, { token }),
   createDefinition: (token: string, body: KpiDefinitionForm) => adminRequest<KpiDefinition>(`${root}/definitions`, { token, method: "POST", body }),
@@ -41,8 +44,10 @@ export const kpiApi = {
   withdrawMyProposal: (token: string, id: number, expectedRevision: number) =>
     adminRequest<{ id: number; status: string }>(`${root}/me/proposals/${id}/withdraw`, { token, method: "POST", body: { expectedRevision } }),
   proposals: (token: string) => adminRequest<(KpiProposal & { employeeName: string })[]>(`${root}/proposals`, { token }),
-  approveProposal: (token: string, id: number, expectedRevision: number) =>
-    adminRequest<KpiProposal>(`${root}/proposals/${id}/approve`, { token, method: "POST", body: { expectedRevision } }),
+  approveProposal: (token: string, id: number, expectedRevision: number, target?: Record<string, unknown>) =>
+    adminRequest<KpiProposal>(`${root}/proposals/${id}/approve`, { token, method: "POST", body: { expectedRevision, target } }),
+  acknowledgeAssignment: (token: string, id: number) =>
+    adminRequest<{ id: number; acknowledgedAt: string }>(`${root}/me/assignments/${id}/acknowledge`, { token, method: "POST" }),
   rejectProposal: (token: string, id: number, expectedRevision: number, reason: string) =>
     adminRequest<KpiProposal>(`${root}/proposals/${id}/reject`, { token, method: "POST", body: { expectedRevision, reason } }),
   assignment: (token: string, id: number) => adminRequest<KpiAssignment>(`${root}/assignments/${id}`, { token }),

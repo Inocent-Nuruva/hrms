@@ -183,15 +183,23 @@ export type LeaveRequestView =
 export interface LeaveRequestsQueryParams extends UsersQueryParams {
   view?: LeaveRequestView;
   employee_id?: number;
+  employee_number?: string;
+  expected_return_from?: string;
+  expected_return_to?: string;
   leave_type_id?: number;
   department_id?: number;
   branch_id?: number;
+  position_id?: number;
   manager_employee_id?: number;
   approval_level?: number;
   current_approver_company_user_id?: number;
   status?: string;
   from_date?: string;
   to_date?: string;
+  execution_status?: "upcoming" | "ongoing" | "due_today" | "overdue_return" | "completed";
+  calendar_year?: number;
+  submitted_from?: string;
+  submitted_to?: string;
 }
 
 export interface LeaveTeamCalendarEntry {
@@ -371,7 +379,8 @@ export type NotificationPreferenceType =
   | "APPROVAL_OVERDUE"
   | "SYSTEM_ALERT";
 export type NotificationDeliveryStatus =
-  "PENDING" | "DELIVERED" | "FAILED" | "SKIPPED";
+  "PENDING" | "SENDING" | "ACCEPTED" | "DELIVERED" | "FAILED" |
+  "RETRYING" | "PERMANENT_FAILURE" | "UNKNOWN" | "CANCELLED" | "SKIPPED" | "WAITING_FALLBACK";
 export type NotificationMailLogStatus =
   "PENDING" | "SENT" | "SKIPPED" | "FAILED";
 export type NotificationTemplateStatus = "ACTIVE" | "INACTIVE";
@@ -2134,6 +2143,8 @@ function buildLeaveRequestsQuery(params: LeaveRequestsQueryParams) {
   }
   for (const key of [
     "branch_id",
+    "position_id",
+    "calendar_year",
     "approval_level",
     "current_approver_company_user_id",
   ] as const) {
@@ -2141,6 +2152,10 @@ function buildLeaveRequestsQuery(params: LeaveRequestsQueryParams) {
     if (typeof value === "number" && value > 0) {
       searchParams.set(key, String(value));
     }
+  }
+  for (const key of ["execution_status", "submitted_from", "submitted_to", "employee_number", "expected_return_from", "expected_return_to"] as const) {
+    const value = params[key];
+    if (value?.trim()) searchParams.set(key, value.trim());
   }
   const query = searchParams.toString();
   return query ? `?${query}` : "";
@@ -4915,6 +4930,8 @@ export interface LeaveRequestSummary {
   cancelled: number;
   /** null when the caller is not an approver. */
   pending_my_approval: number | null;
+  execution?: Partial<Record<NonNullable<LeaveRequestsQueryParams["execution_status"]>, number>>;
+  execution_employees?: Partial<Record<NonNullable<LeaveRequestsQueryParams["execution_status"]>, number>>;
 }
 
 function normalizeLeaveRequestSummary(payload: unknown): LeaveRequestSummary {
@@ -4938,6 +4955,12 @@ function normalizeLeaveRequestSummary(payload: unknown): LeaveRequestSummary {
     cancelled: n("cancelled"),
     pending_my_approval:
       pending === null || pending === undefined ? null : Number(pending),
+    ...(record?.execution && typeof record.execution === "object"
+      ? { execution: record.execution as LeaveRequestSummary["execution"] }
+      : {}),
+    ...(record?.execution_employees && typeof record.execution_employees === "object"
+      ? { execution_employees: record.execution_employees as LeaveRequestSummary["execution_employees"] }
+      : {}),
   };
 }
 
@@ -8022,6 +8045,26 @@ export async function createEmployeeMovement(token: string, data: AdminRecord) {
   });
 }
 
+export async function recordMovementCaseDecision(token: string, id: string | number, payload: AdminRecord) {
+  return adminRequest(`/api/employee-movements/${id}/case-decisions`, { method: "POST", token, body: payload });
+}
+
+export async function appealMyMovement(token: string, id: string | number, reason: string) {
+  return adminRequest(`/api/me/movements/${id}/appeals`, { method: "POST", token, body: { reason } });
+}
+
+export async function createMovementRestoration(token: string, id: string | number, payload: AdminRecord) {
+  return adminRequest(`/api/employee-movements/${id}/restorations`, { method: "POST", token, body: payload });
+}
+
+export async function listIntercompanyHandoffs(token: string) {
+  return normalizeList(await adminRequest("/api/intercompany-employment-handoffs", { token }));
+}
+
+export async function saveIntercompanyHandoff(token: string, payload: AdminRecord, id?: number) {
+  return adminRequest(id ? `/api/intercompany-employment-handoffs/${id}/decisions` : "/api/intercompany-employment-handoffs", { method: "POST", token, body: payload });
+}
+
 export async function updateEmployeeMovement(
   token: string,
   id: string | number,
@@ -10811,11 +10854,36 @@ export async function endLeaveEarly(
   });
 }
 
-/** Server-built leave report as an Excel or CSV file. */
+export async function recordLeaveReturn(token: string, id: number, payload: {
+  expected_return_date?: string;
+  actual_return_date?: string;
+  evidence_reference: string;
+}) {
+  return adminRequest(`/api/leave/requests/${id}/return-to-work`, { method: "POST", token, body: payload });
+}
+
+export async function proposeLeaveExtension(token: string, id: number, payload: { end_date: string; reason: string }) {
+  return adminRequest(`/api/leave/requests/${id}/extensions`, { method: "POST", token, body: payload });
+}
+
+export async function reassignLeaveApproval(token: string, id: number, approvalId: number, payload: { company_user_id: number; reason: string }) {
+  return adminRequest(`/api/leave/requests/${id}/approvals/${approvalId}/reassign`, { method: "POST", token, body: payload });
+}
+
+export async function downloadLeaveRegister(token: string, format: "xlsx" | "csv" | "pdf", params: LeaveRequestsQueryParams) {
+  const response = await fetch(buildUrl(`/api/leave/reports/request-register/${format}${buildLeaveRequestsQuery(params)}`), {
+    headers: { Authorization: `Bearer ${token}`, accept: "*/*" }, cache: "no-store",
+  });
+  if (!response.ok) throw new Error(extractMessage(await response.json().catch(() => null), response.status));
+  return { blob: await response.blob(), filename: `leave-request-register.${format}` };
+}
+
+export type LeaveReportType = "balances" | "taken" | "pending" | "by-department" | "by-company" | "utilization" | "unpaid" | "approval-history" | "adjustments" | "encashments" | "return-monitoring";
+
 export async function downloadLeaveReport(
   token: string,
-  type: "balances" | "taken" | "pending" | "by-department",
-  format: "xlsx" | "csv",
+  type: LeaveReportType,
+  format: "xlsx" | "csv" | "pdf",
   params: Record<string, string | number | undefined> = {},
 ): Promise<{ blob: Blob; filename: string }> {
   const query = new URLSearchParams({ format });
@@ -20948,7 +21016,8 @@ export async function getPlatformSmsGlobalSetting(token: string) {
 export type SmsGatewaySettings = {
   enabled: boolean; endpoint: string; username: string; shortcode: string; channel: string;
   approved_endpoints: string[]; password_configured: boolean; password_storage_ready: boolean;
-  source: "platform" | "installation";
+  source: "platform" | "installation" | "company" | "inherited";
+  tariff?: { currency: string; per_segment: string } | null;
 };
 
 function readSmsGatewaySettings(payload: unknown) {
@@ -20960,14 +21029,18 @@ function readSmsGatewaySettings(payload: unknown) {
   return settings as SmsGatewaySettings;
 }
 
-export async function getSmsGateway(token: string) {
-  const payload = await adminRequest<unknown>("/api/sms/platform/gateway", { token });
+export async function getSmsGateway(token: string, company = false) {
+  const payload = await adminRequest<unknown>(company ? "/api/sms/gateway" : "/api/sms/platform/gateway", { token });
   return readSmsGatewaySettings(payload);
 }
 
-export async function saveSmsGateway(token: string, body: AdminRecord) {
-  const payload = await adminRequest<unknown>("/api/sms/platform/gateway", { method: "PATCH", token, body });
+export async function saveSmsGateway(token: string, body: AdminRecord, company = false) {
+  const payload = await adminRequest<unknown>(company ? "/api/sms/gateway" : "/api/sms/platform/gateway", { method: "PATCH", token, body });
   return readSmsGatewaySettings(payload);
+}
+
+export async function inheritSmsGateway(token: string) {
+  return readSmsGatewaySettings(await adminRequest<unknown>("/api/sms/gateway/inherit", { token, method: "POST" }));
 }
 
 export async function getMailRouting(token: string, platform: boolean) {

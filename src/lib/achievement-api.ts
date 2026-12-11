@@ -61,8 +61,17 @@ export type Achievement = {
   history: AchievementEvent[];
 };
 const root = "/api/hr/kpi";
+export type VerifiedTrainingProgress = {
+  programCode: string;
+  value: number | null;
+  evidence: Array<{ id: number | string; trainingDate: string; reference?: string }>;
+};
 
 export const achievementApi = {
+  verifiedTraining: (token: string, assignmentId: number) =>
+    adminRequest<VerifiedTrainingProgress | null>(root + "/assignments/" + assignmentId + "/verified-training", { token, dedupe: false }),
+  verifiedOperational: (token: string, assignmentId: number) =>
+    adminRequest<VerifiedTrainingProgress | null>(root + "/assignments/" + assignmentId + "/verified-operational", { token, dedupe: false }),
   mine: (token: string) =>
     adminRequest<Achievement[]>(`${root}/me/achievements`, {
       token,

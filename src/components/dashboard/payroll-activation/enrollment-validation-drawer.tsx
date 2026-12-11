@@ -31,7 +31,7 @@ import {
 } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
+import { fluentConfirm, fluentForm } from "@/components/ui/fluent-dialog-service"
 import { toast } from "@/components/ui/fluent-toast-store"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { ContractWarningNotice } from "@/components/dashboard/payroll-enrollment/contract-warning"
@@ -148,17 +148,19 @@ export function EnrollmentValidationDrawer({
   }
 
   async function hold() {
-    const reason = await fluentPrompt(
-      `Why is ${current.employee.fullName}'s pay on hold? The employee stays enrolled but is left out of payroll until released.`,
-      "",
-      { title: "Hold payroll", confirmLabel: "Hold" },
-    )
-    if (reason === null) return
-    if (reason.trim().length < 3) {
+    const values = await fluentForm([
+      { name: "reason", label: "Reason", type: "textarea", required: true },
+      { name: "review_on", label: "Review date", type: "date" },
+      { name: "expected_release_on", label: "Expected release date", type: "date" },
+    ], { title: "Hold payroll", confirmLabel: "Hold", message: `Schedule follow-up for ${current.employee.fullName}'s payroll hold.` })
+    if (!values) return
+    if (values.reason.trim().length < 3) {
       toast.error("Enter a reason for the hold (at least 3 characters).")
       return
     }
-    const result = await run("hold", (token) => payrollActivationApi.hold(token, row.id, reason.trim()), {
+    const result = await run("hold", (token) => payrollActivationApi.hold(token, row.id, values.reason.trim(), {
+      review_on: values.review_on || undefined, expected_release_on: values.expected_release_on || undefined,
+    }), {
       success: "Payroll put on hold",
     })
     if (await afterChange(result) && canValidate) void revalidate({ quiet: true })

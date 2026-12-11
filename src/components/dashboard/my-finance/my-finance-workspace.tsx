@@ -15,6 +15,8 @@ import { ApiError } from "@/lib/request-json"
 import { FinanceOverview } from "./finance-overview"
 import { MyFinancePayslips } from "./payslips-view"
 import { MyFinanceHistory } from "./salary-history-view"
+import { DeductionNotices } from "./deduction-notices"
+import { MyFinalSettlements } from "./my-final-settlements"
 
 type MonthlyFinanceView = "earnings" | "deductions"
 type FinanceView = MonthlyFinanceView | "overview" | "payslips" | "history"
@@ -153,10 +155,16 @@ export function MyFinanceWorkspace({ view }: { view: FinanceView }) {
     <SelfServicePage surface={view === "overview" ? "card" : "plain"} icon={view === "overview" ? WalletIcon : CircleDollarSignIcon} title={titles[view]}>
       {!actor.ready ? <ProfileLoadingState label="Loading My Finance…" />
         : !token || !session.companyId ? <ProfileErrorState message="Select a company where you have an employee profile to open My Finance." />
-        : view === "payslips" ? <MyFinancePayslips key={sessionKey} token={token} />
+        : view === "payslips" ? <div key={sessionKey} className="space-y-6">
+            <MyFinalSettlements token={token} />
+            <MyFinancePayslips token={token} />
+          </div>
         : view === "history" ? <MyFinanceHistory key={sessionKey} token={token} />
         : view === "overview" ? <FinanceOverview key={sessionKey} token={token} />
-        : <MonthlyFinance key={sessionKey} token={token} view={view} />}
+        : <div key={sessionKey} className="space-y-6">
+            {view === "deductions" ? <DeductionNotices token={token} /> : null}
+            <MonthlyFinance token={token} view={view} />
+          </div>}
     </SelfServicePage>
   )
 }

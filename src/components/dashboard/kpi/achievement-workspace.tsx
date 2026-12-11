@@ -189,6 +189,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
   const [error, setError] = React.useState("");
   const [activityFormError, setActivityFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [trainingProgress, setTrainingProgress] = React.useState<Awaited<ReturnType<typeof achievementApi.verifiedTraining>>>(null);
   const loadSequence = React.useRef(0);
   const initialFlowStarted = React.useRef(false);
 
@@ -197,6 +198,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
     const sequence = ++loadSequence.current;
     setLoading(true);
     setAssignment(null);
+    setTrainingProgress(null);
     setRecord(null);
     setSelectedActivityId(null);
     setActivityOpen(false);
@@ -214,6 +216,15 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
       setUseActivityTotal(false);
       setComments(found?.current?.comments ?? "");
       setError("");
+      const source = item.organizationSnapshot?.generation;
+      if (source?.trainingProgramCode || source?.operationalSource) {
+        const loadProgress = source.operationalSource ? achievementApi.verifiedOperational : achievementApi.verifiedTraining;
+        void loadProgress(token, item.id).then((progress) => {
+          if (sequence === loadSequence.current) setTrainingProgress(progress);
+        }).catch((cause: Error) => {
+          if (sequence === loadSequence.current) setError(cause.message);
+        });
+      }
     } catch (e) {
       if (sequence === loadSequence.current) setError(e instanceof Error ? e.message : "Unable to load achievement");
     } finally {
@@ -432,6 +443,15 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
     >
     <div className="flex min-w-0 flex-col gap-4">
       {!loading && assignment && <>
+        {assignment.status === "active" && (assignment.acknowledgedAt
+          ? <p className="text-sm">Acknowledged on {displayDateTime(assignment.acknowledgedAt)}</p>
+          : <Button className="self-start" disabled={busy} onClick={() => {
+            setBusy(true);
+            setError("");
+            void kpiApi.acknowledgeAssignment(token, assignment.id).then(({ acknowledgedAt }) => {
+              setAssignment((current) => current ? { ...current, acknowledgedAt } : current);
+            }).catch((cause: Error) => setError(cause.message)).finally(() => setBusy(false));
+          }}>Acknowledge assignment</Button>)}
         <section aria-label="KPI performance summary" className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col justify-between rounded-xl bg-primary p-4 text-primary-foreground">
             <div className="flex items-center justify-between gap-3"><p className="text-sm font-medium opacity-85">Assigned target</p><Target20Regular aria-hidden="true" /></div>
@@ -524,6 +544,17 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">{assignment!.definitionVersion?.name} · {assignment!.period?.label}</p>
               <KpiFeedback intent="info">Your {activities.length === 1 ? "activity is" : `${activities.length} activities are`} saved as supporting work. Enter the final result, then submit the complete achievement to your manager.</KpiFeedback>
+              {trainingProgress && <div className="flex flex-wrap items-center gap-2 rounded border p-3 text-sm">
+                <span>{trainingProgress.value === null ? "Verified result unavailable for this period" :
+                  "Verified result " + trainingProgress.value} · {trainingProgress.programCode}</span>
+                {trainingProgress.value !== null && <Button size="small" onClick={() => {
+                  setActual(String(trainingProgress.value));
+                  setUseActivityTotal(false);
+                  const references = trainingProgress.evidence.slice(0, 20).map(({ id, reference, trainingDate }) => (reference ?? id) + " (" + trainingDate + ")").join(", ");
+                  const evidenceComment = "Verified source " + trainingProgress.programCode + "\n" + references;
+                  setComments((current) => current.includes(evidenceComment) ? current : [current, evidenceComment].filter(Boolean).join("\n").slice(0, 4000));
+                }}>Use verified result</Button>}
+              </div>}
               <div className="grid gap-3 sm:grid-cols-2"><Field label={`Final actual achievement${assignment!.definitionVersion?.measurementUnit ? ` (${assignment!.definitionVersion.measurementUnit})` : ""}`} required><KpiFluentInput value={actual} readOnly={useActivityTotal} onChange={(event) => setActual(event.target.value)} placeholder="Enter the reporting-period result" /></Field><Field label="Supporting comments"><KpiFluentTextarea value={comments} onChange={(event) => setComments(event.target.value)} maxLength={4000} rows={3} /></Field></div>
               {activityTotal && <div className="flex flex-wrap items-center gap-3"><Switch checked={useActivityTotal} onChange={(_, data) => { setUseActivityTotal(data.checked); if (data.checked) setActual(activityTotal.total) }} label="Use activity total as final result" /><span className="text-sm text-muted-foreground">Adds {activityTotal.count} numeric {activityTotal.count === 1 ? "activity result" : "activity results"}. Turn off to enter a result manually.</span></div>}
             </div>

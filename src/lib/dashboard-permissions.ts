@@ -100,7 +100,7 @@ export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
 }
 
 const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read"],
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
   mode: "any",
 }
 
@@ -607,6 +607,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/employees/registration",
   "/dashboard/employees/onboarding",
   "/dashboard/employees/offboarding",
+  "/dashboard/employees/retirement",
   "/dashboard/employees/profile-update-approvals",
   "/dashboard/employees/profile-change-requests",
   "/dashboard/attendance/policies",
@@ -632,6 +633,8 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/payroll/setup",
   "/dashboard/payroll/enrollment",
   "/dashboard/payroll/activation",
+  "/dashboard/payroll/deductions",
+  "/dashboard/payroll/final-settlements",
   "/dashboard/operations/recruitment",
   "/dashboard/operations/scheduled-reporting",
   "/dashboard/operations/notifications",
@@ -737,6 +740,12 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/kpi": null,
   "/dashboard/me/scorecards": null,
   "/dashboard/me/evaluations": null,
+  "/dashboard/me/engagement": "engagement:own",
+  "/dashboard/me/development": { permissions: ["kpi:self-service", "training:own", "engagement:own"], mode: "any" },
+  "/dashboard/engagement": { permissions: ["engagement:read", "engagement:finance", "engagement:schedule"], mode: "any" },
+  "/dashboard/me/training": "training:own",
+  "/dashboard/training": { permissions: ["training:manage", "training:approve", "training:verify", "training:read-feedback", "training:certify", "training:budget", "training:export"], mode: "any" },
+  "/dashboard/development": { permissions: ["kpi:administer", "kpi:manage", "kpi:read", "engagement:read", "engagement:finance", "training:manage", "training:approve", "training:verify", "training:certify", "training:budget", "training:export"], mode: "any" },
   "/dashboard/kpi": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
   "/dashboard/me/profile": null,
   "/dashboard/me/documents": null,
@@ -832,6 +841,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
     permissions: ["payroll:salary-approve", "payroll:profiles-read", "employee_salary:read"],
     mode: "any",
   },
+  "/dashboard/employees/retirement": "offboarding_requests:read",
   "/dashboard/employees/offboarding": {
     permissions: ["offboarding_requests:read", "offboarding_workflows:read"],
     mode: "any",
@@ -979,7 +989,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   },
   // Same set as backend leave-reports.controller (PermissionsAny).
   "/dashboard/leave-management/reports": {
-    permissions: ["leave_reports:read", "leave_balances:list", "leave_balances:export", "leave_requests:approve"],
+    permissions: ["leave_reports:read", "leave_reports:export", "leave_balances:list", "leave_balances:export", "leave_requests:approve"],
     mode: "any",
   },
   "/dashboard/leave-management/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
@@ -1004,6 +1014,11 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   // The backend scopes both the approval queue and its detail to the workflow assignee.
   "/dashboard/payroll/approvals": null,
   "/dashboard/payroll/activation": PAYROLL_ACTIVATION_ROUTE_PERMISSION,
+  "/dashboard/payroll/deductions": "payroll:deductions-read",
+  "/dashboard/payroll/final-settlements": {
+    permissions: ["payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
+    mode: "any",
+  },
   "/dashboard/operations/reports": ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   "/dashboard/operations/scheduled-reporting": SCHEDULED_REPORTING_ROUTE_PERMISSION,
   "/dashboard/operations/notifications": NOTIFICATIONS_ADMIN_ROUTE_PERMISSION,
@@ -1043,6 +1058,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/movements/overview": MOVEMENT_ROUTE_PERMISSION,
   "/dashboard/movements/cases": MOVEMENT_ROUTE_PERMISSION,
   "/dashboard/movements/operations": MOVEMENT_OPERATIONS_PERMISSION,
+  "/dashboard/movements/intercompany": { permissions: ["employee_movements:intercompany-review", "employee_movements:intercompany-finance"], mode: "any" },
   "/dashboard/team/movements": { permissions: ["manager_team:read", "manager_self_service:read", "manager:read"], mode: "any" },
   "/dashboard/sms": SMS_ROUTE_PERMISSION,
   "/dashboard/sms/overview": SMS_ROUTE_PERMISSION,

@@ -193,8 +193,8 @@ export function PersonalPerformanceDashboard() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
-                        {proposal.status !== "withdrawn" && <Button size="small" disabled={withdrawBusy !== null} onClick={() => { setEditingProposal(proposal); setProposalOpen(true); }}>{pending ? "Edit" : "Revise and resubmit"}</Button>}
-                        {pending && <Button size="small" disabled={withdrawBusy !== null} onClick={() => void withdraw(proposal)}>Withdraw</Button>}
+                        {!proposal.organizationSnapshot?.generation && !proposal.organizationSnapshot?.assignmentProposal && proposal.status !== "withdrawn" && <Button size="small" disabled={withdrawBusy !== null} onClick={() => { setEditingProposal(proposal); setProposalOpen(true); }}>{pending ? "Edit" : "Revise and resubmit"}</Button>}
+                        {!proposal.organizationSnapshot?.generation && !proposal.organizationSnapshot?.assignmentProposal && pending && <Button size="small" disabled={withdrawBusy !== null} onClick={() => void withdraw(proposal)}>Withdraw</Button>}
                       </div>
                     </TableCell>
                   </TableRow>;

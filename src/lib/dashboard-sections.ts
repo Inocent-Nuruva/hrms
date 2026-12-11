@@ -26,6 +26,7 @@ const employeeOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/employees/profile-change-requests",
       },
       { title: "Offboarding", url: "/dashboard/employees/offboarding" },
+      { title: "Retirement", url: "/dashboard/employees/retirement" },
     ],
   },
   {
@@ -335,6 +336,8 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Setup", url: "/dashboard/payroll/setup" },
       { title: "Enrollment", url: "/dashboard/payroll/enrollment" },
       { title: "Activation", url: "/dashboard/payroll/activation" },
+      { title: "Deductions", url: "/dashboard/payroll/deductions" },
+      { title: "Final settlements", url: "/dashboard/payroll/final-settlements" },
     ],
   },
   {
@@ -367,6 +370,7 @@ const movementOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Overview", url: "/dashboard/movements/overview" },
       { title: "Cases", url: "/dashboard/movements/cases" },
       { title: "Operations", url: "/dashboard/movements/operations" },
+      { title: "Intercompany", url: "/dashboard/movements/intercompany" },
       { title: "Settings", url: "/dashboard/movements/settings" },
     ],
   },

@@ -2,7 +2,7 @@
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
-import { SmsGatewaySettingsPanel } from "@/components/dashboard/sms-gateway-settings"
+import { CompanySmsGatewaySettings, SmsGatewaySettingsPanel } from "@/components/dashboard/sms-gateway-settings"
 import { Textarea } from "@/components/ui/textarea"
 import { MessageSquareTextIcon, RefreshCwIcon, SendIcon } from "lucide-react";
 import { toast } from "@/components/ui/fluent-toast-store"
@@ -323,6 +323,12 @@ export function SmsOperationsView({ activeTab }: { activeTab: SmsOpsTab }) {
       { key: "to", label: "Recipient", render: (row) => readString(row, ["recipientPhone", "recipient_phone"], "—") },
       { key: "code", label: "Code", render: (row) => readString(row, ["notificationCode", "notification_code"], "—") },
       { key: "status", label: "Status", render: (row) => <StatusChip value={readString(row, ["status"], "PENDING")} /> },
+      { key: "segments", label: "Segments", render: (row) => readString(row, ["segmentCount", "segment_count"], "—") },
+      { key: "cost", label: "Estimated cost", render: (row) => {
+        const cost = readString(row, ["estimatedCost", "estimated_cost"])
+        const currency = readString(row, ["costCurrency", "cost_currency"])
+        return cost && currency ? `${currency} ${Number(cost).toLocaleString(undefined, { maximumFractionDigits: 6 })}` : "—"
+      } },
       { key: "error", label: "Error", render: (row) => readString(row, ["errorMessage", "error_message"], "—") },
       ...(canRetryLogs
         ? [
@@ -443,6 +449,7 @@ export function SmsOperationsView({ activeTab }: { activeTab: SmsOpsTab }) {
               ) : null}
             </div>
           </div>
+          {canAccess && <CompanySmsGatewaySettings canEdit={canUpdateSettings} />}
         </PageShellBody>
       ) : null}
 

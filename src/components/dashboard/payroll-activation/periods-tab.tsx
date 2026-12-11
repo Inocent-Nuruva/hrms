@@ -37,10 +37,25 @@ async function loadCalendars(token: string): Promise<PayrollCalendar[] | null> {
  * Periods tab: the periods of one payroll calendar with their status. A row
  * opens the live readiness check, where a SCHEDULED period is opened.
  */
-export function PeriodsTab({ permissions }: { permissions: PayrollActivationPermissions }) {
+export function PeriodsTab({ permissions, linkedPeriodId }: {
+  permissions: PayrollActivationPermissions
+  linkedPeriodId?: number
+}) {
   const calendars = useKeyedData(loadCalendars, "calendars", permissions.ready && permissions.canReadPeriods)
   const [picked, setPicked] = React.useState<string | null>(null)
   const [selected, setSelected] = React.useState<PeriodReadinessSummary | null>(null)
+  const openedLink = React.useRef<number>(0)
+  const linked = useKeyedData(
+    token => payrollActivationApi.periodReadiness(token, Number(linkedPeriodId)),
+    "linked-period:" + linkedPeriodId,
+    permissions.ready && permissions.canReadPeriods && !!linkedPeriodId,
+  )
+  React.useEffect(() => {
+    if (linked.data?.id === linkedPeriodId && linked.data && openedLink.current !== linkedPeriodId) {
+      openedLink.current = linked.data.id
+      setSelected(linked.data)
+    }
+  }, [linked.data, linkedPeriodId])
 
   const calendarList = React.useMemo(() => calendars.data ?? [], [calendars.data])
   const fallback = calendarList.find((calendar) => calendar.isDefault) ?? calendarList.find((calendar) => calendar.status === "ACTIVE") ?? null
