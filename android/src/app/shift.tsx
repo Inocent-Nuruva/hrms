@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addDays, format, isToday, parseISO, startOfWeek } from 'date-fns';
 import { useRouter } from 'expo-router';
@@ -18,6 +18,7 @@ import { FluentButton } from '../components/ui/fluent-button';
 import { FluentDateField } from '../components/ui/fluent-date-field';
 import { FluentInput } from '../components/ui/fluent-input';
 import { showFluentDialog } from '../components/ui/fluent-dialog';
+import { AttendanceDatePicker } from '../components/attendance/AttendanceDatePicker';
 
 type Row = Record<string, unknown>;
 
@@ -72,6 +73,7 @@ export default function ShiftScreen() {
   const [filter, setFilter] = useState<string | null>(null);
   const [view, setView] = useState<'schedule' | 'requests'>('schedule');
   const [selectedDate, setSelectedDate] = useState('');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [requestType, setRequestType] = useState<'SHIFT_CHANGE' | 'SATURDAY_SWAP'>('SHIFT_CHANGE');
   const [requestDate, setRequestDate] = useState('');
@@ -148,22 +150,23 @@ export default function ShiftScreen() {
           ))}
         </View>
         {view === 'schedule' ? <>
-        <View style={[styles.weekBar, { borderColor: border, backgroundColor: surface }]}>
+        <View style={[styles.weekBar, { borderBottomColor: border }]}>
           <ButtonV1 appearance="subtle" accessibilityLabel="Previous week" onClick={() => { setFilter(null); setWeekStart(addDays(weekStart, -7)); }}>
             <FluentSystemIcon name="chevron-left" color={accent} />
           </ButtonV1>
           <View style={styles.weekLabel}>
-            <Text style={[styles.small, { color: muted }]}>WEEK OF</Text>
             <Text style={[styles.weekText, { color: foreground }]}>{format(weekStart, 'd MMM')} – {format(addDays(weekStart, 6), 'd MMM yyyy')}</Text>
+            <Text style={[styles.small, { color: muted }]}>Your scheduled week</Text>
           </View>
           <ButtonV1 appearance="subtle" accessibilityLabel="Next week" onClick={() => { setFilter(null); setWeekStart(addDays(weekStart, 7)); }}>
             <FluentSystemIcon name="chevron-right" color={accent} />
           </ButtonV1>
         </View>
         <View style={styles.weekActions}>
-          <View style={styles.weekPicker}><FluentDateField label="Jump to date" value={selectedDate} onChange={(value) => { setSelectedDate(value); setFilter(null); setWeekStart(startOfWeek(parseISO(value), { weekStartsOn: 1 })); }} /></View>
-          <FluentButton appearance="subtle" onPress={() => { setSelectedDate(''); setFilter(null); setWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 })); }}>Current week</FluentButton>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose a date" onPress={() => setDatePickerOpen(true)} style={styles.weekAction}><FluentSystemIcon name="leave" color={accent} size={17} /><Text style={{ color: accent }}>Choose date</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => { setSelectedDate(''); setFilter(null); setWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 })); }} style={styles.weekAction}><Text style={{ color: accent }}>This week</Text></Pressable>
         </View>
+        {datePickerOpen ? <AttendanceDatePicker value={selectedDate || from} today={format(new Date(), 'yyyy-MM-dd')} onClose={() => setDatePickerOpen(false)} onSelect={(value) => { setSelectedDate(value); setFilter(null); setWeekStart(startOfWeek(parseISO(value), { weekStartsOn: 1 })); setDatePickerOpen(false); }} /> : null}
 
         {rows.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow} contentContainerStyle={styles.filters}>
@@ -171,10 +174,9 @@ export default function ShiftScreen() {
               const active = kind === filter;
               const count = kind ? rows.filter((row) => dayKind(row) === kind).length : rows.length;
               return (
-                <ButtonV1 key={kind ?? 'all'} appearance={active ? 'primary' : 'outline'} onClick={() => setFilter(kind)}
-                  style={active ? { backgroundColor: accent } : undefined}>
-                  {kind ?? 'All days'} {count}
-                </ButtonV1>
+                <Pressable key={kind ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setFilter(kind)} style={[styles.filter, { borderBottomColor: active ? accent : 'transparent' }]}>
+                  <Text style={[styles.filterText, { color: active ? accent : muted }]}>{kind ?? 'All days'} <Text style={{ color: active ? accent : muted }}>{count}</Text></Text>
+                </Pressable>
               );
             })}
           </ScrollView>
@@ -194,52 +196,47 @@ export default function ShiftScreen() {
           </View>
         ) : null}
 
-        {visibleRows.map((row, index) => {
+        {visibleRows.length > 0 ? <View style={[styles.dayList, { borderColor: border, backgroundColor: surface }]}>{visibleRows.map((row, index) => {
           const shift = record(row.shift);
           const timetable = record(row.timetable);
           const holiday = record(row.holiday);
           const kind = dayKind(row);
           const date = stringValue(row.date);
           const parsedDate = parseISO(date);
-          const title = kind === 'Working' ? stringValue(shift?.name) || stringValue(shift?.code) || 'Scheduled shift' : kind;
+          const title = kind === 'Working' ? stringValue(shift?.name) || stringValue(shift?.code) || 'Scheduled shift' : kind === 'Holiday' ? stringValue(holiday?.name) || 'Holiday' : kind;
           const start = timeLabel(shift?.start_time ?? shift?.startTime);
           const end = timeLabel(shift?.end_time ?? shift?.endTime);
           const expected = expectedLabel(shift?.expected_work_minutes ?? row.expected_work_minutes);
           return (
-            <View key={date || index} style={[styles.dayCard, { backgroundColor: surface, borderColor: border }]}>
-              <View style={styles.dayBody}>
-                <View style={styles.dayHeader}>
-                  <View>
-                    <Text style={[styles.dayTitle, { color: foreground }]}>{Number.isNaN(parsedDate.getTime()) ? date : format(parsedDate, 'EEEE, d MMM')}</Text>
-                    <Text style={[styles.small, { color: kind === 'Working' ? accent : muted }]}>{kind}</Text>
-                  </View>
-                  {date && !Number.isNaN(parsedDate.getTime()) && isToday(parsedDate) ? <Text style={[styles.small, { color: accent }]}>TODAY</Text> : null}
-                </View>
-                <Text style={[styles.shiftName, { color: foreground }]}>{title}</Text>
-                {kind === 'Working' ? (
-                  <View style={styles.times}>
-                    <View style={styles.timeItem}><Text style={[styles.small, { color: muted }]}>START</Text><Text style={[styles.timeValue, { color: foreground }]}>{start}</Text></View>
-                    <View style={styles.timeItem}><Text style={[styles.small, { color: muted }]}>END</Text><Text style={[styles.timeValue, { color: foreground }]}>{end}</Text></View>
-                    <View style={styles.timeItem}><Text style={[styles.small, { color: muted }]}>EXPECTED</Text><Text style={[styles.timeValue, { color: foreground }]}>{expected}</Text></View>
-                  </View>
-                ) : null}
-                {stringValue(holiday?.name) ? <Text style={{ color: muted }}>{stringValue(holiday?.name)}</Text> : null}
-                {stringValue(timetable?.name) ? <Text style={{ color: muted }}>Timetable · {stringValue(timetable?.name)}</Text> : null}
-                {stringValue(row.remarks) ? <Text style={{ color: muted }}>{stringValue(row.remarks)}</Text> : null}
+            <View key={date || index} style={[styles.dayRow, { borderBottomColor: border, borderBottomWidth: index === visibleRows.length - 1 ? 0 : StyleSheet.hairlineWidth }]}>
+              <View style={styles.dateColumn}>
+                <Text style={[styles.dateDay, { color: foreground }]}>{Number.isNaN(parsedDate.getTime()) ? '—' : format(parsedDate, 'd')}</Text>
+                <Text style={[styles.small, { color: muted }]}>{Number.isNaN(parsedDate.getTime()) ? date : format(parsedDate, 'EEE')}</Text>
+              </View>
+              <View style={styles.dayMain}>
+                <View style={styles.dayHeader}><Text numberOfLines={2} style={[styles.shiftName, { color: foreground }]}>{title}</Text>{date && !Number.isNaN(parsedDate.getTime()) && isToday(parsedDate) ? <Text style={[styles.today, { color: accent }]}>TODAY</Text> : null}</View>
+                {kind === 'Working' ? <Text style={[styles.timeLine, { color: muted }]}>{start} – {end}{expected !== '—' ? `  ·  ${expected}` : ''}</Text> : kind === 'Holiday' && title !== 'Holiday' ? <Text style={[styles.timeLine, { color: muted }]}>Holiday</Text> : null}
+                {(kind === 'Working' && stringValue(timetable?.name)) || stringValue(row.remarks) ? <Text numberOfLines={2} style={[styles.detailLine, { color: muted }]}>{[kind === 'Working' ? stringValue(timetable?.name) : '', stringValue(row.remarks)].filter(Boolean).join(' · ')}</Text> : null}
               </View>
             </View>
           );
-        })}
+        })}</View> : null}
         {rows.length > 0 && visibleRows.length === 0 ? <Text style={{ color: muted }}>No days match this filter.</Text> : null}
         </> : <>
           <View style={styles.requestHeading}>
             <View style={styles.headingCopy}>
-              <Text style={[styles.sectionTitle, { color: foreground }]}>My schedule requests</Text>
-              <Text style={[styles.small, { color: muted }]}>Ask to change a shift or move a Saturday off.</Text>
+              <Text style={[styles.sectionTitle, { color: foreground }]}>Schedule changes</Text>
             </View>
-            <FluentButton size="small" onPress={() => setShowRequestForm((current) => !current)}>{showRequestForm ? 'Close' : 'New request'}</FluentButton>
+            <FluentButton size="small" onPress={() => setShowRequestForm(true)}>New request</FluentButton>
           </View>
-          {showRequestForm ? <View style={[styles.requestForm, { backgroundColor: surface, borderColor: border }]}>
+          <Modal visible={showRequestForm} transparent animationType="slide" onRequestClose={() => setShowRequestForm(false)}>
+            <View style={styles.modalOverlay}>
+              <View style={[styles.requestSheet, { backgroundColor: surface }]}>
+                <View style={[styles.sheetHeader, { borderBottomColor: border }]}>
+                  <Text style={[styles.sectionTitle, { color: foreground }]}>New schedule request</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close request form" onPress={() => setShowRequestForm(false)} style={styles.sheetClose}><FluentSystemIcon name="close" color={foreground} size={20} /></Pressable>
+                </View>
+                <ScrollView contentContainerStyle={styles.requestForm} keyboardShouldPersistTaps="handled">
             <Text style={[styles.formLabel, { color: foreground }]}>Request type</Text>
             <View style={styles.typeRow}>
               <FluentButton size="small" appearance={requestType === 'SHIFT_CHANGE' ? 'primary' : 'outline'} onPress={() => setRequestType('SHIFT_CHANGE')}>Shift change</FluentButton>
@@ -264,7 +261,10 @@ export default function ShiftScreen() {
             </>}
             <FluentInput label="Reason" value={reason} onChangeText={setReason} maxLength={1000} multiline numberOfLines={3} textAlignVertical="top" placeholder="Explain the change" wrapperStyle={styles.reasonField} />
             <View style={styles.formActions}><FluentButton appearance="secondary" onPress={() => setShowRequestForm(false)}>Cancel</FluentButton><FluentButton loading={submitting} disabled={submitting} onPress={() => void submitRequest()}>Submit request</FluentButton></View>
-          </View> : null}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
           {requests.isLoading ? <View style={styles.center}><FluentActivityIndicator /></View> : null}
           {requests.isError ? <View style={styles.center}><Text style={{ color: foreground }}>Couldn’t load your schedule requests.</Text><FluentButton appearance="subtle" onPress={() => void requests.refetch()}>Try again</FluentButton></View> : null}
           {!requests.isLoading && !requests.isError && requestRows.length === 0 ? <View style={styles.center}><FluentSystemIcon name="shift" color={muted} size={28} /><Text style={{ color: foreground }}>No schedule requests yet</Text></View> : null}
@@ -286,31 +286,39 @@ export default function ShiftScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, gap: 8 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, gap: 6 },
   tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 10 },
   tab: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabText: { fontSize: 14, fontWeight: '600' },
-  weekBar: { flexDirection: 'row', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
+  weekBar: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 3 },
   weekLabel: { flex: 1, alignItems: 'center', gap: 2 },
   small: { fontSize: 11, fontWeight: '600' },
   weekText: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  weekActions: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 },
-  weekPicker: { flex: 1, maxWidth: 240 },
-  filterRow: { marginBottom: 12 },
-  filters: { gap: 8, paddingVertical: 4 },
+  weekActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  weekAction: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
+  filterRow: { marginBottom: 3 },
+  filters: { gap: 12 },
+  filter: { minHeight: 40, justifyContent: 'center', borderBottomWidth: 2, paddingHorizontal: 3 },
+  filterText: { fontSize: 12, fontWeight: '600' },
   center: { alignItems: 'center', padding: 24, gap: 8 },
-  dayCard: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, overflow: 'hidden' },
-  dayBody: { flex: 1, padding: 11, gap: 6 },
-  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  dayTitle: { fontSize: 13, fontWeight: '700' },
-  shiftName: { fontSize: 15, fontWeight: '700' },
-  times: { flexDirection: 'row', gap: 8 },
-  timeItem: { flex: 1, gap: 2 },
-  timeValue: { fontSize: 13, fontWeight: '600' },
+  dayList: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, overflow: 'hidden' },
+  dayRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 13, paddingVertical: 12, alignItems: 'center' },
+  dateColumn: { width: 39, alignItems: 'center' },
+  dateDay: { fontSize: 20, fontWeight: '700' },
+  dayMain: { flex: 1, gap: 3, minWidth: 0 },
+  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  shiftName: { flex: 1, fontSize: 14, fontWeight: '600' },
+  today: { fontSize: 10, fontWeight: '700' },
+  timeLine: { fontSize: 12 },
+  detailLine: { fontSize: 11 },
   requestHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 },
   headingCopy: { flex: 1, gap: 3 },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  requestForm: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 14, gap: 12, marginBottom: 10 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.42)', justifyContent: 'flex-end' },
+  requestSheet: { maxHeight: '90%', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
+  sheetHeader: { minHeight: 54, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
+  sheetClose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  requestForm: { padding: 18, gap: 12, paddingBottom: 30 },
   formLabel: { fontSize: 14 },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   selector: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
