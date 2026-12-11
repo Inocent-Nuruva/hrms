@@ -53,10 +53,60 @@ function textValue(record: PayrollRecord, keys: string[], fallback = "—") {
 
 function money(value: unknown, currency: string) {
   if (value === null || value === undefined || value === "") return "—";
-  const amount = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(amount)
-    ? `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : "—";
+  const raw = String(value);
+  const match = raw.match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return "—";
+  const whole = BigInt(match[2]);
+  const fraction = (match[3] ?? '').padEnd(2, '0');
+  const formattedWhole = whole <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Number(whole))
+    : whole.toString();
+  return `${currency} ${match[1] && (whole !== 0n || fraction !== '00') ? '-' : ''}${formattedWhole}.${fraction}`;
+}
+
+function sumMoneyValues(values: unknown[]) {
+  let cents = 0n;
+  for (const value of values) {
+    const match = String(value ?? '').match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/);
+    if (!match) continue;
+    const amount = BigInt(match[2]) * 100n + BigInt((match[3] ?? '').padEnd(2, '0'));
+    cents += match[1] ? -amount : amount;
+  }
+  const absolute = cents < 0n ? -cents : cents;
+  return `${cents < 0n ? '-' : ''}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
+}
+
+function periodLabel(value: unknown) {
+  const period = typeof value === 'string' ? value : '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return period || 'Payroll period';
+  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${period}-01T00:00:00Z`));
+}
+
+function dateLabel(value: unknown) {
+  const raw = typeof value === 'string' ? value.slice(0, 10) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '—';
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${raw}T00:00:00Z`));
+}
+
+function displayPayslip(value: PayrollRecord): PayrollRecord {
+  const lines = Array.isArray(value.lines) ? value.lines.map(asRecord) : [];
+  const earnings = lines.filter((line) => ['BASIC', 'ALLOWANCE', 'BONUS', 'OVERTIME', 'ARREARS', 'ADJUSTMENT', 'OTHER_EARNING'].includes(String(line.category)));
+  const deductions = lines.filter((line) => !['BASIC', 'ALLOWANCE', 'BONUS', 'OVERTIME', 'ARREARS', 'ADJUSTMENT', 'OTHER_EARNING', 'EMPLOYER_CONTRIBUTION', 'NON_CASH_BENEFIT'].includes(String(line.category)));
+  const tax = sumMoneyValues(deductions.filter((line) => line.category === 'PAYE').map((line) => line.amount));
+  return {
+    ...value,
+    payroll_period: { name: periodLabel(value.period) },
+    payslip_no: value.reference,
+    status: value.paymentStatus,
+    basic_pay: value.basicSalary,
+    gross_pay: value.grossSalary,
+    net_pay: value.netSalary,
+    total_deductions: value.totalDeductions,
+    tax_amount: tax,
+    earnings: earnings.map((line) => ({ ...line, name: line.label })),
+    deductions: deductions.map((line) => ({ ...line, name: line.label })),
+    issued_at: value.publishedAt,
+  };
 }
 
 function maskedAccountNumber(value: unknown) {
@@ -112,6 +162,7 @@ function PayrollScreen() {
   const muted = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const border = isDark ? COLORS.outlineDark : COLORS.outline;
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+  const [payslipPage, setPayslipPage] = React.useState(1);
   const [selectedPayslip, setSelectedPayslip] = React.useState<PayrollRecord | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [bankFormOpen, setBankFormOpen] = React.useState(false);
@@ -127,44 +178,50 @@ function PayrollScreen() {
   const focusBankField = (key: string) => bankInputRefs.current[key]?.focus();
 
   const payslipsQuery = useQuery({
-    queryKey: ["myPayrollPayslips"],
-    queryFn: () => api.listMyPayslips(),
+    queryKey: ["myPayrollPayslips", auth.user?.companyId, auth.user?.id, payslipPage],
+    queryFn: () => api.listMyPayslips(payslipPage),
     enabled: auth.isAuthenticated,
   });
-  const summaryQuery = useQuery({
-    queryKey: ["myPayrollSummary", new Date().getFullYear()],
-    queryFn: () => api.getMyPayrollSummary(),
+  const overviewQuery = useQuery({
+    queryKey: ["myFinanceOverview", auth.user?.companyId, auth.user?.id],
+    queryFn: () => api.getMyFinanceOverview(),
+    enabled: auth.isAuthenticated,
+  });
+  const historyQuery = useQuery({
+    queryKey: ["myFinanceHistory", auth.user?.companyId, auth.user?.id, new Date().getFullYear()],
+    queryFn: () => api.getMyFinanceHistory(),
     enabled: auth.isAuthenticated,
   });
   const banksQuery = useQuery({ queryKey: ["companyBankDirectory"], queryFn: () => api.listCompanyBanks(), enabled: auth.isAuthenticated });
   const banks = (banksQuery.data ?? []).map((row) => ({ name: textValue(row, ["name"], ""), logoUrl: textValue(row, ["logo_url", "logoUrl"], "") })).filter((bank) => bank.name).sort((a, b) => a.name.localeCompare(b.name));
   const filteredBanks = banks.filter((bank) => bank.name.toLowerCase().includes(bankSearch.trim().toLowerCase())).slice(0, 8);
   const selectedBankLogo = bankLogoUri(banks.find((bank) => bank.name.toLowerCase() === bankForm.bank_name.trim().toLowerCase())?.logoUrl ?? "");
-  const payslips = payslipsQuery.data ?? [];
-  const payrollEndpointsUnavailable = [payslipsQuery.error, summaryQuery.error].some((error) => asRecord(error).status === 404);
-  const summary = asRecord(summaryQuery.data);
-  const ytd = asRecord(summary.ytd);
-  const hasYearToDate = [ytd.gross_pay, ytd.deductions, ytd.taxable_pay, ytd.net_pay].some((value) => value !== null && value !== undefined);
+  const payslips = (payslipsQuery.data?.items ?? []).map(asRecord).map(displayPayslip);
+  const payslipTotal = payslipsQuery.data?.total ?? 0;
+  const overview = asRecord(overviewQuery.data);
+  const estimate = asRecord(overview.estimate);
+  const history = asRecord(historyQuery.data);
+  const annualStatements = Array.isArray(history.statements) ? history.statements.map(asRecord) : [];
+  const salaryAdjustments = Array.isArray(history.adjustments) ? history.adjustments.map(asRecord) : [];
+  const annualCurrencies = new Set(annualStatements.map((row) => textValue(row, ['currency'], '')));
+  const hasYearToDate = annualStatements.length > 0 && annualCurrencies.size === 1;
+  const ytd = {
+    gross_pay: sumMoneyValues(annualStatements.map((row) => row.grossSalary)),
+    deductions: sumMoneyValues(annualStatements.map((row) => row.totalDeductions)),
+    net_pay: sumMoneyValues(annualStatements.map((row) => row.netSalary)),
+  };
   const employeeBankAccounts = Array.isArray(asRecord(auth.employee).bank_accounts)
     ? (asRecord(auth.employee).bank_accounts as unknown[]).map(asRecord)
     : [];
   const listedPrimaryBank = employeeBankAccounts.find((account) => account.is_primary === true) ?? employeeBankAccounts[0];
-  const summaryBank = asRecord(summary.bank_details);
-  const bank = textValue(summaryBank, ["bank_name", "account_number_masked"], "") ? summaryBank : asRecord(listedPrimaryBank);
+  const bank = asRecord(listedPrimaryBank);
   const currentBankName = textValue(bank, ["bank_name"], "");
   const currentBankLogo = bankLogoUri(banks.find((entry) => entry.name.toLowerCase() === currentBankName.toLowerCase())?.logoUrl ?? "");
-  const taxRows = Array.isArray(summary.tax_summary) ? summary.tax_summary.map(asRecord) : [];
-  const pensionRows = Array.isArray(summary.pension_summary) ? summary.pension_summary.map(asRecord) : [];
-  const salaryRows = Array.isArray(summary.salary_history) ? summary.salary_history.map(asRecord) : [];
-  const latest = asRecord(payslips[0]);
-  const currency = textValue(latest, ["currency"], textValue(asRecord(salaryRows[0]), ["currency"], "TZS"));
+  const hasLatest = Boolean(overview.payslip) || (payslipPage === 1 && payslips.length > 0);
+  const latest = displayPayslip(asRecord(overview.payslip ?? (payslipPage === 1 ? payslips[0] : null)));
+  const currency = textValue(latest, ["currency"], textValue(estimate, ["currency"], "TZS"));
   const detailCurrency = textValue(asRecord(selectedPayslip), ["currency"], currency);
-  const latestGross = Number(latest.gross_pay ?? latest.grossPay);
-  const latestTax = Number(latest.tax_amount ?? latest.taxAmount);
-  const latestDeductions = Number(latest.total_deductions ?? latest.totalDeductions);
-  const taxTotal = taxRows.reduce((total, row) => total + (Number(row.amount) || 0), 0);
-  const pensionTotal = pensionRows.reduce((total, row) => total + (Number(row.amount) || 0), 0);
-  const trend = payslips.slice(0, 8).reverse().map(asRecord);
+  const trend = annualStatements.slice(0, 8).reverse().map(displayPayslip);
   const trendMax = Math.max(1, ...trend.map((row) => Number(row.gross_pay ?? row.grossPay) || 0));
 
   const openBankForm = (account?: PayrollRecord) => {
@@ -216,7 +273,7 @@ function PayrollScreen() {
       const result = await api.requestMyBankAccountChange(data, bankAccountId ?? undefined);
       setBankFormOpen(false);
       await auth.refreshProfile();
-      await summaryQuery.refetch();
+      await overviewQuery.refetch();
       showFluentDialog(
         "Bank account change sent",
         String(result.status ?? asRecord(result.data).status).toUpperCase() === "PENDING_HR"
@@ -237,7 +294,7 @@ function PayrollScreen() {
     setDetailLoading(true);
     try {
       const detail = await api.getMyPayslip(id);
-      if (detail) setSelectedPayslip(detail);
+      if (detail) setSelectedPayslip(displayPayslip(detail));
     } catch (error) {
       showFluentDialog("Payslip details", error instanceof Error ? error.message : "Details are unavailable.");
     } finally {
@@ -287,30 +344,19 @@ function PayrollScreen() {
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={payslipsQuery.isRefetching || summaryQuery.isRefetching}
+            refreshing={payslipsQuery.isRefetching || overviewQuery.isRefetching || historyQuery.isRefetching}
             onRefresh={() =>
               void Promise.all([
                 payslipsQuery.refetch(),
-                summaryQuery.refetch(),
+                overviewQuery.refetch(),
+                historyQuery.refetch(),
               ])
             }
             tintColor={accent}
           />
         }
       >
-        <View style={styles.headingRow}>
-          <View style={styles.headingCopy}>
-            <Text style={[styles.eyebrow, { color: accent }]}>SALARY OVERVIEW</Text>
-            <Text style={[styles.title, { color: foreground }]}>Your earnings</Text>
-          </View>
-        </View>
-
-        {payrollEndpointsUnavailable ? (
-          <View accessibilityRole="alert" style={[styles.messageBar, { backgroundColor: isDark ? "#12324A" : "#EFF6FC", borderColor: isDark ? "#285D81" : "#C7E0F4" }]}>
-            <FluentSystemIcon name="info" size={18} color={accent} />
-            <View style={styles.messageBody}><Text style={[styles.messageTitle, { color: foreground }]}>Payslips are not available yet</Text><Text style={[styles.summaryLabel, { color: muted }]}>The payroll service on this server has not enabled payslip access. Your bank account details remain available below.</Text></View>
-          </View>
-        ) : summaryQuery.isError || payslipsQuery.isError ? (
+        {overviewQuery.isError || payslipsQuery.isError ? (
           <View style={[styles.errorCard, { borderColor: border }]}>
             <Text style={[styles.body, { color: foreground }]}>
               Payroll information could not be loaded.
@@ -321,32 +367,38 @@ function PayrollScreen() {
           </View>
         ) : null}
 
-        {payslips.length > 0 ? (
+        {Object.keys(estimate).length > 0 && hasLatest ? <View style={[styles.noPayHero, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth }]}>
+          <Text style={[styles.cardTitle, { color: foreground }]}>Current salary estimate · {periodLabel(estimate.period)}</Text>
+          <Text style={[styles.summaryLabel, { color: muted }]}>{estimate.netSalary == null ? 'Basic salary' : 'Estimated net pay'}</Text>
+          <Text style={[styles.summaryValue, { color: foreground }]}>{money(estimate.netSalary ?? estimate.basicSalary, textValue(estimate, ['currency'], currency))}</Text>
+          <Text style={[styles.subtitle, { color: muted }]}>Final amounts appear after this period is published.</Text>
+        </View> : null}
+
+        {hasLatest ? (
           <View style={[styles.heroCard, { backgroundColor: accent }]}>
-            <View style={styles.heroTop}><View style={styles.heroIcon}><Wallet size={21} color={accentForeground} /></View><Text style={styles.heroPeriod}>{textValue(asRecord(latest.payroll_period), ["name", "code"], "Latest period")}</Text></View>
-            <Text style={styles.heroLabel}>LATEST NET PAY</Text>
+            <View style={styles.heroTop}><Text style={[styles.heroPeriod, { color: accentForeground }]}>{textValue(asRecord(latest.payroll_period), ["name", "code"], "Latest period")}</Text><Wallet size={20} color={accentForeground} /></View>
+            <Text style={[styles.heroLabel, { color: accentForeground }]}>PUBLISHED NET PAY</Text>
             <Text style={[styles.heroAmount, { color: accentForeground }]} numberOfLines={1} adjustsFontSizeToFit>{money(latest.net_pay ?? latest.netPay, currency)}</Text>
-            <View style={styles.heroBreakdown}>
-              {[
-                ["Gross earnings", latestGross],
-                ["Tax", latestTax],
-                ["Other deductions", Number.isFinite(latestDeductions) ? latestDeductions - (Number.isFinite(latestTax) ? latestTax : 0) : undefined],
-              ].map(([label, amount]) => (
-                <View key={String(label)} style={styles.lineRow}>
-                  <Text style={[styles.heroDetail, { flex: 1 }]}>{String(label)}</Text>
-                  <Text style={styles.heroDetail}>{money(amount, currency)}</Text>
-                </View>
-              ))}
+            <View style={[styles.heroBreakdown, { borderTopColor: accentForeground }]}>
+              <View style={styles.heroMetric}><Text style={[styles.heroDetail, { color: accentForeground }]}>Gross</Text><Text style={[styles.heroMetricValue, { color: accentForeground }]} numberOfLines={1} adjustsFontSizeToFit>{money(latest.gross_pay, currency)}</Text></View>
+              <View style={styles.heroMetric}><Text style={[styles.heroDetail, { color: accentForeground }]}>Deductions</Text><Text style={[styles.heroMetricValue, { color: accentForeground }]} numberOfLines={1} adjustsFontSizeToFit>{money(latest.total_deductions, currency)}</Text></View>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Download latest payslip" disabled={downloadingId === textValue(latest, ["id"], "")} onPress={() => void downloadPayslip(latest)} style={styles.heroDownload}>
-              <Download size={17} color={accent} /><Text style={[styles.heroDownloadText, { color: accent }]}>Download payslip</Text>
+              <Download size={16} color={accentForeground} /><Text style={[styles.heroDownloadText, { color: accentForeground }]}>Download payslip</Text>
             </Pressable>
           </View>
-        ) : !payslipsQuery.isLoading && !payslipsQuery.isError ? (
-          <View style={[styles.noPayHero, { backgroundColor: isDark ? COLORS.surfaceVariantDark : "#EEF6FF" }]}>
-            <View style={[styles.noPayIcon, { backgroundColor: surface }]}><FileText size={23} color={accent} /></View>
-            <Text style={[styles.cardTitle, { color: foreground }]}>Your first payslip will appear here</Text>
-            <Text style={[styles.subtitle, { color: muted }]}>Once payroll publishes a statement, you can view and download it from this page.</Text>
+        ) : !overviewQuery.isLoading && Object.keys(estimate).length > 0 ? (
+          <View style={[styles.noPayHero, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth }]}>
+            <Text style={[styles.cardTitle, { color: foreground }]}>Salary estimate · {periodLabel(estimate.period)}</Text>
+            <Text style={[styles.summaryLabel, { color: muted }]}>{estimate.netSalary == null ? 'Basic salary' : 'Estimated net pay'}</Text>
+            <Text style={[styles.summaryValue, { color: foreground }]}>{money(estimate.netSalary ?? estimate.basicSalary, textValue(estimate, ['currency'], currency))}</Text>
+            <Text style={[styles.subtitle, { color: muted }]}>Based on your current salary assignment. Final pay and payment details appear after payroll is published.</Text>
+          </View>
+        ) : !payslipsQuery.isLoading && !overviewQuery.isLoading && !payslipsQuery.isError && !overviewQuery.isError ? (
+          <View style={[styles.noPayHero, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth }]}>
+            <FileText size={23} color={accent} />
+            <Text style={[styles.cardTitle, { color: foreground }]}>No published payslip yet</Text>
+            <Text style={[styles.subtitle, { color: muted }]}>Your payslip will appear here when payroll publishes it.</Text>
           </View>
         ) : null}
 
@@ -363,10 +415,7 @@ function PayrollScreen() {
             {[
               ["Gross pay", ytd.gross_pay],
               ["Deductions", ytd.deductions],
-              ["Taxable pay", ytd.taxable_pay],
               ["Net pay", ytd.net_pay],
-              ["Tax paid", summaryQuery.data ? taxTotal : undefined],
-              ["Pension", summaryQuery.data ? pensionTotal : undefined],
             ].map(([label, value]) => (
               <View key={String(label)} style={styles.summaryItem}>
                 <Text style={[styles.summaryLabel, { color: muted }]}>
@@ -375,7 +424,7 @@ function PayrollScreen() {
                 <Text style={[styles.summaryValue, { color: foreground }]}>
                   {money(
                     value,
-                    textValue(asRecord(payslips[0]), ["currency"], "TZS"),
+                    annualStatements.length ? textValue(annualStatements[0], ['currency'], currency) : currency,
                   )}
                 </Text>
               </View>
@@ -383,7 +432,7 @@ function PayrollScreen() {
           </View>
         </View> : null}
 
-        {trend.length > 0 ? (
+        {trend.length > 1 ? (
           <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
             <Text style={[styles.cardTitle, { color: foreground }]}>Pay trend</Text>
             {trend.map((row, index) => {
@@ -404,12 +453,20 @@ function PayrollScreen() {
           </View>
         ) : null}
 
+        {salaryAdjustments.length > 0 ? <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
+          <Text style={[styles.cardTitle, { color: foreground }]}>Salary changes · {new Date().getFullYear()}</Text>
+          {salaryAdjustments.map((row, index) => <View key={`${String(row.effectiveFrom)}-${index}`} style={[styles.lineRow, { justifyContent: 'space-between' }]}>
+            <Text style={[styles.subtitle, { color: muted }]}>{dateLabel(row.effectiveFrom)}</Text>
+            <Text style={[styles.subtitle, { color: foreground }]}>{money(row.basicSalary, textValue(row, ['currency'], currency))}</Text>
+          </View>)}
+        </View> : null}
+
         <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
           <View style={styles.accountHeading}><Building2 size={20} color={accent} /><Text style={[styles.cardTitle, { color: foreground }]}>Payment account</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="View primary payment account" onPress={() => setSelectedBankAccount(listedPrimaryBank ?? bank)} style={styles.accountOverview}>
+          <Pressable accessibilityRole="button" accessibilityLabel="View primary payment account" disabled={!listedPrimaryBank} onPress={() => setSelectedBankAccount(listedPrimaryBank)} style={styles.accountOverview}>
             <View style={styles.lineRow}><Text style={[styles.subtitle, { color: muted, flex: 1 }]}>Bank</Text><View style={styles.bankSummaryValue}>{currentBankName ? <BankLogo uri={currentBankLogo} color={accent} /> : null}<Text style={[styles.subtitle, { color: foreground, flexShrink: 1, textAlign: "right" }]}>{currentBankName || "Not provided"}</Text></View></View>
             <View style={styles.lineRow}><Text style={[styles.subtitle, { color: muted, flex: 1 }]}>Account</Text><Text style={[styles.subtitle, { color: foreground }]}>{textValue(bank, ["account_number_masked"], maskedAccountNumber(bank.account_number))}</Text></View>
-            <Text style={[styles.summaryLabel, { color: accent }]}>View account details</Text>
+            {listedPrimaryBank ? <Text style={[styles.summaryLabel, { color: accent }]}>View account details</Text> : null}
           </Pressable>
           {employeeBankAccounts.filter((account) => account.id !== listedPrimaryBank?.id).map((account, index) => (
             <Pressable key={textValue(account, ["id"], String(index))} accessibilityRole="button" onPress={() => setSelectedBankAccount(account)} style={[styles.lineRow, { paddingVertical: 7, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border }]}>
@@ -418,13 +475,10 @@ function PayrollScreen() {
             </Pressable>
           ))}
           <View style={styles.bankActions}>
-            {listedPrimaryBank ? <View style={styles.bankAction}><FluentButton appearance="primary" block onPress={() => openBankForm(listedPrimaryBank)}>Change account</FluentButton></View> : null}
-            <View style={styles.bankAction}><FluentButton appearance="primary" block onPress={() => openBankForm()}>Add bank account</FluentButton></View>
+            {listedPrimaryBank ? <View style={styles.bankAction}><FluentButton size="small" appearance="secondary" block onPress={() => openBankForm(listedPrimaryBank)}>Change account</FluentButton></View> : null}
+            <View style={styles.bankAction}><FluentButton size="small" appearance={listedPrimaryBank ? 'secondary' : 'primary'} block onPress={() => openBankForm()}>Add bank account</FluentButton></View>
           </View>
-          <View accessibilityRole="alert" style={[styles.messageBar, { backgroundColor: isDark ? "#12324A" : "#EFF6FC", borderColor: isDark ? "#285D81" : "#C7E0F4" }]}>
-            <FluentSystemIcon name="info" size={18} color={accent} />
-            <View style={styles.messageBody}><Text style={[styles.messageTitle, { color: foreground }]}>Account changes need approval</Text><Text style={[styles.summaryLabel, { color: muted }]}>HR reviews changes before payroll uses a new account.</Text></View>
-          </View>
+          <View style={styles.accountNote}><FluentSystemIcon name="info" size={17} color={accent} /><Text style={[styles.summaryLabel, { color: muted, flex: 1 }]}>HR reviews account changes before payroll uses them.</Text></View>
         </View>
 
         <View style={styles.sectionHeading}>
@@ -432,7 +486,7 @@ function PayrollScreen() {
             Payslip history
           </Text>
           <Text style={[styles.subtitle, { color: muted }]}>
-            {payslips.length} available
+            {payslipTotal} available
           </Text>
         </View>
 
@@ -512,6 +566,7 @@ function PayrollScreen() {
             );
           })
         )}
+        {payslipTotal > 20 ? <View style={styles.pagination}><FluentButton size="small" appearance="secondary" disabled={payslipPage <= 1} onPress={() => setPayslipPage((page) => Math.max(1, page - 1))}>Previous</FluentButton><Text style={[styles.summaryLabel, { color: muted }]}>Page {payslipPage}</Text><FluentButton size="small" appearance="secondary" disabled={payslipPage * 20 >= payslipTotal} onPress={() => setPayslipPage((page) => page + 1)}>Next</FluentButton></View> : null}
       </ScrollView>
       <Modal visible={selectedPayslip !== null} transparent animationType="slide" onRequestClose={() => setSelectedPayslip(null)}>
         <View style={styles.modalOverlay}>
@@ -527,13 +582,16 @@ function PayrollScreen() {
                   {[
                     ["Period", textValue(asRecord(selectedPayslip.payroll_period), ["name", "code"])],
                     ["Status", textValue(selectedPayslip, ["status"])],
+                    ["Basic salary", money(selectedPayslip.basicSalary, detailCurrency)],
                     ["Gross pay", money(selectedPayslip.gross_pay ?? selectedPayslip.grossPay, detailCurrency)],
                     ["Deductions", money(selectedPayslip.total_deductions ?? selectedPayslip.totalDeductions, detailCurrency)],
                     ["Tax", money(selectedPayslip.tax_amount ?? selectedPayslip.taxAmount, detailCurrency)],
                     ["Net pay", money(selectedPayslip.net_pay ?? selectedPayslip.netPay, detailCurrency)],
+                    ["Employer contributions", money(selectedPayslip.employerContributions, detailCurrency)],
+                    ["Payment date", dateLabel(selectedPayslip.paymentDate)],
                     ["Employee", textValue(asRecord(selectedPayslip.employee), ["full_name", "name"], textValue(asRecord(auth.user), ["fullName", "full_name", "name"]))],
-                    ["Payroll number", textValue(selectedPayslip, ["payroll_number", "payrollNumber"])],
-                    ["Issued", textValue(selectedPayslip, ["issued_at", "issuedAt"]).slice(0, 10)],
+                    ["Reference", textValue(selectedPayslip, ["reference", "payslip_no"])],
+                    ["Published", dateLabel(selectedPayslip.publishedAt ?? selectedPayslip.issued_at)],
                   ].map(([label, value]) => (
                     <View key={label} style={[styles.detailRow, { borderBottomColor: border }]}>
                       <Text style={[styles.subtitle, { color: muted }]}>{label}</Text>
@@ -558,6 +616,13 @@ function PayrollScreen() {
                         ))}
                       </View>
                     ) : null;
+                  })}
+                  {(['NON_CASH_BENEFIT', 'EMPLOYER_CONTRIBUTION'] as const).map((category) => {
+                    const lines = Array.isArray(selectedPayslip.lines) ? selectedPayslip.lines.map(asRecord).filter((line) => line.category === category) : [];
+                    return lines.length ? <View key={category} style={styles.detailContent}>
+                      <Text style={[styles.cardTitle, { color: foreground }]}>{category === 'NON_CASH_BENEFIT' ? 'Benefits in kind' : 'Employer contributions'}</Text>
+                      {lines.map((line, index) => <View key={index} style={styles.lineRow}><Text style={[styles.subtitle, { color: foreground, flex: 1 }]}>{textValue(line, ['label', 'code'])}</Text><Text style={[styles.subtitle, { color: foreground }]}>{money(line.amount, detailCurrency)}</Text></View>)}
+                    </View> : null;
                   })}
                 </>
               ) : null}
@@ -634,7 +699,7 @@ export default PayrollScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { padding: 18, paddingBottom: 40, gap: 18 },
+  content: { padding: 16, paddingBottom: 32, gap: 12 },
   headingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   headingCopy: { flex: 1, gap: 4 },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
@@ -649,21 +714,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heroCard: { borderRadius: 10, padding: 20, gap: 12, overflow: "hidden" },
-  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  heroIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)" },
-  heroPeriod: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  heroLabel: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
-  heroAmount: { fontSize: 31, fontWeight: "800", marginBottom: 8 },
-  heroBreakdown: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.42)", paddingTop: 14, gap: 9 },
-  heroDetail: { color: "#fff", fontSize: 12 },
-  heroDownload: { backgroundColor: "#fff", minHeight: 44, borderRadius: 4, flexDirection: "row", gap: 9, alignItems: "center", justifyContent: "center", marginTop: 8 },
+  heroCard: { borderRadius: 10, padding: 16, gap: 6, overflow: "hidden" },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  heroIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+  heroPeriod: { fontSize: 12, fontWeight: "700" },
+  heroLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+  heroAmount: { fontSize: 29, fontWeight: "800", marginBottom: 2 },
+  heroBreakdown: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, flexDirection: 'row', gap: 12 },
+  heroMetric: { flex: 1, minWidth: 0, gap: 2 },
+  heroMetricValue: { fontSize: 12, fontWeight: '700' },
+  heroDetail: { fontSize: 12 },
+  heroDownload: { minHeight: 36, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", marginTop: 2, alignSelf: 'flex-start' },
   heroDownloadText: { fontSize: 13, fontWeight: "700" },
-  summaryCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 18, gap: 15 },
+  summaryCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 14, gap: 10 },
   accountOverview: { gap: 8 },
   accountDetailActions: { flexDirection: "row", alignItems: "center", gap: 4 },
   accountIconButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  noPayHero: { borderRadius: 8, padding: 20, gap: 10 },
+  noPayHero: { borderRadius: 8, padding: 15, gap: 7 },
   noPayIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   cardTitle: { fontSize: 16, fontWeight: "700" },
   summaryGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
@@ -691,7 +758,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   errorCard: { padding: 14, borderWidth: 1, borderRadius: 8, gap: 5 },
-  payslipCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 16, gap: 12 },
+  payslipCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 13, gap: 8 },
+  pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   payslipHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   payslipText: { flex: 1, gap: 4 },
   netPay: { fontSize: 18, fontWeight: "800", marginTop: 4 },
@@ -701,6 +769,7 @@ const styles = StyleSheet.create({
   bankSummaryValue: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 7, flexShrink: 1 },
   bankActions: { flexDirection: "row", gap: 8 },
   bankAction: { flex: 1 },
+  accountNote: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 3 },
   messageBar: { flexDirection: "row", alignItems: "flex-start", gap: 10, borderWidth: 1, borderRadius: 8, padding: 11 },
   messageBody: { flex: 1, gap: 3 },
   messageTitle: { fontSize: 12, fontWeight: "700" },

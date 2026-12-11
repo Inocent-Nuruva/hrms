@@ -863,8 +863,18 @@ export const api = {
     });
   },
 
-  async listMyPayslips() {
-    return normalizeList(await request<unknown>('/api/me/payslips'));
+  async listMyPayslips(page = 1, limit = 20) {
+    return request<{ items: Record<string, unknown>[]; total: number; page: number; limit: number }>(
+      `/api/me/finance/payslips?page=${encodeURIComponent(String(page))}&limit=${encodeURIComponent(String(limit))}`,
+    );
+  },
+
+  async getMyFinanceOverview() {
+    return request<Record<string, unknown>>('/api/me/finance/payroll/overview');
+  },
+
+  async getMyFinanceHistory(year = new Date().getFullYear()) {
+    return request<Record<string, unknown>>(`/api/me/finance/payroll/history?year=${encodeURIComponent(String(year))}`);
   },
 
   async listCompanyBanks() {
@@ -993,13 +1003,7 @@ export const api = {
   },
 
   async getMyPayslip(id: string | number) {
-    return normalizeSingle(await request<unknown>(`/api/me/payslips/${encodeURIComponent(String(id))}`));
-  },
-
-  async getMyPayrollSummary(year = new Date().getFullYear()) {
-    return request<Record<string, unknown>>(
-      `/api/me/payslips/summary/current?year=${encodeURIComponent(String(year))}`,
-    );
+    return request<Record<string, unknown>>(`/api/me/finance/payslips/${encodeURIComponent(String(id))}`);
   },
 
   async requestMyBankAccountChange(data: Record<string, string>, accountId?: string | number) {
@@ -1013,7 +1017,7 @@ export const api = {
   },
 
   async downloadMyPayslip(id: string | number) {
-    const url = `${API_BASE_URL}/api/me/payslips/${encodeURIComponent(String(id))}/download`;
+    const url = `${API_BASE_URL}/api/me/finance/payslips/${encodeURIComponent(String(id))}/download`;
     const fetchPdf = async (token: string | null) =>
       fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
