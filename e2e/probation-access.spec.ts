@@ -51,11 +51,13 @@ for (const [name,width,height] of [["desktop",1366,900],["mobile",390,844]] as c
     await expect(page).toHaveURL(/\/dashboard\/users$/)
     const account=page.getByText("example.account@example.test",{exact:true}).first()
     await expect(account).toBeVisible()
-    await expect(page.getByRole("columnheader",{name:"2FA",exact:true})).toHaveCount(1)
+    // Desktop shows the shared table; phones show the same fields as cards.
+    if (name === "desktop") await expect(page.getByRole("columnheader",{name:"2FA",exact:true})).toHaveCount(1)
+    else await expect(page.getByRole("list",{name:"Users list"}).getByText("2FA",{exact:true})).toBeVisible()
     await expect(page.getByRole("columnheader",{name:/force.*factor/i})).toHaveCount(0)
-    await expect(page.getByText("Required",{exact:true})).toBeVisible()
-    await expect(page.getByText("1 user found",{exact:true})).toBeVisible()
-    await expect(page.getByRole("button",{name:"Open search users"})).toBeVisible()
+    await expect(page.getByText("Required",{exact:true}).filter({visible:true})).toBeVisible()
+    await expect(page.getByText("1 user",{exact:true})).toBeVisible()
+    await expect(page.getByRole("searchbox",{name:"Search users"})).toBeVisible()
     if (name === "desktop") { await page.screenshot({ animations:"disabled",path:"handbook-images/access-control-users.png" }) }
     await page.reload()
     await expect(account).toBeVisible()
