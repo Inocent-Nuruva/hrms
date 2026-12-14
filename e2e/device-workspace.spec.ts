@@ -383,8 +383,10 @@ for (const { label, employeeNo, conflict } of deviceRegistrationCases) {
     await drawer.getByRole("button", { name: /Amina Joseph Mwakalinga/ }).click()
 
     const deviceUser = drawer.getByRole("combobox", { name: "Device User", exact: true })
-    await drawer.getByRole("combobox", { name: "User Verify Mode", exact: true }).click()
-    await page.getByRole("option", { name: "Fingerprint Only", exact: true }).click()
+    // New assignments default to "any one credential" so a single fingerprint,
+    // card or password/PIN is enough at the reader.
+    await expect(drawer.getByRole("combobox", { name: "User Verify Mode", exact: true }))
+      .toContainText("Any one: card, fingerprint or password/PIN (recommended)")
     const assign = drawer.getByRole("button", { name: "Assign To Device", exact: true })
     await expect(assign).toBeDisabled()
     if (exactLookup && employeeNo) {
@@ -412,7 +414,7 @@ for (const { label, employeeNo, conflict } of deviceRegistrationCases) {
     expect(writes).toEqual([{ path: registerPath, payload: {
       ...(employeeNo ? { employee_no: employeeNo, link_existing: true } : {}),
       access_group_id: 5,
-      user_verify_mode: "fp",
+      user_verify_mode: "cardOrFpOrPw",
       sync_now: true,
     } }])
   })
@@ -462,7 +464,7 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
     return route.fulfill({ json: { result: { assignment: reader, device_employee_no: "00000072" } } })
   })
   await page.route("**/api/access-control/employees/32/devices/1/users/fingerprints", (route) => route.fulfill({
-    json: { data: fingerprintCaptured ? [{ id: 4, finger_no: 2, status: "ACTIVE", sync_status: "SYNCED" }] : [] },
+    json: { data: fingerprintCaptured ? [{ id: 4, fingerprint_id: "2", finger_no: 2, status: "ACTIVE", sync_status: "SYNCED" }] : [] },
   }))
   await page.route("**/api/access-control/employees/32/devices/1/users/fingerprints/capture", (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ finger_no: 2, sync_to_device: true })
@@ -503,6 +505,15 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
   await drawer.getByRole("button", { name: "Capture fingerprint" }).click()
   await expect(drawer.getByText("Credential updated.")).toBeVisible()
   await expect(drawer.getByText("Left index · active")).toBeVisible()
+
+  // Fingerprint routes take the fingerprint number, not the database row id (4).
+  const fingerprintSyncs: string[] = []
+  await page.route("**/api/access-control/employees/32/devices/1/users/fingerprints/*/resync", (route) => {
+    fingerprintSyncs.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ json: { message: "Synchronized" } })
+  })
+  await drawer.getByText("Left index · active").locator("..").getByRole("button", { name: "Sync", exact: true }).click()
+  await expect.poll(() => fingerprintSyncs).toEqual(["/api/access-control/employees/32/devices/1/users/fingerprints/2/resync"])
 
   await drawer.getByRole("button", { name: "Current access", exact: true }).click()
   await drawer.getByRole("button", { name: "Review removal", exact: true }).click()

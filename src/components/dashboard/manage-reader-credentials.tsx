@@ -161,11 +161,13 @@ export function ManageReaderCredentials({ token, employeeId, deviceId, mode, all
     <section className="space-y-2 border-t border-border pt-3">
       <div className="flex items-center justify-between gap-2"><h4 className="font-medium">Saved fingerprints</h4><Button size="sm" variant="ghost" onClick={() => setVersion((current) => current + 1)} disabled={busy}>Refresh fingerprints</Button></div>
       {!saved ? <p role="status">Loading fingerprints…</p> : saved.error ? <p role="alert" className="text-destructive">{saved.error}</p> : !saved.rows.length ? <p className="text-muted-foreground">No saved fingerprints.</p> : saved.rows.map((row) => {
-        const id = accessText(row, "id", "credential_id");
+        // Fingerprint routes look the credential up by its fingerprint number
+        // (credential_no), not by the database row id.
+        const id = accessText(row, "fingerprint_id", "fingerprintId");
         const finger = fingerNumber(row);
         const status = accessText(row, "credential_status", "status").toUpperCase();
         const disabled = status === "DISABLED" || status === "INACTIVE";
-        return <div key={id || finger} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2">
+        return <div key={accessText(row, "id", "credential_id") || id || finger} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2">
           <span>{READER_FINGERS.find((item) => item.value === finger)?.label || "Fingerprint " + finger}{status && " · " + status.toLowerCase()}</span>
           {id && <div className="flex flex-wrap gap-2">
             {allowUpdate && <><Button size="sm" variant="outline" disabled={busy} onClick={() => void run("Updating fingerprint…", () => disabled ? enableEmployeeDeviceFingerprint(token, employeeId, deviceId, id) : disableEmployeeDeviceFingerprint(token, employeeId, deviceId, id))}>{disabled ? "Enable" : "Disable"}</Button>
