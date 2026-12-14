@@ -37,13 +37,13 @@ export function WeekPlanSchedule({ segments, enabled }: { segments: unknown; ena
 
   return (
     <div className="space-y-2">
-      {enabled === false && <p className="text-sm font-medium">Week plan is disabled.</p>}
+      {enabled === false && <p className="text-sm font-medium text-amber-700 dark:text-amber-300">Week plan is disabled.</p>}
       <table className="w-full text-sm">
-        <caption className="caption-top pb-2 text-left font-semibold">Weekly schedule</caption>
-        <thead className="border-y border-border bg-muted/40 text-left">
+        <caption className="caption-top pb-2 text-left text-sm font-semibold text-foreground">Weekly schedule</caption>
+        <thead className="border-y border-border bg-muted/50 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
           <tr>
-            <th scope="col" className="w-28 px-3 py-2 font-medium">Day</th>
-            <th scope="col" className="px-3 py-2 font-medium">Time segments</th>
+            <th scope="col" className="w-28 px-3 py-2 font-semibold">Day</th>
+            <th scope="col" className="px-3 py-2 font-semibold">Time segments</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border border-b border-border">

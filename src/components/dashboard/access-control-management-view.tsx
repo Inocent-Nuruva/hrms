@@ -7,26 +7,40 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import Link from "next/link"
 import {
+  ArrowClockwise16Regular,
   ArrowDownload16Regular,
-  ArrowSync16Regular,
+  ArrowUpload16Regular,
+  DataUsage16Regular,
   Delete16Regular,
   Edit16Regular,
   Eye16Regular,
+  History16Regular,
+  Info16Regular,
   Add16Regular,
 } from "@fluentui/react-icons"
-import { Button as FluentButton } from "@fluentui/react-components"
 import {
   ActivityIcon,
+  DoorOpenIcon,
   HistoryIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell } from "@/components/dashboard/page-shell"
+import { Button } from "@/components/ui/button"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  ProfileNotice,
+  RecordStatusTag,
+} from "@/components/dashboard/employee-profile/profile-kit"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import {
   createAccessControlResource,
@@ -94,6 +108,55 @@ const SECTION_TITLES: Record<AccessControlSectionKey, string> = {
   organizations: "Organization",
   groups: "Groups",
   "week-plans": "Week Plans",
+}
+
+/** Page header copy and the singular noun used in drawer titles and buttons. */
+const SECTION_META: Record<AccessControlSectionKey, { heading: string; description: string; noun: string }> = {
+  templates: { heading: "Schedule templates", description: "Door and attendance schedules assigned to devices.", noun: "template" },
+  organizations: { heading: "Organizations", description: "Organization units mirrored on access devices.", noun: "organization" },
+  groups: { heading: "Access groups", description: "Groups that link people to devices and schedules.", noun: "group" },
+  "week-plans": { heading: "Week plans", description: "Weekly time windows used by schedule templates.", noun: "week plan" },
+}
+
+const STATUS_COLUMN_KEYS = new Set(["status", "sync_status", "syncStatus"])
+
+const ROW_ICON_BUTTON =
+  "inline-flex size-8 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
+
+const DANGER_BUTTON =
+  "inline-flex h-8 items-center justify-center rounded-md bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+
+/** Form label in the drawer style; the asterisk stays out of the accessible name. */
+function FormField({ label, required, wide, children }: {
+  label: string
+  required?: boolean
+  wide?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <label className={cn("flex min-w-0 flex-col gap-1.5", wide && "@md/drawer:col-span-2")}>
+      <span className="text-sm font-medium text-foreground">
+        {label}
+        {required ? <span aria-hidden="true" className="text-destructive"> *</span> : null}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        type="button"
+        className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        aria-label={label}
+      >
+        <Info16Regular className="size-4" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start">{children}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 const DOOR_FIELDS: FieldConfig[] = [
@@ -418,17 +481,21 @@ export function DeviceDoorEditor({ deviceId, deviceName, door, canReadBranches, 
   }
 
   return <AppDrawer open busy={busy} onOpenChange={(open) => { if (!open && !busy) onClose() }}
+    icon={door ? <PencilIcon /> : <DoorOpenIcon />}
     title={door ? "Edit door" : "Add door"} description={deviceName} footer={
-      <><FluentButton onClick={onClose} disabled={busy}>Cancel</FluentButton><FluentButton appearance="primary" disabled={busy} onClick={() => void save()}>Save door</FluentButton></>
+      <><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="button" disabled={busy} onClick={() => void save()}>Save door</Button></>
     }>
-    {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
-    {branchError && <p role="alert" className="mb-3 text-sm text-destructive">{branchError}</p>}
-    <div className="grid gap-4 sm:grid-cols-2">
+    {error || branchError ? (
+      <div className="mb-4 flex flex-col gap-2">
+        {error && <ProfileNotice tone="danger">{error}</ProfileNotice>}
+        {branchError && <ProfileNotice tone="danger">{branchError}</ProfileNotice>}
+      </div>
+    ) : null}
+    <div className="grid gap-4 @md/drawer:grid-cols-2">
       {fields.map((field) =>
-        <label key={field.key} className="grid gap-1 text-sm">
-          {field.label}
+        <FormField key={field.key} label={field.label} required={field.required} wide={field.type === "json"}>
           <FieldInput field={field} value={values[field.key]} branches={branches} lookupLoading={branchesLoading} onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))} />
-        </label>
+        </FormField>
       )}
     </div>
   </AppDrawer>
@@ -442,24 +509,24 @@ export function DeviceDoorConfiguration({ door }: { door: AdminRecord }) {
     { key: "updated_at", label: "Updated" },
   ]
   return (
-    <section className="space-y-2">
-      <h3 className="font-semibold">Saved configuration</h3>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+    <section className="flex flex-col gap-3">
+      <h3 className="text-sm font-semibold text-foreground">Saved configuration</h3>
+      <dl className="grid gap-3 text-sm @md/drawer:grid-cols-2">
         {fields.map(({ key, label }) => {
           const value = door[key] ?? (DOOR_FIELD_ALIASES[key] ?? []).map((alias) => door[alias]).find((item) => item != null)
           if (value == null || value === "") return null
           return (
-            <div key={key}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{typeof value === "boolean" ? (value ? "Yes" : "No") : stringifyValue(value)}</dd>
+            <div key={key} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="break-words text-foreground">{typeof value === "boolean" ? (value ? "Yes" : "No") : stringifyValue(value)}</dd>
             </div>
           )
         })}
       </dl>
       {door.metadata != null && (
-        <details className="rounded border border-border p-2 text-sm">
-          <summary className="cursor-pointer">Metadata</summary>
-          <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{JSON.stringify(door.metadata, null, 2)}</pre>
+        <details className="border-t border-border pt-3 text-sm">
+          <summary className="cursor-pointer font-medium text-foreground">Metadata</summary>
+          <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2 text-xs">{JSON.stringify(door.metadata, null, 2)}</pre>
         </details>
       )}
     </section>
@@ -630,6 +697,7 @@ function getAccessControlColumnLabel(key: string) {
   if (key === "schedule_type" || key === "scheduleType") return "Type"
   if (key === "template_name" || key === "templateName") return "Template"
   if (key === "holiday_group_no" || key === "holidayGroupNo") return "Holiday Group"
+  if (key === "enable") return "Enabled"
 
   return prettifyLabel ? prettifyLabel(key) : key.replace(/_/g, " ").slice(0, 12)
 }
@@ -905,7 +973,7 @@ function FieldInput({
   if (field.type === "json") {
     return (
       <Textarea
-        className="min-h-20 w-full rounded-md border border-slate-300 p-2 font-mono text-xs"
+        className="min-h-20 w-full font-mono text-xs"
         value={value}
         placeholder={field.placeholder}
         onChange={(event) => onChange(event.target.value)}
@@ -943,6 +1011,7 @@ export function AccessControlManagementView({
   const fields = React.useMemo(() => SECTION_FIELDS[activeSection], [activeSection])
   const fieldAliases = React.useMemo(() => FIELD_VALUE_ALIASES[activeSection], [activeSection])
   const title = SECTION_TITLES[activeSection]
+  const meta = SECTION_META[activeSection]
 
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [branches, setBranches] = React.useState<AdminRecord[]>([])
@@ -955,6 +1024,7 @@ export function AccessControlManagementView({
   const [error, setError] = React.useState<string | null>(null)
   const [formError, setFormError] = React.useState<string | null>(null)
   const [message, setMessage] = React.useState<string | null>(null)
+  const [saving, setSaving] = React.useState(false)
 
   useFluentToastState(message, setMessage, "success")
   const [createValues, setCreateValues] = React.useState<Record<string, string>>(() =>
@@ -1542,12 +1612,156 @@ export function AccessControlManagementView({
     actor.ready &&
     canPerformPermission(actor.permissionLabels, `${SECTION_PERMISSION_PREFIX[activeSection]}:delete`)
 
+  const runSaving = async (action: () => Promise<void>) => {
+    setSaving(true)
+    try {
+      await action()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const headerStats = React.useMemo(() => {
+    const pending = loading && rows.length === 0
+    const stats: NonNullable<React.ComponentProps<typeof PageShellHeader>["stats"]> = [
+      { label: "Total", value: pending ? "—" : rows.length },
+    ]
+    if (activeSection === "week-plans") {
+      stats.push({ label: "Enabled", value: pending ? "—" : rows.filter((row) => row.enable === true).length, tone: "success" })
+    } else if (rows.some((row) => typeof row.status === "string")) {
+      stats.push({
+        label: "Active",
+        value: rows.filter((row) => typeof row.status === "string" && row.status.toUpperCase() === "ACTIVE").length,
+        tone: "success",
+      })
+    }
+    return stats
+  }, [activeSection, loading, rows])
+
   if (!canAccess) return null
+
+  const isSchedule = activeSection === "templates" || isWeekPlan
+  const deviceOptions = (withCode: boolean) =>
+    devices.flatMap((device) => {
+      const id = readNumberFromRecord(device, ["id", "device_id"])
+      if (id === null) return []
+      const name = readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${id}`
+      const code = withCode ? readStringFromRecord(device, ["device_code", "deviceCode"]) : null
+      return [{ value: String(id), label: code ? `${name} (${code})` : name }]
+    })
+  const renderFields = (
+    prefix: string,
+    values: Record<string, string>,
+    setter: React.Dispatch<React.SetStateAction<Record<string, string>>>,
+  ) => (
+    <div className="grid gap-4 @md/drawer:grid-cols-2">
+      {fields.map((field) => (
+        <FormField
+          key={`${prefix}-${field.key}`}
+          label={field.label}
+          required={field.required}
+          wide={field.type === "json" || field.key === "description"}
+        >
+          <FieldInput
+            field={field}
+            value={values[field.key] ?? ""}
+            branches={branches}
+            departments={departments}
+            devices={devices}
+            organizations={organizations}
+            weekPlans={weekPlans}
+            lookupLoading={lookupLoading}
+            onWeekPlanSelected={
+              activeSection === "templates"
+                ? (plan) => applyWeekPlanAutoFill(setter, plan)
+                : undefined
+            }
+            onChange={(next) => setter((prev) => ({ ...prev, [field.key]: next }))}
+          />
+        </FormField>
+      ))}
+    </div>
+  )
 
   return (
     <PageShell className="overflow-hidden">
+      <PageShellHeader title={meta.heading} description={meta.description} stats={headerStats} />
+
       {error ? (
-        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-red-600 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25">{error}</p>
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </div>
+      ) : null}
+
+      {isSchedule ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
+          <FluentSearchBox
+            size="small"
+            aria-label={isWeekPlan ? "Search week plans" : "Search templates"}
+            className="min-w-0 flex-[1_1_14rem] sm:max-w-xs"
+            placeholder={isWeekPlan ? "Search week plans…" : "Search templates…"}
+            value={templateSearch}
+            onChange={(_event, data) => setTemplateSearch(data.value)}
+          />
+          {activeSection === "templates" ? (
+            <>
+              <FluentSelect
+                ariaLabel="Filter by status"
+                size="small"
+                className="min-w-0 flex-[1_1_8rem] sm:w-36 sm:flex-none"
+                value={templateStatusFilter}
+                placeholder="All statuses"
+                onChange={setTemplateStatusFilter}
+                options={[
+                  { value: "", label: "All statuses" },
+                  { value: "ACTIVE", label: "Active" },
+                  { value: "INACTIVE", label: "Inactive" },
+                ]}
+              />
+              <FluentSelect
+                ariaLabel="Filter by schedule type"
+                size="small"
+                className="min-w-0 flex-[1_1_8rem] sm:w-36 sm:flex-none"
+                value={templateTypeFilter}
+                placeholder="All types"
+                onChange={setTemplateTypeFilter}
+                options={[
+                  { value: "", label: "All types" },
+                  { value: "DOOR", label: "Door" },
+                  { value: "ATTENDANCE", label: "Attendance" },
+                  { value: "MIXED", label: "Mixed" },
+                ]}
+              />
+            </>
+          ) : null}
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto lg:ml-auto">
+            <FluentSelect
+              ariaLabel="Device for sync from"
+              size="small"
+              className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              value={syncFromDeviceId}
+              placeholder="Device to pull…"
+              onChange={setSyncFromDeviceId}
+              options={[{ value: "", label: "Device to pull…" }, ...deviceOptions(false)]}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={() => void onSyncResourcesFromDevice()}
+              disabled={syncing || !syncFromDeviceId}
+              title={isWeekPlan ? "Pull week plans from device" : "Pull templates from device"}
+            >
+              {syncing ? (
+                <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ArrowDownload16Regular data-icon="inline-start" />
+              )}
+              From device
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       <ResizableTable
@@ -1561,44 +1775,53 @@ export function AccessControlManagementView({
             return {
               key,
               label: getAccessControlColumnLabel(key),
-              defaultWidth: 65,
+              defaultWidth: 120,
               sortable: true,
               sortValue: weekPlanName,
-              render: weekPlanName ?? ((row: AdminRecord) => resolveDisplayValue(row, key)),
+              render: weekPlanName ?? ((row: AdminRecord) => {
+                const value = row[key]
+                if (STATUS_COLUMN_KEYS.has(key) && typeof value === "string" && value.trim()) {
+                  return <RecordStatusTag status={value} />
+                }
+                if (key === "enable" && typeof value === "boolean") {
+                  return <RecordStatusTag status={value ? "active" : "inactive"} label={value ? "Enabled" : "Disabled"} />
+                }
+                return resolveDisplayValue(row, key)
+              }),
             }
           }),
           {
             key: "actions",
             label: "Actions",
-            defaultWidth: 100,
+            defaultWidth: isSchedule ? 184 : 112,
             sortable: false,
             render: (row: AdminRecord) => (
-              <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
                 {activeSection === "groups" || activeSection === "organizations" ? (
                   <Link
                     href={`/dashboard/access-control/${activeSection}/${resolveRowId(row, rows.indexOf(row))}`}
-                    className="admin-table-icon-button"
+                    className={ROW_ICON_BUTTON}
                     aria-label="View details"
                     title="View details"
                   >
-                    <Eye16Regular className="size-4 text-blue-600 dark:text-blue-400" />
+                    <Eye16Regular className="size-4" />
                   </Link>
                 ) : null}
-                {(activeSection === "templates" || isWeekPlan) && (
+                {isSchedule && (
                   <button
                     type="button"
-                    className="admin-table-icon-button"
+                    className={ROW_ICON_BUTTON}
                     aria-label={isWeekPlan ? "View week plan" : "Schedule history"}
                     title={isWeekPlan ? "View week plan" : "Schedule history"}
                     onClick={() => setHistoryId(String(resolveRowId(row, rows.indexOf(row))))}
                   >
-                    <Eye16Regular className="size-4" />
+                    {isWeekPlan ? <Eye16Regular className="size-4" /> : <History16Regular className="size-4" />}
                   </button>
                 )}
-                {(activeSection === "templates" || activeSection === "week-plans") && canUpdate ? (
+                {isSchedule && canUpdate ? (
                   <button
                     type="button"
-                    className="admin-table-icon-button"
+                    className={ROW_ICON_BUTTON}
                     aria-label={
                       activeSection === "week-plans"
                         ? "Sync week plan to device"
@@ -1608,31 +1831,33 @@ export function AccessControlManagementView({
                     onClick={() => openSyncToDevice(row, rows.indexOf(row))}
                     disabled={syncing}
                   >
-                    <ArrowDownload16Regular className="size-4 text-blue-600 dark:text-blue-400" />
+                    <ArrowUpload16Regular className="size-4" />
                   </button>
                 ) : null}
-                {(activeSection === "templates" || activeSection === "week-plans") && ["access_schedule_templates:read", "access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission)) ? (
-                  <button type="button" className="admin-table-icon-button" aria-label="Preview configuration impact" title="Preview configuration impact" onClick={() => void openImpact(row, rows.indexOf(row))}><Eye16Regular className="size-4 text-blue-600 dark:text-blue-400" /></button>
+                {isSchedule && ["access_schedule_templates:read", "access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission)) ? (
+                  <button type="button" className={ROW_ICON_BUTTON} aria-label="Preview configuration impact" title="Preview configuration impact" onClick={() => void openImpact(row, rows.indexOf(row))}><DataUsage16Regular className="size-4" /></button>
                 ) : null}
                 {canUpdate ? (
                   <button
                     type="button"
-                    className="admin-table-icon-button"
+                    className={cn(ROW_ICON_BUTTON, "hover:border-primary/20 hover:bg-primary/10 hover:text-primary")}
                     aria-label="Edit"
+                    title="Edit"
                     onClick={() => openEditDialog(row, rows.indexOf(row))}
                   >
-                    <Edit16Regular className="size-4 text-blue-600 dark:text-blue-400" />
+                    <Edit16Regular className="size-4" />
                   </button>
                 ) : null}
                 {canDelete ? (
                   <button
                     type="button"
-                    className="admin-table-icon-button"
+                    className={cn(ROW_ICON_BUTTON, "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/30 dark:hover:text-rose-300")}
                     data-variant="danger"
                     aria-label="Delete"
+                    title="Delete"
                     onClick={() => openDeleteDialog(row, rows.indexOf(row))}
                   >
-                    <Delete16Regular className="size-4 text-red-600 dark:text-red-400" />
+                    <Delete16Regular className="size-4" />
                   </button>
                 ) : null}
               </div>
@@ -1645,92 +1870,32 @@ export function AccessControlManagementView({
         enableColumnVisibility
         hiddenColumnKeys={["id"]}
         storageKey={`access-${activeSection}`}
+        compact
+        modern
+        fluent
+        emptyContent={`No ${meta.noun}s yet.`}
         className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        toolbarClassName="mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
         frameClassName="rounded-none border-0 shadow-none"
         toolbarActions={
           <>
-            {activeSection === "templates" || activeSection === "week-plans" ? (
-              <>
-                <Input
-                  size="small"
-                  className="w-32 sm:w-40"
-                  placeholder={activeSection === "week-plans" ? "Search week plans…" : "Search templates…"}
-                  value={templateSearch}
-                  onChange={(event) => setTemplateSearch(event.target.value)}
-                />
-                {activeSection === "templates" ? (
-                  <>
-                    <FluentSelect
-                      ariaLabel="Filter by status"
-                      size="small"
-                      value={templateStatusFilter}
-                      placeholder="All statuses"
-                      onChange={setTemplateStatusFilter}
-                      options={[
-                        { value: "", label: "All statuses" },
-                        { value: "ACTIVE", label: "Active" },
-                        { value: "INACTIVE", label: "Inactive" },
-                      ]}
-                    />
-                    <FluentSelect
-                      ariaLabel="Filter by schedule type"
-                      size="small"
-                      value={templateTypeFilter}
-                      placeholder="All types"
-                      onChange={setTemplateTypeFilter}
-                      options={[
-                        { value: "", label: "All types" },
-                        { value: "DOOR", label: "Door" },
-                        { value: "ATTENDANCE", label: "Attendance" },
-                        { value: "MIXED", label: "Mixed" },
-                      ]}
-                    />
-                  </>
-                ) : null}
-                <FluentSelect
-                  ariaLabel="Device for sync from"
-                  size="small"
-                  className="max-w-[10rem]"
-                  value={syncFromDeviceId}
-                  placeholder="Device to pull…"
-                  onChange={setSyncFromDeviceId}
-                  options={[
-                    { value: "", label: "Device to pull…" },
-                    ...devices.flatMap((device) => {
-                      const id = readNumberFromRecord(device, ["id", "device_id"])
-                      if (id === null) return []
-                      const name =
-                        readStringFromRecord(device, ["device_name", "deviceName", "name"]) ??
-                        `Device ${id}`
-                      return [{ value: String(id), label: name }]
-                    }),
-                  ]}
-                />
-                <FluentButton
-                  type="button"
-                  className="!h-[30px] !min-h-[30px] !w-[107px] !min-w-[107px]"
-                  appearance="outline"
-                  size="small"
-                  icon={syncing ? undefined : <ArrowDownload16Regular className="size-4 text-blue-600" />}
-                  onClick={() => void onSyncResourcesFromDevice()}
-                  disabled={syncing || !syncFromDeviceId}
-                  title={activeSection === "week-plans" ? "Pull week plans from device" : "Pull templates from device"}
-                >
-                  {syncing ? (
-                    <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
-                  ) : null}
-                  From device
-                </FluentButton>
-              </>
-            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="!w-[47px] !min-w-[47px] !px-1 !py-0.5"
+              onClick={() => void fetchRows()}
+              disabled={loading}
+              aria-label="Refresh"
+              title="Refresh"
+            >
+              <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
+            </Button>
             {canCreate ? (
-              <FluentButton
+              <Button
                 type="button"
-                className="!min-h-8"
-                appearance="primary"
-                size="small"
-                icon={<Add16Regular />}
+                size="sm"
+                className="!py-1.5"
                 onClick={() => {
                   setFormError(null)
                   setCreateValues(
@@ -1738,24 +1903,11 @@ export function AccessControlManagementView({
                   )
                   setCreateOpen(true)
                 }}
-                aria-label={`Create ${title}`}
-                title="Create"
               >
-                Create
-              </FluentButton>
+                <Add16Regular data-icon="inline-start" />
+                Add {meta.noun}
+              </Button>
             ) : null}
-            <FluentButton
-              type="button"
-              onClick={() => void fetchRows()}
-              className="!min-h-8 !px-[14px]"
-              appearance="outline"
-              size="small"
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-              icon={<ArrowSync16Regular className={`size-4 text-blue-600 ${loading ? "animate-spin" : ""}`} />}
-            >
-            </FluentButton>
           </>
         }
       />
@@ -1764,116 +1916,60 @@ export function AccessControlManagementView({
         open={createOpen}
         onOpenChange={setCreateOpen}
         size="md"
+        busy={saving}
         icon={<PlusIcon />}
-        title={`Create ${title}`}
-        description="Fill the fields and submit."
+        title={`Add ${meta.noun}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
+              disabled={saving}
               onClick={() => {
                 setCreateOpen(false)
                 setFormError(null)
               }}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => void onCreate()}
-              className="rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm !text-white transition hover:brightness-95"
-            >
-              Create
-            </button>
+            </Button>
+            <Button type="button" disabled={saving} onClick={() => void runSaving(onCreate)}>
+              {saving ? "Creating…" : "Create"}
+            </Button>
           </>
         }
       >
-        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
-        <div className="grid gap-2">
-          {fields.map((field) => (
-            <label key={`create-${field.key}`} className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">
-                {field.label}
-                {field.required ? " *" : ""}
-              </span>
-              <FieldInput
-                field={field}
-                value={createValues[field.key] ?? ""}
-                branches={branches}
-                departments={departments}
-                devices={devices}
-                organizations={organizations}
-                weekPlans={weekPlans}
-                lookupLoading={lookupLoading}
-                onWeekPlanSelected={
-                  activeSection === "templates"
-                    ? (plan) => applyWeekPlanAutoFill(setCreateValues, plan)
-                    : undefined
-                }
-                onChange={(next) => setCreateValues((prev) => ({ ...prev, [field.key]: next }))}
-              />
-            </label>
-          ))}
-        </div>
+        {formError ? <div className="mb-4"><ProfileNotice tone="danger">{formError}</ProfileNotice></div> : null}
+        {renderFields("create", createValues, setCreateValues)}
       </AppDrawer>
 
       <AppDrawer
         open={editOpen}
         onOpenChange={setEditOpen}
         size="md"
+        busy={saving}
         icon={<PencilIcon />}
-        title={`Edit ${title}`}
-        description="Update the selected record."
+        title={`Edit ${meta.noun}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
+              disabled={saving}
               onClick={() => {
                 setEditOpen(false)
                 setFormError(null)
               }}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => void onEdit()}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            >
-              Update
-            </button>
+            </Button>
+            <Button type="button" disabled={saving} onClick={() => void runSaving(onEdit)}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
           </>
         }
       >
-        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
-        <div className="grid gap-2">
-          {fields.map((field) => (
-            <label key={`edit-${field.key}`} className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">
-                {field.label}
-                {field.required ? " *" : ""}
-              </span>
-              <FieldInput
-                field={field}
-                value={editValues[field.key] ?? ""}
-                branches={branches}
-                departments={departments}
-                devices={devices}
-                organizations={organizations}
-                weekPlans={weekPlans}
-                lookupLoading={lookupLoading}
-                onWeekPlanSelected={
-                  activeSection === "templates"
-                    ? (plan) => applyWeekPlanAutoFill(setEditValues, plan)
-                    : undefined
-                }
-                onChange={(next) => setEditValues((prev) => ({ ...prev, [field.key]: next }))}
-              />
-            </label>
-          ))}
-        </div>
+        {formError ? <div className="mb-4"><ProfileNotice tone="danger">{formError}</ProfileNotice></div> : null}
+        {renderFields("edit", editValues, setEditValues)}
       </AppDrawer>
 
       <AppDrawer
@@ -1886,14 +1982,16 @@ export function AccessControlManagementView({
           }
         }}
         size="sm"
+        busy={saving}
         icon={<Trash2Icon />}
-        title={`Delete ${title}`}
-        description="This will permanently remove the selected record. Type its name to confirm."
+        title={`Delete ${meta.noun}`}
+        description="This permanently removes the record. Type its name to confirm."
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
+              disabled={saving}
               onClick={() => {
                 setDeleteOpen(false)
                 setFormError(null)
@@ -1901,25 +1999,24 @@ export function AccessControlManagementView({
               }}
             >
               Cancel
-            </button>
+            </Button>
             <button
               type="button"
-              onClick={() => void onDelete()}
-              className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700"
-              disabled={deleteConfirmation.trim().toLocaleLowerCase() !== deletingName.trim().toLocaleLowerCase()}
+              onClick={() => void runSaving(onDelete)}
+              className={DANGER_BUTTON}
+              disabled={saving || deleteConfirmation.trim().toLocaleLowerCase() !== deletingName.trim().toLocaleLowerCase()}
             >
-              Delete
+              {saving ? "Deleting…" : "Delete"}
             </button>
           </>
         }
       >
-        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
-        <div className="grid gap-2">
-          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
-            Name: {deletingName || "-"}
-          </div>
+        {formError ? <div className="mb-4"><ProfileNotice tone="danger">{formError}</ProfileNotice></div> : null}
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            Name: <span className="font-medium text-foreground">{deletingName || "-"}</span>
+          </p>
           <Input
-            size="small"
             aria-label={`Type ${deletingName} to confirm deletion`}
             placeholder={`Type ${deletingName} to confirm`}
             value={deleteConfirmation}
@@ -1934,47 +2031,71 @@ export function AccessControlManagementView({
         size="md"
         icon={<HistoryIcon />}
         title={isWeekPlan ? (scheduleDetails ? resolveWeekPlanName(scheduleDetails) : "Week plan") : "Schedule history"}
-        description={isWeekPlan ? undefined : "Latest 20 saved revisions, newest first."}
-        footer={<FluentButton onClick={() => setHistoryId(null)}>Close</FluentButton>}
+        footer={<Button type="button" variant="outline" onClick={() => setHistoryId(null)}>Close</Button>}
       >
-        <div className="grid gap-3">
+        <div className="flex flex-col gap-6">
           {isWeekPlan && scheduleDetails && (
             <WeekPlanSchedule segments={scheduleDetails.segments} enabled={scheduleDetails.enable} />
           )}
-          {deployment && canDeploySchedule && <div className="space-y-2 rounded border p-3 text-sm">
-            <p>Automatic deployment to the assigned device is {deployment.enabled ? "on" : "off"}. {deployment.result}{deployment.verified_revision > 0 ? ` · Last verified revision ${deployment.verified_revision}` : ""}</p>
-            <FluentButton disabled={deploymentBusy || !history.length} onClick={() => void toggleDeployment()}>{deployment.enabled ? "Pause automatic deployment" : "Deploy this and future revisions automatically"}</FluentButton>
-          </div>}
-          {deploymentError && <p role="alert">{deploymentError}</p>}
-          {historyError ? <p role="alert">{historyError}</p> : !scheduleDetails ? (
-            <p>{isWeekPlan ? "Loading week plan…" : "Loading history…"}</p>
+          {deployment && canDeploySchedule && (
+            <section className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">Automatic deployment</h3>
+                <RecordStatusTag status={deployment.enabled ? "active" : "inactive"} label={deployment.enabled ? "On" : "Off"} />
+                <InfoTip label="About automatic deployment">Pushes each saved revision to the assigned device.</InfoTip>
+              </div>
+              {deployment.result || deployment.verified_revision > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {deployment.result}
+                  {deployment.verified_revision > 0 ? `${deployment.result ? " · " : ""}Last verified revision ${deployment.verified_revision}` : ""}
+                </p>
+              ) : null}
+              <div>
+                <Button type="button" variant="outline" size="sm" disabled={deploymentBusy || !history.length} onClick={() => void toggleDeployment()}>
+                  {deployment.enabled ? "Pause automatic deployment" : "Deploy this and future revisions automatically"}
+                </Button>
+              </div>
+            </section>
+          )}
+          {deploymentError && <ProfileNotice tone="danger">{deploymentError}</ProfileNotice>}
+          {historyError ? <ProfileErrorState message={historyError} /> : !scheduleDetails ? (
+            <ProfileLoadingState label={isWeekPlan ? "Loading week plan…" : "Loading history…"} rows={2} />
           ) : (
-            <>
-              {isWeekPlan && <h3 className="font-semibold">Schedule history</h3>}
-              {history.length === 0 && <p>No revisions recorded.</p>}
-              {history.map((row) => {
-                const configuration = (row.configuration ?? {}) as AdminRecord
-                const fields = Object.entries(configuration).filter(([key]) => !isWeekPlan || key !== "segments")
-                return (
-                  <details key={String(row.revision)} className="rounded border p-2">
-                    <summary className="cursor-pointer">Revision {String(row.revision)} · {new Date(String(row.recorded_at)).toLocaleString()}</summary>
-                    <dl className="mt-2 grid gap-1 text-sm">
-                      {fields.map(([key, value]) => (
-                        <div key={key}>
-                          <dt className="font-medium capitalize">{key.replaceAll("_", " ")}</dt>
-                          <dd className="break-words">{Array.isArray(value) ? value.map(item => Array.isArray(item) ? item.join(" · ") : String(item)).join(", ") || "None" : String(value ?? "None")}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                    {isWeekPlan && Array.isArray(configuration.segments) && (
-                      <div className="mt-3">
-                        <WeekPlanSchedule segments={configuration.segments} enabled={configuration.enable} />
-                      </div>
-                    )}
-                  </details>
-                )
-              })}
-            </>
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-foreground">Revisions</h3>
+                <InfoTip label="About revisions">Latest 20 saved revisions, newest first.</InfoTip>
+              </div>
+              {history.length === 0 && <p className="text-sm text-muted-foreground">No revisions recorded.</p>}
+              {history.length > 0 && (
+                <ul className="divide-y divide-border border-y border-border">
+                  {history.map((row) => {
+                    const configuration = (row.configuration ?? {}) as AdminRecord
+                    const fields = Object.entries(configuration).filter(([key]) => !isWeekPlan || key !== "segments")
+                    return (
+                      <li key={String(row.revision)}>
+                        <details className="py-2.5">
+                          <summary className="cursor-pointer text-sm font-medium text-foreground">Revision {String(row.revision)} · <span className="font-normal text-muted-foreground">{new Date(String(row.recorded_at)).toLocaleString()}</span></summary>
+                          <dl className="mt-3 grid gap-3 text-sm @md/drawer:grid-cols-2">
+                            {fields.map(([key, value]) => (
+                              <div key={key} className="min-w-0">
+                                <dt className="text-xs capitalize text-muted-foreground">{key.replaceAll("_", " ")}</dt>
+                                <dd className="break-words text-foreground">{Array.isArray(value) ? value.map(item => Array.isArray(item) ? item.join(" · ") : String(item)).join(", ") || "None" : String(value ?? "None")}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {isWeekPlan && Array.isArray(configuration.segments) && (
+                            <div className="mt-3">
+                              <WeekPlanSchedule segments={configuration.segments} enabled={configuration.enable} />
+                            </div>
+                          )}
+                        </details>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
           )}
         </div>
       </AppDrawer>
@@ -1984,13 +2105,31 @@ export function AccessControlManagementView({
         size="md"
         icon={<ActivityIcon />}
         title="Configuration impact"
-        description="Review dependencies before changing this schedule."
-        footer={<button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setImpactOpen(false)}>Close</button>}
+        description={impact?.name}
+        footer={<Button type="button" variant="outline" onClick={() => setImpactOpen(false)}>Close</Button>}
       >
-        <div className="grid gap-3">
-          {impactLoading ? <p className="text-sm">Loading impact…</p> : null}
-          {impactError ? <p className="text-sm text-red-700">{impactError}</p> : null}
-          {impact ? <div className="space-y-3 text-sm"><p className="font-medium">{impact.name}</p><p>{impact.devices.length} device(s), {impact.groups.length} group(s), {impact.linked_employee_count} linked employee(s)</p><p>Devices: {impact.devices.map((device) => device.name).join(", ") || "None"}</p><p>Groups: {impact.groups.map((group) => group.name).join(", ") || "None"}</p><p className="text-amber-700">{impact.warning}</p></div> : null}
+        <div className="flex flex-col gap-4">
+          {impactLoading ? <ProfileLoadingState label="Loading impact…" rows={2} /> : null}
+          {impactError ? <ProfileErrorState message={impactError} /> : null}
+          {impact ? (
+            <>
+              {impact.warning ? <ProfileNotice tone="warning">{impact.warning}</ProfileNotice> : null}
+              <dl className="grid gap-4 text-sm">
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Devices ({impact.devices.length})</dt>
+                  <dd className="break-words text-foreground">{impact.devices.map((device) => device.name).join(", ") || "None"}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Groups ({impact.groups.length})</dt>
+                  <dd className="break-words text-foreground">{impact.groups.map((group) => group.name).join(", ") || "None"}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Linked employees</dt>
+                  <dd className="tabular-nums text-foreground">{impact.linked_employee_count}</dd>
+                </div>
+              </dl>
+            </>
+          ) : null}
         </div>
       </AppDrawer>
 
@@ -1998,7 +2137,7 @@ export function AccessControlManagementView({
         open={syncToOpen}
         onOpenChange={setSyncToOpen}
         size="sm"
-        icon={<ArrowDownload16Regular />}
+        icon={<ArrowUpload16Regular />}
         title={activeSection === "week-plans" ? "Sync week plan to device" : "Sync template to device"}
         description={
           activeSection === "week-plans"
@@ -2008,9 +2147,9 @@ export function AccessControlManagementView({
         busy={syncing}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => {
                 setSyncToOpen(false)
                 setFormError(null)
@@ -2018,42 +2157,29 @@ export function AccessControlManagementView({
               disabled={syncing}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={() => void onSyncResourceToDevice()}
               disabled={syncing || !syncToDeviceId}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm !text-white transition hover:brightness-95 disabled:opacity-60"
             >
-              {syncing ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : <ArrowDownload16Regular className="size-4" />}
+              {syncing ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : <ArrowUpload16Regular data-icon="inline-start" />}
               {syncing ? "Syncing…" : "Sync to device"}
-            </button>
+            </Button>
           </>
         }
       >
-        {formError ? <p className="mb-3 text-sm text-red-600">{formError}</p> : null}
-        <label className="grid gap-1">
-          <span className="text-xs font-medium uppercase text-slate-600">Device *</span>
+        {formError ? <div className="mb-4"><ProfileNotice tone="danger">{formError}</ProfileNotice></div> : null}
+        <FormField label="Device" required>
           <FluentSelect
             ariaLabel="Device"
             className="w-full"
             value={syncToDeviceId}
             placeholder="Select device"
             onChange={setSyncToDeviceId}
-            options={[
-              { value: "", label: "Select device" },
-              ...devices.flatMap((device) => {
-                const id = readNumberFromRecord(device, ["id", "device_id"])
-                if (id === null) return []
-                const name =
-                  readStringFromRecord(device, ["device_name", "deviceName", "name"]) ??
-                  `Device ${id}`
-                const code = readStringFromRecord(device, ["device_code", "deviceCode"])
-                return [{ value: String(id), label: code ? `${name} (${code})` : name }]
-              }),
-            ]}
+            options={[{ value: "", label: "Select device" }, ...deviceOptions(true)]}
           />
-        </label>
+        </FormField>
       </AppDrawer>
     </PageShell>
   )

@@ -1,11 +1,16 @@
 "use client"
 
-import { Input } from "@/components/ui/input"
-import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
-import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeftIcon, Building2Icon, DownloadIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react";
+import { ArrowLeftIcon, Building2Icon, UserPlusIcon } from "lucide-react"
+import {
+  Add16Regular,
+  ArrowClockwise16Regular,
+  ArrowDownload16Regular,
+  ArrowUpload16Regular,
+  Delete16Regular,
+  Info16Regular,
+} from "@fluentui/react-icons"
 
 import {
   AlertDialog,
@@ -17,9 +22,19 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { Button } from "@/components/ui/button"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
-import { TableScrollContainer } from "@/components/common/table-scroll-container"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  ProfileNotice,
+  RecordStatusTag,
+} from "@/components/dashboard/employee-profile/profile-kit"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import {
   assignAccessOrganizationEmployees,
@@ -139,6 +154,73 @@ function resolveColumns(rows: AdminRecord[], preferred: string[]) {
   return [...ordered, ...extras].slice(0, 6)
 }
 
+/** Edge-to-edge ResizableTable look used inside a flush PageShellBody (as on the Employees list). */
+const FLUSH_TABLE_PROPS = {
+  compact: true,
+  modern: true,
+  fluent: true,
+  showSort: false,
+  showExport: false,
+  className: "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6",
+  toolbarClassName: "mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6 [&>div:first-child]:min-w-[min(100%,14rem)]",
+  frameClassName: "rounded-none border-0 shadow-none",
+} as const
+
+function recordColumns(
+  keys: string[],
+  renderActions: (row: AdminRecord) => React.ReactNode,
+): Column<AdminRecord>[] {
+  return [
+    ...keys.map((key) => ({
+      key,
+      label: prettifyLabel(key),
+      defaultWidth: 160,
+      sortable: false,
+      render: (row: AdminRecord) => {
+        const value = row[key]
+        return key === "status" && typeof value === "string" && value.trim()
+          ? <RecordStatusTag status={value} />
+          : stringifyValue(value)
+      },
+    })),
+    { key: "actions", label: "Actions", defaultWidth: 110, sortable: false, render: renderActions },
+  ]
+}
+
+function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
+          />
+        }
+      >
+        <Info16Regular aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-72 text-left leading-relaxed">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function DetailList({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-8 sm:grid-cols-2">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-4 border-b border-border py-2.5">
+          <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words text-right text-sm font-medium text-foreground">{value || "-"}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function AccessOrganizationDetailView({ organizationId }: { organizationId: string }) {
   const [organization, setOrganization] = React.useState<AdminRecord | null>(null)
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
@@ -150,9 +232,7 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
 
   useFluentToastState(message, setMessage, "success")
   const [assignEmployeeOpen, setAssignEmployeeOpen] = React.useState(false)
-  const [assignEmployeePickerOpen, setAssignEmployeePickerOpen] = React.useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = React.useState("")
-  const [assignEmployeeSearch, setAssignEmployeeSearch] = React.useState("")
   const [assignEmployeeError, setAssignEmployeeError] = React.useState<string | null>(null)
   const [assigningEmployee, setAssigningEmployee] = React.useState(false)
   const [removeConfirmOpen, setRemoveConfirmOpen] = React.useState(false)
@@ -164,8 +244,6 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
   const [syncDeviceId, setSyncDeviceId] = React.useState("")
   const [syncingToDevice, setSyncingToDevice] = React.useState(false)
   const [syncingFromDevice, setSyncingFromDevice] = React.useState(false)
-
-  const employeeSearchActive = employeeSearch.trim().length > 0
 
   const fetchOrganizationData = React.useCallback(async () => {
     const token = readStoredToken()
@@ -313,15 +391,14 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
     [allEmployees, assignedEmployeeKeys]
   )
 
-  const filteredAssignableEmployees = React.useMemo(() => {
-    const normalizedSearch = assignEmployeeSearch.trim().toLowerCase()
-    if (!normalizedSearch) {
-      return assignableEmployees
-    }
-
-    return assignableEmployees.filter((employee) => {
+  const assignableEmployeeOptions = React.useMemo(() => {
+    const seen = new Set<string>()
+    return assignableEmployees.flatMap((employee) => {
+      const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
+      if (employeeId === null || seen.has(String(employeeId))) return []
+      seen.add(String(employeeId))
       const employeeNo =
-        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? ""
+        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
       const employeeName =
         [
           readStringFromRecord(employee, ["first_name"]),
@@ -331,44 +408,10 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
           .filter(Boolean)
           .join(" ") ||
         readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-        ""
-
-      return [employeeNo, employeeName].some((value) =>
-        value.toLowerCase().includes(normalizedSearch)
-      )
+        `Employee ${employeeId}`
+      return [{ value: String(employeeId), label: `${employeeName} (${employeeNo})` }]
     })
-  }, [assignEmployeeSearch, assignableEmployees])
-
-  const selectedAssignableEmployeeLabel = React.useMemo(() => {
-    if (!selectedEmployeeId) {
-      return "Select employee"
-    }
-
-    const selectedEmployee =
-      assignableEmployees.find(
-        (employee) =>
-          readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) === Number(selectedEmployeeId)
-      ) ?? null
-
-    if (!selectedEmployee) {
-      return "Select employee"
-    }
-
-    const employeeNo =
-      readStringFromRecord(selectedEmployee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
-    const employeeName =
-      [
-        readStringFromRecord(selectedEmployee, ["first_name"]),
-        readStringFromRecord(selectedEmployee, ["middle_name"]),
-        readStringFromRecord(selectedEmployee, ["last_name"]),
-      ]
-        .filter(Boolean)
-        .join(" ") ||
-      readStringFromRecord(selectedEmployee, ["full_name", "display_name", "name"]) ||
-      `Employee ${selectedEmployeeId}`
-
-    return `${employeeName} (${employeeNo})`
-  }, [assignableEmployees, selectedEmployeeId])
+  }, [assignableEmployees])
 
   const employeeColumns = React.useMemo(
     () =>
@@ -528,24 +571,32 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
     }
   }
 
+  const employeeTableColumns = recordColumns(employeeColumns, (employee) => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="text-destructive"
+      onClick={() => requestRemoveEmployee(employee)}
+      disabled={
+        readNumberFromRecord(employee, [
+          "resolved_employee_id",
+          "employee_id",
+          "employeeId",
+          "id",
+        ]) === null
+      }
+      aria-label="Remove employee"
+      title="Remove employee"
+    >
+      <Delete16Regular />
+    </Button>
+  ))
+
   return (
     <PageShell className="overflow-hidden">
-      <style jsx>{`
-        @keyframes search-result-reveal {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-      `}</style>
-
       <PageShellHeader
         title={organizationName}
-        description="Organization details, assigned employees, and device synchronization"
         icon={Building2Icon}
         withTabs
         stats={[{ label: "Employees", value: employees.length }]}
@@ -553,29 +604,29 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
           <>
             <Link
               href="/dashboard/access-control/organizations"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
             >
               <ArrowLeftIcon className="h-4 w-4" />
-              Back to organizations
+              Organizations
             </Link>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={() => void fetchOrganizationData()}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 text-primary hover:bg-slate-50"
               disabled={loading}
               aria-label="Refresh"
               title="Refresh"
             >
-              <RefreshCwIcon className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`} />
-            </button>
+              <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
+            </Button>
           </>
         }
       />
-      {error ? <p className="px-4 pt-3 text-sm text-red-600 sm:px-6">{error}</p> : null}
 
       <PageShellTabs
         tabs={[
-          { id: "details", label: "Organization Details" },
+          { id: "details", label: "Details" },
           { id: "employees", label: "Employees", count: employees.length },
         ]}
         active={activeTab}
@@ -584,14 +635,34 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
         idPrefix="access-organization"
       />
 
-      <PageShellBody idPrefix="access-organization" tabId={activeTab}>
-        {activeTab === "details" ? (
-          <div className="space-y-4">
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              {[
-                ["Organization Name", organizationName],
-                ["Display Name", readStringFromRecord(organization ?? {}, ["name"])],
-                ["Organization Code", readStringFromRecord(organization ?? {}, ["org_code", "orgCode"])],
+      {error && organization ? (
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </div>
+      ) : null}
+
+      <PageShellBody idPrefix="access-organization" tabId={activeTab} flush>
+        {!organization ? (
+          <div className="px-4 py-5 sm:px-6 sm:py-6">
+            {loading ? (
+              <ProfileLoadingState label="Loading organization…" />
+            ) : (
+              <ProfileErrorState message={error ?? "Failed to load organization details."} onRetry={() => void fetchOrganizationData()} />
+            )}
+          </div>
+        ) : null}
+
+        {organization && activeTab === "details" ? (
+          <div className="flex flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
+            <DetailList
+              rows={[
+                ...((() => {
+                  const displayName = readStringFromRecord(organization ?? {}, ["name"])
+                  return displayName && displayName !== organizationName
+                    ? [["Display name", displayName] as [string, React.ReactNode]]
+                    : []
+                })()),
+                ["Code", readStringFromRecord(organization ?? {}, ["org_code", "orgCode"])],
                 ["Branch", readStringFromRecord(organization ?? {}, ["branch_name", "branchName"])],
                 ["Department", readStringFromRecord(organization ?? {}, ["department_name", "departmentName"])],
                 [
@@ -600,172 +671,90 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
                     stringifyValue(organization?.device_id ?? organization?.deviceId),
                 ],
                 ["Description", readStringFromRecord(organization ?? {}, ["description"])],
-                ["Assigned Employees", String(employees.length)],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-                  <p className="text-xs font-medium uppercase text-slate-500">{label}</p>
-                  <p className="mt-1 text-sm text-slate-900">{value || "-"}</p>
-                </div>
-              ))}
-            </div>
+              ]}
+            />
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900">Device Sync</h3>
-                  <p className="text-sm text-slate-500">
-                    Push this organization to one device or pull organization data from a device.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <FluentSelect
-                    ariaLabel="Device"
-                    className="min-w-[13rem]"
-                    value={syncDeviceId}
-                    onChange={setSyncDeviceId}
-                    placeholder="Select device"
-                    options={[
-                      { value: "", label: "Select device" },
-                      ...devices.flatMap((device) => {
-                        const id = readNumberFromRecord(device, ["id", "device_id"])
-                        if (id === null) return []
-                        const name =
-                          readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${id}`
-                        const code = readStringFromRecord(device, ["device_code", "deviceCode"])
-                        return [{ value: String(id), label: code ? `${name} (${code})` : name }]
-                      }),
-                    ]}
-                  />
-                  <button
+            <section aria-label="Device sync" className="flex flex-col gap-3">
+              <div className="flex items-center gap-1">
+                <h2 className="text-sm font-semibold text-foreground">Device sync</h2>
+                <InfoTip label="About device sync">
+                  Push this organization to one device or pull organization data from a device.
+                </InfoTip>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <FluentSelect
+                  ariaLabel="Device"
+                  className="w-full sm:w-72"
+                  value={syncDeviceId}
+                  onChange={setSyncDeviceId}
+                  placeholder="Select device"
+                  options={[
+                    { value: "", label: "Select device" },
+                    ...devices.flatMap((device) => {
+                      const id = readNumberFromRecord(device, ["id", "device_id"])
+                      if (id === null) return []
+                      const name =
+                        readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${id}`
+                      const code = readStringFromRecord(device, ["device_code", "deviceCode"])
+                      return [{ value: String(id), label: code ? `${name} (${code})` : name }]
+                    }),
+                  ]}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
                     type="button"
-                    className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    variant="outline"
                     onClick={() => void onSyncFromDevice()}
                     disabled={syncingFromDevice || !syncDeviceId}
                   >
-                    {syncingFromDevice ? <FluentLoadingIndicator className="h-4 w-4 animate-spin" /> : <DownloadIcon className="h-4 w-4" />}
-                    {syncingFromDevice ? "Pulling..." : "Pull from device"}
-                  </button>
-                  <button
+                    <ArrowDownload16Regular data-icon="inline-start" className={syncingFromDevice ? "animate-pulse" : undefined} />
+                    {syncingFromDevice ? "Pulling…" : "Pull from device"}
+                  </Button>
+                  <Button
                     type="button"
-                    className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm !text-white disabled:opacity-50"
                     onClick={() => void onSyncToDevice()}
                     disabled={syncingToDevice || !syncDeviceId}
                   >
-                    {syncingToDevice ? <FluentLoadingIndicator className="h-4 w-4 animate-spin" /> : <UploadIcon className="h-4 w-4" />}
-                    {syncingToDevice ? "Pushing..." : "Push to device"}
-                  </button>
+                    <ArrowUpload16Regular data-icon="inline-start" className={syncingToDevice ? "animate-pulse" : undefined} />
+                    {syncingToDevice ? "Pushing…" : "Push to device"}
+                  </Button>
                 </div>
               </div>
-            </div>
+            </section>
           </div>
         ) : null}
 
-        {activeTab === "employees" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">Assigned Employees</h3>
-                <p className="text-sm text-slate-500">Employees currently linked to this access organization.</p>
-              </div>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm !text-white disabled:opacity-50"
-                onClick={() => setAssignEmployeeOpen(true)}
-              >
-                <PlusIcon className="h-4 w-4" />
-                Assign Employee
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                placeholder="Search employees by number, name, organization, or status"
+        {organization && activeTab === "employees" ? (
+          <ResizableTable<AdminRecord>
+            {...FLUSH_TABLE_PROPS}
+            title="Assigned employees"
+            data={filteredEmployeeRows}
+            columns={employeeTableColumns}
+            getRowId={(employee, index) =>
+              String(readNumberFromRecord(employee, ["resolved_employee_id", "employee_id", "employeeId", "id"]) ?? `employee-${index}`)
+            }
+            loading={loading}
+            itemsPerPage={25}
+            storageKey="access-organization:employees"
+            enableAnimations
+            emptyContent={employeeSearch.trim() ? "No assigned employees matched your search." : "No employees assigned to this organization yet."}
+            toolbarStart={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search employees"
+                className="w-full !max-w-none sm:w-80"
+                placeholder="Number, name, organization or status…"
                 value={employeeSearch}
-                onChange={(event) => setEmployeeSearch(event.target.value)}
+                onChange={(_event, data) => setEmployeeSearch(data.value)}
               />
-            </div>
-
-            <TableScrollContainer>
-              <StandardTable className="w-full min-w-[720px] text-sm">
-                <StandardTableHeader className="bg-slate-50/90">
-                  <StandardTableRow>
-                    {employeeColumns.map((column) => (
-                      <StandardTableHead
-                        key={column}
-                        className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap"
-                      >
-                        {prettifyLabel(column)}
-                      </StandardTableHead>
-                    ))}
-                    <StandardTableHead className="px-4 py-3.5 text-right text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap">
-                      Actions
-                    </StandardTableHead>
-                  </StandardTableRow>
-                </StandardTableHeader>
-                <StandardTableBody className="[&_tr:nth-child(odd)]:bg-slate-50/35 [&_tr]:border-t [&_tr]:border-slate-100 [&_tr:hover]:bg-slate-50/80">
-                  {!loading && filteredEmployeeRows.length === 0 ? (
-                    <StandardTableRow>
-                      <StandardTableCell colSpan={Math.max(employeeColumns.length + 1, 1)} className="px-4 py-10 text-sm text-slate-500">
-                        {employeeSearch.trim()
-                          ? "No assigned employees matched your search."
-                          : "No employees assigned to this organization yet."}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  ) : null}
-                  {filteredEmployeeRows.map((employee, index) => {
-                    const rowId =
-                      readNumberFromRecord(employee, ["resolved_employee_id", "employee_id", "employeeId", "id"]) ??
-                      `employee-${index}`
-                    return (
-                      <StandardTableRow
-                        key={String(rowId)}
-                        style={
-                          employeeSearchActive
-                            ? {
-                                animation: "search-result-reveal 280ms ease both",
-                                animationDelay: `${index * 45}ms`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {employeeColumns.map((column) => (
-                          <StandardTableCell
-                            key={`${rowId}-${column}`}
-                            className={`px-4 py-4 text-sm text-slate-700 whitespace-nowrap ${
-                              column === "employee_name" && employeeSearchActive ? "font-medium" : ""
-                            }`}
-                          >
-                            {stringifyValue((employee as Record<string, unknown>)[column])}
-                          </StandardTableCell>
-                        ))}
-                        <StandardTableCell className="px-4 py-4">
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              onClick={() => requestRemoveEmployee(employee)}
-                              disabled={
-                                readNumberFromRecord(employee, [
-                                  "resolved_employee_id",
-                                  "employee_id",
-                                  "employeeId",
-                                  "id",
-                                ]) === null
-                              }
-                              aria-label="Remove employee"
-                              title="Remove employee"
-                            >
-                              <Trash2Icon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </StandardTableCell>
-                      </StandardTableRow>
-                    )
-                  })}
-                </StandardTableBody>
-              </StandardTable>
-            </TableScrollContainer>
-          </div>
+            }
+            toolbarActions={
+              <Button type="button" size="sm" onClick={() => setAssignEmployeeOpen(true)}>
+                <Add16Regular data-icon="inline-start" />
+                Assign employee
+              </Button>
+            }
+          />
         ) : null}
       </PageShellBody>
 
@@ -775,123 +764,54 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
           setAssignEmployeeOpen(open)
           if (!open) {
             setAssignEmployeeError(null)
-            setAssignEmployeePickerOpen(false)
             setSelectedEmployeeId("")
-            setAssignEmployeeSearch("")
           }
         }}
         size="sm"
         icon={<UserPlusIcon />}
-        title="Assign Employee To Organization"
-        description="Select an employee to add to this access organization."
+        title="Assign employee"
         busy={assigningEmployee}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => {
                 setAssignEmployeeOpen(false)
                 setAssignEmployeeError(null)
-                setAssignEmployeePickerOpen(false)
                 setSelectedEmployeeId("")
-                setAssignEmployeeSearch("")
               }}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
               onClick={() => void onAssignEmployee()}
               disabled={assigningEmployee || !selectedEmployeeId}
             >
-              {assigningEmployee ? "Assigning..." : "Assign Employee"}
-            </button>
+              {assigningEmployee ? "Assigning…" : "Assign employee"}
+            </Button>
           </>
         }
       >
-          <div className="grid gap-2">
-            {assignEmployeeError ? <p className="text-sm text-red-600">{assignEmployeeError}</p> : null}
-            <div className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Employee</span>
-              <div className="relative">
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-left text-sm outline-none transition hover:bg-slate-50 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20"
-                  onClick={() => setAssignEmployeePickerOpen((current) => !current)}
-                  aria-expanded={assignEmployeePickerOpen}
-                >
-                  <span className={selectedEmployeeId ? "text-slate-900" : "text-slate-500"}>
-                    {selectedAssignableEmployeeLabel}
-                  </span>
-                  <span className="text-slate-500">{assignEmployeePickerOpen ? "▲" : "▼"}</span>
-                </button>
-                {assignEmployeePickerOpen ? (
-                  <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-20 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                    <div className="relative">
-                      <Input
-                        placeholder="Search employees by number or name"
-                        value={assignEmployeeSearch}
-                        onChange={(event) => setAssignEmployeeSearch(event.target.value)}
-                        autoFocus
-                      />
-                    </div>
-                    <div className="mt-2 max-h-56 overflow-y-auto rounded-md border border-slate-200">
-                      {filteredAssignableEmployees.length ? (
-                        filteredAssignableEmployees.map((employee, index) => {
-                          const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-                          if (employeeId === null) return null
-                          const employeeNo =
-                            readStringFromRecord(employee, [
-                              "employee_no",
-                              "employee_number",
-                              "employeeNumber",
-                            ]) ?? "-"
-                          const employeeName =
-                            [
-                              readStringFromRecord(employee, ["first_name"]),
-                              readStringFromRecord(employee, ["middle_name"]),
-                              readStringFromRecord(employee, ["last_name"]),
-                            ]
-                              .filter(Boolean)
-                              .join(" ") ||
-                            readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-                            `Employee ${employeeId}`
-
-                          return (
-                            <button
-                              key={`assign-organization-employee-${employeeId}-${index}`}
-                              type="button"
-                              className={`flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-slate-50 ${
-                                selectedEmployeeId === String(employeeId) ? "bg-slate-100" : ""
-                              }`}
-                              onClick={() => {
-                                setSelectedEmployeeId(String(employeeId))
-                                setAssignEmployeePickerOpen(false)
-                              }}
-                            >
-                              <span className="text-slate-900">{employeeName}</span>
-                              <span className="shrink-0 text-xs text-slate-500">{employeeNo}</span>
-                            </button>
-                          )
-                        })
-                      ) : (
-                        <div className="px-3 py-3">
-                          <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-700">
-                            {assignableEmployees.length === 0
-                              ? "No unassigned employees are currently available for this organization."
-                              : "No available employees matched your search."}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-              <input type="hidden" value={selectedEmployeeId} readOnly aria-hidden="true" />
-            </div>
+        <div className="grid gap-4">
+          {assignEmployeeError ? <ProfileNotice tone="danger">{assignEmployeeError}</ProfileNotice> : null}
+          <div className="grid gap-1">
+            <span className="text-xs font-semibold text-foreground">Employee</span>
+            <SearchableSelect
+              ariaLabel="Employee"
+              placeholder="Search by name or number"
+              value={selectedEmployeeId}
+              onChange={setSelectedEmployeeId}
+              options={assignableEmployeeOptions}
+            />
+            {assignableEmployees.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No unassigned employees are currently available for this organization.
+              </p>
+            ) : null}
           </div>
+        </div>
       </AppDrawer>
 
       <AlertDialog
@@ -906,29 +826,19 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove Assigned Employee</AlertDialogTitle>
+            <AlertDialogTitle>Remove employee?</AlertDialogTitle>
             <AlertDialogDescription>
-              Confirm that you want to remove this employee from the access organization.
+              {readStringFromRecord(employeePendingRemoval ?? {}, ["employee_name", "full_name", "name"]) ?? "The selected employee"}
+              {" "}(employee no{" "}
+              {readStringFromRecord(employeePendingRemoval ?? {}, [
+                "resolved_employee_no",
+                "employee_no",
+                "employee_number",
+                "employeeNumber",
+              ]) ?? "-"}) will be removed from this access organization.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="grid gap-2">
-            {removeError ? <p className="text-sm text-red-600">{removeError}</p> : null}
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              <p className="font-medium text-slate-900">
-                {readStringFromRecord(employeePendingRemoval ?? {}, ["employee_name", "full_name", "name"]) ??
-                  "Selected employee"}
-              </p>
-              <p className="mt-1 text-slate-500">
-                Employee No:{" "}
-                {readStringFromRecord(employeePendingRemoval ?? {}, [
-                  "resolved_employee_no",
-                  "employee_no",
-                  "employee_number",
-                  "employeeNumber",
-                ]) ?? "-"}
-              </p>
-            </div>
-          </div>
+          {removeError ? <p role="alert" className="text-sm text-destructive">{removeError}</p> : null}
           <AlertDialogFooter>
             <AlertDialogCancel
               onClick={() => {
@@ -939,9 +849,10 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
             >
               Cancel
             </AlertDialogCancel>
-            <button
+            <Button
               type="button"
-              className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+              variant="destructive"
+              className="min-w-24"
               onClick={() => void onRemoveEmployee()}
               disabled={
                 !employeePendingRemoval ||
@@ -966,9 +877,9 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
                     "id",
                   ]) ?? ""
                 )
-                ? "Removing..."
-                : "Remove Employee"}
-            </button>
+                ? "Removing…"
+                : "Remove employee"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -1,11 +1,15 @@
 "use client"
 
-import { Input } from "@/components/ui/input"
-import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
-import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeftIcon, DoorOpenIcon, MonitorSmartphoneIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { ArrowLeftIcon, DoorOpenIcon, MonitorSmartphoneIcon, ScanSearchIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
+import {
+  Add16Regular,
+  ArrowClockwise16Regular,
+  ArrowSync16Regular,
+  Delete16Regular,
+  Info16Regular,
+} from "@fluentui/react-icons"
 
 import {
   AlertDialog,
@@ -17,9 +21,19 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { Button } from "@/components/ui/button"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
-import { TableScrollContainer } from "@/components/common/table-scroll-container"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  ProfileNotice,
+  RecordStatusTag,
+} from "@/components/dashboard/employee-profile/profile-kit"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import {
   assignAccessGroupDevices,
@@ -166,6 +180,102 @@ function resolveColumns(rows: AdminRecord[], preferred: string[]) {
   return [...ordered, ...extras].slice(0, 6)
 }
 
+/** Edge-to-edge ResizableTable look used inside a flush PageShellBody (as on the Employees list). */
+const FLUSH_TABLE_PROPS = {
+  compact: true,
+  modern: true,
+  fluent: true,
+  showSort: false,
+  showExport: false,
+  className: "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6",
+  toolbarClassName: "mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6 [&>div:first-child]:min-w-[min(100%,14rem)]",
+  frameClassName: "rounded-none border-0 shadow-none",
+} as const
+
+const MESSAGE_ROW = "border-b border-border px-4 py-2 text-sm sm:px-6"
+
+function recordColumns(
+  keys: string[],
+  renderActions: (row: AdminRecord) => React.ReactNode,
+): Column<AdminRecord>[] {
+  return [
+    ...keys.map((key) => ({
+      key,
+      label: prettifyLabel(key),
+      defaultWidth: 160,
+      sortable: false,
+      render: (row: AdminRecord) => {
+        const value = row[key]
+        return key === "status" && typeof value === "string" && value.trim()
+          ? <RecordStatusTag status={value} />
+          : stringifyValue(value)
+      },
+    })),
+    { key: "actions", label: "Actions", defaultWidth: 110, sortable: false, render: renderActions },
+  ]
+}
+
+function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
+          />
+        }
+      >
+        <Info16Regular aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-72 text-left leading-relaxed">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Section heading strip above an edge-to-edge table. */
+function SectionStrip({ title, meta, actions }: { title: string; meta?: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border bg-muted/[0.12] px-4 py-2 sm:px-6">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        {meta}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
+    </div>
+  )
+}
+
+function DetailList({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-8 sm:grid-cols-2">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-4 border-b border-border py-2.5">
+          <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words text-right text-sm font-medium text-foreground">{value || "-"}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function RightsList({ rights, empty }: { rights: EffectiveDeviceAccess["desired_rights"]; empty: string }) {
+  if (!rights.length) return <p className="text-sm text-muted-foreground">{empty}</p>
+  return (
+    <ul className="divide-y divide-border border-y border-border text-sm">
+      {rights.map((right) => (
+        <li key={`${right.door_no}-${right.template_no}`} className="py-2">
+          <span className="font-medium text-foreground">{right.door_name}</span>
+          <span className="text-muted-foreground"> · {right.template_name} · {right.groups.map((group) => group.name).join(", ")}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   const actor = useDashboardActor()
   const [group, setGroup] = React.useState<AdminRecord | null>(null)
@@ -201,9 +311,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   const [devicePendingRemoval, setDevicePendingRemoval] = React.useState<AdminRecord | null>(null)
   const [removingDeviceId, setRemovingDeviceId] = React.useState("")
   const [assignEmployeeOpen, setAssignEmployeeOpen] = React.useState(false)
-  const [assignEmployeePickerOpen, setAssignEmployeePickerOpen] = React.useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = React.useState("")
-  const [assignEmployeeSearch, setAssignEmployeeSearch] = React.useState("")
   const [assignEmployeeError, setAssignEmployeeError] = React.useState<string | null>(null)
   const [assigningEmployee, setAssigningEmployee] = React.useState(false)
   const [removalOpen, setRemovalOpen] = React.useState(false)
@@ -225,10 +333,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   const [inspection, setInspection] = React.useState<AccessReconciliationInspection | null>(null)
   const [inspectionLoading, setInspectionLoading] = React.useState(false)
   const [inspectionError, setInspectionError] = React.useState<string | null>(null)
-
-  const doorSearchActive = doorSearch.trim().length > 0
-  const deviceSearchActive = deviceSearch.trim().length > 0
-  const employeeSearchActive = employeeSearch.trim().length > 0
+  const [effectiveOpen, setEffectiveOpen] = React.useState(false)
+  const [inspectionOpen, setInspectionOpen] = React.useState(false)
 
   const fetchGroupData = React.useCallback(async () => {
     const token = readStoredToken()
@@ -535,15 +641,14 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     [organizationEmployees, assignedEmployeeKeys]
   )
 
-  const filteredAssignableEmployees = React.useMemo(() => {
-    const normalizedSearch = assignEmployeeSearch.trim().toLowerCase()
-    if (!normalizedSearch) {
-      return assignableEmployees
-    }
-
-    return assignableEmployees.filter((employee) => {
+  const assignableEmployeeOptions = React.useMemo(() => {
+    const seen = new Set<string>()
+    return assignableEmployees.flatMap((employee) => {
+      const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
+      if (employeeId === null || seen.has(String(employeeId))) return []
+      seen.add(String(employeeId))
       const employeeNo =
-        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? ""
+        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
       const employeeName =
         [
           readStringFromRecord(employee, ["first_name"]),
@@ -553,44 +658,10 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           .filter(Boolean)
           .join(" ") ||
         readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-        ""
-
-      return [employeeNo, employeeName].some((value) =>
-        value.toLowerCase().includes(normalizedSearch)
-      )
+        `Employee ${employeeId}`
+      return [{ value: String(employeeId), label: `${employeeName} (${employeeNo})` }]
     })
-  }, [assignEmployeeSearch, assignableEmployees])
-
-  const selectedAssignableEmployeeLabel = React.useMemo(() => {
-    if (!selectedEmployeeId) {
-      return "Select employee"
-    }
-
-    const selectedEmployee =
-      assignableEmployees.find(
-        (employee) =>
-          readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) === Number(selectedEmployeeId)
-      ) ?? null
-
-    if (!selectedEmployee) {
-      return "Select employee"
-    }
-
-    const employeeNo =
-      readStringFromRecord(selectedEmployee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
-    const employeeName =
-      [
-        readStringFromRecord(selectedEmployee, ["first_name"]),
-        readStringFromRecord(selectedEmployee, ["middle_name"]),
-        readStringFromRecord(selectedEmployee, ["last_name"]),
-      ]
-        .filter(Boolean)
-        .join(" ") ||
-      readStringFromRecord(selectedEmployee, ["full_name", "display_name", "name"]) ||
-      `Employee ${selectedEmployeeId}`
-
-    return `${employeeName} (${employeeNo})`
-  }, [assignableEmployees, selectedEmployeeId])
+  }, [assignableEmployees])
 
   const doorColumns = React.useMemo(
     () =>
@@ -957,23 +1028,155 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     setRemovalOpen(true)
   }
 
+  const canReviewPendingChanges =
+    actor.ready && ["access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission))
+
+  const groupStatus = readStringFromRecord(group ?? {}, ["status"])
+  const displayName = readStringFromRecord(group ?? {}, ["name"])
+
+  const doorTableColumns = recordColumns(doorColumns, (door) => {
+    const rowId = readNumberFromRecord(door, ["door_id", "doorId", "id"])
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-destructive"
+        onClick={() => requestRemoveDoor(door)}
+        disabled={rowId !== null && removingDoorId === String(rowId)}
+        aria-label="Remove door"
+        title="Remove door"
+      >
+        <Delete16Regular />
+      </Button>
+    )
+  })
+
+  const deviceTableColumns = recordColumns(deviceColumns, (device) => {
+    const rowId = readNumberFromRecord(device, ["device_id", "deviceId", "id"])
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-destructive"
+        onClick={() => requestRemoveDevice(device)}
+        disabled={rowId !== null && removingDeviceId === String(rowId)}
+        aria-label="Remove device"
+        title="Remove device"
+      >
+        <Delete16Regular />
+      </Button>
+    )
+  })
+
+  const employeeTableColumns = recordColumns(employeeColumns, (employee) => {
+    const personId = readNumberFromRecord(employee, ["resolved_employee_id", "employee_id", "employeeId"])
+    const personName = readStringFromRecord(employee, ["resolved_employee_name", "employee_name", "fullName"]) ?? `Employee ${personId}`
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {personId && <ManageEmployeeAccessButton entry={{
+          group: { id: Number(groupId), label: groupName },
+          employee: { id: personId, label: personName, number: readStringFromRecord(employee, ["resolved_employee_no", "employee_no"]) ?? undefined },
+          tab: "current",
+        }} label={"Manage access for " + personName} iconOnly onChanged={() => void fetchGroupData()} />}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="text-destructive"
+          onClick={() => requestRemoveEmployee(employee)}
+          disabled={
+            readNumberFromRecord(employee, [
+              "resolved_employee_id",
+              "employee_id",
+              "employeeId",
+              "id",
+            ]) === null
+          }
+          aria-label="Remove employee"
+          title="Remove employee"
+        >
+          <Delete16Regular />
+        </Button>
+      </div>
+    )
+  })
+
+  type PreviewRow = AccessGroupPreview["access"][number]
+  const previewColumns: Column<PreviewRow>[] = [
+    { key: "employee", label: "Employee", defaultWidth: 180, sortable: false, render: (row) => row.employee_name || row.employee_no || row.employee_id },
+    { key: "device", label: "Device", defaultWidth: 150, sortable: false, render: (row) => row.device_name },
+    { key: "door", label: "Door", defaultWidth: 150, sortable: false, render: (row) => row.door_name },
+    { key: "schedule", label: "Schedule", defaultWidth: 180, sortable: false, render: (row) => `${row.schedule_template_name}${row.week_plan_name ? ` (${row.week_plan_name})` : ""}` },
+    {
+      key: "result",
+      label: "Result",
+      defaultWidth: 110,
+      sortable: false,
+      render: (row) => <RecordStatusTag status={row.included ? "included" : "skipped"} tone={row.included ? "success" : "neutral"} />,
+    },
+    {
+      key: "actions",
+      label: "Combined access",
+      defaultWidth: 140,
+      sortable: false,
+      render: (row) => (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          disabled={effectiveLoading}
+          onClick={() => {
+            setEffectiveOpen(true)
+            void onPreviewEffective(row.employee_id, row.device_id)
+          }}
+        >
+          View
+        </Button>
+      ),
+    },
+  ]
+
+  const operationColumns: Column<AccessReconciliationOperation>[] = [
+    {
+      key: "employee",
+      label: "Employee",
+      defaultWidth: 200,
+      sortable: false,
+      render: (operation) => operation.employee_id === null ? `Unlinked device user ${operation.unresolved_employee_no || "(number missing)"}` : `Employee #${operation.employee_id}`,
+    },
+    { key: "device", label: "Device", defaultWidth: 110, sortable: false, render: (operation) => `Device #${operation.device_id}` },
+    { key: "reason", label: "Reason", defaultWidth: 180, sortable: false, render: (operation) => operation.reason.replaceAll("_", " ") },
+    { key: "status", label: "Status", defaultWidth: 140, sortable: false, render: (operation) => <RecordStatusTag status={operation.status} /> },
+    {
+      key: "actions",
+      label: "Actions",
+      defaultWidth: 140,
+      sortable: false,
+      render: (operation) =>
+        operation.employee_id !== null && canPerformPermission(actor.permissionLabels, "access_control_sync:execute") ? (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            disabled={inspectionLoading}
+            onClick={() => {
+              setInspectionOpen(true)
+              void onInspectOperation(operation.id)
+            }}
+          >
+            Inspect device
+          </Button>
+        ) : null,
+    },
+  ]
+
   return (
     <PageShell className="overflow-hidden">
-      <style jsx>{`
-        @keyframes search-result-reveal {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-      `}</style>
       <PageShellHeader
         title={groupName}
-        description="Group details, assigned doors, and assigned employees"
+        titleAddon={groupStatus ? <RecordStatusTag status={groupStatus} /> : undefined}
         icon={UsersIcon}
         withTabs
         stats={[
@@ -985,38 +1188,40 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           <>
             <Link
               href="/dashboard/access-control/groups"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
             >
               <ArrowLeftIcon className="h-4 w-4" />
-              Back to groups
+              Groups
             </Link>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => void onSyncGroup()}
-              className="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               disabled={syncingGroup || loading || !preview?.ready}
+              title={preview && !preview.ready ? "Resolve the access preview issues before syncing" : undefined}
             >
-              {syncingGroup ? <FluentLoadingIndicator className="h-4 w-4 animate-spin" /> : <RefreshCwIcon className="h-4 w-4" />}
-              {syncingGroup ? "Syncing..." : "Sync Group"}
-            </button>
-            <button
+              <ArrowSync16Regular data-icon="inline-start" className={syncingGroup ? "animate-spin" : undefined} />
+              {syncingGroup ? "Syncing…" : "Sync group"}
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={() => void fetchGroupData()}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 text-primary hover:bg-slate-50"
               disabled={loading}
               aria-label="Refresh"
               title="Refresh"
             >
-              <RefreshCwIcon className={`h-4 w-4 text-primary ${loading ? "animate-spin" : ""}`} />
-            </button>
+              <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
+            </Button>
           </>
         }
       />
-      {error ? <p className="px-4 pt-3 text-sm text-red-600 sm:px-6">{error}</p> : null}
 
       <PageShellTabs
         tabs={[
-          { id: "details", label: "Group Details" },
+          { id: "details", label: "Details" },
           { id: "doors", label: "Doors", count: assignedDoors.length },
           { id: "devices", label: "Devices", count: assignedDevices.length },
           { id: "employees", label: "Employees", count: employees.length },
@@ -1027,362 +1232,212 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         idPrefix="access-group"
       />
 
-      <PageShellBody idPrefix="access-group" tabId={activeTab}>
-        {activeTab === "details" ? (
-          <div className="space-y-4"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {[
-              ["Group Name", groupName],
-              ["Display Name", readStringFromRecord(group ?? {}, ["name"])],
-              ["Group Code", readStringFromRecord(group ?? {}, ["group_code", "groupCode"])],
-              ["Status", readStringFromRecord(group ?? {}, ["status"])],
-              ["Description", readStringFromRecord(group ?? {}, ["description"])],
-              [
-                "Device",
-                readStringFromRecord(group ?? {}, ["device_name", "deviceName"]) ??
-                  stringifyValue(group?.device_id ?? group?.deviceId),
-              ],
-              ["Assigned Devices", String(assignedDevices.length)],
-              ["Assigned Doors", String(assignedDoors.length)],
-              ["Assigned Employees", String(employees.length)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-xs font-medium uppercase text-slate-500">{label}</p>
-                <p className="mt-1 text-sm text-slate-900">{value || "-"}</p>
-              </div>
-            ))}
+      {error && group ? (
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </div>
+      ) : null}
+
+      <PageShellBody idPrefix="access-group" tabId={activeTab} flush>
+        {!group ? (
+          <div className="px-4 py-5 sm:px-6 sm:py-6">
+            {loading ? (
+              <ProfileLoadingState label="Loading group…" />
+            ) : (
+              <ProfileErrorState message={error ?? "Failed to load group details."} onRetry={() => void fetchGroupData()} />
+            )}
           </div>
-          <section aria-label="Access preview" className="space-y-3 rounded-lg border border-slate-200 p-4">
-            <h3 className="font-semibold text-slate-900">Access preview and readiness</h3>
-            {previewError ? <p className="text-sm text-red-700">{previewError}</p> : null}
-            {!preview && !previewError ? <p className="text-sm text-slate-500">Checking configuration…</p> : null}
-            {preview ? <>
-              <p className={`text-sm font-medium ${preview.ready ? "text-green-700" : "text-red-700"}`}>{preview.ready ? "Ready to sync" : "Resolve these issues before syncing"}</p>
-              <ul className="space-y-1 text-sm">{preview.issues.map((issue, index) => <li key={`${issue.message}-${index}`} className={issue.severity === "error" ? "text-red-700" : "text-amber-700"}>{issue.severity === "error" ? "Required: " : "Note: "}{issue.message}</li>)}</ul>
-              <p className="text-sm text-slate-600">Showing {Math.min(preview.access.length, 100)} of {preview.access.length} employee, device and door assignments.</p>
-              <div className="max-h-80 overflow-auto"><StandardTable className="w-full text-left text-sm"><StandardTableHeader><StandardTableRow><StandardTableHead>Employee</StandardTableHead><StandardTableHead>Device</StandardTableHead><StandardTableHead>Door</StandardTableHead><StandardTableHead>Schedule</StandardTableHead><StandardTableHead>Result</StandardTableHead><StandardTableHead>Combined access</StandardTableHead></StandardTableRow></StandardTableHeader><StandardTableBody>{preview.access.slice(0, 100).map((row, index) => <StandardTableRow key={`${row.employee_id}-${row.device_id}-${row.door_id}-${index}`} className="border-t"><StandardTableCell>{row.employee_name || row.employee_no || row.employee_id}</StandardTableCell><StandardTableCell>{row.device_name}</StandardTableCell><StandardTableCell>{row.door_name}</StandardTableCell><StandardTableCell>{row.schedule_template_name} {row.week_plan_name ? `(${row.week_plan_name})` : ""}</StandardTableCell><StandardTableCell>{row.included ? "Included" : "Skipped"}</StandardTableCell><StandardTableCell><button type="button" className="text-primary underline disabled:opacity-50" disabled={effectiveLoading} onClick={() => void onPreviewEffective(row.employee_id, row.device_id)}>View</button></StandardTableCell></StandardTableRow>)}</StandardTableBody></StandardTable></div>
-              {effectiveLoading ? <p className="text-sm">Calculating combined access…</p> : null}
-              {effectiveError ? <p className="text-sm text-red-700">{effectiveError}</p> : null}
-              {effectiveAccess ? <div className="space-y-2 rounded-md bg-slate-50 p-3 text-sm"><p className="font-semibold">Combined access for employee {effectiveAccess.employee_no || effectiveAccess.employee_id} on {effectiveAccess.device_name}</p><p className="text-amber-700">{effectiveAccess.warning}</p>{effectiveAccess.issues.map((issue) => <p key={issue} className="text-red-700">{issue}</p>)}{effectiveAccess.desired_rights.length ? <ul className="list-disc pl-5">{effectiveAccess.desired_rights.map((right) => <li key={`${right.door_no}-${right.template_no}`}>{right.door_name} — {right.template_name} ({right.groups.map((group) => group.name).join(", ")})</li>)}</ul> : <p>No group-derived rights are configured for this employee and device.</p>}{effectiveAfterRemoval ? <div><p className="mt-2 font-semibold">If this group is removed</p>{effectiveAfterRemoval.issues.map((issue) => <p key={issue} className="text-red-700">{issue}</p>)}{effectiveAfterRemoval.desired_rights.length ? <ul className="list-disc pl-5">{effectiveAfterRemoval.desired_rights.map((right) => <li key={`${right.door_no}-${right.template_no}`}>{right.door_name} — {right.template_name} ({right.groups.map((group) => group.name).join(", ")})</li>)}</ul> : <p>No group-derived rights would remain for this device.</p>}</div> : null}<p className="text-slate-500">Recorded HRMS sync state: {effectiveAccess.recorded_sync_status || "none"}; device state has not been verified. Removing a group does not automatically update the device.</p></div> : null}
-            </> : null}
-          </section>
-          {actor.ready && ["access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission)) ? (
-            <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Pending access changes">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Pending access changes</h3><button type="button" className="rounded-md border px-3 py-1 text-sm disabled:opacity-50" disabled={operationsLoading} onClick={() => void onLoadOperations()}>{operationsLoading ? "Loading…" : "Load changes"}</button></div>
-              <p className="text-sm text-amber-700">Latest 100 records. These require review; device synchronization and revocation are not yet automatic.</p>
-              {operationsError ? <p className="text-sm text-red-700">{operationsError}</p> : null}
-              {operations ? operations.length ? <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">{operations.map((operation) => <li key={operation.id}>{operation.employee_id === null ? `Unlinked device user ${operation.unresolved_employee_no || "(number missing)"}` : `Employee #${operation.employee_id}`} · Device #{operation.device_id} · {operation.reason.replaceAll("_", " ")} · {operation.status.replaceAll("_", " ")} {operation.employee_id !== null && canPerformPermission(actor.permissionLabels, "access_control_sync:execute") ? <button type="button" className="text-primary underline disabled:opacity-50" disabled={inspectionLoading} onClick={() => void onInspectOperation(operation.id)}>Inspect device</button> : null}</li>)}</ul> : <p className="text-sm text-slate-500">No recorded membership changes.</p> : null}
-              {inspectionLoading ? <p className="text-sm">Reading device…</p> : null}
-              {inspectionError ? <p className="text-sm text-red-700">{inspectionError}</p> : null}
-              {inspection ? <div className="space-y-1 rounded bg-slate-50 p-3 text-sm"><p className="font-semibold">Operation #{inspection.operation_id}</p><p className="text-amber-700">{inspection.warning}</p>{inspection.desired.issues.map((issue) => <p key={issue} className="text-red-700">{issue}</p>)}<p>HRMS desired: {inspection.desired.desired_rights.map((right) => `${right.door_name} (${right.template_name})`).join(", ") || "No group-derived rights"}</p><p>Device: {inspection.observed ? inspection.observed.exists ? `User found; door rights ${inspection.observed.door_right || "none"}; plans ${inspection.observed.right_plan.map((plan) => `${plan.door_no}:${plan.plan_template_no}`).join(", ") || "none"}` : "User not found" : "Not inspected"}</p></div> : null}
+        ) : null}
+
+        {group && activeTab === "details" ? (
+          <>
+            <div className="px-4 py-5 sm:px-6">
+              <DetailList
+                rows={[
+                  ...(displayName && displayName !== groupName ? [["Display name", displayName] as [string, React.ReactNode]] : []),
+                  ["Code", readStringFromRecord(group ?? {}, ["group_code", "groupCode"])],
+                  [
+                    "Device",
+                    readStringFromRecord(group ?? {}, ["device_name", "deviceName"]) ??
+                      stringifyValue(group?.device_id ?? group?.deviceId),
+                  ],
+                  ["Description", readStringFromRecord(group ?? {}, ["description"])],
+                ]}
+              />
+            </div>
+
+            <section aria-label="Access preview">
+              <SectionStrip
+                title="Access preview"
+                meta={
+                  preview ? (
+                    <>
+                      <RecordStatusTag
+                        status={preview.ready ? "ready" : "required"}
+                        tone={preview.ready ? "success" : "danger"}
+                        label={preview.ready ? "Ready to sync" : "Resolve these issues before syncing"}
+                      />
+                      <span className="text-xs text-muted-foreground">
+                        Showing {Math.min(preview.access.length, 100)} of {preview.access.length} employee, device and door assignments
+                      </span>
+                    </>
+                  ) : null
+                }
+              />
+              {previewError ? <p role="alert" className={`${MESSAGE_ROW} text-destructive`}>{previewError}</p> : null}
+              {preview && preview.issues.length > 0 ? (
+                <ul className={`${MESSAGE_ROW} space-y-1`}>
+                  {preview.issues.map((issue, index) => (
+                    <li key={`${issue.message}-${index}`} className={issue.severity === "error" ? "text-destructive" : "text-amber-700 dark:text-amber-300"}>
+                      {issue.severity === "error" ? "Required: " : "Note: "}{issue.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <ResizableTable<PreviewRow>
+                {...FLUSH_TABLE_PROPS}
+                title="Access preview"
+                data={preview?.access.slice(0, 100) ?? []}
+                columns={previewColumns}
+                getRowId={(row, index) => `${row.employee_id}-${row.device_id}-${row.door_id}-${index}`}
+                loading={!preview && !previewError}
+                itemsPerPage={25}
+                storageKey="access-group:preview"
+                showToolbar={false}
+                emptyContent={previewError ? "Access preview is unavailable." : "No employee, device and door assignments yet."}
+              />
             </section>
-          ) : null}
-          </div>
+
+            {canReviewPendingChanges ? (
+              <section aria-label="Pending access changes">
+                <SectionStrip
+                  title="Pending access changes"
+                  meta={
+                    <InfoTip label="About pending access changes">
+                      Shows the latest 100 recorded membership changes. Each one needs review.
+                    </InfoTip>
+                  }
+                  actions={
+                    <Button type="button" variant="outline" size="sm" disabled={operationsLoading} onClick={() => void onLoadOperations()}>
+                      {operationsLoading ? "Loading…" : "Load changes"}
+                    </Button>
+                  }
+                />
+                <p className={`${MESSAGE_ROW} text-xs text-amber-700 dark:text-amber-300`}>
+                  Device synchronization and revocation are not yet automatic.
+                </p>
+                {operationsError ? <p role="alert" className={`${MESSAGE_ROW} text-destructive`}>{operationsError}</p> : null}
+                <ResizableTable<AccessReconciliationOperation>
+                  {...FLUSH_TABLE_PROPS}
+                  title="Pending access changes"
+                  data={operations ?? []}
+                  columns={operationColumns}
+                  getRowId={(operation) => String(operation.id)}
+                  loading={operationsLoading}
+                  itemsPerPage={25}
+                  storageKey="access-group:pending-changes"
+                  showToolbar={false}
+                  emptyContent={operations ? "No recorded membership changes." : "Load changes to review recorded membership changes."}
+                />
+              </section>
+            ) : null}
+          </>
         ) : null}
 
-        {activeTab === "doors" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">Assigned Doors</h3>
-                <p className="text-sm text-slate-500">Assign or remove doors linked to this group.</p>
-              </div>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm !text-white disabled:opacity-50"
-                onClick={() => setAssignOpen(true)}
-              >
-                <PlusIcon className="h-4 w-4" />
-                Assign Door
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                placeholder="Search doors by name, number, device, or template"
+        {group && activeTab === "doors" ? (
+          <ResizableTable<AdminRecord>
+            {...FLUSH_TABLE_PROPS}
+            title="Assigned doors"
+            data={filteredDoorRows}
+            columns={doorTableColumns}
+            getRowId={(door, index) => String(readNumberFromRecord(door, ["door_id", "doorId", "id"]) ?? `door-${index}`)}
+            loading={loading}
+            itemsPerPage={25}
+            storageKey="access-group:doors"
+            enableAnimations
+            emptyContent={doorSearch.trim() ? "No assigned doors matched your search." : "No doors assigned to this group yet."}
+            toolbarStart={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search doors"
+                className="w-full !max-w-none sm:w-80"
+                placeholder="Door, number, device or template…"
                 value={doorSearch}
-                onChange={(event) => setDoorSearch(event.target.value)}
+                onChange={(_event, data) => setDoorSearch(data.value)}
               />
-            </div>
-
-            <TableScrollContainer>
-              <StandardTable className="w-full min-w-[720px] text-sm">
-                <StandardTableHeader className="bg-slate-50/90">
-                  <StandardTableRow>
-                    {doorColumns.map((column) => (
-                      <StandardTableHead
-                        key={column}
-                        className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap"
-                      >
-                        {prettifyLabel(column)}
-                      </StandardTableHead>
-                    ))}
-                    <StandardTableHead className="px-4 py-3.5 text-right text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap">
-                      Actions
-                    </StandardTableHead>
-                  </StandardTableRow>
-                </StandardTableHeader>
-                <StandardTableBody className="[&_tr:nth-child(odd)]:bg-slate-50/35 [&_tr]:border-t [&_tr]:border-slate-100 [&_tr:hover]:bg-slate-50/80">
-                  {!loading && filteredDoorRows.length === 0 ? (
-                    <StandardTableRow>
-                      <StandardTableCell colSpan={Math.max(doorColumns.length + 1, 1)} className="px-4 py-10 text-sm text-slate-500">
-                        {doorSearch.trim()
-                          ? "No assigned doors matched your search."
-                          : "No doors assigned to this group yet."}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  ) : null}
-                  {filteredDoorRows.map((door, index) => {
-                    const rowId =
-                      readNumberFromRecord(door, ["door_id", "doorId", "id"]) ?? `door-${index}`
-                    return (
-                      <StandardTableRow
-                        key={String(rowId)}
-                        style={
-                          doorSearchActive
-                            ? {
-                                animation: "search-result-reveal 280ms ease both",
-                                animationDelay: `${index * 45}ms`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {doorColumns.map((column) => (
-                          <StandardTableCell key={`${rowId}-${column}`} className="px-4 py-4 text-sm text-slate-700 whitespace-nowrap">
-                            {stringifyValue((door as Record<string, unknown>)[column])}
-                          </StandardTableCell>
-                        ))}
-                        <StandardTableCell className="px-4 py-4">
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              onClick={() => requestRemoveDoor(door)}
-                              disabled={removingDoorId === String(rowId)}
-                              aria-label="Remove door"
-                              title="Remove door"
-                            >
-                              <Trash2Icon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </StandardTableCell>
-                      </StandardTableRow>
-                    )
-                  })}
-                </StandardTableBody>
-              </StandardTable>
-            </TableScrollContainer>
-          </div>
+            }
+            toolbarActions={
+              <Button type="button" size="sm" onClick={() => setAssignOpen(true)}>
+                <Add16Regular data-icon="inline-start" />
+                Assign door
+              </Button>
+            }
+          />
         ) : null}
 
-        {activeTab === "devices" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">Assigned Devices</h3>
-                <p className="text-sm text-slate-500">Devices currently linked to this access group.</p>
-              </div>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm !text-white disabled:opacity-50"
-                onClick={() => setAssignDeviceOpen(true)}
-              >
-                <PlusIcon className="h-4 w-4" />
-                Assign Device
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                placeholder="Search devices by name, code, or status"
+        {group && activeTab === "devices" ? (
+          <ResizableTable<AdminRecord>
+            {...FLUSH_TABLE_PROPS}
+            title="Assigned devices"
+            data={filteredDeviceRows}
+            columns={deviceTableColumns}
+            getRowId={(device, index) => String(readNumberFromRecord(device, ["device_id", "deviceId", "id"]) ?? `device-${index}`)}
+            loading={loading}
+            itemsPerPage={25}
+            storageKey="access-group:devices"
+            enableAnimations
+            emptyContent={deviceSearch.trim() ? "No assigned devices matched your search." : "No devices assigned to this group yet."}
+            toolbarStart={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search devices"
+                className="w-full !max-w-none sm:w-80"
+                placeholder="Device, code or status…"
                 value={deviceSearch}
-                onChange={(event) => setDeviceSearch(event.target.value)}
+                onChange={(_event, data) => setDeviceSearch(data.value)}
               />
-            </div>
-
-            <TableScrollContainer>
-              <StandardTable className="w-full min-w-[720px] text-sm">
-                <StandardTableHeader className="bg-slate-50/90">
-                  <StandardTableRow>
-                    {deviceColumns.map((column) => (
-                      <StandardTableHead
-                        key={column}
-                        className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap"
-                      >
-                        {prettifyLabel(column)}
-                      </StandardTableHead>
-                    ))}
-                    <StandardTableHead className="px-4 py-3.5 text-right text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap">
-                      Actions
-                    </StandardTableHead>
-                  </StandardTableRow>
-                </StandardTableHeader>
-                <StandardTableBody className="[&_tr:nth-child(odd)]:bg-slate-50/35 [&_tr]:border-t [&_tr]:border-slate-100 [&_tr:hover]:bg-slate-50/80">
-                  {!loading && filteredDeviceRows.length === 0 ? (
-                    <StandardTableRow>
-                      <StandardTableCell colSpan={Math.max(deviceColumns.length + 1, 1)} className="px-4 py-10 text-sm text-slate-500">
-                        {deviceSearch.trim()
-                          ? "No assigned devices matched your search."
-                          : "No devices assigned to this group yet."}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  ) : null}
-                  {filteredDeviceRows.map((device, index) => {
-                    const rowId =
-                      readNumberFromRecord(device, ["device_id", "deviceId", "id"]) ?? `device-${index}`
-                    return (
-                      <StandardTableRow
-                        key={String(rowId)}
-                        style={
-                          deviceSearchActive
-                            ? {
-                                animation: "search-result-reveal 280ms ease both",
-                                animationDelay: `${index * 45}ms`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {deviceColumns.map((column) => (
-                          <StandardTableCell key={`${rowId}-${column}`} className="px-4 py-4 text-sm text-slate-700 whitespace-nowrap">
-                            {stringifyValue((device as Record<string, unknown>)[column])}
-                          </StandardTableCell>
-                        ))}
-                        <StandardTableCell className="px-4 py-4">
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              onClick={() => requestRemoveDevice(device)}
-                              disabled={removingDeviceId === String(rowId)}
-                              aria-label="Remove device"
-                              title="Remove device"
-                            >
-                              <Trash2Icon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </StandardTableCell>
-                      </StandardTableRow>
-                    )
-                  })}
-                </StandardTableBody>
-              </StandardTable>
-            </TableScrollContainer>
-          </div>
+            }
+            toolbarActions={
+              <Button type="button" size="sm" onClick={() => setAssignDeviceOpen(true)}>
+                <Add16Regular data-icon="inline-start" />
+                Assign device
+              </Button>
+            }
+          />
         ) : null}
 
-        {activeTab === "employees" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">Assigned Employees</h3>
-                <p className="text-sm text-slate-500">Employees currently linked to this access group.</p>
-              </div>
-              <ManageEmployeeAccessButton entry={{ group: { id: Number(groupId), label: groupName } }} onChanged={() => void fetchGroupData()} />
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50"
-                onClick={() => setAssignEmployeeOpen(true)}
-              >
-                <PlusIcon className="h-4 w-4" />
-                Assign Employee
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                placeholder="Search employees by number, name, group, or status"
+        {group && activeTab === "employees" ? (
+          <ResizableTable<AdminRecord>
+            {...FLUSH_TABLE_PROPS}
+            title="Assigned employees"
+            data={filteredEmployeeRows}
+            columns={employeeTableColumns}
+            getRowId={(employee, index) => String(readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) ?? `employee-${index}`)}
+            loading={loading}
+            itemsPerPage={25}
+            storageKey="access-group:employees"
+            enableAnimations
+            emptyContent={employeeSearch.trim() ? "No assigned employees matched your search." : "No employees assigned to this group yet."}
+            toolbarStart={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search employees"
+                className="w-full !max-w-none sm:w-80"
+                placeholder="Number, name, group or status…"
                 value={employeeSearch}
-                onChange={(event) => setEmployeeSearch(event.target.value)}
+                onChange={(_event, data) => setEmployeeSearch(data.value)}
               />
-            </div>
-
-            <TableScrollContainer>
-              <StandardTable className="w-full min-w-[720px] text-sm">
-                <StandardTableHeader className="bg-slate-50/90">
-                  <StandardTableRow>
-                    {employeeColumns.map((column) => (
-                      <StandardTableHead
-                        key={column}
-                        className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap"
-                      >
-                        {prettifyLabel(column)}
-                      </StandardTableHead>
-                    ))}
-                    <StandardTableHead className="px-4 py-3.5 text-right text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 whitespace-nowrap">
-                      Actions
-                    </StandardTableHead>
-                  </StandardTableRow>
-                </StandardTableHeader>
-                <StandardTableBody className="[&_tr:nth-child(odd)]:bg-slate-50/35 [&_tr]:border-t [&_tr]:border-slate-100 [&_tr:hover]:bg-slate-50/80">
-                  {!loading && filteredEmployeeRows.length === 0 ? (
-                    <StandardTableRow>
-                      <StandardTableCell colSpan={Math.max(employeeColumns.length + 1, 1)} className="px-4 py-10 text-sm text-slate-500">
-                        {employeeSearch.trim()
-                          ? "No assigned employees matched your search."
-                          : "No employees assigned to this group yet."}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  ) : null}
-                  {filteredEmployeeRows.map((employee, index) => {
-                    const rowId =
-                      readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) ??
-                      `employee-${index}`
-                    const personId = readNumberFromRecord(employee, ["resolved_employee_id", "employee_id", "employeeId"])
-                    const personName = readStringFromRecord(employee, ["resolved_employee_name", "employee_name", "fullName"]) ?? `Employee ${personId}`
-                    return (
-                      <StandardTableRow
-                        key={String(rowId)}
-                        style={
-                          employeeSearchActive
-                            ? {
-                                animation: "search-result-reveal 280ms ease both",
-                                animationDelay: `${index * 45}ms`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {employeeColumns.map((column) => (
-                          <StandardTableCell
-                            key={`${rowId}-${column}`}
-                            className={`px-4 py-4 text-sm text-slate-700 whitespace-nowrap ${
-                              column === "employee_name" && employeeSearchActive ? "font-medium" : ""
-                            }`}
-                          >
-                            {stringifyValue((employee as Record<string, unknown>)[column])}
-                          </StandardTableCell>
-                        ))}
-                        <StandardTableCell className="px-4 py-4">
-                          <div className="flex justify-end gap-2">
-                            {personId && <ManageEmployeeAccessButton entry={{
-                              group: { id: Number(groupId), label: groupName },
-                              employee: { id: personId, label: personName, number: readStringFromRecord(employee, ["resolved_employee_no", "employee_no"]) ?? undefined },
-                              tab: "current",
-                            }} label={"Manage access for " + personName} iconOnly onChanged={() => void fetchGroupData()} />}
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              onClick={() => requestRemoveEmployee(employee)}
-                              disabled={
-                                readNumberFromRecord(employee, [
-                                  "resolved_employee_id",
-                                  "employee_id",
-                                  "employeeId",
-                                  "id",
-                                ]) === null
-                              }
-                              aria-label="Remove employee"
-                              title="Remove employee"
-                            >
-                              <Trash2Icon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </StandardTableCell>
-                      </StandardTableRow>
-                    )
-                  })}
-                </StandardTableBody>
-              </StandardTable>
-            </TableScrollContainer>
-          </div>
+            }
+            toolbarActions={
+              <>
+                <ManageEmployeeAccessButton entry={{ group: { id: Number(groupId), label: groupName } }} onChanged={() => void fetchGroupData()} />
+                <Button type="button" variant="outline" size="sm" onClick={() => setAssignEmployeeOpen(true)}>
+                  <Add16Regular data-icon="inline-start" />
+                  Assign employee
+                </Button>
+              </>
+            }
+          />
         ) : null}
       </PageShellBody>
 
@@ -1398,14 +1453,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         }}
         size="sm"
         icon={<DoorOpenIcon />}
-        title="Assign Door To Group"
-        description="Select an available door and schedule template to add to this group."
+        title="Assign door"
         busy={assigning}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => {
                 setAssignOpen(false)
                 setAssignError(null)
@@ -1414,71 +1468,68 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               }}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
               onClick={() => void onAssignDoor()}
               disabled={assigning || !selectedDoorId || !selectedTemplateId}
             >
-              {assigning ? "Assigning..." : "Assign Door"}
-            </button>
+              {assigning ? "Assigning…" : "Assign door"}
+            </Button>
           </>
         }
       >
-          <div className="grid gap-2">
-            {assignError ? <p className="text-sm text-red-600">{assignError}</p> : null}
-            <label className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Door</span>
-              <FluentSelect
-                ariaLabel="Door"
-                className="w-full"
-                value={selectedDoorId}
-                onChange={setSelectedDoorId}
-                placeholder="Select door"
-                options={[
-                  { value: "", label: "Select door" },
-                  ...assignableDoors.flatMap((door) => {
-                    const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
-                    if (doorId === null) return []
-                    const doorName =
-                      readStringFromRecord(door, ["door_name", "doorName", "name"]) ?? `Door ${doorId}`
-                    const doorNo = readStringFromRecord(door, ["door_no", "doorNo"])
-                    return [{
-                      value: String(doorId),
-                      label: doorNo ? `${doorName} (#${doorNo})` : doorName,
-                    }]
-                  }),
-                ]}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Schedule Template</span>
-              <FluentSelect
-                ariaLabel="Schedule Template"
-                className="w-full"
-                value={selectedTemplateId}
-                onChange={setSelectedTemplateId}
-                placeholder="Select schedule template"
-                options={[
-                  { value: "", label: "Select schedule template" },
-                  ...templates.flatMap((template) => {
-                    const templateId = readNumberFromRecord(template, ["id", "template_id", "templateId"])
-                    if (templateId === null) return []
-                    const templateName =
-                      readStringFromRecord(template, ["template_name", "templateName", "name"]) ??
-                      `Template ${templateId}`
-                    return [{ value: String(templateId), label: templateName }]
-                  }),
-                ]}
-              />
-            </label>
+        <div className="grid gap-4">
+          {assignError ? <ProfileNotice tone="danger">{assignError}</ProfileNotice> : null}
+          <div className="grid gap-1">
+            <FluentSelect
+              label="Door"
+              ariaLabel="Door"
+              className="w-full"
+              value={selectedDoorId}
+              onChange={setSelectedDoorId}
+              placeholder="Select door"
+              options={[
+                { value: "", label: "Select door" },
+                ...assignableDoors.flatMap((door) => {
+                  const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
+                  if (doorId === null) return []
+                  const doorName =
+                    readStringFromRecord(door, ["door_name", "doorName", "name"]) ?? `Door ${doorId}`
+                  const doorNo = readStringFromRecord(door, ["door_no", "doorNo"])
+                  return [{
+                    value: String(doorId),
+                    label: doorNo ? `${doorName} (#${doorNo})` : doorName,
+                  }]
+                }),
+              ]}
+            />
             {assignableDoors.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 No unassigned doors are currently available for this group.
               </p>
             ) : null}
           </div>
+          <FluentSelect
+            label="Schedule template"
+            ariaLabel="Schedule Template"
+            className="w-full"
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            placeholder="Select schedule template"
+            options={[
+              { value: "", label: "Select schedule template" },
+              ...templates.flatMap((template) => {
+                const templateId = readNumberFromRecord(template, ["id", "template_id", "templateId"])
+                if (templateId === null) return []
+                const templateName =
+                  readStringFromRecord(template, ["template_name", "templateName", "name"]) ??
+                  `Template ${templateId}`
+                return [{ value: String(templateId), label: templateName }]
+              }),
+            ]}
+          />
+        </div>
       </AppDrawer>
 
       <AlertDialog
@@ -1493,31 +1544,19 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove Assigned Door</AlertDialogTitle>
+            <AlertDialogTitle>Remove door?</AlertDialogTitle>
             <AlertDialogDescription>
-              Confirm that you want to remove this door from the access group.
+              {readStringFromRecord(doorPendingRemoval ?? {}, ["door_name", "doorName", "name"]) ?? "The selected door"}
+              {" "}(door no {readStringFromRecord(doorPendingRemoval ?? {}, ["door_no", "doorNo"]) ?? "-"}, schedule{" "}
+              {readStringFromRecord(doorPendingRemoval ?? {}, [
+                "schedule_template_name",
+                "scheduleTemplateName",
+                "template_name",
+                "templateName",
+              ]) ?? "-"}) will be removed from this access group.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="grid gap-2">
-            {removeError ? <p className="text-sm text-red-600">{removeError}</p> : null}
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              <p className="font-medium text-slate-900">
-                {readStringFromRecord(doorPendingRemoval ?? {}, ["door_name", "doorName", "name"]) ?? "Selected door"}
-              </p>
-              <p className="mt-1 text-slate-500">
-                Door No: {readStringFromRecord(doorPendingRemoval ?? {}, ["door_no", "doorNo"]) ?? "-"}
-              </p>
-              <p className="text-slate-500">
-                Schedule Template:{" "}
-                {readStringFromRecord(doorPendingRemoval ?? {}, [
-                  "schedule_template_name",
-                  "scheduleTemplateName",
-                  "template_name",
-                  "templateName",
-                ]) ?? "-"}
-              </p>
-            </div>
-          </div>
+          {removeError ? <p role="alert" className="text-sm text-destructive">{removeError}</p> : null}
           <AlertDialogFooter>
             <AlertDialogCancel
               onClick={() => {
@@ -1528,9 +1567,10 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             >
               Cancel
             </AlertDialogCancel>
-            <button
+            <Button
               type="button"
-              className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+              variant="destructive"
+              className="min-w-24"
               onClick={() => void onRemoveDoor()}
               disabled={
                 !doorPendingRemoval ||
@@ -1541,9 +1581,9 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               {removingDoorId &&
               removingDoorId ===
                 String(readNumberFromRecord(doorPendingRemoval ?? {}, ["door_id", "doorId", "id"]) ?? "")
-                ? "Removing..."
-                : "Remove Door"}
-            </button>
+                ? "Removing…"
+                : "Remove door"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1559,14 +1599,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         }}
         size="sm"
         icon={<MonitorSmartphoneIcon />}
-        title="Assign Device To Group"
-        description="Select a device to link to this access group."
+        title="Assign device"
         busy={assigningDevice}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => {
                 setAssignDeviceOpen(false)
                 setAssignDeviceError(null)
@@ -1574,50 +1613,49 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               }}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
               onClick={() => void onAssignDevice()}
               disabled={assigningDevice || !selectedDeviceId}
             >
-              {assigningDevice ? "Assigning..." : "Assign Device"}
-            </button>
+              {assigningDevice ? "Assigning…" : "Assign device"}
+            </Button>
           </>
         }
       >
-          <div className="grid gap-2">
-            {assignDeviceError ? <p className="text-sm text-red-600">{assignDeviceError}</p> : null}
-            <label className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Device</span>
-              <FluentSelect
-                ariaLabel="Device"
-                className="w-full"
-                value={selectedDeviceId}
-                onChange={setSelectedDeviceId}
-                placeholder="Select device"
-                options={[
-                  { value: "", label: "Select device" },
-                  ...assignableDevices.flatMap((device) => {
-                    const deviceId = readNumberFromRecord(device, ["id", "device_id"])
-                    if (deviceId === null) return []
-                    const deviceName =
-                      readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${deviceId}`
-                    const deviceCode = readStringFromRecord(device, ["device_code", "deviceCode"])
-                    return [{
-                      value: String(deviceId),
-                      label: deviceCode ? `${deviceName} (${deviceCode})` : deviceName,
-                    }]
-                  }),
-                ]}
-              />
-            </label>
+        <div className="grid gap-4">
+          {assignDeviceError ? <ProfileNotice tone="danger">{assignDeviceError}</ProfileNotice> : null}
+          <div className="grid gap-1">
+            <FluentSelect
+              label="Device"
+              ariaLabel="Device"
+              className="w-full"
+              value={selectedDeviceId}
+              onChange={setSelectedDeviceId}
+              placeholder="Select device"
+              options={[
+                { value: "", label: "Select device" },
+                ...assignableDevices.flatMap((device) => {
+                  const deviceId = readNumberFromRecord(device, ["id", "device_id"])
+                  if (deviceId === null) return []
+                  const deviceName =
+                    readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${deviceId}`
+                  const deviceCode = readStringFromRecord(device, ["device_code", "deviceCode"])
+                  return [{
+                    value: String(deviceId),
+                    label: deviceCode ? `${deviceName} (${deviceCode})` : deviceName,
+                  }]
+                }),
+              ]}
+            />
             {assignableDevices.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 No unassigned devices are currently available for this group.
               </p>
             ) : null}
           </div>
+        </div>
       </AppDrawer>
 
       <AlertDialog
@@ -1632,23 +1670,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove Assigned Device</AlertDialogTitle>
+            <AlertDialogTitle>Remove device?</AlertDialogTitle>
             <AlertDialogDescription>
-              Confirm that you want to remove this device from the access group.
+              {readStringFromRecord(devicePendingRemoval ?? {}, ["device_name", "deviceName", "name"]) ?? "The selected device"}
+              {" "}(code {readStringFromRecord(devicePendingRemoval ?? {}, ["device_code", "deviceCode"]) ?? "-"}) will be removed from this access group.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="grid gap-2">
-            {removeDeviceError ? <p className="text-sm text-red-600">{removeDeviceError}</p> : null}
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              <p className="font-medium text-slate-900">
-                {readStringFromRecord(devicePendingRemoval ?? {}, ["device_name", "deviceName", "name"]) ??
-                  "Selected device"}
-              </p>
-              <p className="mt-1 text-slate-500">
-                Device Code: {readStringFromRecord(devicePendingRemoval ?? {}, ["device_code", "deviceCode"]) ?? "-"}
-              </p>
-            </div>
-          </div>
+          {removeDeviceError ? <p role="alert" className="text-sm text-destructive">{removeDeviceError}</p> : null}
           <AlertDialogFooter>
             <AlertDialogCancel
               onClick={() => {
@@ -1659,9 +1687,10 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             >
               Cancel
             </AlertDialogCancel>
-            <button
+            <Button
               type="button"
-              className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+              variant="destructive"
+              className="min-w-24"
               onClick={() => void onRemoveDevice()}
               disabled={
                 !devicePendingRemoval ||
@@ -1672,9 +1701,9 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               {removingDeviceId &&
               removingDeviceId ===
                 String(readNumberFromRecord(devicePendingRemoval ?? {}, ["device_id", "deviceId", "id"]) ?? "")
-                ? "Removing..."
-                : "Remove Device"}
-            </button>
+                ? "Removing…"
+                : "Remove device"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1685,129 +1714,132 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           setAssignEmployeeOpen(open)
           if (!open) {
             setAssignEmployeeError(null)
-            setAssignEmployeePickerOpen(false)
             setSelectedEmployeeId("")
-            setAssignEmployeeSearch("")
           }
         }}
         size="sm"
         icon={<UserPlusIcon />}
-        title="Assign Employee To Group"
-        description="Select an employee to add to this access group."
+        title="Assign employee"
         busy={assigningEmployee}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => {
                 setAssignEmployeeOpen(false)
                 setAssignEmployeeError(null)
-                setAssignEmployeePickerOpen(false)
                 setSelectedEmployeeId("")
-                setAssignEmployeeSearch("")
               }}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
               onClick={() => void onAssignEmployee()}
               disabled={assigningEmployee || !selectedEmployeeId}
             >
-              {assigningEmployee ? "Assigning..." : "Assign Employee"}
-            </button>
+              {assigningEmployee ? "Assigning…" : "Assign employee"}
+            </Button>
           </>
         }
       >
-          <div className="grid gap-2">
-            {organizationEmployeeError ? <p className="text-sm text-red-600">{organizationEmployeeError}</p> : null}
-            {assignEmployeeError ? <p className="text-sm text-red-600">{assignEmployeeError}</p> : null}
-            <div className="grid gap-1">
-              <span className="text-xs font-medium uppercase text-slate-600">Employee</span>
-              <div className="relative">
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-left text-sm outline-none transition hover:bg-slate-50 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20"
-                  onClick={() => setAssignEmployeePickerOpen((current) => !current)}
-                  aria-expanded={assignEmployeePickerOpen}
-                >
-                  <span className={selectedEmployeeId ? "text-slate-900" : "text-slate-500"}>
-                    {selectedAssignableEmployeeLabel}
-                  </span>
-                  <span className="text-slate-500">{assignEmployeePickerOpen ? "▲" : "▼"}</span>
-                </button>
-                {assignEmployeePickerOpen ? (
-                  <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-20 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                    <div className="relative">
-                      <Input
-                        placeholder="Search employees by number or name"
-                        value={assignEmployeeSearch}
-                        onChange={(event) => setAssignEmployeeSearch(event.target.value)}
-                        autoFocus
-                      />
-                    </div>
-                    <div className="mt-2 max-h-56 overflow-y-auto rounded-md border border-slate-200">
-                      {filteredAssignableEmployees.length ? (
-                        filteredAssignableEmployees.map((employee, index) => {
-                          const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-                          if (employeeId === null) return null
-                          const employeeNo =
-                            readStringFromRecord(employee, [
-                              "employee_no",
-                              "employee_number",
-                              "employeeNumber",
-                            ]) ?? "-"
-                          const employeeName =
-                            [
-                              readStringFromRecord(employee, ["first_name"]),
-                              readStringFromRecord(employee, ["middle_name"]),
-                              readStringFromRecord(employee, ["last_name"]),
-                            ]
-                              .filter(Boolean)
-                              .join(" ") ||
-                            readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-                            `Employee ${employeeId}`
-
-                          return (
-                            <button
-                              key={`assign-employee-${employeeId}-${index}`}
-                              type="button"
-                              className={`flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-slate-50 ${
-                                selectedEmployeeId === String(employeeId) ? "bg-slate-100" : ""
-                              }`}
-                              onClick={() => {
-                                setSelectedEmployeeId(String(employeeId))
-                                setAssignEmployeePickerOpen(false)
-                              }}
-                            >
-                              <span className="text-slate-900">{employeeName}</span>
-                              <span className="shrink-0 text-xs text-slate-500">{employeeNo}</span>
-                            </button>
-                          )
-                        })
-                      ) : (
-                        <div className="px-3 py-3">
-                          <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-700">
-                            {assignableEmployees.length === 0
-                              ? "No unassigned employees are currently available for this group."
-                              : "No available employees matched your search."}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-              <input
-                type="hidden"
-                value={selectedEmployeeId}
-                readOnly
-                aria-hidden="true"
-              />
-            </div>
+        <div className="grid gap-4">
+          {organizationEmployeeError ? <ProfileNotice tone="danger">{organizationEmployeeError}</ProfileNotice> : null}
+          {assignEmployeeError ? <ProfileNotice tone="danger">{assignEmployeeError}</ProfileNotice> : null}
+          <div className="grid gap-1">
+            <span className="text-xs font-semibold text-foreground">Employee</span>
+            <SearchableSelect
+              ariaLabel="Employee"
+              placeholder="Search by name or number"
+              value={selectedEmployeeId}
+              onChange={setSelectedEmployeeId}
+              options={assignableEmployeeOptions}
+            />
+            {assignableEmployees.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No unassigned employees are currently available for this group.
+              </p>
+            ) : null}
           </div>
+        </div>
+      </AppDrawer>
+
+      <AppDrawer
+        open={effectiveOpen}
+        onOpenChange={(open) => {
+          setEffectiveOpen(open)
+          if (!open) {
+            setEffectiveAccess(null)
+            setEffectiveAfterRemoval(null)
+            setEffectiveError(null)
+          }
+        }}
+        size="md"
+        icon={<ShieldCheckIcon />}
+        title="Combined access"
+        description={effectiveAccess ? `Employee ${effectiveAccess.employee_no || effectiveAccess.employee_id} on ${effectiveAccess.device_name}` : undefined}
+        busy={effectiveLoading}
+        footer={<Button type="button" variant="outline" onClick={() => setEffectiveOpen(false)}>Close</Button>}
+      >
+        <div className="grid gap-5 text-sm">
+          {effectiveLoading ? <ProfileLoadingState label="Calculating combined access…" rows={2} /> : null}
+          {effectiveError ? <ProfileErrorState message={effectiveError} /> : null}
+          {effectiveAccess ? (
+            <>
+              {effectiveAccess.warning ? <ProfileNotice tone="warning">{effectiveAccess.warning}</ProfileNotice> : null}
+              {effectiveAccess.issues.map((issue) => <ProfileNotice key={issue} tone="danger">{issue}</ProfileNotice>)}
+              <section className="grid gap-2">
+                <h3 className="text-sm font-semibold text-foreground">Current rights</h3>
+                <RightsList rights={effectiveAccess.desired_rights} empty="No group-derived rights are configured for this employee and device." />
+              </section>
+              {effectiveAfterRemoval ? (
+                <section className="grid gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">If this group is removed</h3>
+                  {effectiveAfterRemoval.issues.map((issue) => <ProfileNotice key={issue} tone="danger">{issue}</ProfileNotice>)}
+                  <RightsList rights={effectiveAfterRemoval.desired_rights} empty="No group-derived rights would remain for this device." />
+                </section>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                Recorded HRMS sync state: {effectiveAccess.recorded_sync_status || "none"}; device state has not been verified. Removing a group does not automatically update the device.
+              </p>
+            </>
+          ) : null}
+        </div>
+      </AppDrawer>
+
+      <AppDrawer
+        open={inspectionOpen}
+        onOpenChange={(open) => {
+          setInspectionOpen(open)
+          if (!open) {
+            setInspection(null)
+            setInspectionError(null)
+          }
+        }}
+        size="md"
+        icon={<ScanSearchIcon />}
+        title="Device inspection"
+        description={inspection ? `Operation #${inspection.operation_id}` : undefined}
+        busy={inspectionLoading}
+        footer={<Button type="button" variant="outline" onClick={() => setInspectionOpen(false)}>Close</Button>}
+      >
+        <div className="grid gap-4 text-sm">
+          {inspectionLoading ? <ProfileLoadingState label="Reading device…" rows={2} /> : null}
+          {inspectionError ? <ProfileErrorState message={inspectionError} /> : null}
+          {inspection ? (
+            <>
+              {inspection.warning ? <ProfileNotice tone="warning">{inspection.warning}</ProfileNotice> : null}
+              {inspection.desired.issues.map((issue) => <ProfileNotice key={issue} tone="danger">{issue}</ProfileNotice>)}
+              <DetailList
+                rows={[
+                  ["HRMS desired", inspection.desired.desired_rights.map((right) => `${right.door_name} (${right.template_name})`).join(", ") || "No group-derived rights"],
+                  ["Device", inspection.observed ? inspection.observed.exists ? `User found; door rights ${inspection.observed.door_right || "none"}; plans ${inspection.observed.right_plan.map((plan) => `${plan.door_no}:${plan.plan_template_no}`).join(", ") || "none"}` : "User not found" : "Not inspected"],
+                ]}
+              />
+            </>
+          ) : null}
+        </div>
       </AppDrawer>
 
       <EmployeeAccessRemovalDialog

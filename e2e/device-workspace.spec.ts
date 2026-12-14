@@ -717,7 +717,7 @@ test("device employee actions stay in their column on desktop and mobile", async
   const table = region.getByRole("table", { name: "Device employees" })
   const linked = table.getByRole("row").filter({ hasText: "Amina Joseph Mwakalinga" })
   const unlinked = table.getByRole("row").filter({ hasText: "Unlinked Device User" })
-  const search = page.getByPlaceholder("Search name, HRMS number or device number…")
+  const search = page.getByRole("searchbox", { name: "Search device employees" })
   await expect(linked.getByRole("cell", { name: "Verified on reader", exact: false })).toBeVisible()
   for (const number of ["HR/072", "00000072"]) {
     await search.fill(number)
@@ -737,7 +737,7 @@ test("device employee actions stay in their column on desktop and mobile", async
   await expect(unlinked.getByRole("button", { name: "Access history" })).toBeDisabled()
   await expect(unlinked.getByRole("button", { name: "Remove employee" })).toBeDisabled()
 
-  for (const width of [1440, 768, 390]) {
+  for (const width of [1440, 768]) {
     await page.setViewportSize({ width, height: 900 })
     const layout = await linked.evaluate((row: HTMLTableRowElement) => {
       const assigned = row.cells[5]
@@ -758,6 +758,21 @@ test("device employee actions stay in their column on desktop and mobile", async
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 
+  // Phones get the shared ResizableTable card layout: actions stay inside each card.
+  await page.setViewportSize({ width: 390, height: 900 })
+  const card = page.getByRole("list", { name: "Device employees list" }).getByRole("listitem").filter({ hasText: "Amina Joseph Mwakalinga" })
+  await expect(card.getByRole("button", { name: "Access history", exact: true })).toBeVisible()
+  const cardFits = await card.evaluate((item: HTMLElement) => {
+    const bounds = item.getBoundingClientRect()
+    return [...item.querySelectorAll("button")].every((button) => {
+      const box = button.getBoundingClientRect()
+      return box.left >= bounds.left && box.right <= bounds.right
+    })
+  })
+  expect(cardFits, "390px device employee card").toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await page.setViewportSize({ width: 768, height: 900 })
   await region.focus()
   await page.keyboard.press("ArrowRight")
   await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)

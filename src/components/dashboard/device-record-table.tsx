@@ -2,10 +2,54 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowClockwise16Regular } from "@fluentui/react-icons"
+import { CircleHelpIcon } from "lucide-react"
+import { RecordStatusTag, formatStatusLabel, recordStatusTone, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
 import { Button } from "@/components/ui/button"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { readStoredSessionTokens } from "@/lib/session-client"
+
+/**
+ * Device, sync and reader states → the shared status tag tone. Words the
+ * profile-kit mapping does not know (synced, online, offline…) are mapped
+ * here; everything else falls back to `recordStatusTone`.
+ */
+export function deviceStatusTone(status: string): RecordTone {
+  const key = status.trim().toLowerCase().replace(/[_-]+/g, " ")
+  if (/^(synced|online|connected|success|successful|healthy|enabled|ready.*)$/.test(key)) return "success"
+  if (/^(offline|disconnected|mismatch|unreachable)$/.test(key)) return "danger"
+  if (/^(syncing|partial|warning|degraded|retry|queued|needs review|unverified|processing)$/.test(key)) return "warning"
+  if (/^(disabled|deleted|unknown|paused|not started)$/.test(key)) return "neutral"
+  return recordStatusTone(key)
+}
+
+/** Status tag for device workspace tables and details; "—" stays a muted dash. */
+export function DeviceStatusTag({ value }: { value: string | null | undefined }) {
+  const text = String(value ?? "").trim()
+  if (!text || text === "—" || text === "-" || text.toLowerCase() === "null") {
+    return <span className="text-muted-foreground">—</span>
+  }
+  return <RecordStatusTag status={text} label={formatStatusLabel(text)} tone={deviceStatusTone(text)} />
+}
+
+/** Small help icon whose tooltip holds an explanation that used to be inline text. */
+export function DeviceHelpTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        type="button"
+        aria-label={label}
+        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <CircleHelpIcon className="size-4" aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-72 text-left leading-relaxed">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
 
 type DeviceRecordPage<T> = { rows: T[]; totalPages: number | null; total?: number | null }
 export const DEVICE_RECORD_PAGE_SIZE = 20

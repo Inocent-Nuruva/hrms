@@ -39,6 +39,8 @@ import {
 import { DEFAULT_READER_VERIFY_MODE, READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { ManageReaderCredentials } from "./manage-reader-credentials";
+import { ProfileNotice } from "@/components/dashboard/employee-profile/profile-kit";
+import { DeviceHelpTip } from "./device-record-table";
 
 type Result<T> = { state: "idle" | "loading" } | { state: "error"; error: string } | { state: "ready"; data: T };
 type Tab = NonNullable<AccessEntry["tab"]>;
@@ -112,9 +114,13 @@ export function ManageEmployeeAccessButton({ entry, onChanged, label = "Manage a
   if (!actor.ready || !canPerformPermission(actor.permissionLabels, "access_groups:read") ||
       (!entry.employee && !canPerformPermission(actor.permissionLabels, "employees:read"))) return null;
   return <>
-    <Button size="sm" variant="outline" aria-label={label} title={label} onClick={() => setOpen(true)}>
-      <ShieldCheckIcon className="size-4" aria-hidden="true" />{!iconOnly && label}
-    </Button>
+    {iconOnly ? (
+      <Button appearance="subtle" size="icon-lg" aria-label={label} title={label} icon={<ShieldCheckIcon className="size-4" aria-hidden="true" />} onClick={() => setOpen(true)} />
+    ) : (
+      <Button size="sm" variant="outline" aria-label={label} title={label} onClick={() => setOpen(true)}>
+        <ShieldCheckIcon className="size-4" aria-hidden="true" />{label}
+      </Button>
+    )}
     {open && <ManageEmployeeAccessDrawer entry={entry} onChanged={() => { changed.current = true; }} onClose={() => {
       setOpen(false);
       if (changed.current) {
@@ -341,9 +347,9 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
         </>}
       </>}>
       <div className="space-y-4">
-        <div className="rounded-lg border border-border p-3">
+        <div className="border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">{employee ? employeeOption(employee).label : "Select an employee"}</p>
+            <p className="text-sm font-semibold text-foreground">{employee ? employeeOption(employee).label : "Select an employee"}</p>
             {!entry.employee && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEmployeePicker(!employeePicker)}>{employeePicker ? "Close search" : "Change employee"}</Button>}
           </div>
           {employeePicker && <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -365,12 +371,12 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           {([ ["add", "Add access"], ["current", "Current access"], ["credentials", "Credentials"] ] as const).map(([value, label]) =>
             <Button key={value} size="sm" variant={tab === value ? "default" : "outline"} aria-pressed={tab === value} disabled={busy} onClick={() => setTab(value)}>{label}</Button>)}
         </div>
-        {error && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-        {feedback.length > 0 && <div role="status" className="rounded-md border border-border bg-muted/30 p-3 text-sm">{feedback.slice(-4).map((item, index) => <p key={index}>{item}</p>)}</div>}
+        {error && <ProfileNotice tone="danger">{error}</ProfileNotice>}
+        {feedback.length > 0 && <div role="status"><ProfileNotice tone="info">{feedback.slice(-4).map((item, index) => <p key={index}>{item}</p>)}</ProfileNotice></div>}
 
-        {tab === "add" && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section className="space-y-3 rounded-lg border border-border p-4">
-            <h3 className="font-medium">Group and reader</h3>
+        {tab === "add" && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <section className="min-w-0 space-y-3">
+            <h3 className="text-sm font-semibold text-foreground">Group and reader</h3>
             {!entry.group && <Input type="search" aria-label="Search access groups" placeholder="Search access groups" value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} />}
             <FluentSelect label="Access group" value={groupId ? String(groupId) : ""} disabled={busy || Boolean(entry.group) || groups.state !== "ready"}
               options={entry.group ? [{ value: String(entry.group.id), label: entry.group.label }] : groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
@@ -423,8 +429,8 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             </>}
           </section>
 
-          <section className="space-y-3 rounded-lg border border-border p-4">
-            <h3 className="font-medium">Access preview</h3>
+          <section className="min-w-0 space-y-3 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+            <h3 className="text-sm font-semibold text-foreground">Access preview</h3>
             {group ? <>
               <p className="text-sm">{groupName(group.group)} · {group.devices.length} {group.devices.length === 1 ? "reader" : "readers"}</p>
               {group.devices.length > 0 && <p className="text-sm text-muted-foreground">{group.devices.map((reader) => reader.id === entry.device?.id ? entry.device.label : reader.label).join(", ")}</p>}
@@ -442,9 +448,9 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           </section>
         </div>}
 
-        {tab === "current" && employeeId && <div className="grid gap-4 lg:grid-cols-2">
-          <section className="space-y-3 rounded-lg border border-border p-4">
-            <h3 className="font-medium">Group memberships</h3>
+        {tab === "current" && employeeId && <div className="grid gap-6 lg:grid-cols-2">
+          <section className="min-w-0 space-y-3">
+            <h3 className="text-sm font-semibold text-foreground">Group memberships</h3>
             <QueryNotice result={membership} label="Loading group memberships" retry={refresh} />
             <QueryNotice result={doorMemberships} label="Checking groups for this door" retry={refresh} />
             {membership.state === "ready" && !membership.data.length && <p className="text-sm text-muted-foreground">No group memberships.</p>}
@@ -454,8 +460,8 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
                 {canChangeGroup && <Button size="sm" variant="outline" disabled={busy} onClick={() => setRemoveGroup(row)}>Review removal</Button>}
               </div>
             </div>)}
-            {removeGroup && <div className="space-y-2 rounded-md border border-border p-3 text-sm">
-              <h4 className="font-medium">Remove from {groupName(removeGroup)}</h4>
+            {removeGroup && <div className="space-y-2 border-l-2 border-destructive py-1 pl-3 text-sm">
+              <h4 className="font-semibold text-foreground">Remove from {groupName(removeGroup)}</h4>
               <QueryNotice result={removalPreview} label="Checking what changes on each reader" retry={refresh} />
               {removalPreview.state === "ready" && <>
                 {removalPreview.data.map(({ device, removed, retained, issues }) => <div key={device.id} className="border-t border-border py-2">
@@ -471,8 +477,8 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoveGroup(null)}>Cancel removal</Button>
             </div>}
           </section>
-          <section className="space-y-3 rounded-lg border border-border p-4">
-            <h3 className="font-medium">Linked readers</h3>
+          <section className="min-w-0 space-y-3 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+            <h3 className="text-sm font-semibold text-foreground">Linked readers</h3>
             <QueryNotice result={assignments} label="Loading linked readers" retry={refresh} />
             {assignments.state === "ready" && !linkedReaders.length && <p className="text-sm text-muted-foreground">No linked readers.</p>}
             {linkedReaders.map((row) => {
@@ -484,7 +490,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => setInspectReader(inspectReader === id ? 0 : id)}>Review reader access</Button>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => { setCredentialsDevice(id); setTab("credentials"); }}>Credentials</Button>
                 </div>
-                {inspectReader === id && <div className="space-y-2 rounded-md bg-muted/35 p-3">
+                {inspectReader === id && <div className="space-y-2 border-l-2 border-border py-1 pl-3">
                   <QueryNotice result={readerPreview} label="Checking group access on this reader" retry={refresh} />
                   {readerPreview.state === "ready" && <>
                     {readerPreview.data.desired_rights.map((right) => <p key={right.door_no}>{right.door_name} · {right.groups.map((item) => item.name).join(", ")}</p>)}
@@ -504,7 +510,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           </section>
         </div>}
 
-        {tab === "credentials" && employeeId && <section className="space-y-3 rounded-lg border border-border p-4">
+        {tab === "credentials" && employeeId && <section className="space-y-3">
           <QueryNotice result={assignments} label="Loading linked readers" retry={refresh} />
           <FluentSelect label="Credential reader" value={credentialsDevice ? String(credentialsDevice) : ""}
             options={linkedReaders.map((row) => ({ value: accessText(row, "device_id"), label: deviceName(row) }))} disabled={busy}
@@ -515,9 +521,14 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             busy={busy} onBusyChange={setBusy} onChanged={onChanged} />}
         </section>}
 
-        {canReviewReaderChanges && operationGroup > 0 && employeeId && <section className="space-y-2 rounded-lg border border-border p-4 text-sm">
-          <div className="flex items-center justify-between gap-2"><h3 className="font-medium">Reader changes</h3><Button variant="ghost" size="sm" onClick={refresh} disabled={busy}>Refresh status</Button></div>
-          <p className="text-muted-foreground">Door updates follow each reader’s reconciliation policy. A verified status confirms the door settings were checked on the reader.</p>
+        {canReviewReaderChanges && operationGroup > 0 && employeeId && <section className="space-y-2 border-t border-border pt-4 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-semibold text-foreground">Reader changes</h3>
+              <DeviceHelpTip label="About reader changes">Door updates follow each reader’s reconciliation policy. A verified status confirms the door settings were checked on the reader.</DeviceHelpTip>
+            </div>
+            <Button variant="ghost" size="sm" onClick={refresh} disabled={busy}>Refresh status</Button>
+          </div>
           <QueryNotice result={operations} label="Loading reader changes" retry={refresh} />
           {operations.state === "ready" && !operations.data.length && <p className="text-muted-foreground">No reader changes recorded for this employee in the selected group.</p>}
           {operations.state === "ready" && operations.data.slice(0, 20).map((operation) => <div key={operation.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-2">

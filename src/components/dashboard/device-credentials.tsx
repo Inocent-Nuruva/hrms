@@ -12,6 +12,7 @@ import {
 } from "@/lib/admin-api"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { deviceRecordText } from "./device-activity"
+import { DeviceStatusTag } from "./device-record-table"
 
 export function EmployeeDeviceCards({
   deviceId,
@@ -86,7 +87,7 @@ export function EmployeeDeviceCards({
 
   return (
     <section className="space-y-3 border-t border-border pt-4">
-      <h3 className="text-sm font-semibold">Saved cards</h3>
+      <h3 className="text-sm font-semibold text-foreground">Saved cards</h3>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -108,14 +109,14 @@ export function EmployeeDeviceCards({
             const syncStatus =
               card.device_sync_status ??
               (String(card.source_device_id) === deviceId ? card.sync_status : null)
-            const status =
-              typeof syncStatus === "string" ? syncStatus.replaceAll("_", " ") : "Available to sync"
+            const status = typeof syncStatus === "string" ? syncStatus : "Available to sync"
             const canRemove = syncStatus != null && syncStatus !== "DELETED"
             const number = deviceRecordText(card, "card_no", "cardNo")
             return (
               <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span>
-                  {number.length > 4 ? `•••• ${number.slice(-4)}` : number} · {status}
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium tabular-nums text-foreground">{number.length > 4 ? `•••• ${number.slice(-4)}` : number}</span>
+                  <DeviceStatusTag value={status} />
                 </span>
                 <span className="flex flex-wrap gap-1">
                   {canUpdate && (

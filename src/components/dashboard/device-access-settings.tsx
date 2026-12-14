@@ -4,12 +4,13 @@ import { ManageEmployeeAccessButton } from "./manage-employee-access"
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import { DoorOpenIcon, LayersIcon, ShieldCheckIcon } from "lucide-react"
 import { PageShellBody, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
-import { Input } from "@/components/ui/input"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   assignAccessGroupDevices,
@@ -35,7 +36,7 @@ import {
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { DeviceDoorConfiguration, DeviceDoorEditor, resolveWeekPlanName } from "./access-control-management-view"
 import { deviceRecordText } from "./device-activity"
-import { DEVICE_RECORD_PAGE_SIZE, DeviceRecordTable, useDeviceRecords } from "./device-record-table"
+import { DEVICE_RECORD_PAGE_SIZE, DeviceRecordTable, DeviceStatusTag, useDeviceRecords } from "./device-record-table"
 import { WeekPlanSchedule } from "./week-plan-schedule"
 
 type Allows = (permission: string) => boolean
@@ -77,32 +78,6 @@ const sharedResources = {
 
 /** Messages above a flush table line up with the toolbar and rows. */
 const feedbackClass = "space-y-1 border-b border-border px-4 py-2 text-sm sm:px-6"
-
-const syncTone: Record<string, string> = {
-  SYNCED: "bg-emerald-500",
-  ACTIVE: "bg-emerald-500",
-  ENABLED: "bg-emerald-500",
-  PENDING: "bg-amber-500",
-  SYNCING: "bg-sky-500",
-  PARTIAL: "bg-amber-500",
-  FAILED: "bg-rose-500",
-  ERROR: "bg-rose-500",
-  INACTIVE: "bg-slate-400",
-  DISABLED: "bg-slate-400",
-}
-
-/** Status dot + label, in the employee list's status style. */
-function SyncStatus({ value }: { value: string }) {
-  if (value === "—") return <span className="text-muted-foreground">—</span>
-  const key = value.toUpperCase().replace(/[\s-]+/g, "_")
-  const label = value.replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (char) => char.toUpperCase())
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-foreground/85">
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${syncTone[key] ?? "bg-slate-400"}`} />
-      {label}
-    </span>
-  )
-}
 
 function nameOf(row: AdminRecord) {
   return deviceRecordText(
@@ -193,18 +168,19 @@ function RecordPicker({
   const records = useDeviceRecords(load)
   return (
     <div className="grid gap-2">
-      <label className="grid gap-1 text-sm">
-        Search {label.toLowerCase()}
-        <Input
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            records.setPage(1)
-            onChange("")
-          }}
-        />
-      </label>
+      <FluentSearchBox
+        aria-label={`Search ${label.toLowerCase()}`}
+        placeholder={`Search ${label.toLowerCase()}…`}
+        className="w-full"
+        value={search}
+        onChange={(_event, data) => {
+          setSearch(data.value)
+          records.setPage(1)
+          onChange("")
+        }}
+      />
       <FluentSelect
+        label={label}
         ariaLabel={label}
         value={value}
         onChange={onChange}
@@ -353,7 +329,7 @@ function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
         columns={[
           { label: "Door", width: 240, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
           { label: "Number", width: 90, render: (row) => <span className="tabular-nums">{deviceRecordText(row, "door_no")}</span> },
-          { label: "Sync status", width: 130, render: (row) => <SyncStatus value={deviceRecordText(row, "sync_status")} /> },
+          { label: "Sync status", width: 130, render: (row) => <DeviceStatusTag value={deviceRecordText(row, "sync_status")} /> },
           {
             label: "Actions",
             width: 280,
@@ -446,6 +422,7 @@ function DoorActions({
         if (!open) close()
       }}
       title={nameOf(door)}
+      icon={<DoorOpenIcon />}
       description={`${deviceName} · Door ${deviceRecordText(door, "door_no", "doorNo")}`}
       footer={<Button variant="outline" disabled={busy} onClick={close}>Close</Button>}
     >
@@ -453,7 +430,7 @@ function DoorActions({
         {action.feedback}
         <DeviceDoorConfiguration door={door} />
         {confirmation && (
-          <section aria-label="Confirm door action" className="space-y-2 rounded-md border border-border p-3">
+          <section aria-label="Confirm door action" className="space-y-2 border-l-2 border-primary py-1 pl-3">
             <p className="text-sm">{confirmation.label} for {nameOf(door)}?</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
@@ -595,7 +572,7 @@ function DeviceGroups({
         }
         columns={[
           { label: "Group", width: 260, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
-          { label: "Status", width: 130, render: (row) => <SyncStatus value={deviceRecordText(row, "status")} /> },
+          { label: "Status", width: 130, render: (row) => <DeviceStatusTag value={deviceRecordText(row, "status")} /> },
           {
             label: "Actions",
             render: (row) => (
@@ -611,10 +588,16 @@ function DeviceGroups({
           open
           busy={action.busy}
           title="Assign access group"
+          icon={<ShieldCheckIcon />}
+          size="sm"
           onOpenChange={(open) => {
             if (!open && !action.busy) setAssigning(false)
           }}
           footer={
+            <>
+            <Button variant="outline" disabled={action.busy} onClick={() => setAssigning(false)}>
+              Cancel
+            </Button>
             <Button
               disabled={!selected || action.busy}
               onClick={() =>
@@ -626,6 +609,7 @@ function DeviceGroups({
             >
               Assign group
             </Button>
+            </>
           }
         >
           <div className="space-y-3">
@@ -759,7 +743,9 @@ function GroupRules({
         if (!open && !action.busy) close()
       }}
       title={nameOf(group)}
-      description="Door rules for this device"
+      icon={<ShieldCheckIcon />}
+      description={organization ? `Door rules for this device · ${nameOf(organization)}` : "Door rules for this device"}
+      footer={<Button variant="outline" disabled={action.busy} onClick={close}>Close</Button>}
     >
       <div className="space-y-4">
         {action.feedback}
@@ -768,7 +754,6 @@ function GroupRules({
             {error}
           </p>
         )}
-        {organization && <p className="text-sm">Organization · {nameOf(organization)}</p>}
         {loading ? (
           <p role="status" className="text-sm">
             Loading rules…
@@ -933,14 +918,14 @@ function SharedConfigurationTable({
         flush
         toolbar={
       <>
-        <Input
+        <FluentSearchBox
           size="small"
           className="w-full sm:w-56"
           aria-label={`Search ${definition.label.toLowerCase()}`}
           placeholder={`Search ${definition.label.toLowerCase()}…`}
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
+          onChange={(_event, data) => {
+            setSearch(data.value)
             records.setPage(1)
           }}
         />
@@ -978,7 +963,7 @@ function SharedConfigurationTable({
           { label: "Name", width: 220, render: (row) => <span className="font-medium text-foreground">{configurationName(resource, row)}</span> },
           ...definition.columns.map(({ label, key }) => ({
             label, render: (row: AdminRecord) => key === "sync_status" || key === "status"
-              ? <SyncStatus value={deviceRecordText(row, key)} />
+              ? <DeviceStatusTag value={deviceRecordText(row, key)} />
               : deviceRecordText(row, key),
           })),
           ...(resource !== "organizations" && scope === "company" ? [{
@@ -1075,6 +1060,7 @@ function SharedConfigurationDetails({
       busy={action.busy}
       onOpenChange={(open) => { if (!open) close() }}
       title={configurationName(resource, record ?? row)}
+      icon={<LayersIcon />}
       footer={<Button variant="outline" disabled={action.busy} onClick={close}>Close</Button>}
     >
       <div className="space-y-4 text-sm">
@@ -1086,9 +1072,11 @@ function SharedConfigurationDetails({
             <dl className="grid gap-3 sm:grid-cols-2">
               {[...definition.columns, { label: "Description", key: "description" }].map(({ label, key }) =>
                 record[key] != null && (
-                  <div key={key}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd>{deviceRecordText(record, key)}</dd>
+                  <div key={key} className="min-w-0">
+                    <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+                    <dd className="mt-0.5 break-words">
+                      {key === "sync_status" || key === "status" ? <DeviceStatusTag value={deviceRecordText(record, key)} /> : deviceRecordText(record, key)}
+                    </dd>
                   </div>
                 ),
               )}
@@ -1096,7 +1084,7 @@ function SharedConfigurationDetails({
             {resource === "week-plans" && <WeekPlanSchedule segments={record.segments} enabled={record.enable} />}
             {canDeploy && (
               confirming ? (
-                <section aria-label="Confirm synchronization" className="space-y-2 rounded-md border border-border p-3">
+                <section aria-label="Confirm synchronization" className="space-y-2 border-l-2 border-primary py-1 pl-3">
                   <p>Sync this configuration to {deviceName}?</p>
                   <div className="flex flex-wrap gap-2">
                     <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
@@ -1136,7 +1124,7 @@ function DeviceSetupReview({ deviceId, run, loading, error, preview }: SetupRevi
       label: "Readiness",
       defaultWidth: 170,
       sortable: false,
-      render: (group) => <SyncStatus value={group.ready ? "Ready for group sync" : "Needs review"} />,
+      render: (group) => <DeviceStatusTag value={group.ready ? "Ready for group sync" : "Needs review"} />,
     },
     {
       key: "employees",
