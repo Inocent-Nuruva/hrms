@@ -4,13 +4,22 @@ import { Input } from "@/components/ui/input"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import {
-  ArrowSync20Regular,
+  ArrowClockwise16Regular,
   Eye20Regular,
   ShieldCheckmark20Regular,
 } from "@fluentui/react-icons"
-import { FileSearchIcon, HistoryIcon, KeyRoundIcon, RefreshCcwIcon, SquareTerminalIcon } from "lucide-react"
+import { HistoryIcon, KeyRoundIcon, RefreshCcwIcon, SquareTerminalIcon } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { Button } from "@/components/ui/button"
 import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
+import {
+  ProfileErrorState,
+  ProfileLoadingState,
+  RecordStatusTag,
+  recordStatusTone,
+  type RecordTone,
+} from "@/components/dashboard/employee-profile/profile-kit"
+import { cn } from "@/lib/utils"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { Textarea } from "@/components/ui/textarea"
@@ -78,7 +87,7 @@ const SECTION_ICONS: Record<AccessControlActivitySectionKey, React.ComponentType
 const SECTION_CONFIG: Record<AccessControlActivitySectionKey, SectionConfig> = {
   "access-credentials": {
     title: "Cards and fingerprints",
-    description: "See the cards, fingerprints, and PINs assigned to people, and turn them on or off.",
+    description: "Cards, fingerprints and PINs assigned to people.",
     preferredColumns: [
       "credential_type",
       "credential_status",
@@ -92,17 +101,17 @@ const SECTION_CONFIG: Record<AccessControlActivitySectionKey, SectionConfig> = {
   },
   "audit-logs": {
     title: "Audit log",
-    description: "A history of who changed access for people and devices.",
+    description: "Who changed access for people and devices.",
     preferredColumns: ["action", "status", "employee_no", "employee_name", "device_name", "created_at"],
   },
   "device-command-logs": {
     title: "Device commands",
-    description: "Commands sent to door devices, and whether they succeeded.",
+    description: "Commands sent to door devices and their result.",
     preferredColumns: ["commandType", "status", "device_name", "company_name", "branch_name", "created_by", "created_at", "updated_at"],
   },
   "hikvision-sync-logs": {
     title: "Device sync",
-    description: "When people, doors, and schedules were copied to or from devices.",
+    description: "People, doors and schedules copied to or from devices.",
     preferredColumns: ["syncType", "direction", "status", "device_name", "company_name", "created_at", "updated_at"],
   },
 }
@@ -317,21 +326,64 @@ function resolveCredentialActionLabel(action: CredentialLifecycleAction) {
   return "Revoke"
 }
 
-function DetailField({
-  label,
-  value,
-}: {
-  label: string
-  value: string
-}) {
+/** Status text → tag tone; adds the device words (success, synced, blocked…) to the shared mapping. */
+function activityStatusTone(status: string): RecordTone {
+  const key = status.toLowerCase()
+  if (/(success|synced|enabled)/.test(key)) return "success"
+  if (/(block|lost|revok|delet)/.test(key)) return "danger"
+  if (/partial/.test(key)) return "warning"
+  return recordStatusTone(status)
+}
+
+function isStatusColumn(column: string) {
+  return /status$/i.test(column) || column === "state"
+}
+
+function StatusValue({ value }: { value: unknown }) {
+  const text = stringifyValue(value)
+  if (text === "-") return <>-</>
+  return <RecordStatusTag status={text} tone={activityStatusTone(text)} />
+}
+
+type DetailItem = { label: string; value: React.ReactNode; wide?: boolean }
+
+function DetailList({ items }: { items: DetailItem[] }) {
   return (
-    <div className="rounded-xl border border-border/60 bg-background px-3 py-2">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm text-foreground">{value}</p>
-    </div>
+    <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+      {items.map((item) => (
+        <div key={item.label} className={cn("min-w-0", item.wide && "sm:col-span-2")}>
+          <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
+          <dd className="mt-0.5 break-words text-foreground">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
   )
+}
+
+const DETAIL_TITLES: Record<AccessControlActivitySectionKey, string> = {
+  "access-credentials": "Credential details",
+  "audit-logs": "Audit entry",
+  "device-command-logs": "Device command",
+  "hikvision-sync-logs": "Sync run",
+}
+
+function detailStatus(section: AccessControlActivitySectionKey, record: AdminRecord | null) {
+  if (!record) return null
+  return section === "access-credentials"
+    ? record.credential_status ?? record.status ?? record.state
+    : record.status
+}
+
+/** One line under the drawer title: who or which device the record is about. */
+function detailSubject(section: AccessControlActivitySectionKey, record: AdminRecord | null, scoped: boolean) {
+  if (!record) return undefined
+  if (section === "access-credentials" && scoped) {
+    return record.shared_across_devices === true ? "Shared credential" : undefined
+  }
+  const subject = section === "audit-logs"
+    ? readStringFromRecord(record, ["employee_name", "full_name", "fullName"]) ?? readStringFromRecord(record, ["employee_no"])
+    : readStringFromRecord(record, ["device_name", "deviceName", "terminal_name"])
+  return subject ?? undefined
 }
 
 function AccessControlDetailContent({
@@ -349,8 +401,6 @@ function AccessControlDetailContent({
     return <p className="text-sm text-muted-foreground">No details are available for this record.</p>
   }
 
-  const credentialType = stringifyValue(record.credential_type ?? record.credentialType)
-  const status = stringifyValue(record.credential_status ?? record.status ?? record.state)
   const employee = stringifyValue(
     readStringFromRecord(record, ["employee_name", "full_name", "fullName"]) ??
       readStringFromRecord(record, ["employee_no"]) ??
@@ -362,50 +412,34 @@ function AccessControlDetailContent({
 
   if (section === "access-credentials") {
     return (
-      <div className="grid max-h-[60vh] gap-4 overflow-auto pr-1">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Access credential
-              </p>
-              <p className="mt-1 text-xl font-semibold text-foreground">{employee}</p>
-              {scoped ? (
-                record.shared_across_devices === true && <p className="mt-1 text-sm text-muted-foreground">Shared credential</p>
-              ) : (
-                <p className="mt-1 text-sm text-muted-foreground">{device}</p>
-              )}
-            </div>
-            <div className="rounded-full border border-border bg-muted/40 px-3 py-1 text-sm font-medium text-foreground">
-              {status}
-            </div>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <DetailField label="Credential type" value={credentialType} />
-          <DetailField label="Employee no" value={stringifyValue(record.employee_no ?? record.employeeNo)} />
-          <DetailField label="Card no" value={stringifyValue(record.card_no ?? record.cardNo)} />
-          <DetailField label="Fingerprint id" value={stringifyValue(record.fingerprint_id ?? record.fingerprintId)} />
-          <DetailField label="Face template id" value={stringifyValue(record.face_id ?? record.face_template_id ?? record.faceTemplateId)} />
-          {scoped ? (
-            <>
-              <DetailField label="Device sync status" value={stringifyValue(record.device_sync_status)} />
-              <DetailField label="Last synced" value={stringifyValue(record.last_synced_at)} />
-            </>
-          ) : (
-            <DetailField label="Credential code" value={stringifyValue(record.credential_code ?? record.credentialCode)} />
-          )}
-          <DetailField label="Created" value={createdAt} />
-          <DetailField label="Updated" value={updatedAt} />
-        </div>
+      <div className="flex flex-col gap-6">
+        <DetailList
+          items={[
+            { label: "Employee", value: employee },
+            { label: "Credential type", value: stringifyValue(record.credential_type ?? record.credentialType) },
+            { label: "Employee no.", value: stringifyValue(record.employee_no ?? record.employeeNo) },
+            { label: "Card number", value: stringifyValue(record.card_no ?? record.cardNo) },
+            { label: "Fingerprint ID", value: stringifyValue(record.fingerprint_id ?? record.fingerprintId) },
+            { label: "Face template ID", value: stringifyValue(record.face_id ?? record.face_template_id ?? record.faceTemplateId) },
+            ...(scoped
+              ? [
+                  { label: "Device sync", value: <StatusValue value={record.device_sync_status} /> },
+                  { label: "Last synced", value: stringifyValue(record.last_synced_at) },
+                ]
+              : [{ label: "Credential code", value: stringifyValue(record.credential_code ?? record.credentialCode) }]),
+            { label: "Created", value: createdAt },
+            { label: "Updated", value: updatedAt },
+          ]}
+        />
         {routes ? (
-          <section>
-            <h3 className="text-sm font-semibold text-foreground">Device action routes</h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {Object.entries(routes).map(([key, value]) => (
-                <DetailField key={key} label={prettifyLabel(key)} value={stringifyValue(value)} />
-              ))}
-            </div>
+          <section className="border-t border-border pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-foreground">Device action routes</h3>
+            <DetailList
+              items={Object.entries(routes).map(([key, value]) => ({
+                label: prettifyLabel(key),
+                value: stringifyValue(value),
+              }))}
+            />
           </section>
         ) : null}
       </div>
@@ -414,111 +448,57 @@ function AccessControlDetailContent({
 
   if (section === "audit-logs") {
     return (
-      <div className="grid max-h-[60vh] gap-4 overflow-auto pr-1">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Audit log
-              </p>
-              <p className="mt-1 text-xl font-semibold text-foreground">
-                {stringifyValue(record.action ?? record.event_name ?? record.eventName)}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">{employee}</p>
-            </div>
-            <div className="rounded-full border border-border bg-muted/40 px-3 py-1 text-sm font-medium text-foreground">
-              {stringifyValue(record.status)}
-            </div>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <DetailField label="Device" value={device} />
-          <DetailField label="Actor" value={stringifyValue(record.actor_name ?? record.actorName ?? record.performed_by ?? record.performedBy)} />
-          <DetailField label="Reference" value={stringifyValue(record.reference_id ?? record.referenceId ?? record.id)} />
-          <DetailField label="Created" value={createdAt} />
-        </div>
-        {readStringFromRecord(record, ["message", "description", "details"]) ? (
-          <div className="rounded-xl border border-border/60 bg-background px-4 py-3">
-            <h3 className="text-sm font-semibold text-foreground">Details</h3>
-            <p className="mt-2 text-sm text-foreground">
-              {stringifyValue(record.message ?? record.description ?? record.details)}
-            </p>
-          </div>
-        ) : null}
-      </div>
+      <DetailList
+        items={[
+          { label: "Action", value: stringifyValue(record.action ?? record.event_name ?? record.eventName) },
+          { label: "Employee", value: employee },
+          { label: "Device", value: device },
+          { label: "Actor", value: stringifyValue(record.actor_name ?? record.actorName ?? record.performed_by ?? record.performedBy) },
+          { label: "Reference", value: stringifyValue(record.reference_id ?? record.referenceId ?? record.id) },
+          { label: "Created", value: createdAt },
+          ...(readStringFromRecord(record, ["message", "description", "details"])
+            ? [{ label: "Details", value: stringifyValue(record.message ?? record.description ?? record.details), wide: true }]
+            : []),
+        ]}
+      />
     )
   }
 
   if (section === "device-command-logs") {
     return (
-      <div className="grid max-h-[60vh] gap-4 overflow-auto pr-1">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Device command
-              </p>
-              <p className="mt-1 text-xl font-semibold text-foreground">
-                {stringifyValue(record.commandType ?? record.command_type ?? record.command)}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">{device}</p>
-            </div>
-            <div className="rounded-full border border-border bg-muted/40 px-3 py-1 text-sm font-medium text-foreground">
-              {stringifyValue(record.status)}
-            </div>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <DetailField label="Direction" value={stringifyValue(record.direction)} />
-          <DetailField label="Command id" value={stringifyValue(record.command_id ?? record.commandId ?? record.id)} />
-          <DetailField label="Created" value={createdAt} />
-          <DetailField label="Updated" value={updatedAt} />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <DetailField label="Response code" value={stringifyValue(record.response_code ?? record.responseCode)} />
-          <DetailField label="Message" value={stringifyValue(record.message ?? record.response_message ?? record.responseMessage)} />
-        </div>
-      </div>
+      <DetailList
+        items={[
+          { label: "Command", value: stringifyValue(record.commandType ?? record.command_type ?? record.command) },
+          { label: "Device", value: device },
+          { label: "Direction", value: stringifyValue(record.direction) },
+          { label: "Command ID", value: stringifyValue(record.command_id ?? record.commandId ?? record.id) },
+          { label: "Created", value: createdAt },
+          { label: "Updated", value: updatedAt },
+          { label: "Response code", value: stringifyValue(record.response_code ?? record.responseCode) },
+          { label: "Message", value: stringifyValue(record.message ?? record.response_message ?? record.responseMessage), wide: true },
+        ]}
+      />
     )
   }
 
   return (
-    <div className="grid max-h-[60vh] gap-4 overflow-auto pr-1">
-      <div className="rounded-2xl border border-border bg-card p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Sync log
-            </p>
-            <p className="mt-1 text-xl font-semibold text-foreground">
-              {stringifyValue(record.syncType ?? record.sync_type)}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">{device}</p>
-          </div>
-          <div className="rounded-full border border-border bg-muted/40 px-3 py-1 text-sm font-medium text-foreground">
-            {stringifyValue(record.status)}
-          </div>
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <DetailField label="Direction" value={stringifyValue(record.direction)} />
-        <DetailField label="Scope" value={stringifyValue(record.scope ?? record.entity_type ?? record.entityType)} />
-        <DetailField label="Started" value={stringifyValue(record.started_at ?? record.startedAt ?? record.created_at ?? record.createdAt)} />
-        <DetailField label="Completed" value={stringifyValue(record.completed_at ?? record.completedAt ?? record.updated_at ?? record.updatedAt)} />
-        <DetailField label="Processed" value={stringifyValue(record.processed_count ?? record.processedCount)} />
-        <DetailField label="Succeeded" value={stringifyValue(record.success_count ?? record.successCount)} />
-        <DetailField label="Failed" value={stringifyValue(record.failed_count ?? record.failedCount)} />
-        <DetailField label="Skipped" value={stringifyValue(record.skipped_count ?? record.skippedCount)} />
-      </div>
-      {readStringFromRecord(record, ["error_message", "errorMessage", "message"]) ? (
-        <div className="rounded-xl border border-border/60 bg-background px-4 py-3">
-          <h3 className="text-sm font-semibold text-foreground">Result</h3>
-          <p className="mt-2 text-sm text-foreground">
-            {stringifyValue(record.error_message ?? record.errorMessage ?? record.message)}
-          </p>
-        </div>
-      ) : null}
-    </div>
+    <DetailList
+      items={[
+        { label: "Sync type", value: stringifyValue(record.syncType ?? record.sync_type) },
+        { label: "Device", value: device },
+        { label: "Direction", value: stringifyValue(record.direction) },
+        { label: "Scope", value: stringifyValue(record.scope ?? record.entity_type ?? record.entityType) },
+        { label: "Started", value: stringifyValue(record.started_at ?? record.startedAt ?? record.created_at ?? record.createdAt) },
+        { label: "Completed", value: stringifyValue(record.completed_at ?? record.completedAt ?? record.updated_at ?? record.updatedAt) },
+        { label: "Processed", value: stringifyValue(record.processed_count ?? record.processedCount) },
+        { label: "Succeeded", value: stringifyValue(record.success_count ?? record.successCount) },
+        { label: "Failed", value: stringifyValue(record.failed_count ?? record.failedCount) },
+        { label: "Skipped", value: stringifyValue(record.skipped_count ?? record.skippedCount) },
+        ...(readStringFromRecord(record, ["error_message", "errorMessage", "message"])
+          ? [{ label: "Result", value: stringifyValue(record.error_message ?? record.errorMessage ?? record.message), wide: true }]
+          : []),
+      ]}
+    />
   )
 }
 
@@ -796,6 +776,135 @@ export function AccessControlActivityView({
 
   if (!canAccess) return null
 
+  const noun = scoped ? "credentials" : title.toLowerCase()
+  const fieldLabel = "text-xs font-medium text-muted-foreground"
+  const iconButton =
+    "inline-flex size-8 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
+  const statusOptions =
+    activeSection === "access-credentials"
+      ? [
+          { value: "", label: "All statuses" },
+          { value: "ACTIVE", label: "Active" },
+          { value: "INACTIVE", label: "Inactive" },
+          { value: "LOST", label: "Lost" },
+          { value: "BLOCKED", label: "Blocked" },
+          { value: "DELETED", label: "Deleted" },
+        ]
+      : activeSection === "hikvision-sync-logs"
+        ? [
+            { value: "", label: "All statuses" },
+            { value: "SUCCESS", label: "Success" },
+            { value: "FAILED", label: "Failed" },
+            { value: "PARTIAL", label: "Partial" },
+          ]
+        : [
+            { value: "", label: "All statuses" },
+            { value: "PENDING", label: "Pending" },
+            { value: "SUCCESS", label: "Success" },
+            { value: "FAILED", label: "Failed" },
+          ]
+  const detailStatusValue = detailStatus(activeSection, selectedRecord)
+  const detailStatusText = detailStatusValue === null ? "-" : stringifyValue(detailStatusValue)
+
+  const filters = (
+    <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4", scoped ? "mb-3" : "border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6")}>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className={fieldLabel}>Search</span>
+        <FluentSearchBox
+          size="small"
+          aria-label={`Search ${noun}`}
+          className="w-full !max-w-none"
+          placeholder={scoped ? "Search credentials…" : `Search ${noun}…`}
+          value={search}
+          onChange={(_event, data) => {
+            setSearch(data.value)
+            setPage(1)
+          }}
+        />
+      </label>
+      {activeSection === "access-credentials" ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className={fieldLabel}>Type</span>
+          <FluentSelect
+            ariaLabel="Filter credentials by type"
+            size="small"
+            className="w-full"
+            value={typeFilter}
+            onChange={(value) => {
+              setTypeFilter(value)
+              setPage(1)
+            }}
+            placeholder="All types"
+            options={[
+              { value: "", label: "All types" },
+              { value: "CARD", label: "Card" },
+              { value: "FINGERPRINT", label: "Fingerprint" },
+              { value: "FACE", label: "Face" },
+              { value: "PASSWORD", label: "Password" },
+              { value: "PIN", label: "PIN" },
+              { value: "QR", label: "QR" },
+            ]}
+          />
+        </div>
+      ) : activeSection === "device-command-logs" ? (
+        <label className="flex min-w-0 flex-col gap-1.5">
+          <span className={fieldLabel}>Command type</span>
+          <Input
+            size="small"
+            className="w-full"
+            placeholder="All commands"
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+          />
+        </label>
+      ) : activeSection === "hikvision-sync-logs" ? (
+        <>
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className={fieldLabel}>Sync type</span>
+            <Input
+              size="small"
+              className="w-full"
+              placeholder="All sync types"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+            />
+          </label>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className={fieldLabel}>Direction</span>
+            <FluentSelect
+              ariaLabel="Filter by sync direction"
+              size="small"
+              className="w-full"
+              value={directionFilter}
+              onChange={setDirectionFilter}
+              placeholder="All directions"
+              options={[
+                { value: "", label: "All directions" },
+                { value: "PULL", label: "Pull" },
+                { value: "PUSH", label: "Push" },
+              ]}
+            />
+          </div>
+        </>
+      ) : null}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className={fieldLabel}>Status</span>
+        <FluentSelect
+          ariaLabel="Filter by status"
+          size="small"
+          className="w-full"
+          value={statusFilter}
+          onChange={(value) => {
+            setStatusFilter(value)
+            setPage(1)
+          }}
+          placeholder="All statuses"
+          options={statusOptions}
+        />
+      </div>
+    </div>
+  )
+
   const content = (
     <>
       {!scoped && (
@@ -810,8 +919,18 @@ export function AccessControlActivityView({
         />
       )}
       {error ? (
-        <p className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-red-600 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25">{error}</p>
+        scoped ? (
+          <div className="mb-3">
+            <ProfileErrorState message={error} onRetry={() => void loadRows()} />
+          </div>
+        ) : (
+          <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+            {error}
+          </div>
+        )
       ) : null}
+
+      {filters}
 
       <ResizableTable
         title={scoped ? "Credential" : title}
@@ -822,7 +941,8 @@ export function AccessControlActivityView({
             label: prettifyLabel(column),
             defaultWidth: 65,
             sortable: !scoped,
-            render: (row: AdminRecord) => stringifyValue(row[column]),
+            render: (row: AdminRecord) =>
+              isStatusColumn(column) ? <StatusValue value={row[column]} /> : stringifyValue(row[column]),
           })),
           {
             key: "actions",
@@ -830,23 +950,25 @@ export function AccessControlActivityView({
             defaultWidth: activeSection === "access-credentials" && canManageCredentials ? 95 : 55,
             sortable: false,
             render: (row: AdminRecord) => (
-              <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+              <div className="flex justify-end gap-0.5" onClick={(event) => event.stopPropagation()}>
                 <button
                   type="button"
-                  className="admin-table-icon-button"
+                  className={cn(iconButton, "hover:border-border hover:bg-muted hover:text-foreground")}
                   aria-label="View details"
+                  title="View details"
                   onClick={() => void openDetail(row, filteredRows.indexOf(row))}
                 >
-                  <Eye20Regular className="size-4 text-blue-600 dark:text-blue-400" />
+                  <Eye20Regular className="size-4" />
                 </button>
                 {activeSection === "access-credentials" && canManageCredential(row) ? (
                   <button
                     type="button"
-                    className="admin-table-icon-button"
+                    className={cn(iconButton, "hover:border-primary/20 hover:bg-primary/10 hover:text-primary")}
                     aria-label="Manage credential status"
+                    title="Change status"
                     onClick={() => openActionDialog(row)}
                   >
-                    <ShieldCheckmark20Regular className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    <ShieldCheckmark20Regular className="size-4" />
                   </button>
                 ) : null}
               </div>
@@ -862,147 +984,53 @@ export function AccessControlActivityView({
         loading={loading}
         showExport={false}
         enableColumnVisibility
+        compact
+        modern
+        fluent
         hiddenColumnKeys={activeSection === "hikvision-sync-logs" ? ["id", "company_id", "companyId"] : ["id"]}
         storageKey={scoped ? "device-biometric-access" : `access-control-${activeSection}`}
+        emptyContent={`No ${noun} found.`}
         className="[&>div:last-child]:mb-2"
         toolbarClassName={scoped ? undefined : "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"}
         frameClassName={scoped ? "shadow-none" : "rounded-none border-0 shadow-none"}
         toolbarActions={
-          <>
-            <FluentSearchBox
-              size="small"
-              className="h-8 w-32 sm:w-44"
-              placeholder={scoped ? "Search credentials…" : `Search ${title.toLowerCase()}…`}
-              value={search}
-              onChange={(_event, data) => {
-                setSearch(data.value)
-                setPage(1)
-              }}
-            />
-            {activeSection === "access-credentials" ? (
-              <FluentSelect
-                ariaLabel="Filter credentials by type"
-                size="small"
-                value={typeFilter}
-                onChange={(value) => {
-                  setTypeFilter(value)
-                  setPage(1)
-                }}
-                placeholder="All types"
-                options={[
-                  { value: "", label: "All types" },
-                  { value: "CARD", label: "Card" },
-                  { value: "FINGERPRINT", label: "Fingerprint" },
-                  { value: "FACE", label: "Face" },
-                  { value: "PASSWORD", label: "Password" },
-                  { value: "PIN", label: "PIN" },
-                  { value: "QR", label: "QR" },
-                ]}
-              />
-            ) : activeSection === "device-command-logs" ? (
-              <Input
-                size="small"
-                className="w-32 sm:w-40"
-                placeholder="Command type…"
-                value={typeFilter}
-                onChange={(event) => setTypeFilter(event.target.value)}
-              />
-            ) : activeSection === "hikvision-sync-logs" ? (
-              <>
-                <Input
-                  size="small"
-                  className="w-32 sm:w-40"
-                  placeholder="Sync type…"
-                  value={typeFilter}
-                  onChange={(event) => setTypeFilter(event.target.value)}
-                />
-                <FluentSelect
-                  ariaLabel="Filter by sync direction"
-                  size="medium"
-                  className="w-28 sm:w-32"
-                  value={directionFilter}
-                  onChange={setDirectionFilter}
-                  placeholder="All directions"
-                  options={[
-                    { value: "", label: "All directions" },
-                    { value: "PULL", label: "Pull" },
-                    { value: "PUSH", label: "Push" },
-                  ]}
-                />
-              </>
-            ) : null}
-            <FluentSelect
-              ariaLabel="Filter by status"
-              size={activeSection === "hikvision-sync-logs" ? "medium" : "small"}
-              className={activeSection === "hikvision-sync-logs" ? "w-28 sm:w-32" : undefined}
-              value={statusFilter}
-              onChange={(value) => {
-                setStatusFilter(value)
-                setPage(1)
-              }}
-              placeholder="All statuses"
-              options={
-                activeSection === "access-credentials"
-                  ? [
-                      { value: "", label: "All statuses" },
-                      { value: "ACTIVE", label: "Active" },
-                      { value: "INACTIVE", label: "Inactive" },
-                      { value: "LOST", label: "Lost" },
-                      { value: "BLOCKED", label: "Blocked" },
-                      { value: "DELETED", label: "Deleted" },
-                    ]
-                  : activeSection === "hikvision-sync-logs"
-                    ? [
-                        { value: "", label: "All statuses" },
-                        { value: "SUCCESS", label: "Success" },
-                        { value: "FAILED", label: "Failed" },
-                        { value: "PARTIAL", label: "Partial" },
-                      ]
-                    : [
-                        { value: "", label: "All statuses" },
-                        { value: "PENDING", label: "Pending" },
-                        { value: "SUCCESS", label: "Success" },
-                        { value: "FAILED", label: "Failed" },
-                      ]
-              }
-            />
-            <button
-              type="button"
-              onClick={() => void loadRows()}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border p-2 text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <ArrowSync20Regular className={`size-5 text-blue-600 dark:text-blue-400 ${loading ? "animate-spin" : ""}`} />
-            </button>
-          </>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            className="!w-[47px] !min-w-[47px] !px-1 !py-0.5"
+            disabled={loading}
+            aria-label="Refresh"
+            title={`Refresh ${noun}`}
+            onClick={() => void loadRows()}
+          >
+            <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
+          </Button>
         }
       />
 
       <AppDrawer
         open={detailOpen}
         onOpenChange={setDetailOpen}
-        size="lg"
-        icon={<FileSearchIcon />}
-        title={scoped ? "Credential details" : `${title} details`}
-        description={scoped ? undefined : "Review the selected backend record in a readable field-by-field format."}
+        icon={React.createElement(SECTION_ICONS[activeSection])}
+        title={DETAIL_TITLES[activeSection]}
+        description={detailSubject(activeSection, selectedRecord, scoped)}
+        headerAside={detailStatusText === "-" ? undefined : (
+          <RecordStatusTag status={detailStatusText} tone={activityStatusTone(detailStatusText)} />
+        )}
         footer={
-          <button
-            type="button"
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            onClick={() => setDetailOpen(false)}
-          >
+          <Button type="button" variant="outline" onClick={() => setDetailOpen(false)}>
             Close
-          </button>
+          </Button>
         }
       >
-        {detailError ? <p className="mb-3 text-sm text-red-600">{detailError}</p> : null}
-        {detailLoading ? (
-          <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
-            <FluentLoadingIndicator className="mr-2 h-4 w-4 animate-spin" />
-            Loading details…
+        {detailError ? (
+          <div className="mb-4">
+            <ProfileErrorState message={detailError} />
           </div>
+        ) : null}
+        {detailLoading ? (
+          <ProfileLoadingState label="Loading details…" />
         ) : (
           <AccessControlDetailContent
             section={activeSection}
@@ -1020,35 +1048,39 @@ export function AccessControlActivityView({
         icon={<ShieldCheckmark20Regular />}
         title="Manage credential lifecycle"
         description={scoped
-          ? "Save the credential status and check the device synchronization result."
-          : "Update the backend credential state first. Device enable, disable, or removal stays explicit in the device flows."}
+          ? "Saves the status, then shows the device sync result."
+          : "Changes the credential record only. Enable, disable or remove it on devices from the device page."}
         busy={actionLoading}
+        dirty={Boolean(actionReason.trim())}
         footer={
           <>
-            <button
+            <Button
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              variant="outline"
               onClick={() => setActionOpen(false)}
               disabled={actionLoading}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={() => void submitAction()}
               disabled={actionLoading}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-1.5 text-sm !text-white transition hover:brightness-95 disabled:opacity-60"
             >
               {actionLoading ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : null}
               {actionLoading ? "Updating…" : resolveCredentialActionLabel(actionKind)}
-            </button>
+            </Button>
           </>
         }
       >
-        {actionError ? <p className="mb-3 text-sm text-red-600">{actionError}</p> : null}
-        <div className="grid gap-3">
-          <label className="grid gap-1">
-            <span className="text-xs font-medium uppercase text-slate-600">Action</span>
+        {actionError ? (
+          <div className="mb-4">
+            <ProfileErrorState message={actionError} />
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Action</span>
             <FluentSelect
               ariaLabel="Action"
               className="w-full"
@@ -1062,12 +1094,12 @@ export function AccessControlActivityView({
                 { value: "revoke", label: "Revoke" },
               ]}
             />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs font-medium uppercase text-slate-600">Reason</span>
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Reason (optional)</span>
             <Textarea
               className="min-h-24"
-              placeholder="Explain why you are updating this credential status."
+              placeholder="Why is the status changing?"
               value={actionReason}
               onChange={(event) => setActionReason(event.target.value)}
             />

@@ -36,7 +36,7 @@ import {
   QrCode20Regular,
   Phone20Regular,
   CalendarLtr20Regular,
-  Filter16Regular,
+  ArrowDownload16Regular,
   Info20Regular,
   LocationRipple24Color,
   ScanType24Color,
@@ -61,7 +61,10 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { IconBadge } from "@/components/ui/icon-badge"
+import { formatStatusLabel, RecordStatusTag, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -95,12 +98,6 @@ const AttendanceGeofenceMapEditor = dynamic(
   () => import("@/components/dashboard/attendance-location-map").then((module) => module.AttendanceGeofenceMapEditor),
   { ssr: false, loading: () => <div className="h-72 animate-pulse rounded-lg bg-muted" /> },
 )
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   Tooltip,
   TooltipContent,
@@ -1087,6 +1084,33 @@ export function DeviceConfigurationDrawer({
       </div>
     </AppDrawer>
   )
+}
+
+const DEVICE_COLUMN_LABELS: Record<string, string> = {
+  device_name: "Device",
+  device_code: "Code",
+  device_serial_number: "Serial number",
+  device_model: "Model",
+  branch_id: "Branch",
+  vendor_name: "Vendor",
+  integration_type: "Integration",
+  status: "Status",
+  connection_health: "Connection",
+  ip_address: "IP address",
+}
+
+const DEVICE_COLUMN_WIDTHS: Record<string, number> = {
+  device_name: 240,
+  status: 110,
+  connection_health: 140,
+  ip_address: 130,
+}
+
+function deviceConnectionTone(value: string): RecordTone {
+  const key = value.toUpperCase()
+  if (key === "ONLINE") return "success"
+  if (key === "OFFLINE" || key === "AUTHENTICATION_FAILED") return "danger"
+  return "neutral"
 }
 
 function getAttendanceDeviceLink(row: AdminRecord) {
@@ -2830,6 +2854,10 @@ export function AttendanceManagementView({ section }: { section: string }) {
     [activeSection, filteredRows]
   )
   const showDeviceContextColumn = isDeviceSyncLogsSection
+  // Devices lead with an identity column (name over code/model); export keeps `columns`.
+  const tableColumnKeys = isDevicesSection
+    ? ["device_name", ...columns.filter((column) => column !== "device_name")]
+    : columns
   const sectionGuidance = React.useMemo(() => getSectionSetupGuidance(activeSection), [activeSection])
   const deviceVendorOptions = React.useMemo(
     () =>
@@ -2861,6 +2889,17 @@ export function AttendanceManagementView({ section }: { section: string }) {
     if (opsStatusFilter) count += 1
     return count
   }, [deviceBranchFilter, deviceIntegrationFilter, deviceVendorFilter, opsStatusFilter])
+  const deviceStats = React.useMemo(() => {
+    if (!isDevicesSection) return { online: 0, offline: 0 }
+    let online = 0
+    let offline = 0
+    rows.forEach((row) => {
+      const health = String(row.connection_health ?? "").toUpperCase()
+      if (health === "ONLINE") online += 1
+      else if (health === "OFFLINE" || health === "AUTHENTICATION_FAILED") offline += 1
+    })
+    return { online, offline }
+  }, [isDevicesSection, rows])
 
   const onCreate = async () => {
     const token = readStoredToken()
@@ -3295,6 +3334,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   const sectionDialogHeader = (mode: "Create" | "Edit") => {
+    if (isDevicesSection && mode === "Create") {
+      return { title: "Add device", description: undefined, headerAside: undefined }
+    }
     const description = getSectionFormDescription(activeSection)
     const useInfoTooltip = activeSection === "geofences"
 
@@ -3369,23 +3411,36 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 : isDeviceSyncLogsSection
                   ? ArrowSync20Regular
                   : Location20Regular
-  const exportAction = (
+  const exportRows = () =>
+    downloadAttendanceCsv(
+      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+      columns.map((column: string) => ({
+        label: column.replaceAll("_", " "),
+        value: (row: AdminRecord) =>
+          column === "branch_id"
+            ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
+            : formatAdminValue(row[column]),
+      })),
+      tableRows,
+    )
+  const exportAction = isDevicesSection ? (
+    <Button
+      type="button"
+      appearance="secondary"
+      size="small"
+      className="!min-h-8"
+      icon={<ArrowDownload16Regular />}
+      disabled={loading || tableRows.length === 0}
+      title={`Export ${tableRows.length} row${tableRows.length === 1 ? "" : "s"} to CSV`}
+      onClick={exportRows}
+    >
+      Export
+    </Button>
+  ) : (
     <AttendanceExportButton
       count={tableRows.length}
       disabled={loading}
-      onExport={() =>
-        downloadAttendanceCsv(
-          `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-          columns.map((column: string) => ({
-            label: column.replaceAll("_", " "),
-            value: (row: AdminRecord) =>
-              column === "branch_id"
-                ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
-                : formatAdminValue(row[column]),
-          })),
-          tableRows,
-        )
-      }
+      onExport={exportRows}
     />
   )
 
@@ -3454,117 +3509,109 @@ export function AttendanceManagementView({ section }: { section: string }) {
     </section>
   ) : null
 
+  const deviceFiltersActive = activeDeviceFilterCount > 0 || Boolean(deviceSearch.trim())
+  const resetDeviceFilters = () => {
+    setDeviceSearch("")
+    setDeviceBranchFilter("all")
+    setDeviceVendorFilter("all")
+    setDeviceIntegrationFilter("all")
+    setOpsStatusFilter("")
+  }
+  const deviceFilterField = (label: string, control: React.ReactNode) => (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      {control}
+    </div>
+  )
   const deviceFiltersControl =
     isDevicesSection ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          className="relative inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-foreground transition hover:bg-muted"
-          aria-label="Filter devices"
-          title="Filters"
-        >
-          <Filter16Regular className="size-4 text-blue-600 dark:text-blue-400" />
-          <span className="hidden sm:inline">Filters</span>
-          {activeDeviceFilterCount > 0 || deviceSearch.trim() ? (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-              {activeDeviceFilterCount + (deviceSearch.trim() ? 1 : 0)}
-            </span>
-          ) : null}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72 p-2.5">
-          <div className="space-y-1.5">
-            <DropdownMenuLabel className="px-0 py-0 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Filters
-            </DropdownMenuLabel>
-            <Input
+      <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto]">
+          <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
+            <span className="text-xs font-medium text-muted-foreground">Search</span>
+            <FluentSearchBox
+              size="small"
+              aria-label="Search devices"
+              className="w-full !max-w-none"
+              placeholder="Name, code, serial, IP…"
+              value={deviceSearch}
+              onChange={(_event, data) => setDeviceSearch(data.value)}
+            />
+          </div>
+          {deviceFilterField("Status", (
+            <FluentSelect
+              ariaLabel="Status"
               size="small"
               className="w-full"
-              value={deviceSearch}
-              onChange={(event) => setDeviceSearch(event.target.value)}
-              placeholder="Search code, serial, model…"
+              value={opsStatusFilter}
+              onChange={setOpsStatusFilter}
+              options={opsCounters.map(({ key, label }) => ({ value: key, label }))}
             />
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Status</span>
-              <FluentSelect
-                ariaLabel="Status"
-                size="small"
-                className="w-full"
-                value={opsStatusFilter}
-                onChange={setOpsStatusFilter}
-                options={opsCounters.map(({ key, label }) => ({ value: key, label }))}
-              />
-            </label>
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Branch</span>
-              <FluentSelect
-                ariaLabel="Branch"
-                size="small"
-                className="w-full"
-                value={deviceBranchFilter}
-                placeholder="All branches"
-                onChange={setDeviceBranchFilter}
-                options={[
-                  { value: "all", label: "All branches" },
-                  ...branches.flatMap((branch) => {
-                    const branchId = readNumberFromRecord(branch, ["id", "branch_id"])
-                    if (branchId === null) return []
-                    return [{ value: String(branchId), label: resolveBranchName(branchId) }]
-                  }),
-                ]}
-              />
-            </label>
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Vendor</span>
-              <FluentSelect
-                ariaLabel="Vendor"
-                size="small"
-                className="w-full"
-                value={deviceVendorFilter}
-                placeholder="All vendors"
-                onChange={setDeviceVendorFilter}
-                options={[
-                  { value: "all", label: "All vendors" },
-                  ...deviceVendorOptions.map((vendor) => ({ value: vendor, label: vendor })),
-                ]}
-              />
-            </label>
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Integration</span>
-              <FluentSelect
-                ariaLabel="Integration"
-                size="small"
-                className="w-full"
-                value={deviceIntegrationFilter}
-                placeholder="All integrations"
-                onChange={setDeviceIntegrationFilter}
-                options={[
-                  { value: "all", label: "All integrations" },
-                  ...deviceIntegrationOptions.map((integration) => ({
-                    value: integration,
-                    label: integration,
-                  })),
-                ]}
-              />
-            </label>
+          ))}
+          {deviceFilterField("Branch", (
+            <FluentSelect
+              ariaLabel="Branch"
+              size="small"
+              className="w-full"
+              value={deviceBranchFilter}
+              placeholder="All branches"
+              onChange={setDeviceBranchFilter}
+              options={[
+                { value: "all", label: "All branches" },
+                ...branches.flatMap((branch) => {
+                  const branchId = readNumberFromRecord(branch, ["id", "branch_id"])
+                  if (branchId === null) return []
+                  return [{ value: String(branchId), label: resolveBranchName(branchId) }]
+                }),
+              ]}
+            />
+          ))}
+          {deviceFilterField("Vendor", (
+            <FluentSelect
+              ariaLabel="Vendor"
+              size="small"
+              className="w-full"
+              value={deviceVendorFilter}
+              placeholder="All vendors"
+              onChange={setDeviceVendorFilter}
+              options={[
+                { value: "all", label: "All vendors" },
+                ...deviceVendorOptions.map((vendor) => ({ value: vendor, label: vendor })),
+              ]}
+            />
+          ))}
+          {deviceFilterField("Integration", (
+            <FluentSelect
+              ariaLabel="Integration"
+              size="small"
+              className="w-full"
+              value={deviceIntegrationFilter}
+              placeholder="All integrations"
+              onChange={setDeviceIntegrationFilter}
+              options={[
+                { value: "all", label: "All integrations" },
+                ...deviceIntegrationOptions.map((integration) => ({
+                  value: integration,
+                  label: integration,
+                })),
+              ]}
+            />
+          ))}
+          <div className="flex min-w-0 items-center justify-between gap-3 sm:col-span-2 lg:col-span-1 lg:h-6 lg:self-end lg:justify-end">
+            <span className="whitespace-nowrap text-xs text-muted-foreground" aria-live="polite">
+              {loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}
+            </span>
             <button
               type="button"
-              className="inline-flex h-7 w-full items-center justify-center rounded-md border border-slate-300 px-2 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900"
-              disabled={activeDeviceFilterCount === 0 && !deviceSearch.trim()}
-              onClick={() => {
-                setDeviceSearch("")
-                setDeviceBranchFilter("all")
-                setDeviceVendorFilter("all")
-                setDeviceIntegrationFilter("all")
-                setOpsStatusFilter("")
-              }}
+              className="whitespace-nowrap text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
+              disabled={!deviceFiltersActive}
+              onClick={resetDeviceFilters}
             >
               Reset filters
             </button>
-            <p className="text-[10px] text-muted-foreground">
-              {tableRows.length}/{rows.length} devices
-            </p>
           </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </div>
+      </div>
     ) : null
 
   const renderMissingPrerequisites = (
@@ -3653,7 +3700,18 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   return (
-    <PageShell>
+    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined}>
+      {isDevicesSection ? (
+        <PageShellHeader
+          title="Devices"
+          description="Attendance and access terminals."
+          stats={[
+            { label: "Devices", value: rows.length },
+            { label: "Online", value: deviceStats.online, tone: "success" },
+            { label: "Offline", value: deviceStats.offline, tone: deviceStats.offline > 0 ? "danger" : "default" },
+          ]}
+        />
+      ) : null}
       {!isDevicesSection && (
         <AttendancePageHead
           title={sectionDisplayTitle}
@@ -4159,8 +4217,16 @@ export function AttendanceManagementView({ section }: { section: string }) {
             }
           />
 
-      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      <PageShellBody
+        flush={isDevicesSection}
+        className={isDevicesSection ? "flex min-w-0 flex-col" : ATTENDANCE_PAGE_STACK}
+      >
+      {error && isDevicesSection ? (
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+          {error}
+        </div>
+      ) : error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {deviceFiltersControl}
       {isDeviceSyncLogsSection ? (
         <div>
           <TeachingPopover appearance="brand" positioning="below-start">
@@ -4244,7 +4310,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
 
       <ResizableTable
         title={sectionDisplayTitle || "Attendance"}
-        variant="card"
+        variant={isDevicesSection ? "default" : "card"}
         data={tableRows}
         {...(PAGED_SECTIONS.has(activeSection)
           ? {
@@ -4261,10 +4327,12 @@ export function AttendanceManagementView({ section }: { section: string }) {
           }
         }}
         columns={[
-          ...columns.map((column: string) => ({
+          ...tableColumnKeys.map((column: string) => ({
             key: column,
             label:
-              activeSection === "holidays" && column === "branch_id"
+              isDevicesSection
+                ? DEVICE_COLUMN_LABELS[column] ?? formatStatusLabel(column)
+              : activeSection === "holidays" && column === "branch_id"
                 ? "Branch"
                 : activeSection === "holidays" && (column === "company_id" || column === "companyId")
                   ? "Company"
@@ -4277,12 +4345,37 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 : ATTENDANCE_SETUP_SECTIONS.has(activeSection)
                   ? column.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
                   : column.replaceAll("_", " "),
-            defaultWidth: activeSection === "holidays"
+            defaultWidth: isDevicesSection
+              ? DEVICE_COLUMN_WIDTHS[column] ?? 140
+              : activeSection === "holidays"
               ? column === "name" ? 280 : column === "company_id" || column === "companyId" ? 260 : 150
               : 75,
             sortable: true,
             render:
-              isOpsSection && (column === "status" || column === "review_status" || column === "sync_status")
+              isDevicesSection && column === "device_name"
+                ? (row: AdminRecord) => {
+                    const identity = buildAttendanceDeviceIdentity(row)
+                    const name = identity.name ?? identity.code ?? identity.serial ?? (identity.id != null ? `Device ${identity.id}` : "Device")
+                    const detail = [identity.code, identity.model].filter((part) => part && part !== name).join(" · ")
+                    return (
+                      <div className="flex min-w-0 items-center gap-2.5 py-0.5">
+                        <IconBadge icon={Desktop20Regular} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-foreground">{name}</div>
+                          {detail ? <div className="truncate text-xs text-muted-foreground">{detail}</div> : null}
+                        </div>
+                      </div>
+                    )
+                  }
+              : isDevicesSection && (column === "status" || column === "connection_health")
+                ? (row: AdminRecord) => {
+                    const value = String(row[column] ?? "").trim()
+                    if (!value) return <span className="text-muted-foreground">—</span>
+                    return column === "connection_health"
+                      ? <RecordStatusTag status={value} tone={deviceConnectionTone(value)} />
+                      : <RecordStatusTag status={value} />
+                  }
+              : isOpsSection && (column === "status" || column === "review_status" || column === "sync_status")
                 ? (row: AdminRecord) => <AttendanceStatusBadge status={row[column]} />
               : activeSection === "holidays" && column === "name"
                 ? (row: AdminRecord) => (
@@ -4374,9 +4467,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
         itemsPerPage={20}
         loading={loading}
         compact
+        modern={isDevicesSection}
+        fluent={isDevicesSection}
+        className={isDevicesSection ? "[&>div:last-child]:mb-2" : undefined}
+        toolbarClassName={isDevicesSection ? "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6" : undefined}
+        frameClassName={isDevicesSection ? "rounded-none border-0 shadow-none" : undefined}
         showExport={false}
         sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
-        emptyContent={isDeviceSyncLogsSection ? (
+        emptyContent={isDevicesSection ? (
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
+            <IconBadge icon={Desktop20Regular} size="empty" tone="muted" />
+            <p className="text-sm font-semibold text-foreground">
+              {deviceFiltersActive ? "No devices match these filters" : "No devices yet"}
+            </p>
+            {deviceFiltersActive ? (
+              <Button type="button" appearance="secondary" size="small" onClick={resetDeviceFilters}>
+                Reset filters
+              </Button>
+            ) : null}
+          </div>
+        ) : isDeviceSyncLogsSection ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 whitespace-normal px-6 py-8 text-center">
             <span className="inline-flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
               <ArrowSync20Regular />
@@ -4400,7 +4510,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         toolbarStart={undefined}
         toolbarActions={
           <>
-            {supportsCreate ? (
+            {supportsCreate && !isDevicesSection ? (
               <Button
                 type="button"
                 appearance="primary"
@@ -4414,7 +4524,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 Create
               </Button>
             ) : null}
-            {deviceFiltersControl}
             {isDevicesSection && exportAction}
             <Button
               type="button"
@@ -4428,6 +4537,18 @@ export function AttendanceManagementView({ section }: { section: string }) {
               icon={<ArrowSync20Regular className={loading ? "animate-spin" : undefined} />}
             >
             </Button>
+            {supportsCreate && isDevicesSection ? (
+              <Button
+                type="button"
+                appearance="primary"
+                size="small"
+                className="!min-h-8"
+                icon={<Add16Regular />}
+                onClick={() => setCreateOpen(true)}
+              >
+                Add device
+              </Button>
+            ) : null}
           </>
         }
         enableColumnVisibility={activeSection === "devices"}

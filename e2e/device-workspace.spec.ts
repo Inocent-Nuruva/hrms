@@ -801,14 +801,14 @@ test("moves legacy Biometric Access bookmarks into the device workspace", async 
   await fingerprint.getByRole("button", { name: "View details" }).click()
   const details = page.getByRole("dialog", { name: "Credential details" })
   await expect(details.getByText("Shared credential")).toBeVisible()
-  await expect(details.getByText("SYNCED", { exact: true })).toBeVisible()
+  await expect(details.getByText("Synced", { exact: true })).toBeVisible()
   expect(requests.find((request) => request.path.endsWith("/access-credentials/5"))?.query.get("device_id")).toBe("1")
   await page.keyboard.press("Escape")
 
   await card.getByRole("button", { name: "Manage credential status" }).click()
   const action = page.getByRole("dialog", { name: "Manage credential lifecycle" })
   await action.getByRole("button", { name: "Disable", exact: true }).click()
-  await expect(card.getByText("INACTIVE", { exact: true })).toBeVisible()
+  await expect(card.getByText("Inactive", { exact: true })).toBeVisible()
   expect(requests.find((request) => request.method === "PATCH" && request.path.endsWith("/4/disable"))?.query.get("device_id")).toBe("1")
 
   await page.getByRole("button", { name: "Next", exact: true }).click()
