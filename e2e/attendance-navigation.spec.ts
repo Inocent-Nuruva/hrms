@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
@@ -80,6 +81,40 @@ test("employee attendance opens personal tabs on mobile", async ({ page }) => {
   await expect(sidebar.getByText("Attendance", { exact: true })).toBeVisible()
   await expect(sidebar.getByText("Shift Management", { exact: true })).toHaveCount(0)
   await expect(sidebar.getByText("Timetable Management", { exact: true })).toHaveCount(0)
+})
+
+test("mobile punch review displays the employee name from the punch record", async ({ page }) => {
+  await mockAttendanceNavigation(page, "company", ["attendance_mobile_punches:read"])
+  await page.route("**/api/attendance/mobile-punches?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{
+          id: 71,
+          employeeId: 128,
+          employee: { id: 128, first_name: "Amina", middle_name: "Salim", last_name: "Mushi" },
+          attendanceDate: "2026-11-16",
+          punchTime: "2026-11-16T12:15:00.000Z",
+          punchType: "CHECK_IN",
+          validationStatus: "APPROVED",
+        }],
+        meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
+      },
+    }),
+  )
+
+  await page.goto("/dashboard/attendance/mobile-punches")
+  const name = "Amina Salim Mushi"
+  const employeeCell = page.getByRole("cell", { name: new RegExp(name) })
+  await expect(employeeCell).toBeVisible()
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export", exact: true }).click(),
+  ])
+  expect(await readFile(await download.path(), "utf8")).toContain(name)
+
+  await employeeCell.click()
+  await expect(page.getByRole("dialog").getByText(name, { exact: true }).first()).toBeVisible()
 })
 
 async function attendanceWorkspace(page: Page, operator: boolean) {

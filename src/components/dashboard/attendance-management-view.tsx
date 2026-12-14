@@ -1591,25 +1591,42 @@ function buildAttendanceLookupLabelMaps({
   } satisfies Record<string, Map<string, string>>
 }
 
+function resolveAttendanceEmployeeName(
+  row: AdminRecord,
+  lookupMaps: Record<string, Map<string, string>>
+) {
+  const nameKeys = ["employee_name", "employeeName", "full_name", "fullName", "display_name", "displayName", "name"]
+  const directName = readStringFromRecord(row, nameKeys)
+  if (directName) return directName
+
+  if (row.employee && typeof row.employee === "object" && !Array.isArray(row.employee)) {
+    const employee = row.employee as AdminRecord
+    const fullName = readStringFromRecord(employee, nameKeys) ?? [
+      readStringFromRecord(employee, ["first_name", "firstName"]),
+      readStringFromRecord(employee, ["middle_name", "middleName"]),
+      readStringFromRecord(employee, ["last_name", "lastName"]),
+    ].filter(Boolean).join(" ")
+    if (fullName) return fullName
+  }
+
+  const employeeId = row.employeeId ?? row.employee_id
+  if (typeof employeeId === "string" || typeof employeeId === "number") {
+    return lookupMaps.employeeId?.get(String(employeeId)) ?? lookupMaps.employee_id?.get(String(employeeId))
+  }
+}
+
 function resolveAttendanceCellValue(
   column: string,
   row: AdminRecord,
   lookupMaps: Record<string, Map<string, string>>
 ) {
   if (column === "employee_name") {
-    const directName =
-      readStringFromRecord(row, ["employee_name", "employeeName", "full_name", "fullName", "display_name", "displayName", "name"])
-    if (directName) {
-      return directName
-    }
+    const name = resolveAttendanceEmployeeName(row, lookupMaps)
+    if (name) return name
 
     const rawEmployeeId = row.employeeId ?? row.employee_id
     if (typeof rawEmployeeId === "string" || typeof rawEmployeeId === "number") {
-      return (
-        lookupMaps.employeeId?.get(String(rawEmployeeId)) ??
-        lookupMaps.employee_id?.get(String(rawEmployeeId)) ??
-        formatAdminValue(rawEmployeeId)
-      )
+      return formatAdminValue(rawEmployeeId)
     }
   }
 
@@ -2831,6 +2848,12 @@ export function AttendanceManagementView({ section }: { section: string }) {
     setOpsStatusFilter("")
   }, [activeSection])
   const filteredRows = React.useMemo(() => {
+    if (activeSection === "mobile-punches") {
+      return rows.map((row) => {
+        const name = resolveAttendanceEmployeeName(row, lookupMaps)
+        return name ? { ...row, employee_name: name } : row
+      })
+    }
     if (activeSection !== "devices") {
       return rows
     }
@@ -2861,6 +2884,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     deviceIntegrationFilter,
     deviceSearch,
     deviceVendorFilter,
+    lookupMaps,
     resolveBranchName,
     rows,
   ])
