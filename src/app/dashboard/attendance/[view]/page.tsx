@@ -12,7 +12,6 @@ import { AttendancePunchImportView } from "@/components/dashboard/attendance-pun
 import { AttendanceScopeAssignmentsView } from "@/components/dashboard/attendance-scope-assignments-view"
 import { AttendanceSaturdayRotationView } from "@/components/dashboard/attendance-saturday-rotation-view"
 import { AttendanceScheduleRequestsView } from "@/components/dashboard/attendance-schedule-requests-view"
-import { AttendanceOperationsToday } from "@/components/dashboard/attendance-operations-today"
 
 const ALLOWED_VIEWS = new Set([
   "settings",
@@ -62,7 +61,6 @@ const ALLOWED_VIEWS = new Set([
   "saturday-rotations",
   "schedule-change-requests",
   "my-schedule-requests",
-  "operations-today",
 ])
 
 const ACCESS_CONTROL_ATTENDANCE_VIEWS = new Set([
@@ -148,6 +146,11 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
     redirect("/dashboard/attendance/policies")
   }
 
+  // Today's Attendance was folded into Daily Summaries; keep old links working.
+  if (normalized === "operations-today") {
+    redirect("/dashboard/attendance/daily-summaries")
+  }
+
   if (!ALLOWED_VIEWS.has(normalized)) {
     redirect("/dashboard/attendance")
   }
@@ -174,7 +177,6 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   if (normalized === "saturday-rotations") return <AttendanceSaturdayRotationView />
   if (normalized === "schedule-change-requests") return <AttendanceScheduleRequestsView mine={false} />
   if (normalized === "my-schedule-requests") return <AttendanceScheduleRequestsView mine />
-  if (normalized === "operations-today") return <AttendanceOperationsToday />
 
   if (SCHEDULE_ATTENDANCE_VIEWS.has(normalized)) {
     return <ScheduleManagementClient section={normalized} />

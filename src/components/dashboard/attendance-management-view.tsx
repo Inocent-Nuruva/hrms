@@ -36,6 +36,9 @@ import {
   Wifi120Regular,
   QrCode20Regular,
   Phone20Regular,
+  PhoneKey20Regular,
+  Map20Regular,
+  ShieldLock20Regular,
   CalendarLtr20Regular,
   ArrowDownload16Regular,
   Info20Regular,
@@ -62,7 +65,7 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellBody, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { formatStatusLabel, RecordStatusTag, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
@@ -813,6 +816,15 @@ function readStoredToken() {
 
 /** Rows per page for the paged sections (mobile punches, device sync logs). */
 const PAGED_SECTION_SIZE = 50
+
+type MobilePunchTab = "punches" | "map" | "phones" | "retention"
+
+const MOBILE_PUNCH_COLUMN_LABELS: Record<string, string> = {
+  employee_name: "Employee",
+  attendanceDate: "Date",
+  punchType: "Punch",
+  validationStatus: "Status",
+}
 const PAGED_SECTIONS = new Set<AttendanceSectionKey>(["mobile-punches", "device-sync-logs"])
 
 function listRowsForSection(key: AttendanceSectionKey, token: string, page = 1) {
@@ -2334,6 +2346,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const activeSection = ROUTE_TO_SECTION[section] ?? "settings"
   const isDevicesSection = activeSection === "devices"
   const isDeviceSyncLogsSection = activeSection === "device-sync-logs"
+  const isMobilePunchesSection = activeSection === "mobile-punches"
   const usesCompactSingleColumnForm = COMPACT_SINGLE_COLUMN_FORM_SECTIONS.has(activeSection)
   const canOpenAccessControlDevices =
     actor.ready &&
@@ -2813,6 +2826,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     [lookupMaps]
   )
   const [opsStatusFilter, setOpsStatusFilter] = React.useState("")
+  const [mobilePunchTab, setMobilePunchTab] = React.useState<MobilePunchTab>("punches")
   React.useEffect(() => {
     setOpsStatusFilter("")
   }, [activeSection])
@@ -3379,13 +3393,18 @@ export function AttendanceManagementView({ section }: { section: string }) {
 
   const isOpsSection = true
   const readOpsStatus = (row: AdminRecord) =>
-    readStringFromRecord(row, ["review_status", "reviewStatus", "status", "sync_status", "syncStatus"])
+    readStringFromRecord(
+      row,
+      isMobilePunchesSection
+        ? ["validationStatus", "validation_status", "review_status", "reviewStatus", "status"]
+        : ["review_status", "reviewStatus", "status", "sync_status", "syncStatus"],
+    )
   const opsCounters = isOpsSection
     ? buildStatusCounters(isDevicesSection ? rows : filteredRows, readOpsStatus, {
         allLabel: isDevicesSection ? "All statuses" : undefined,
         order:
           activeSection === "mobile-punches"
-            ? ["PENDING", "APPROVED", "REJECTED"]
+            ? ["APPROVED", "PENDING_OVERRIDE", "REJECTED", "OVERRIDE_APPROVED", "OVERRIDE_REJECTED"]
             : activeSection === "device-sync-logs"
               ? ["SUCCESS", "FAILED"]
               : [],
@@ -3395,6 +3414,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
     isOpsSection && opsStatusFilter
       ? filteredRows.filter((row) => normalizeStatusKey(readOpsStatus(row)) === opsStatusFilter)
       : filteredRows
+
+  const flushTable = isDevicesSection || isMobilePunchesSection
+  const mobilePunchLocationMarkers = isMobilePunchesSection
+    ? tableRows.flatMap((row) => {
+        const latitude = readNumberFromRecord(row, ["latitude"])
+        const longitude = readNumberFromRecord(row, ["longitude"])
+        if (latitude === null || longitude === null) return []
+        const employee = readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "Attendance punch"
+        const captured = readStringFromRecord(row, ["punchTime", "punch_time"]) ?? ""
+        return [{ latitude, longitude, label: `${employee}${captured ? ` · ${captured}` : ""}` }]
+      })
+    : []
+  const canSeeMobilePunchRetention = canManageAttendanceRetention || canReviewAttendancePurge || canReadFieldLocations
+  const mobilePunchTabs: PageShellTab<MobilePunchTab>[] = [
+    { id: "punches", label: "Punches", icon: Phone20Regular, count: sectionTotal ?? undefined },
+    { id: "map", label: "Map", icon: Map20Regular, count: mobilePunchLocationMarkers.length },
+    ...(canReadMobilePunches ? [{ id: "phones" as const, label: "Phones", icon: PhoneKey20Regular }] : []),
+    ...(canSeeMobilePunchRetention ? [{ id: "retention" as const, label: "Retention", icon: ShieldLock20Regular }] : []),
+  ]
+  const activeMobilePunchTab: MobilePunchTab = mobilePunchTabs.some((tab) => tab.id === mobilePunchTab) ? mobilePunchTab : "punches"
 
   const sectionIcon =
     activeSection === "policies"
@@ -3727,15 +3766,25 @@ export function AttendanceManagementView({ section }: { section: string }) {
         <AttendancePageHead
           title={sectionDisplayTitle}
           icon={sectionIcon}
+          withTabs={isMobilePunchesSection}
           actions={
             <>
               {setupGuidanceControl}
               {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
-              {exportAction}
+              {isMobilePunchesSection ? null : exportAction}
             </>
           }
         />
       )}
+      {isMobilePunchesSection ? (
+        <PageShellTabs
+          idPrefix="mobile-punches"
+          ariaLabel="Mobile punch areas"
+          tabs={mobilePunchTabs}
+          active={activeMobilePunchTab}
+          onChange={setMobilePunchTab}
+        />
+      ) : null}
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
       {supportsCreate ? (
         <AppDrawer
@@ -4229,10 +4278,12 @@ export function AttendanceManagementView({ section }: { section: string }) {
           />
 
       <PageShellBody
-        flush={isDevicesSection}
-        className={isDevicesSection ? "flex min-w-0 flex-col" : ATTENDANCE_PAGE_STACK}
+        flush={flushTable}
+        idPrefix={isMobilePunchesSection ? "mobile-punches" : undefined}
+        tabId={isMobilePunchesSection ? activeMobilePunchTab : undefined}
+        className={flushTable ? "flex min-w-0 flex-col" : ATTENDANCE_PAGE_STACK}
       >
-      {error && isDevicesSection ? (
+      {error && flushTable && (!isMobilePunchesSection || activeMobilePunchTab === "punches") ? (
         <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
@@ -4279,33 +4330,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {activeSection === "mobile-punches" ? (() => {
-        const locationMarkers = filteredRows.flatMap((row) => {
-          const latitude = readNumberFromRecord(row, ["latitude"])
-          const longitude = readNumberFromRecord(row, ["longitude"])
-          if (latitude === null || longitude === null) return []
-          const employee = readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "Attendance punch"
-          const captured = readStringFromRecord(row, ["punchTime", "punch_time"]) ?? ""
-          return [{ latitude, longitude, label: `${employee}${captured ? ` · ${captured}` : ""}` }]
-        })
-        if (!locationMarkers.length) return null
-        return (
-          <details className="rounded-xl border border-border bg-card p-4">
-            <summary className="cursor-pointer text-sm font-semibold">Map punch locations ({locationMarkers.length})</summary>
-            <div className="mt-3">
-              <AttendanceLocationMap center={locationMarkers[0]} markers={locationMarkers} height={380} />
+      {isMobilePunchesSection && activeMobilePunchTab === "map" ? (
+        <div className="px-4 py-4 sm:px-6">
+          {mobilePunchLocationMarkers.length ? (
+            <AttendanceLocationMap center={mobilePunchLocationMarkers[0]} markers={mobilePunchLocationMarkers} height={460} />
+          ) : (
+            <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
+              <IconBadge icon={Map20Regular} size="empty" tone="muted" />
+              <p className="text-sm font-semibold text-foreground">No punch locations on this page</p>
             </div>
-          </details>
-        )
-      })() : null}
+          )}
+        </div>
+      ) : null}
 
-      {activeSection === "mobile-punches" && canReadMobilePunches ? (
+      {isMobilePunchesSection && activeMobilePunchTab === "phones" && canReadMobilePunches ? (
         <AttendanceMobileDeviceRegistrations
           token={readStoredToken()}
           canRelease={canReleaseMobileDevices}
         />
       ) : null}
-      {activeSection === "mobile-punches" && (canManageAttendanceRetention || canReviewAttendancePurge || canReadFieldLocations) ? (
+      {isMobilePunchesSection && activeMobilePunchTab === "retention" && canSeeMobilePunchRetention ? (
         <AttendanceRetentionGovernance
           token={readStoredToken()}
           canManage={canManageAttendanceRetention}
@@ -4315,13 +4359,36 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {!isDevicesSection && isOpsSection && opsCounters.length > 1 ? (
+      {isMobilePunchesSection && activeMobilePunchTab === "punches" ? (
+        <PageShellFilters
+          summary={<span aria-live="polite">{loading ? "Loading…" : `${tableRows.length} punch${tableRows.length === 1 ? "" : "es"}${sectionTotal != null && sectionTotal > rows.length ? ` on this page · ${sectionTotal} total` : ""}`}</span>}
+          actions={
+            <>
+              {exportAction}
+              <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
+            </>
+          }
+        >
+          <PageShellField label="Status">
+            <FluentSelect
+              ariaLabel="Punch status"
+              size="small"
+              value={opsStatusFilter}
+              onChange={setOpsStatusFilter}
+              options={opsCounters.map(({ key, label, count }) => ({ value: key, label: `${label} (${count})` }))}
+            />
+          </PageShellField>
+        </PageShellFilters>
+      ) : null}
+
+      {!isDevicesSection && !isMobilePunchesSection && isOpsSection && opsCounters.length > 1 ? (
         <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
       ) : null}
 
+      {!isMobilePunchesSection || activeMobilePunchTab === "punches" ? (
       <ResizableTable
         title={sectionDisplayTitle || "Attendance"}
-        variant={isDevicesSection ? "default" : "card"}
+        variant={flushTable ? "default" : "card"}
         data={tableRows}
         {...(PAGED_SECTIONS.has(activeSection)
           ? {
@@ -4341,7 +4408,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
           ...tableColumnKeys.map((column: string) => ({
             key: column,
             label:
-              isDevicesSection
+              isMobilePunchesSection
+                ? MOBILE_PUNCH_COLUMN_LABELS[column] ?? formatStatusLabel(column)
+              : isDevicesSection
                 ? DEVICE_COLUMN_LABELS[column] ?? formatStatusLabel(column)
               : activeSection === "holidays" && column === "branch_id"
                 ? "Branch"
@@ -4356,14 +4425,39 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 : ATTENDANCE_SETUP_SECTIONS.has(activeSection)
                   ? column.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
                   : column.replaceAll("_", " "),
-            defaultWidth: isDevicesSection
+            defaultWidth: isMobilePunchesSection
+              ? column === "employee_name" ? 240 : 140
+              : isDevicesSection
               ? DEVICE_COLUMN_WIDTHS[column] ?? 140
               : activeSection === "holidays"
               ? column === "name" ? 280 : column === "company_id" || column === "companyId" ? 260 : 150
               : 75,
             sortable: true,
             render:
-              isDevicesSection && column === "device_name"
+              isMobilePunchesSection && column === "employee_name"
+                ? (row: AdminRecord) => {
+                    const punchedAt = readStringFromRecord(row, ["punchTime", "punch_time"])
+                    return (
+                      <div className="flex min-w-0 items-center gap-2.5 py-0.5">
+                        <IconBadge icon={Phone20Regular} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-foreground">{readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "—"}</div>
+                          {punchedAt ? <div className="truncate text-xs text-muted-foreground">{formatAdminValue(punchedAt)}</div> : null}
+                        </div>
+                      </div>
+                    )
+                  }
+              : isMobilePunchesSection && column === "punchType"
+                ? (row: AdminRecord) => {
+                    const value = readStringFromRecord(row, ["punchType", "punch_type"])
+                    return value ? <span className="whitespace-nowrap">{formatStatusLabel(value)}</span> : <span className="text-muted-foreground">—</span>
+                  }
+              : isMobilePunchesSection && column === "validationStatus"
+                ? (row: AdminRecord) => {
+                    const value = readStringFromRecord(row, ["validationStatus", "validation_status"])
+                    return value ? <RecordStatusTag status={value} /> : <span className="text-muted-foreground">—</span>
+                  }
+              : isDevicesSection && column === "device_name"
                 ? (row: AdminRecord) => {
                     const identity = buildAttendanceDeviceIdentity(row)
                     const name = identity.name ?? identity.code ?? identity.serial ?? (identity.id != null ? `Device ${identity.id}` : "Device")
@@ -4478,13 +4572,20 @@ export function AttendanceManagementView({ section }: { section: string }) {
         itemsPerPage={20}
         loading={loading}
         compact
-        modern={isDevicesSection}
-        fluent={isDevicesSection}
-        className={isDevicesSection ? "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6" : undefined}
-        frameClassName={isDevicesSection ? "rounded-none border-0 shadow-none" : undefined}
+        modern={flushTable}
+        fluent={flushTable}
+        className={flushTable ? "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6" : undefined}
+        frameClassName={flushTable ? "rounded-none border-0 shadow-none" : undefined}
         showExport={false}
         sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
-        emptyContent={isDevicesSection ? (
+        emptyContent={isMobilePunchesSection ? (
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
+            <IconBadge icon={Phone20Regular} size="empty" tone="muted" />
+            <p className="text-sm font-semibold text-foreground">
+              {opsStatusFilter ? "No punches match this status" : "No mobile punches yet"}
+            </p>
+          </div>
+        ) : isDevicesSection ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
             <IconBadge icon={Desktop20Regular} size="empty" tone="muted" />
             <p className="text-sm font-semibold text-foreground">
@@ -4518,7 +4619,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
           </div>
         ) : undefined}
         toolbarStart={undefined}
-        showToolbar={!isDevicesSection}
+        showToolbar={!flushTable}
         toolbarActions={
           <>
             {supportsCreate && !isDevicesSection ? (
@@ -4553,6 +4654,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         hiddenColumnKeys={activeSection === "devices" ? ["device_code"] : []}
         storageKey={`attendance-${activeSection}`}
       />
+      ) : null}
       </PageShellBody>
     </PageShell>
   )

@@ -907,7 +907,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/exemptions": "attendance_summaries:read",
   "/dashboard/attendance/periods": "attendance_processing:read",
   "/dashboard/attendance/punch-imports": "attendance_processing:execute",
-  "/dashboard/attendance/operations-today": "attendance_summaries:read",
   "/dashboard/attendance/scope-assignments": "shift_assignments:read",
   "/dashboard/attendance/saturday-rotations": "shift_schedules:read",
   "/dashboard/attendance/schedule-change-requests": "shift_change_requests:update",

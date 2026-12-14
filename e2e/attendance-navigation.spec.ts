@@ -18,7 +18,7 @@ test("attendance navigation keeps shifts, timetables and the correction queue se
   ])
   const attendance = "/dashboard/attendance"
   await page.goto(attendance)
-  await expect(page).toHaveURL(`${attendance}/operations-today`)
+  await expect(page).toHaveURL(`${attendance}/daily-summaries`)
   const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
   await expect(sidebar.getByText("Attendance Operations", { exact: true })).toBeVisible()
   await expect(page.getByRole("tablist", { name: "Workspace areas" })).toHaveCount(0)

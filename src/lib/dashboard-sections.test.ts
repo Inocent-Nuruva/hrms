@@ -24,7 +24,7 @@ describe("attendance section selection", () => {
         ["attendance_summaries:read"],
         "employee",
       ),
-    ).toBe("/dashboard/attendance/operations-today")
+    ).toBe("/dashboard/attendance/daily-summaries")
   })
 
   it("keeps ordinary employees in My Attendance", () => {

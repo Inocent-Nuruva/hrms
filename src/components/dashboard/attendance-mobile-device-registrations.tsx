@@ -1,9 +1,8 @@
 "use client"
 
-import { Input } from "@/components/ui/input"
 import * as React from "react"
 import { Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Button as FluentButton } from "@fluentui/react-components"
-import { ArrowClockwise20Regular, DeviceEq20Regular, TrayItemAdd20Regular } from "@fluentui/react-icons"
+import { History20Regular, Phone20Regular } from "@fluentui/react-icons"
 import {
   listAttendanceMobileDeviceRegistrationAudit,
   listAttendanceMobileDeviceRegistrations,
@@ -11,7 +10,15 @@ import {
   approveAttendanceMobileDeviceRegistration,
   type AdminRecord,
 } from "@/lib/admin-api"
+import { RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
+import { PageShellField, PageShellFilters, PageShellRefreshButton } from "@/components/dashboard/page-shell"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
+import { FluentSelect } from "@/components/ui/fluent-select"
+import { IconBadge } from "@/components/ui/icon-badge"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
+import { Textarea } from "@/components/ui/textarea"
 
 function value(record: AdminRecord, key: string) {
   const item = record[key]
@@ -22,6 +29,15 @@ function recordValue(input: unknown): AdminRecord {
   return typeof input === "object" && input !== null ? input as AdminRecord : {}
 }
 
+function phoneName(row: AdminRecord) {
+  const info = recordValue(row.device_info)
+  const parts = [info.platform, info.deviceModel].filter((part) => part !== null && part !== undefined && part !== "")
+  return parts.length ? parts.map(String).join(" · ") : "Unknown phone"
+}
+
+const statusOf = (row: AdminRecord) => String(row.status ?? "").toUpperCase()
+
+/** Phones employees registered for mobile attendance: approve, reject or release them. */
 export function AttendanceMobileDeviceRegistrations({
   token,
   canRelease,
@@ -32,6 +48,9 @@ export function AttendanceMobileDeviceRegistrations({
   const [rows, setRows] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [search, setSearch] = React.useState("")
+  const [statusFilter, setStatusFilter] = React.useState("")
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [reasonById, setReasonById] = React.useState<Record<string, string>>({})
   const [releasingId, setReleasingId] = React.useState<string | null>(null)
   const [approvingId, setApprovingId] = React.useState<string | null>(null)
@@ -104,82 +123,219 @@ export function AttendanceMobileDeviceRegistrations({
     }
   }
 
-  return (
-    <section className="mb-4 grid gap-3 border-y border-border py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" data-icon-unboxed="">
-            <DeviceEq20Regular className="size-4" aria-hidden />
-          </span>
-          <div>
-            <h3 className="text-sm font-semibold">Mobile app device registrations</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">Verify the employee and their phone before approving a pending attendance device.</p>
+  const statusOptions = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    rows.forEach((row) => {
+      const key = statusOf(row)
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+    })
+    return [
+      { value: "", label: `All statuses (${rows.length})` },
+      ...[...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, count]) => ({
+        value: key,
+        label: `${key.charAt(0)}${key.slice(1).toLowerCase().replaceAll("_", " ")} (${count})`,
+      })),
+    ]
+  }, [rows])
+
+  const visibleRows = React.useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return rows.filter((row) => {
+      if (statusFilter && statusOf(row) !== statusFilter) return false
+      if (!needle) return true
+      return [phoneName(row), row.employee_name, row.last_employee_name, row.device_identifier]
+        .some((part) => String(part ?? "").toLowerCase().includes(needle))
+    })
+  }, [rows, search, statusFilter])
+
+  const selected = selectedId ? rows.find((row) => String(row.id ?? "") === selectedId) ?? null : null
+  const pendingCount = rows.filter((row) => statusOf(row) === "PENDING").length
+
+  const columns: Column<AdminRecord>[] = [
+    {
+      key: "phone",
+      label: "Phone",
+      defaultWidth: 220,
+      sortValue: phoneName,
+      render: (row) => (
+        <div className="flex min-w-0 items-center gap-2.5 py-0.5">
+          <IconBadge icon={Phone20Regular} size="sm" />
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{phoneName(row)}</div>
+            <div className="truncate text-xs text-muted-foreground">App {value(recordValue(row.device_info), "appVersion")}</div>
           </div>
         </div>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={() => void load()} disabled={loading} className="shrink-0 text-muted-foreground hover:text-foreground" aria-label="Refresh device registrations" title="Refresh device registrations">
-          <ArrowClockwise20Regular className={loading ? "animate-spin" : undefined} aria-hidden />
-        </Button>
-      </div>
-      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-      {loading && rows.length === 0 ? <p className="text-sm text-muted-foreground">Loading registrations…</p> : null}
-      {!loading && rows.length === 0 ? <div className="flex items-center gap-3 py-3"><TrayItemAdd20Regular className="size-5 text-muted-foreground" aria-hidden /><div><p className="text-sm font-medium text-foreground">No device requests</p><p className="text-xs text-muted-foreground">Employees can request approval from the attendance screen.</p></div></div> : null}
-      {rows.map((row) => {
-        const id = String(row.id ?? "")
-        const isActive = String(row.status ?? "").toUpperCase() === "ACTIVE"
-        const isPending = String(row.status ?? "").toUpperCase() === "PENDING"
-        const deviceInfo = recordValue(row.device_info)
-        const model = value(deviceInfo, "deviceModel")
-        const platform = value(deviceInfo, "platform")
-        const appVersion = value(deviceInfo, "appVersion")
+      ),
+    },
+    {
+      key: "employee_name",
+      label: "Employee",
+      defaultWidth: 180,
+      render: (row) => {
+        const active = statusOf(row) === "ACTIVE"
         return (
-          <article key={id} className="grid gap-2 border-t border-border py-3">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="grid gap-1 text-xs">
-                <p className="font-semibold">{platform} · {model} <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-normal">{String(row.status ?? "unknown")}</span></p>
-                <p>Employee: {value(row, "employee_name")}{!isActive && row.last_employee_name ? ` (last: ${value(row, "last_employee_name")})` : ""}</p>
-                <p>App version: {appVersion} · Last seen: {value(row, "last_seen_at")}</p>
-                <p className="break-all font-mono text-[10px] text-muted-foreground">Installation ID: {value(row, "device_identifier")}</p>
-                {!isActive && row.release_reason ? <p>Last release reason: {value(row, "release_reason")}</p> : null}
-              </div>
-              <button type="button" onClick={() => void toggleHistory(id)} disabled={historyLoadingId === id} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium disabled:opacity-50">
-                {historyLoadingId === id ? "Loading…" : historyById[id] ? "Hide history" : "View history"}
-              </button>
-            </div>
-            {isActive && canRelease ? (
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  value={reasonById[id] ?? ""}
-                  onChange={(event) => setReasonById((previous) => ({ ...previous, [id]: event.target.value }))}
-                  maxLength={500}
-                  aria-label={`Reason to release device ${id}`}
-                  placeholder="Required release reason"
-                  className="min-w-64 flex-1"
-                />
-                <button type="button" onClick={() => setConfirmAction({ id, kind: "release" })} disabled={releasingId === id} className="rounded-md border border-red-300 px-3 py-1 text-xs font-semibold text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-300">
-                  {releasingId === id ? "Releasing…" : "Release device"}
-                </button>
-              </div>
-            ) : null}
-            {isPending && canRelease ? <div className="flex flex-wrap gap-2"><Button type="button" disabled={approvingId === id} onClick={() => setConfirmAction({ id, kind: "approve" })}>{approvingId === id ? "Approving…" : "Approve device"}</Button><Input value={reasonById[id] ?? ""} onChange={(event) => setReasonById((previous) => ({ ...previous, [id]: event.target.value }))} placeholder="Reason to reject request" aria-label={`Reason to reject device request ${id}`} /><Button type="button" variant="outline" onClick={() => setConfirmAction({ id, kind: "release" })}>Reject request</Button></div> : null}
-            {historyById[id] ? (
-              <ol className="grid gap-1 border-l border-border pl-3 text-xs">
-                {historyById[id].map((entry) => (
-                  <li key={String(entry.id)}>
-                    <span className="font-semibold">{value(entry, "action")}</span> · {value(entry, "created_at")} · {value(entry, "reason")}
-                  </li>
-                ))}
-                {historyById[id].length === 0 ? <li className="text-muted-foreground">No audit events.</li> : null}
-              </ol>
-            ) : null}
-          </article>
+          <div className="min-w-0">
+            <div className="truncate text-foreground">{value(row, "employee_name")}</div>
+            {!active && row.last_employee_name ? <div className="truncate text-xs text-muted-foreground">Last: {value(row, "last_employee_name")}</div> : null}
+          </div>
         )
-      })}
+      },
+    },
+    {
+      key: "status",
+      label: "Status",
+      defaultWidth: 110,
+      render: (row) => <RecordStatusTag status={String(row.status ?? "unknown")} />,
+    },
+    { key: "last_seen_at", label: "Last seen", defaultWidth: 150, render: (row) => <span className="whitespace-nowrap tabular-nums">{value(row, "last_seen_at")}</span> },
+  ]
+
+  const selectedIdValue = selected ? String(selected.id ?? "") : ""
+  const selectedStatus = selected ? statusOf(selected) : ""
+  const selectedInfo = recordValue(selected?.device_info)
+  const history = selectedIdValue ? historyById[selectedIdValue] : undefined
+
+  return (
+    <div className="min-w-0">
+      <PageShellFilters
+        summary={<span aria-live="polite">{loading ? "Loading…" : `${visibleRows.length} phone${visibleRows.length === 1 ? "" : "s"}${pendingCount ? ` · ${pendingCount} pending` : ""}`}</span>}
+        actions={<PageShellRefreshButton onClick={() => void load()} loading={loading} label="Refresh device registrations" />}
+      >
+        <PageShellField label="Search" wide>
+          <FluentSearchBox
+            size="small"
+            aria-label="Search registered phones"
+            placeholder="Employee, phone, installation ID…"
+            value={search}
+            onChange={(_event, data) => setSearch(data.value)}
+          />
+        </PageShellField>
+        <PageShellField label="Status">
+          <FluentSelect ariaLabel="Phone status" size="small" value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
+        </PageShellField>
+      </PageShellFilters>
+      {error && !selected ? (
+        <p role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">{error}</p>
+      ) : null}
+      <ResizableTable<AdminRecord>
+        title="Registered phones"
+        data={visibleRows}
+        columns={columns}
+        getRowId={(row, index) => String(row.id ?? index)}
+        loading={loading}
+        itemsPerPage={20}
+        onRowSelect={(_id, row) => { if (row) setSelectedId(String(row.id ?? "")) }}
+        storageKey="attendance-mobile-phones"
+        compact
+        modern
+        fluent
+        showToolbar={false}
+        showSort={false}
+        showExport={false}
+        frameClassName="rounded-none border-0 shadow-none"
+        emptyContent={
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
+            <IconBadge icon={Phone20Regular} size="empty" tone="muted" />
+            <p className="text-sm font-semibold text-foreground">{rows.length ? "No phones match these filters" : "No device requests"}</p>
+          </div>
+        }
+      />
+
+      <AppDrawer
+        open={selected !== null}
+        onOpenChange={(open) => { if (!open) { setSelectedId(null); setError(null) } }}
+        size="sm"
+        icon={<Phone20Regular />}
+        title={selected ? phoneName(selected) : "Phone"}
+        headerAside={selected ? <RecordStatusTag status={String(selected.status ?? "unknown")} /> : null}
+        busy={releasingId !== null || approvingId !== null}
+        footer={selected && canRelease && (selectedStatus === "PENDING" || selectedStatus === "ACTIVE") ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            {selectedStatus === "PENDING" ? (
+              <>
+                <Button type="button" variant="outline" disabled={releasingId === selectedIdValue} onClick={() => setConfirmAction({ id: selectedIdValue, kind: "release" })}>
+                  {releasingId === selectedIdValue ? "Rejecting…" : "Reject request"}
+                </Button>
+                <Button type="button" disabled={approvingId === selectedIdValue} onClick={() => setConfirmAction({ id: selectedIdValue, kind: "approve" })}>
+                  {approvingId === selectedIdValue ? "Approving…" : "Approve device"}
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="destructive" disabled={releasingId === selectedIdValue} onClick={() => setConfirmAction({ id: selectedIdValue, kind: "release" })}>
+                {releasingId === selectedIdValue ? "Releasing…" : "Release device"}
+              </Button>
+            )}
+          </div>
+        ) : undefined}
+      >
+        {selected ? (
+          <div className="grid gap-5">
+            {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              {[
+                ["Employee", value(selected, "employee_name")],
+                ...(selectedStatus !== "ACTIVE" && selected.last_employee_name ? [["Last employee", value(selected, "last_employee_name")]] : []),
+                ["Platform", value(selectedInfo, "platform")],
+                ["Model", value(selectedInfo, "deviceModel")],
+                ["App version", value(selectedInfo, "appVersion")],
+                ["Last seen", value(selected, "last_seen_at")],
+                ...(selectedStatus !== "ACTIVE" && selected.release_reason ? [["Last release reason", value(selected, "release_reason")]] : []),
+              ].map(([label, text]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-0.5 wrap-break-word font-medium text-foreground">{text}</dd>
+                </div>
+              ))}
+              <div className="col-span-2 min-w-0">
+                <dt className="text-xs text-muted-foreground">Installation ID</dt>
+                <dd className="mt-0.5 break-all font-mono text-xs text-foreground">{value(selected, "device_identifier")}</dd>
+              </div>
+            </dl>
+
+            {canRelease && (selectedStatus === "PENDING" || selectedStatus === "ACTIVE") ? (
+              <label className="grid gap-1.5 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {selectedStatus === "PENDING" ? "Reason to reject (required to reject)" : "Release reason (required)"}
+                </span>
+                <Textarea
+                  value={reasonById[selectedIdValue] ?? ""}
+                  onChange={(event) => setReasonById((previous) => ({ ...previous, [selectedIdValue]: event.target.value }))}
+                  maxLength={500}
+                  aria-label={selectedStatus === "PENDING" ? `Reason to reject device request ${selectedIdValue}` : `Reason to release device ${selectedIdValue}`}
+                  placeholder={selectedStatus === "PENDING" ? "Reason to reject request" : "Required release reason"}
+                  className="min-h-16 text-sm"
+                />
+              </label>
+            ) : null}
+
+            <section className="grid gap-2 border-t border-border pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">History</h3>
+                <Button type="button" variant="outline" size="sm" icon={<History20Regular />} disabled={historyLoadingId === selectedIdValue} onClick={() => void toggleHistory(selectedIdValue)}>
+                  {historyLoadingId === selectedIdValue ? "Loading…" : history ? "Hide history" : "View history"}
+                </Button>
+              </div>
+              {history ? (
+                <ol className="grid gap-2 border-l border-border pl-3 text-xs">
+                  {history.map((entry) => (
+                    <li key={String(entry.id)}>
+                      <span className="font-semibold">{value(entry, "action")}</span> · {value(entry, "created_at")} · {value(entry, "reason")}
+                    </li>
+                  ))}
+                  {history.length === 0 ? <li className="text-muted-foreground">No audit events.</li> : null}
+                </ol>
+              ) : null}
+            </section>
+          </div>
+        ) : null}
+      </AppDrawer>
+
       <Dialog open={confirmAction !== null} onOpenChange={(_, data) => { if (!data.open) setConfirmAction(null) }}>
         <DialogSurface><DialogBody><DialogTitle>{confirmAction?.kind === "approve" ? "Approve attendance phone?" : "Remove attendance phone?"}</DialogTitle>
           <DialogContent>{confirmAction?.kind === "approve" ? "Verify the employee and phone in person before approving. The employee will then be able to punch on this phone." : "This phone will no longer be approved for attendance. A replacement needs a new approval."}</DialogContent>
           <DialogActions><FluentButton appearance="secondary" onClick={() => setConfirmAction(null)}>Cancel</FluentButton><FluentButton appearance="primary" onClick={() => { const action = confirmAction; setConfirmAction(null); if (action?.kind === "approve") void approve(action.id); else if (action) void release(action.id) }}>Confirm</FluentButton></DialogActions>
         </DialogBody></DialogSurface>
       </Dialog>
-    </section>
+    </div>
   )
 }

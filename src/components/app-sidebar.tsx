@@ -596,7 +596,6 @@ const adminSearchIndex = [
   { title: "Attendance / Timetable Management / Employee Timetables", url: "/dashboard/attendance/employee-timetables", section: "Timetable Management", keywords: ["attendance", "employee", "timetable"] },
   { title: "Attendance / Attendance Operations / Mobile Punch Review", url: "/dashboard/attendance/mobile-punches", section: "Attendance Operations", keywords: ["attendance", "mobile", "punches", "check in", "check out"] },
   { title: "Attendance / Attendance Operations / Daily Summaries", url: "/dashboard/attendance/daily-summaries", section: "Attendance Operations", keywords: ["attendance", "daily", "summaries", "processed"] },
-  { title: "Attendance / Attendance Operations / Today's Attendance", url: "/dashboard/attendance/operations-today", section: "Attendance Operations", keywords: ["attendance", "today", "daily", "live"] },
   { title: "Attendance / Attendance Operations / Attendance Periods", url: "/dashboard/attendance/periods", section: "Attendance Operations", keywords: ["attendance", "period", "approve", "lock"] },
   { title: "Attendance / Attendance Operations / Import Punches", url: "/dashboard/attendance/punch-imports", section: "Attendance Operations", keywords: ["attendance", "punches", "import"] },
   { title: "Attendance / Attendance Operations / Processing Exceptions", url: "/dashboard/attendance/processing-exceptions", section: "Attendance Operations", keywords: ["attendance", "exceptions", "processing"] },

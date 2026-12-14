@@ -2,17 +2,6 @@
 
 import * as React from "react"
 import {
-  ArrowTrending20Regular,
-  Calendar20Regular,
-  CheckmarkCircle20Regular,
-  Clock20Regular,
-  DismissCircle20Regular,
-  People20Regular,
-  PersonQuestionMark20Regular,
-  Warning20Regular,
-} from "@fluentui/react-icons"
-
-import {
   ARRIVAL_STATUS,
   DEPARTURE_STATUS,
   PRIMARY_STATUS,
@@ -302,67 +291,58 @@ export function AttendanceDailySummaryRibbon({
   if (loading && !available) return <div role="status" className="py-5 text-sm text-muted-foreground">Loading attendance statistics…</div>
   if (!available) return <div role="status" className="py-5 text-sm text-muted-foreground">Attendance statistics are unavailable.</div>
 
-  const iconFor = (key: string) => {
-    if (!key) return People20Regular
-    if (key === "primary:PRESENT" || key === "PRESENT") return CheckmarkCircle20Regular
-    if (key === "primary:ABSENT" || key === "ABSENT") return DismissCircle20Regular
-    if (key === "primary:LEAVE" || key === "ON_LEAVE" || key === "LEAVE") return Calendar20Regular
-    if (key.includes("LATE") || key.includes("EARLY")) return Clock20Regular
-    if (key.includes("MISSING") || key.includes("INVALID")) return Warning20Regular
-    return PersonQuestionMark20Regular
-  }
+  const percent = (count: number) => `${((count / total) * 100).toFixed(1)}%`
 
   return (
-    <section aria-label="Attendance overview" className="min-w-0 py-2">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Attendance overview</h2>
-          <p className="text-sm text-muted-foreground">Daily workforce attendance</p>
-        </div>
-        <ArrowTrending20Regular className="mt-1 shrink-0 text-primary" aria-hidden="true" />
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-y-3 sm:grid-cols-4 2xl:grid-cols-[repeat(var(--attendance-metric-count),minmax(0,1fr))]" style={{ "--attendance-metric-count": items.length } as React.CSSProperties}>
-        {items.map((item, index) => {
-          const Icon = iconFor(item.key)
+    <section aria-label="Attendance overview" className="min-w-0">
+      <div className="flex min-w-0 divide-x divide-border overflow-x-auto rounded-lg border border-border bg-card">
+        {items.map((item) => {
           const pressed = value === item.key
           const tone = TONE[item.tone ?? "neutral"]
+          const label = item.key ? item.label : "All employees"
           return (
             <button
               key={item.key || "all"}
               type="button"
               aria-pressed={pressed}
+              title={item.key && total > 0 ? `${label}: ${percent(item.count)} of ${total.toLocaleString()}` : undefined}
               onClick={() => onChange(pressed && item.key ? "" : item.key)}
               className={cn(
-                "relative flex min-w-0 flex-col items-start gap-1 border-l border-border px-3 pb-3 text-left transition-colors first:border-l-0 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
-                index % 2 === 0 && "max-sm:border-l-0",
-                index % 4 === 0 && "max-2xl:sm:border-l-0",
-                "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-transparent sm:after:inset-x-4",
-                pressed && "after:bg-primary",
+                "relative flex min-w-[7.5rem] flex-1 flex-col items-start gap-0.5 px-3 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent",
+                pressed && "bg-primary/[0.04] after:bg-primary",
               )}
             >
-              <Icon aria-hidden="true" className={cn("size-5", item.tone && item.tone !== "neutral" ? tone.text : "text-primary")} />
-              <span className="text-3xl font-semibold leading-none tabular-nums text-foreground">{item.count.toLocaleString()}</span>
-              <span className="min-w-0 text-xs leading-snug text-muted-foreground">{item.key ? item.label : "All employees"}</span>
+              <span className={cn("text-xl font-semibold leading-tight tabular-nums", pressed ? "text-primary" : "text-foreground")}>
+                {item.count.toLocaleString()}
+              </span>
+              <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+                {item.tone && item.tone !== "neutral" ? (
+                  <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", tone.dot)} />
+                ) : null}
+                {label}
+              </span>
             </button>
           )
         })}
       </div>
-      <div className="mt-4 border-t border-border pt-3">
-        <div role="img" aria-label={distributionAvailable ? distributionItems.map((item) => `${item.label} ${((item.count / total) * 100).toFixed(1)}%`).join(", ") : total === 0 ? "No attendance records" : "Attendance distribution unavailable"} className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          {distributionAvailable ? distributionItems.map((item) => (
-            <span key={item.key} className={TONE[item.tone ?? "neutral"].bar} style={{ width: `${(item.count / total) * 100}%` }} />
-          )) : null}
+      {distributionAvailable ? (
+        <div
+          role="img"
+          aria-label={distributionItems.map((item) => `${item.label} ${percent(item.count)}`).join(", ")}
+          className="mt-2 flex h-1 w-full overflow-hidden rounded-full bg-muted"
+        >
+          {distributionItems.map((item) => (
+            <span
+              key={item.key}
+              title={`${item.label} ${percent(item.count)}`}
+              className={TONE[item.tone ?? "neutral"].bar}
+              style={{ width: `${(item.count / total) * 100}%` }}
+            />
+          ))}
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {distributionAvailable ? distributionItems.map((item) => (
-            <span key={item.key} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", TONE[item.tone ?? "neutral"].dot)} />
-              {item.label} {((item.count / total) * 100).toFixed(1)}%
-            </span>
-          )) : <span>{total === 0 ? "No attendance records for this selection" : "Distribution unavailable"}</span>}
-        </div>
-      </div>
-      {note ? <p className="mt-2 text-[11px] text-muted-foreground">{note}</p> : null}
+      ) : null}
+      {note ? <p className="mt-1.5 text-[11px] text-muted-foreground">{note}</p> : null}
     </section>
   )
 }

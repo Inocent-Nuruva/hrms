@@ -92,7 +92,6 @@ export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "Attendance Operations",
     items: [
-      { title: "Today's Attendance", url: "/dashboard/attendance/operations-today" },
       { title: "Daily Summaries", url: "/dashboard/attendance/daily-summaries" },
       { title: "Mobile Punch Review", url: "/dashboard/attendance/mobile-punches" },
       { title: "Attendance Periods", url: "/dashboard/attendance/periods" },
