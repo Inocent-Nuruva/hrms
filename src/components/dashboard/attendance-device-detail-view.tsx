@@ -3034,7 +3034,7 @@ export function AttendanceDeviceDetailView({
       ) : null}
 
       {!device && loading && <PageShellBody><p role="status" className="text-sm text-muted-foreground">Loading device…</p></PageShellBody>}
-      {device && <PageShellBody idPrefix="attendance-device" tabId={activeTab}>
+      {device && <PageShellBody idPrefix="attendance-device" tabId={activeTab} flush={activeTab === "access"}>
         {activeTab === "details" ? (
           <div className="space-y-6">
             {/* Properties as a clean 2-col definition list */}

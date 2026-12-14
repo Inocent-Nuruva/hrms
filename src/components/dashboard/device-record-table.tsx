@@ -1,18 +1,13 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
+import { ArrowClockwise16Regular } from "@fluentui/react-icons"
 import { Button } from "@/components/ui/button"
-import {
-  StandardTable,
-  StandardTableBody,
-  StandardTableCell,
-  StandardTableHead,
-  StandardTableHeader,
-  StandardTableRow,
-} from "@/components/ui/standard-fluent-table"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
+import { cn } from "@/lib/utils"
 import { readStoredSessionTokens } from "@/lib/session-client"
 
-type DeviceRecordPage<T> = { rows: T[]; totalPages: number | null }
+type DeviceRecordPage<T> = { rows: T[]; totalPages: number | null; total?: number | null }
 export const DEVICE_RECORD_PAGE_SIZE = 20
 
 export function useDeviceRecords<T>(loadPage: (token: string, page: number) => Promise<DeviceRecordPage<T>>) {
@@ -48,97 +43,104 @@ export function useDeviceRecords<T>(loadPage: (token: string, page: number) => P
     }
   }, [loadPage, page, version])
 
+  const hasNext =
+    result?.totalPages != null ? page < result.totalPages : result?.rows.length === DEVICE_RECORD_PAGE_SIZE
   return {
     rows: result?.rows ?? [],
     loading,
     error,
     page,
     setPage,
-    hasNext:
-      result?.totalPages != null ? page < result.totalPages : result?.rows.length === DEVICE_RECORD_PAGE_SIZE,
+    hasNext,
+    total: result?.total ?? null,
+    totalPages: result?.totalPages ?? (hasNext ? page + 1 : page),
     refresh: () => setVersion((value) => value + 1),
   }
 }
 
+/**
+ * Device workspace tables, in the employee-list look (Fluent ResizableTable,
+ * modern + compact). `flush` drops the frame and gives the toolbar a full-width
+ * strip, for tables that sit edge to edge inside a page card.
+ */
 export function DeviceRecordTable<T>({
   label,
   records,
   columns,
   rowKey,
-  showEmptyTable = false,
+  toolbar,
+  actions,
+  flush = false,
+  wrapCells = false,
 }: {
   label: string
   records: ReturnType<typeof useDeviceRecords<T>>
-  columns: { label: string; render: (row: T) => ReactNode }[]
+  columns: { label: string; render: (row: T) => ReactNode; width?: number }[]
   rowKey: (row: T) => string | number
-  showEmptyTable?: boolean
+  /** Controls on the left of the toolbar (search, scope…). */
+  toolbar?: ReactNode
+  /** Buttons on the right of the toolbar, before Refresh. */
+  actions?: ReactNode
+  flush?: boolean
+  wrapCells?: boolean
 }) {
-  const emptyMessage = `No ${label.toLowerCase()} on this page.`
+  const tableColumns: Column<T>[] = columns.map((column) => ({
+    key: column.label === "Actions" || column.label === "Details" ? "actions" : column.label,
+    label: column.label,
+    defaultWidth: column.width ?? (column.label === "Actions" ? 220 : 140),
+    sortable: false,
+    render: column.render,
+  }))
   return (
-    <div className="space-y-3">
-      {records.loading ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading {label.toLowerCase()}…
-        </p>
-      ) : records.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {records.error}
-        </p>
-      ) : records.rows.length === 0 && !showEmptyTable ? (
-        <p className="text-sm text-muted-foreground">{emptyMessage}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <StandardTable aria-label={label} className="min-w-full text-sm">
-            <StandardTableHeader>
-              <StandardTableRow>
-                {columns.map((column) => (
-                  <StandardTableHead key={column.label}>{column.label}</StandardTableHead>
-                ))}
-              </StandardTableRow>
-            </StandardTableHeader>
-            <StandardTableBody>
-              {records.rows.length === 0 && (
-                <StandardTableRow>
-                  <StandardTableCell colSpan={columns.length}>{emptyMessage}</StandardTableCell>
-                </StandardTableRow>
-              )}
-              {records.rows.map((row) => (
-                <StandardTableRow key={rowKey(row)}>
-                  {columns.map((column) => (
-                    <StandardTableCell key={column.label}>{column.render(row)}</StandardTableCell>
-                  ))}
-                </StandardTableRow>
-              ))}
-            </StandardTableBody>
-          </StandardTable>
+    <ResizableTable<T>
+      title={label}
+      data={records.rows}
+      columns={tableColumns}
+      getRowId={(row) => String(rowKey(row))}
+      loading={records.loading}
+      itemsPerPage={DEVICE_RECORD_PAGE_SIZE}
+      page={records.page}
+      totalPages={records.totalPages}
+      totalItems={records.total ?? undefined}
+      onPageChange={records.setPage}
+      storageKey={`device-records:${label.toLowerCase().replace(/\s+/g, "-")}`}
+      compact
+      modern
+      fluent
+      wrapCells={wrapCells}
+      showSort={false}
+      showExport={false}
+      emptyContent={
+        records.error ? (
+          <span role="alert" className="text-destructive">{records.error}</span>
+        ) : (
+          `No ${label.toLowerCase()} yet.`
+        )
+      }
+      toolbarStart={toolbar}
+      toolbarActions={
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {actions}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={records.loading}
+            onClick={records.refresh}
+            aria-label={`Refresh ${label.toLowerCase()}`}
+            title="Refresh"
+          >
+            <ArrowClockwise16Regular data-icon="inline-start" />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
         </div>
+      }
+      className={cn(flush && "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6")}
+      toolbarClassName={cn(
+        "flex-wrap",
+        flush && "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6",
       )}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {(records.page > 1 || records.hasNext) && (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={records.loading || records.page === 1}
-              onClick={() => records.setPage(records.page - 1)}
-            >
-              Previous
-            </Button>
-            <span>Page {records.page}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={records.loading || !records.hasNext}
-              onClick={() => records.setPage(records.page + 1)}
-            >
-              Next
-            </Button>
-          </>
-        )}
-        <Button variant="ghost" size="sm" disabled={records.loading} onClick={records.refresh}>
-          Refresh
-        </Button>
-      </div>
-    </div>
+      frameClassName={flush ? "rounded-none border-0 shadow-none" : undefined}
+    />
   )
 }

@@ -10,14 +10,7 @@ import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { Input } from "@/components/ui/input"
-import {
-  StandardTable,
-  StandardTableBody,
-  StandardTableCell,
-  StandardTableHead,
-  StandardTableHeader,
-  StandardTableRow,
-} from "@/components/ui/standard-fluent-table"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   assignAccessGroupDevices,
   assignAccessGroupDoors,
@@ -82,6 +75,35 @@ const sharedResources = {
   },
 }
 
+/** Messages above a flush table line up with the toolbar and rows. */
+const feedbackClass = "space-y-1 border-b border-border px-4 py-2 text-sm sm:px-6"
+
+const syncTone: Record<string, string> = {
+  SYNCED: "bg-emerald-500",
+  ACTIVE: "bg-emerald-500",
+  ENABLED: "bg-emerald-500",
+  PENDING: "bg-amber-500",
+  SYNCING: "bg-sky-500",
+  PARTIAL: "bg-amber-500",
+  FAILED: "bg-rose-500",
+  ERROR: "bg-rose-500",
+  INACTIVE: "bg-slate-400",
+  DISABLED: "bg-slate-400",
+}
+
+/** Status dot + label, in the employee list's status style. */
+function SyncStatus({ value }: { value: string }) {
+  if (value === "—") return <span className="text-muted-foreground">—</span>
+  const key = value.toUpperCase().replace(/[\s-]+/g, "_")
+  const label = value.replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (char) => char.toUpperCase())
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-foreground/85">
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${syncTone[key] ?? "bg-slate-400"}`} />
+      {label}
+    </span>
+  )
+}
+
 function nameOf(row: AdminRecord) {
   return deviceRecordText(
     row,
@@ -126,6 +148,7 @@ function useDeviceAction(onSuccess?: () => void) {
   return {
     run,
     busy,
+    hasFeedback: Boolean(error || notice),
     feedback: (
       <>
         {error && (
@@ -261,9 +284,9 @@ export function DeviceAccessSettings({
   const live = hikvision && active
 
   return (
-    <div className="min-w-0 rounded-lg border border-border">
+    <div className="min-w-0">
       <PageShellTabs tabs={tabs} active={currentTab} onChange={setSelectedTab} ariaLabel="Device access control" idPrefix="device-access" />
-      <PageShellBody idPrefix="device-access" tabId={currentTab}>
+      <PageShellBody idPrefix="device-access" tabId={currentTab} flush>
         {currentTab === "doors" && (
           <DeviceDoors deviceId={deviceId} deviceName={deviceName} allows={allows} live={live} doorImport={doorImport} />
         )}
@@ -302,38 +325,39 @@ function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
   const canAdd = allows("access_doors:create")
 
   return (
-    <section className="space-y-3" aria-label="Door inventory">
-      {(doorImport || canAdd) && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {doorImport && (
-            <Button size="sm" variant="outline" disabled={doorImport.disabled} onClick={async () => {
-              await doorImport.run()
-              records.refresh()
-            }}>
-              {doorImport.busy ? "Importing doors…" : "Import doors from device"}
-            </Button>
-          )}
-          {canAdd && (
-            <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-              Add door
-            </Button>
-          )}
-        </div>
-      )}
-      {doorImport?.error && <p role="alert" className="text-sm text-destructive">{doorImport.error}</p>}
+    <section aria-label="Door inventory">
+      {doorImport?.error && <p role="alert" className={`${feedbackClass} text-destructive`}>{doorImport.error}</p>}
       <DeviceRecordTable
         label="Doors"
         records={records}
         rowKey={(row) => String(row.id)}
-        showEmptyTable
+        flush
+        actions={
+          <>
+            {doorImport && (
+              <Button size="sm" variant="outline" disabled={doorImport.disabled} onClick={async () => {
+                await doorImport.run()
+                records.refresh()
+              }}>
+                {doorImport.busy ? "Importing doors…" : "Import doors from device"}
+              </Button>
+            )}
+            {canAdd && (
+              <Button size="sm" onClick={() => setEditing("new")}>
+                Add door
+              </Button>
+            )}
+          </>
+        }
         columns={[
-          { label: "Door", render: nameOf },
-          { label: "Number", render: (row) => deviceRecordText(row, "door_no") },
-          { label: "Sync status", render: (row) => deviceRecordText(row, "sync_status") },
+          { label: "Door", width: 240, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
+          { label: "Number", width: 90, render: (row) => <span className="tabular-nums">{deviceRecordText(row, "door_no")}</span> },
+          { label: "Sync status", width: 130, render: (row) => <SyncStatus value={deviceRecordText(row, "sync_status")} /> },
           {
             label: "Actions",
+            width: 280,
             render: (row) => (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <ManageEmployeeAccessButton entry={{ door: { id: Number(row.id), label: nameOf(row) }, device: { id: Number(deviceId), label: deviceName } }} label="Manage door access" />
                 <Button size="sm" variant="ghost" onClick={() => setSelected(row)}>Manage door</Button>
               </div>
@@ -547,29 +571,28 @@ function DeviceGroups({
     onChanged()
   })
   return (
-    <div className="space-y-3">
-      {allows("access_groups:update") && (
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setSelected("")
-              setAssigning(true)
-            }}
-          >
-            Assign group
-          </Button>
-        </div>
-      )}
+    <div>
       <DeviceRecordTable
         label="Assigned access groups"
         records={records}
         rowKey={(row) => String(row.id)}
-        showEmptyTable
+        flush
+        actions={
+          allows("access_groups:update") && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelected("")
+                setAssigning(true)
+              }}
+            >
+              Assign group
+            </Button>
+          )
+        }
         columns={[
-          { label: "Group", render: nameOf },
-          { label: "Status", render: (row) => deviceRecordText(row, "status") },
+          { label: "Group", width: 260, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
+          { label: "Status", width: 130, render: (row) => <SyncStatus value={deviceRecordText(row, "status")} /> },
           {
             label: "Actions",
             render: (row) => (
@@ -898,8 +921,15 @@ function SharedConfigurationTable({
   const importAction = useDeviceAction(records.refresh)
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div>
+      {importAction.hasFeedback && <div className={feedbackClass}>{importAction.feedback}</div>}
+      <DeviceRecordTable
+        label={definition.label}
+        records={records}
+        rowKey={(row) => String(row.id)}
+        flush
+        toolbar={
+      <>
         <Input
           size="small"
           className="w-full sm:w-56"
@@ -927,27 +957,26 @@ function SharedConfigurationTable({
             }}
           />
         )}
-        {resource === "organizations" && canDeploy && (
-          <Button variant="outline" size="sm" disabled={importAction.busy} className="sm:ml-auto" onClick={() =>
-            void importAction.run(
-              (token) => syncAccessOrganizationsFromDevice(token, deviceId),
-              "Organization import completed.",
-            )
-          }>
-            {importAction.busy ? "Importing…" : "Import from this device"}
-          </Button>
-        )}
-      </div>
-      {importAction.feedback}
-      <DeviceRecordTable
-        label={definition.label}
-        records={records}
-        rowKey={(row) => String(row.id)}
-        showEmptyTable
+      </>
+        }
+        actions={
+          resource === "organizations" && canDeploy && (
+            <Button variant="outline" size="sm" disabled={importAction.busy} onClick={() =>
+              void importAction.run(
+                (token) => syncAccessOrganizationsFromDevice(token, deviceId),
+                "Organization import completed.",
+              )
+            }>
+              {importAction.busy ? "Importing…" : "Import from this device"}
+            </Button>
+          )
+        }
         columns={[
-          { label: "Name", render: (row) => configurationName(resource, row) },
+          { label: "Name", width: 220, render: (row) => <span className="font-medium text-foreground">{configurationName(resource, row)}</span> },
           ...definition.columns.map(({ label, key }) => ({
-            label, render: (row: AdminRecord) => deviceRecordText(row, key),
+            label, render: (row: AdminRecord) => key === "sync_status" || key === "status"
+              ? <SyncStatus value={deviceRecordText(row, key)} />
+              : deviceRecordText(row, key),
           })),
           ...(resource !== "organizations" && scope === "company" ? [{
             label: "Device",
@@ -1086,48 +1115,91 @@ function SharedConfigurationDetails({
 
 function DeviceSetupReview({ deviceId, run, loading, error, preview }: SetupReview & { deviceId: string }) {
   const report = String(preview?.device.id) === deviceId ? preview : null
+  type Group = DeviceSetupPreview["groups"][number]
+  const columns: Column<Group>[] = [
+    {
+      key: "group",
+      label: "Access group",
+      defaultWidth: 220,
+      sortable: false,
+      render: (group) => (
+        <Link href={`/dashboard/access-control/groups/${group.id}`} className="font-medium text-primary hover:underline">
+          {group.name}
+        </Link>
+      ),
+    },
+    {
+      key: "readiness",
+      label: "Readiness",
+      defaultWidth: 170,
+      sortable: false,
+      render: (group) => <SyncStatus value={group.ready ? "Ready for group sync" : "Needs review"} />,
+    },
+    {
+      key: "employees",
+      label: "Employees",
+      defaultWidth: 100,
+      sortable: false,
+      numeric: true,
+      render: (group) => <span className="tabular-nums">{group.included_employee_count}</span>,
+    },
+    {
+      key: "issues",
+      label: "Issues",
+      defaultWidth: 320,
+      sortable: false,
+      render: (group) =>
+        group.issues.length > 0 ? (
+          <ul className="space-y-1 py-1">
+            {group.issues.map((issue, index) => (
+              <li key={index} className={issue.severity === "error" ? "text-destructive" : "text-muted-foreground"}>
+                {issue.message}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+  ]
   return (
-    <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {report && <p className="text-muted-foreground">Connection {report.device.health.status} · {report.included_employee_count} employees included</p>}
-        <Button variant="outline" size="sm" className="ml-auto" disabled={loading} onClick={() => void run()}>
-          {loading ? "Reviewing…" : "Review setup"}
-        </Button>
-      </div>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      <div className="overflow-x-auto">
-        <StandardTable aria-label="Setup review">
-          <StandardTableHeader>
-            <StandardTableRow>
-              {["Access group", "Readiness", "Employees", "Issues"].map((label) => <StandardTableHead key={label}>{label}</StandardTableHead>)}
-            </StandardTableRow>
-          </StandardTableHeader>
-          <StandardTableBody>
-            {report?.groups.length ? report.groups.map((group) => (
-              <StandardTableRow key={group.id}>
-                <StandardTableCell><Link href={`/dashboard/access-control/groups/${group.id}`} className="text-primary underline">{group.name}</Link></StandardTableCell>
-                <StandardTableCell>{group.ready ? "Ready for group sync" : "Needs review"}</StandardTableCell>
-                <StandardTableCell>{group.included_employee_count}</StandardTableCell>
-                <StandardTableCell>
-                  {group.issues.length > 0 ? (
-                    <ul className="space-y-1">
-                      {group.issues.map((issue, index) => <li key={index} className={issue.severity === "error" ? "text-destructive" : "text-muted-foreground"}>{issue.message}</li>)}
-                    </ul>
-                  ) : "—"}
-                </StandardTableCell>
-              </StandardTableRow>
-            )) : (
-              <StandardTableRow>
-                <StandardTableCell colSpan={4}>
-                  {loading ? "Reviewing linked access groups…" : report ? "No access groups are linked to this device." : "Run a setup review to check group readiness."}
-                </StandardTableCell>
-              </StandardTableRow>
-            )}
-          </StandardTableBody>
-        </StandardTable>
-      </div>
+    <div className="text-sm">
+      {error && <p role="alert" className={`${feedbackClass} text-destructive`}>{error}</p>}
+      <ResizableTable<Group>
+        title="Setup review"
+        data={report?.groups ?? []}
+        columns={columns}
+        getRowId={(group) => String(group.id)}
+        loading={loading}
+        itemsPerPage={50}
+        storageKey="device-records:setup-review"
+        compact
+        modern
+        fluent
+        wrapCells
+        showSort={false}
+        showExport={false}
+        emptyContent={
+          report ? "No access groups are linked to this device." : "Run a setup review to check group readiness."
+        }
+        toolbarStart={
+          report && (
+            <p className="text-xs text-muted-foreground">
+              Connection {report.device.health.status} · {report.included_employee_count} employees included
+            </p>
+          )
+        }
+        toolbarActions={
+          <Button size="sm" disabled={loading} onClick={() => void run()}>
+            {loading ? "Reviewing…" : "Review setup"}
+          </Button>
+        }
+        className="[&>div:last-child]:mb-2"
+        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
+      />
       {report && report.notes.length > 0 && (
-        <ul className="space-y-1 text-muted-foreground">
+        <ul className="space-y-1 border-t border-border px-4 py-3 text-muted-foreground sm:px-6">
           {report.notes.map((note) => <li key={note}>{note}</li>)}
         </ul>
       )}
