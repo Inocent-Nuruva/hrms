@@ -7,7 +7,6 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import Link from "next/link"
 import {
-  ArrowClockwise16Regular,
   ArrowDownload16Regular,
   ArrowUpload16Regular,
   DataUsage16Regular,
@@ -17,6 +16,10 @@ import {
   History16Regular,
   Info16Regular,
   Add16Regular,
+  Building20Regular,
+  CalendarLtr20Regular,
+  Document20Regular,
+  PeopleTeam20Regular,
 } from "@fluentui/react-icons"
 import {
   ActivityIcon,
@@ -28,7 +31,7 @@ import {
 } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import {
   ProfileErrorState,
@@ -1637,6 +1640,13 @@ export function AccessControlManagementView({
     }
     return stats
   }, [activeSection, loading, rows])
+  // Same icons as the Access Control menu tabs.
+  const sectionIcon = {
+    groups: PeopleTeam20Regular,
+    organizations: Building20Regular,
+    templates: Document20Regular,
+    "week-plans": CalendarLtr20Regular,
+  }[activeSection]
 
   if (!canAccess) return null
 
@@ -1685,7 +1695,30 @@ export function AccessControlManagementView({
 
   return (
     <PageShell className="overflow-hidden">
-      <PageShellHeader title={meta.heading} description={meta.description} stats={headerStats} />
+      <PageShellHeader
+        title={meta.heading}
+        description={meta.description}
+        icon={sectionIcon}
+        stats={headerStats}
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setFormError(null)
+                setCreateValues(
+                  activeSection === "templates" ? emptyTemplateCreateValues() : buildInitialState(fields)
+                )
+                setCreateOpen(true)
+              }}
+            >
+              <Add16Regular data-icon="inline-start" />
+              Add {meta.noun}
+            </Button>
+          ) : null
+        }
+      />
 
       {error ? (
         <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
@@ -1693,76 +1726,90 @@ export function AccessControlManagementView({
         </div>
       ) : null}
 
-      {isSchedule ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
-          <FluentSearchBox
-            size="small"
-            aria-label={isWeekPlan ? "Search week plans" : "Search templates"}
-            className="min-w-0 flex-[1_1_14rem] sm:max-w-xs"
-            placeholder={isWeekPlan ? "Search week plans…" : "Search templates…"}
-            value={templateSearch}
-            onChange={(_event, data) => setTemplateSearch(data.value)}
-          />
-          {activeSection === "templates" ? (
-            <>
-              <FluentSelect
-                ariaLabel="Filter by status"
+      <PageShellFilters
+        summary={loading && rows.length === 0 ? "Loading…" : `${rows.length} ${rows.length === 1 ? meta.noun : `${meta.noun}s`}`}
+        actions={
+          <>
+            {isSchedule ? (
+              <>
+                <FluentSelect
+                  ariaLabel="Device for sync from"
+                  size="small"
+                  className="w-full min-w-0 sm:w-48"
+                  value={syncFromDeviceId}
+                  placeholder="Device to pull…"
+                  onChange={setSyncFromDeviceId}
+                  options={[{ value: "", label: "Device to pull…" }, ...deviceOptions(false)]}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void onSyncResourcesFromDevice()}
+                  disabled={syncing || !syncFromDeviceId}
+                  title={isWeekPlan ? "Pull week plans from device" : "Pull templates from device"}
+                >
+                  {syncing ? (
+                    <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ArrowDownload16Regular data-icon="inline-start" />
+                  )}
+                  From device
+                </Button>
+              </>
+            ) : null}
+            <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
+          </>
+        }
+      >
+        {isSchedule ? (
+          <>
+            <PageShellField label="Search" wide>
+              <FluentSearchBox
                 size="small"
-                className="min-w-0 flex-[1_1_8rem] sm:w-36 sm:flex-none"
-                value={templateStatusFilter}
-                placeholder="All statuses"
-                onChange={setTemplateStatusFilter}
-                options={[
-                  { value: "", label: "All statuses" },
-                  { value: "ACTIVE", label: "Active" },
-                  { value: "INACTIVE", label: "Inactive" },
-                ]}
+                aria-label={isWeekPlan ? "Search week plans" : "Search templates"}
+                placeholder={isWeekPlan ? "Search week plans…" : "Search templates…"}
+                value={templateSearch}
+                onChange={(_event, data) => setTemplateSearch(data.value)}
               />
-              <FluentSelect
-                ariaLabel="Filter by schedule type"
-                size="small"
-                className="min-w-0 flex-[1_1_8rem] sm:w-36 sm:flex-none"
-                value={templateTypeFilter}
-                placeholder="All types"
-                onChange={setTemplateTypeFilter}
-                options={[
-                  { value: "", label: "All types" },
-                  { value: "DOOR", label: "Door" },
-                  { value: "ATTENDANCE", label: "Attendance" },
-                  { value: "MIXED", label: "Mixed" },
-                ]}
-              />
-            </>
-          ) : null}
-          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto lg:ml-auto">
-            <FluentSelect
-              ariaLabel="Device for sync from"
-              size="small"
-              className="min-w-0 flex-1 sm:w-44 sm:flex-none"
-              value={syncFromDeviceId}
-              placeholder="Device to pull…"
-              onChange={setSyncFromDeviceId}
-              options={[{ value: "", label: "Device to pull…" }, ...deviceOptions(false)]}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={() => void onSyncResourcesFromDevice()}
-              disabled={syncing || !syncFromDeviceId}
-              title={isWeekPlan ? "Pull week plans from device" : "Pull templates from device"}
-            >
-              {syncing ? (
-                <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ArrowDownload16Regular data-icon="inline-start" />
-              )}
-              From device
-            </Button>
-          </div>
-        </div>
-      ) : null}
+            </PageShellField>
+            {activeSection === "templates" ? (
+              <>
+                <PageShellField label="Status">
+                  <FluentSelect
+                    ariaLabel="Filter by status"
+                    size="small"
+                    value={templateStatusFilter}
+                    placeholder="All statuses"
+                    onChange={setTemplateStatusFilter}
+                    options={[
+                      { value: "", label: "All statuses" },
+                      { value: "ACTIVE", label: "Active" },
+                      { value: "INACTIVE", label: "Inactive" },
+                    ]}
+                  />
+                </PageShellField>
+                <PageShellField label="Type">
+                  <FluentSelect
+                    ariaLabel="Filter by schedule type"
+                    size="small"
+                    value={templateTypeFilter}
+                    placeholder="All types"
+                    onChange={setTemplateTypeFilter}
+                    options={[
+                      { value: "", label: "All types" },
+                      { value: "DOOR", label: "Door" },
+                      { value: "ATTENDANCE", label: "Attendance" },
+                      { value: "MIXED", label: "Mixed" },
+                    ]}
+                  />
+                </PageShellField>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </PageShellFilters>
 
       <ResizableTable
         title={title}
@@ -1874,42 +1921,9 @@ export function AccessControlManagementView({
         modern
         fluent
         emptyContent={`No ${meta.noun}s yet.`}
-        className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+        showToolbar={false}
+        className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
         frameClassName="rounded-none border-0 shadow-none"
-        toolbarActions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="!w-[47px] !min-w-[47px] !px-1 !py-0.5"
-              onClick={() => void fetchRows()}
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
-            </Button>
-            {canCreate ? (
-              <Button
-                type="button"
-                size="sm"
-                className="!py-1.5"
-                onClick={() => {
-                  setFormError(null)
-                  setCreateValues(
-                    activeSection === "templates" ? emptyTemplateCreateValues() : buildInitialState(fields)
-                  )
-                  setCreateOpen(true)
-                }}
-              >
-                <Add16Regular data-icon="inline-start" />
-                Add {meta.noun}
-              </Button>
-            ) : null}
-          </>
-        }
       />
 
       <AppDrawer

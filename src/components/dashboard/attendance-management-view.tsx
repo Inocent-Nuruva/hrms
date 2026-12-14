@@ -25,6 +25,7 @@ import {
   Delete16Regular,
   Delete20Regular,
   Desktop20Regular,
+  DeviceEq20Regular,
   DismissCircle16Regular,
   Edit16Regular,
   Edit20Color,
@@ -61,7 +62,7 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellBody, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { formatStatusLabel, RecordStatusTag, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
@@ -3518,17 +3519,28 @@ export function AttendanceManagementView({ section }: { section: string }) {
     setOpsStatusFilter("")
   }
   const deviceFilterField = (label: string, control: React.ReactNode) => (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      {control}
-    </div>
+    <PageShellField label={label}>{control}</PageShellField>
   )
   const deviceFiltersControl =
     isDevicesSection ? (
-      <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto]">
-          <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
-            <span className="text-xs font-medium text-muted-foreground">Search</span>
+      <PageShellFilters
+        summary={<span aria-live="polite">{loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}</span>}
+        actions={
+          <>
+            <button
+              type="button"
+              className="whitespace-nowrap text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
+              disabled={!deviceFiltersActive}
+              onClick={resetDeviceFilters}
+            >
+              Reset filters
+            </button>
+            {exportAction}
+            <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
+          </>
+        }
+      >
+          <PageShellField label="Search" wide>
             <FluentSearchBox
               size="small"
               aria-label="Search devices"
@@ -3537,7 +3549,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
               value={deviceSearch}
               onChange={(_event, data) => setDeviceSearch(data.value)}
             />
-          </div>
+          </PageShellField>
           {deviceFilterField("Status", (
             <FluentSelect
               ariaLabel="Status"
@@ -3597,21 +3609,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
               ]}
             />
           ))}
-          <div className="flex min-w-0 items-center justify-between gap-3 sm:col-span-2 lg:col-span-1 lg:h-6 lg:self-end lg:justify-end">
-            <span className="whitespace-nowrap text-xs text-muted-foreground" aria-live="polite">
-              {loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}
-            </span>
-            <button
-              type="button"
-              className="whitespace-nowrap text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
-              disabled={!deviceFiltersActive}
-              onClick={resetDeviceFilters}
-            >
-              Reset filters
-            </button>
-          </div>
-        </div>
-      </div>
+      </PageShellFilters>
     ) : null
 
   const renderMissingPrerequisites = (
@@ -3705,6 +3703,19 @@ export function AttendanceManagementView({ section }: { section: string }) {
         <PageShellHeader
           title="Devices"
           description="Attendance and access terminals."
+          icon={DeviceEq20Regular}
+          actions={supportsCreate ? (
+            <Button
+              type="button"
+              appearance="primary"
+              size="small"
+              className="!min-h-8"
+              icon={<Add16Regular />}
+              onClick={() => setCreateOpen(true)}
+            >
+              Add device
+            </Button>
+          ) : null}
           stats={[
             { label: "Devices", value: rows.length },
             { label: "Online", value: deviceStats.online, tone: "success" },
@@ -4469,8 +4480,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         compact
         modern={isDevicesSection}
         fluent={isDevicesSection}
-        className={isDevicesSection ? "[&>div:last-child]:mb-2" : undefined}
-        toolbarClassName={isDevicesSection ? "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6" : undefined}
+        className={isDevicesSection ? "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6" : undefined}
         frameClassName={isDevicesSection ? "rounded-none border-0 shadow-none" : undefined}
         showExport={false}
         sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
@@ -4508,6 +4518,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
           </div>
         ) : undefined}
         toolbarStart={undefined}
+        showToolbar={!isDevicesSection}
         toolbarActions={
           <>
             {supportsCreate && !isDevicesSection ? (
@@ -4524,7 +4535,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 Create
               </Button>
             ) : null}
-            {isDevicesSection && exportAction}
             <Button
               type="button"
               appearance={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "subtle" : "outline"}
@@ -4537,18 +4547,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
               icon={<ArrowSync20Regular className={loading ? "animate-spin" : undefined} />}
             >
             </Button>
-            {supportsCreate && isDevicesSection ? (
-              <Button
-                type="button"
-                appearance="primary"
-                size="small"
-                className="!min-h-8"
-                icon={<Add16Regular />}
-                onClick={() => setCreateOpen(true)}
-              >
-                Add device
-              </Button>
-            ) : null}
           </>
         }
         enableColumnVisibility={activeSection === "devices"}

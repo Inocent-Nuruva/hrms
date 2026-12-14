@@ -2,7 +2,6 @@
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react";
-import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "@/components/ui/fluent-toast-store";
 import { showErrorAlert } from "@/lib/error-alert";
 import { showSuccessAlert } from "@/lib/success-alert";
@@ -24,7 +23,10 @@ import { editCurrentCompanyRoleAssignments, listCurrentCompanyRoleAssignments, p
 import {
   PageShell,
   PageShellBody,
+  PageShellField,
+  PageShellFilters,
   PageShellHeader,
+  PageShellRefreshButton,
 } from "@/components/dashboard/page-shell";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/components/ui/dropdown-menu";
@@ -32,9 +34,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select";
-import { SearchToggleField } from "@/components/common/search-toggle-field";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import type {
   AdminRecord, AdminResourceKey, SortOrder, UsersQueryParams, } from "@/lib/admin-api";
@@ -49,7 +48,9 @@ import {
   Delete16Regular as FluentDeleteIcon,
   Edit16Regular as FluentEditIcon,
 } from "@fluentui/react-icons"
-import { Tab, TabList } from "@fluentui/react-components"
+import { Avatar as FluentAvatar, Tab, TabList, TableCellLayout } from "@fluentui/react-components"
+import { FluentSearchBox } from "@/components/common/fluent-search-box";
+import { RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
@@ -1003,27 +1004,6 @@ function toEntityForm(row: AdminRecord): BasicEntityForm {
   };
 }
 
-/** Match ResizableTable row population animation (per-row delay, valid HTML). */
-const adminTableRowHidden = {
-  opacity: 0,
-  y: 12,
-  scale: 0.985,
-  filter: "blur(3px)",
-};
-
-const adminTableRowVisible = (index: number) => ({
-  opacity: 1,
-  y: 0,
-  scale: 1,
-  filter: "blur(0px)",
-  transition: {
-    type: "spring" as const,
-    stiffness: 420,
-    damping: 26,
-    mass: 0.65,
-    delay: 0.05 + index * 0.03,
-  },
-});
 
 export function DataTable({
   token,
@@ -1050,8 +1030,6 @@ export function DataTable({
   onSyncUserRoles,
   onRefresh,
 }: DataTableProps) {
-  const shouldReduceMotion = useReducedMotion();
-  const shouldAnimateRows = !shouldReduceMotion;
   const companyModules = usePublishedCompanyModules();
   const canUsePermissionCatalog = companyModules.permissions !== false;
   const canUsePermissionCatalogRef = React.useRef(canUsePermissionCatalog);
@@ -1407,6 +1385,14 @@ export function DataTable({
   React.useEffect(() => {
     setSearchInput(usersQuery.search);
   }, [usersQuery.search]);
+
+  // Users search applies as you type (like the Employees list); Enter applies at once.
+  const debouncedUserSearch = useDebouncedValue(searchInput, 350);
+  React.useEffect(() => {
+    if (activeResource !== "users") return;
+    const next = debouncedUserSearch.trim();
+    if (next !== usersQuery.search) onUsersQueryChange({ search: next });
+  }, [activeResource, debouncedUserSearch, onUsersQueryChange, usersQuery.search]);
 
   const toggleRoleId = (
     roleIds: string[],
@@ -1939,7 +1925,6 @@ export function DataTable({
   };
 
   const sortOrder = usersQuery.sortOrder as SortOrder;
-  const canPrevPage = usersQuery.page > 1;
   const userCount = usersTotal ?? rows.length;
   const canNextPage = usersTotalPages
     ? usersQuery.page < usersTotalPages
@@ -2661,7 +2646,7 @@ export function DataTable({
         onClick={() => setCreateAccessOpen(true)}
       >
         <PlusIcon data-icon="inline-start" />
-        {isCreatingRole ? "Create role" : "Create permission"}
+        {isCreatingRole ? "Add role" : "Add permission"}
       </Button>
     ) : null;
   const accessControlCreateDrawer =
@@ -2678,7 +2663,7 @@ export function DataTable({
         }}
         size="md"
         icon={isCreatingRole ? <ShieldCheckIcon /> : <KeyRoundIcon />}
-        title={isCreatingRole ? "Create role" : "Create permission"}
+        title={isCreatingRole ? "Add role" : "Add permission"}
         description={
           isCreatingRole
             ? "Give it a name, then pick what this role can do."
@@ -2818,6 +2803,224 @@ export function DataTable({
       </AppDrawer>
     ) : null;
 
+  const renderResourceActions = (row: AdminRecord) => {
+    const rowId = getRowId(row, rows.indexOf(row) + 1);
+    const rowLabel = stringifyValue(row.name ?? row.email ?? rowId);
+    const twoFactorOn = activeResource === "users" ? readTwoFactorEnabled(row) : false;
+    const twoFactorForced = activeResource === "users" ? readForceTwoFactor(row) : false;
+    // Menu items render in a portal; keep their clicks from reaching the row (which opens Edit).
+    return (
+      <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                    />
+                  }
+                >
+                  <EllipsisVerticalIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(JSON.stringify(row, null, 2))
+                        .then(() => {
+                          showSuccessAlert(
+                            "Record details copied.",
+                          );
+                        })
+                        .catch(() => {
+                          showErrorAlert(
+                            "Clipboard access was denied.",
+                          );
+                        });
+                    }}
+                  >
+                    <CopyIcon />
+                    Copy Details
+                  </DropdownMenuItem>
+
+                  {activeResource === "users" &&
+                  canUpdateResource ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setEditingUser({
+                          id: rowId,
+                          label: rowLabel,
+                        });
+                        setEditUserForm(toUserForm(row));
+                      }}
+                    >
+                      <PencilIcon />
+                      Edit User
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setTargetPasswordUser({
+                          id: rowId,
+                          label: rowLabel,
+                        });
+                        setTargetPassword("");
+                      }}
+                    >
+                      <KeyRoundIcon />
+                      Reset Password
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setAvatarUser({
+                          id: rowId,
+                          label: rowLabel,
+                        });
+                        setSelectedAvatarId(null);
+                      }}
+                    >
+                      <ImageIcon />
+                      Assign avatar
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" && !twoFactorOn ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setTwoFactorUser({
+                          id: rowId,
+                          label: rowLabel,
+                          mode: "enable",
+                        });
+                        setTwoFactorReason("");
+                      }}
+                    >
+                      <ShieldCheckIcon />
+                      Enable 2FA
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" && twoFactorOn ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setTwoFactorUser({
+                          id: rowId,
+                          label: rowLabel,
+                          mode: "disable",
+                        });
+                        setTwoFactorReason("");
+                      }}
+                    >
+                      <ShieldOffIcon />
+                      Disable 2FA
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" &&
+                  !twoFactorForced ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setTwoFactorUser({
+                          id: rowId,
+                          label: rowLabel,
+                          mode: "force",
+                        });
+                        setTwoFactorReason("");
+                      }}
+                    >
+                      <ShieldAlertIcon />
+                      Require 2FA
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {activeResource === "users" &&
+                  twoFactorForced ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setTwoFactorUser({
+                          id: rowId,
+                          label: rowLabel,
+                          mode: "unforce",
+                        });
+                        setTwoFactorReason("");
+                      }}
+                    >
+                      <ShieldCheckIcon />
+                      Make 2FA optional
+                    </DropdownMenuItem>
+                  ) : null}
+
+                  {isEditableResource(activeResource) &&
+                  (canUpdateResource || canDeleteResource) ? (
+                    <DropdownMenuSeparator />
+                  ) : null}
+                  {isEditableResource(activeResource) &&
+                  canDeleteResource ? (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => void handleDelete(rowId)}
+                    >
+                      <Trash2Icon />
+                      Delete
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+      </div>
+    );
+  };
+  const userFullName = (row: AdminRecord) =>
+    [row.first_name, row.last_name].map((part) => stringifyValue(part)).filter((part) => part && part !== "-" && part !== "—").join(" ") ||
+    stringifyValue(row.name ?? row.email ?? "");
+  const isTwoFactorColumn = (column: string) =>
+    column === "two_factor_enabled" || column === "is_two_factor_enabled" || column === "twoFactorEnabled" || column === "isTwoFactorEnabled";
+  const resourceColumns: Column<AdminRecord>[] = [
+    ...(activeResource === "users"
+      ? [{
+          key: "user",
+          label: "User",
+          defaultWidth: 260,
+          sortable: false,
+          render: (row: AdminRecord) => {
+            const name = userFullName(row);
+            const email = stringifyValue(row.email);
+            return (
+              <TableCellLayout
+                appearance="primary"
+                className="min-w-0 py-1"
+                description={email && email !== "-" ? email : undefined}
+                media={<FluentAvatar color="brand" name={name} size={32} />}
+              >
+                <span className="truncate">{name}</span>
+              </TableCellLayout>
+            );
+          },
+        }]
+      : []),
+    ...columns
+      .filter((column) => activeResource !== "users" || !["id", "first_name", "last_name", "email"].includes(column))
+      .map((column) => ({
+        key: column,
+        label: prettifyKey(column),
+        defaultWidth: isTwoFactorColumn(column) ? 110 : column === "status" ? 110 : 150,
+        sortable: false,
+        render: (row: AdminRecord) =>
+          isTwoFactorColumn(column) ? (
+            formatTwoFactorCell(row)
+          ) : column === "status" && row[column] ? (
+            <RecordStatusTag status={stringifyValue(row[column])} />
+          ) : (
+            <span className="block truncate text-xs text-foreground/85">{stringifyValue(row[column])}</span>
+          ),
+      })),
+    { key: "actions", label: "Actions", defaultWidth: 72, sortable: false, render: renderResourceActions },
+  ];
   const resourceLabel = RESOURCE_LABELS[activeResource];
   const resourceSingular = resourceLabel.slice(0, -1);
   const PageIcon =
@@ -2850,12 +3053,11 @@ export function DataTable({
   const createRecordButton =
     !isAccessControlResource && canCreateResource ? (
       <Button
-        variant="outline"
         size="sm"
         onClick={() => setCreateRecordOpen(true)}
       >
         <PlusIcon data-icon="inline-start" />
-        <span>Create {resourceSingular.toLowerCase()}</span>
+        <span>Add {resourceSingular.toLowerCase()}</span>
       </Button>
     ) : null;
 
@@ -2876,8 +3078,7 @@ export function DataTable({
                 onOpenChange={setCreateRecordOpen}
                 size="md"
                 icon={<PlusIcon />}
-                title={`Create ${resourceSingular}`}
-                description="Fill in the details and submit."
+                title={`Add ${resourceSingular.toLowerCase()}`}
                 footer={
                   <>
                     <Button
@@ -2887,7 +3088,7 @@ export function DataTable({
                       Cancel
                     </Button>
                     <Button onClick={handleCreate} disabled={loading}>
-                      Create Record
+                      Add {resourceSingular.toLowerCase()}
                     </Button>
                   </>
                 }
@@ -3128,95 +3329,61 @@ export function DataTable({
         ) : null}
 
         {!isAccessControlResource && activeResource === "users" ? (
-          <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
-          <div className="rounded-md border border-border bg-background p-3 shadow-sm">
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="space-y-1">
-                <SearchToggleField
-                  className="w-full"
-                  label="Search users"
-                  value={searchInput}
-                  placeholder="Search name, email, phone, user number"
-                  onChange={(value) => {
-                    setSearchInput(value);
-                    if (!value) {
-                      onUsersQueryChange({ search: "" });
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      onUsersQueryChange({ search: searchInput });
-                    }
-                  }}
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label>Sort By</Label>
-                  <Select
-                    value={usersQuery.sortBy}
-                    onValueChange={(value) => {
-                      if (!value) {
-                        return;
-                      }
-                      onUsersQueryChange({ sortBy: value });
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Sort by" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="created_at">Created Date</SelectItem>
-                      <SelectItem value="first_name">First Name</SelectItem>
-                      <SelectItem value="last_name">Last Name</SelectItem>
-                      <SelectItem value="email">Email</SelectItem>
-                      <SelectItem value="status">Status</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label>Order</Label>
-                  <Select
-                    value={sortOrder}
-                    onValueChange={(value) => {
-                      if (!value) {
-                        return;
-                      }
-                      onUsersQueryChange({ sortOrder: value as SortOrder });
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Order" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="DESC">DESC</SelectItem>
-                      <SelectItem value="ASC">ASC</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => onUsersQueryChange({ search: searchInput })}
-                disabled={loading}
-              >
-                Apply
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setSearchInput("");
-                  onUsersQueryChange({ search: "" });
+          <PageShellFilters
+            summary={loading && rows.length === 0 ? "Loading…" : `${userCount} ${userCount === 1 ? "user" : "users"}`}
+            actions={onRefresh ? <PageShellRefreshButton onClick={() => void onRefresh()} loading={loading} /> : undefined}
+          >
+            <PageShellField label="Search" wide>
+              <FluentSearchBox
+                size="small"
+                aria-label="Search users"
+                className="w-full !max-w-none"
+                placeholder="Name, email, phone or user number…"
+                value={searchInput}
+                onChange={(_event, data) => setSearchInput(data.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") onUsersQueryChange({ search: searchInput.trim() });
                 }}
-                disabled={loading}
+              />
+            </PageShellField>
+            <PageShellField label="Sort by">
+              <Select
+                value={usersQuery.sortBy}
+                onValueChange={(value) => {
+                  if (value) onUsersQueryChange({ sortBy: value });
+                }}
               >
-                Clear
-              </Button>
-            </div>
-          </div>
-          </div>
+                <SelectTrigger size="sm" className="w-full" aria-label="Sort users by">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="created_at">Created date</SelectItem>
+                  <SelectItem value="first_name">First name</SelectItem>
+                  <SelectItem value="last_name">Last name</SelectItem>
+                  <SelectItem value="email">Email</SelectItem>
+                  <SelectItem value="status">Status</SelectItem>
+                </SelectContent>
+              </Select>
+            </PageShellField>
+            <PageShellField label="Order">
+              <Select
+                value={sortOrder}
+                onValueChange={(value) => {
+                  if (value) onUsersQueryChange({ sortOrder: value as SortOrder });
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full" aria-label="Sort order">
+                  <SelectValue placeholder="Order">
+                    {sortOrder === "ASC" ? "Ascending" : "Descending"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="DESC">Descending</SelectItem>
+                  <SelectItem value="ASC">Ascending</SelectItem>
+                </SelectContent>
+              </Select>
+            </PageShellField>
+          </PageShellFilters>
         ) : null}
       </div>
 
@@ -3224,14 +3391,43 @@ export function DataTable({
         {isAccessControlResource ? (
           <div>
             {!token ? (
-              <div className="m-4 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground sm:m-6">
+              <p className="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">
                 Sign in to load data.
-              </div>
+              </p>
             ) : error ? (
-              <div className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700 sm:m-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+              <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
                 {error}
               </div>
             ) : (
+              <>
+              <PageShellFilters
+                summary={`${filteredAccessControlRows.length}${
+                  catalogTotal != null && catalogTotal !== filteredAccessControlRows.length
+                    ? ` of ${catalogTotal}`
+                    : filteredAccessControlRows.length !== rows.length
+                      ? ` of ${rows.length}`
+                      : ""
+                } shown`}
+              >
+                <PageShellField label="Search" wide>
+                  <FluentSearchBox
+                    size="small"
+                    value={accessControlSearch}
+                    onChange={(_event, data) => setAccessControlSearch(data.value)}
+                    placeholder={
+                      activeResource === "permissions"
+                        ? "Search permissions…"
+                        : "Search roles…"
+                    }
+                    aria-label={
+                      activeResource === "permissions"
+                        ? "Search permissions"
+                        : "Search roles"
+                    }
+                    autoComplete="off"
+                  />
+                </PageShellField>
+              </PageShellFilters>
               <ResizableTable
                 key={`access-control-${activeResource}`}
                 title={RESOURCE_LABELS[activeResource]}
@@ -3267,366 +3463,68 @@ export function DataTable({
                 showExport={false}
                 enableColumnVisibility
                 enableAnimations={false}
+                compact
+                modern
+                fluent
                 storageKey={`access-control-${activeResource}`}
-                toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+                className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
+                showToolbar={false}
+                showSort={false}
                 frameClassName="rounded-none border-0 shadow-none"
-                toolbarStart={
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {filteredAccessControlRows.length}
-                    {catalogTotal != null &&
-                    catalogTotal !== filteredAccessControlRows.length
-                      ? ` of ${catalogTotal}`
-                      : filteredAccessControlRows.length !== rows.length
-                        ? ` of ${rows.length}`
-                        : ""}{" "}
-                    shown
-                  </span>
-                }
-                toolbarActions={
-                  <Input
-                    value={accessControlSearch}
-                    onChange={(event) =>
-                      setAccessControlSearch(event.target.value)
-                    }
-                    placeholder={
-                      activeResource === "permissions"
-                        ? "Search permissions…"
-                        : "Search roles…"
-                    }
-                    aria-label={
-                      activeResource === "permissions"
-                        ? "Search permissions"
-                        : "Search roles"
-                    }
-                    className="h-8 w-36 text-xs sm:w-52"
-                    autoComplete="off"
-                  />
-                }
               />
+              </>
             )}
             {accessControlCreateDrawer}
           </div>
         ) : null}
 
         {!isAccessControlResource ? (
-          <div className="flex min-w-0 flex-col gap-3 px-4 pb-4 sm:px-6">
-            <div className="min-w-0 rounded-lg border-0 bg-transparent shadow-none">
-              <Table>
-                <TableHeader
-                  className="sticky top-0 z-10"
-                  style={{ backgroundColor: "var(--table-header-accent-bg)" }}
-                >
-                  <TableRow>
-                    {columns.map((column) => (
-                      <TableHead
-                        key={column}
-                        style={{ color: "var(--table-header-accent)" }}
-                      >
-                        {prettifyKey(column)}
-                      </TableHead>
-                    ))}
-                    <TableHead
-                      className="w-16 text-right"
-                      style={{ color: "var(--table-header-accent)" }}
-                    >
-                      Actions
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {!token ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={columns.length + 1}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        Sign in to load data.
-                      </TableCell>
-                    </TableRow>
-                  ) : loading ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={columns.length + 1}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        Loading {RESOURCE_LABELS[activeResource].toLowerCase()}
-                        ...
-                      </TableCell>
-                    </TableRow>
-                  ) : error ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={columns.length + 1}
-                        className="h-24 text-center text-destructive"
-                      >
-                        {error}
-                      </TableCell>
-                    </TableRow>
-                  ) : rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={columns.length + 1}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        No records found.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    rows.map((row, index) => {
-                      const rowId = getRowId(row, index + 1);
-                      const rowLabel = stringifyValue(
-                        row.name ?? row.email ?? rowId,
-                      );
-                      const twoFactorOn =
-                        activeResource === "users"
-                          ? readTwoFactorEnabled(row)
-                          : false;
-                      const twoFactorForced =
-                        activeResource === "users"
-                          ? readForceTwoFactor(row)
-                          : false;
-
-                      return (
-                        <motion.tr
-                          key={`${activeResource}-${usersQuery.page}-${rowId}`}
-                          data-slot="table-row"
-                          className={cn(
-                            "border-0 transition-colors hover:bg-[color:var(--section-tab-rail-bg)] has-aria-expanded:bg-[color:var(--section-tab-rail-bg)] data-[state=selected]:bg-[color:var(--section-tab-rail-bg)]",
-                          )}
-                          initial={
-                            shouldAnimateRows ? adminTableRowHidden : false
-                          }
-                          animate={
-                            shouldAnimateRows
-                              ? adminTableRowVisible(index)
-                              : { opacity: 1 }
-                          }
-                        >
-                          {columns.map((column) => (
-                            <TableCell key={`${rowId}-${column}`}>
-                              {column === "two_factor_enabled" ||
-                              column === "is_two_factor_enabled" ||
-                              column === "twoFactorEnabled" ||
-                              column === "isTwoFactorEnabled" ? (
-                                formatTwoFactorCell(row)
-                              ) : (
-                                <span className="block max-w-[24rem] truncate">
-                                  {stringifyValue(row[column])}
-                                </span>
-                              )}
-                            </TableCell>
-                          ))}
-                          <TableCell className="text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                render={
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-8"
-                                  />
-                                }
-                              >
-                                <EllipsisVerticalIcon />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-52">
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    void navigator.clipboard
-                                      .writeText(JSON.stringify(row, null, 2))
-                                      .then(() => {
-                                        showSuccessAlert(
-                                          "Record details copied.",
-                                        );
-                                      })
-                                      .catch(() => {
-                                        showErrorAlert(
-                                          "Clipboard access was denied.",
-                                        );
-                                      });
-                                  }}
-                                >
-                                  <CopyIcon />
-                                  Copy Details
-                                </DropdownMenuItem>
-
-                                {activeResource === "users" &&
-                                canUpdateResource ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setEditingUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                      });
-                                      setEditUserForm(toUserForm(row));
-                                    }}
-                                  >
-                                    <PencilIcon />
-                                    Edit User
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setTargetPasswordUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                      });
-                                      setTargetPassword("");
-                                    }}
-                                  >
-                                    <KeyRoundIcon />
-                                    Reset Password
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setAvatarUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                      });
-                                      setSelectedAvatarId(null);
-                                    }}
-                                  >
-                                    <ImageIcon />
-                                    Assign avatar
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" && !twoFactorOn ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setTwoFactorUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                        mode: "enable",
-                                      });
-                                      setTwoFactorReason("");
-                                    }}
-                                  >
-                                    <ShieldCheckIcon />
-                                    Enable 2FA
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" && twoFactorOn ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setTwoFactorUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                        mode: "disable",
-                                      });
-                                      setTwoFactorReason("");
-                                    }}
-                                  >
-                                    <ShieldOffIcon />
-                                    Disable 2FA
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" &&
-                                !twoFactorForced ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setTwoFactorUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                        mode: "force",
-                                      });
-                                      setTwoFactorReason("");
-                                    }}
-                                  >
-                                    <ShieldAlertIcon />
-                                    Require 2FA
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {activeResource === "users" &&
-                                twoFactorForced ? (
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setTwoFactorUser({
-                                        id: rowId,
-                                        label: rowLabel,
-                                        mode: "unforce",
-                                      });
-                                      setTwoFactorReason("");
-                                    }}
-                                  >
-                                    <ShieldCheckIcon />
-                                    Make 2FA optional
-                                  </DropdownMenuItem>
-                                ) : null}
-
-                                {isEditableResource(activeResource) &&
-                                (canUpdateResource || canDeleteResource) ? (
-                                  <DropdownMenuSeparator />
-                                ) : null}
-                                {isEditableResource(activeResource) &&
-                                canDeleteResource ? (
-                                  <DropdownMenuItem
-                                    variant="destructive"
-                                    onClick={() => void handleDelete(rowId)}
-                                  >
-                                    <Trash2Icon />
-                                    Delete
-                                  </DropdownMenuItem>
-                                ) : null}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </motion.tr>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className="flex items-center justify-between px-1 text-sm text-muted-foreground">
-              <div>
-                {activeResource === "users"
-                  ? `${userCount} ${userCount === 1 ? "user" : "users"} found`
-                  : `${rows.length} ${RESOURCE_LABELS[activeResource].toLowerCase()} loaded`}
-              </div>
-              <Badge variant="outline">{activeResource}</Badge>
-            </div>
-
-            {activeResource === "users" ? (
-              <div className="flex items-center justify-between px-1 text-sm text-muted-foreground">
-                <div>
-                  Page {usersQuery.page}
-                  {usersTotalPages ? ` of ${usersTotalPages}` : ""}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!canPrevPage || loading}
-                    onClick={() =>
-                      onUsersQueryChange({ page: usersQuery.page - 1 })
-                    }
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!canNextPage || loading}
-                    onClick={() =>
-                      onUsersQueryChange({ page: usersQuery.page + 1 })
-                    }
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-          </div>
+          <ResizableTable<AdminRecord>
+            key={`resource-${activeResource}`}
+            title={RESOURCE_LABELS[activeResource]}
+            data={token && !error ? rows : []}
+            columns={resourceColumns}
+            getRowId={(row, index) => String(getRowId(row, index + 1))}
+            onRowSelect={
+              activeResource === "users" && canUpdateResource
+                ? (_id, row) => {
+                    if (!row) return;
+                    const rowId = getRowId(row, rows.indexOf(row) + 1);
+                    setEditingUser({ id: rowId, label: stringifyValue(row.name ?? row.email ?? rowId) });
+                    setEditUserForm(toUserForm(row));
+                  }
+                : undefined
+            }
+            loading={loading}
+            itemsPerPage={activeResource === "users" ? usersQuery.limit : Math.max(rows.length, 20)}
+            {...(activeResource === "users"
+              ? {
+                  page: usersQuery.page,
+                  totalPages: usersTotalPages ?? (canNextPage ? usersQuery.page + 1 : usersQuery.page),
+                  totalItems: userCount,
+                  onPageChange: (page: number) => onUsersQueryChange({ page }),
+                }
+              : {})}
+            storageKey={`resource-${activeResource}`}
+            compact
+            modern
+            fluent
+            enableColumnVisibility
+            showSort={false}
+            showExport={false}
+            showToolbar={false}
+            className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
+            frameClassName="rounded-none border-0 shadow-none"
+            emptyContent={
+              !token ? (
+                "Sign in to load data."
+              ) : error ? (
+                <span role="alert" className="text-destructive">{error}</span>
+              ) : (
+                `No ${RESOURCE_LABELS[activeResource].toLowerCase()} found.`
+              )
+            }
+          />
         ) : null}
       </div>
       </PageShellBody>

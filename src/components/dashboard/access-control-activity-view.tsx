@@ -4,14 +4,13 @@ import { Input } from "@/components/ui/input"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import {
-  ArrowClockwise16Regular,
   Eye20Regular,
   ShieldCheckmark20Regular,
 } from "@fluentui/react-icons"
 import { HistoryIcon, KeyRoundIcon, RefreshCcwIcon, SquareTerminalIcon } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
 import {
   ProfileErrorState,
   ProfileLoadingState,
@@ -806,10 +805,9 @@ export function AccessControlActivityView({
   const detailStatusValue = detailStatus(activeSection, selectedRecord)
   const detailStatusText = detailStatusValue === null ? "-" : stringifyValue(detailStatusValue)
 
-  const filters = (
-    <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4", scoped ? "mb-3" : "border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6")}>
-      <label className="flex min-w-0 flex-col gap-1.5">
-        <span className={fieldLabel}>Search</span>
+  const filterFields = (
+    <>
+      <PageShellField label="Search" wide>
         <FluentSearchBox
           size="small"
           aria-label={`Search ${noun}`}
@@ -821,10 +819,9 @@ export function AccessControlActivityView({
             setPage(1)
           }}
         />
-      </label>
+      </PageShellField>
       {activeSection === "access-credentials" ? (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className={fieldLabel}>Type</span>
+        <PageShellField label="Type">
           <FluentSelect
             ariaLabel="Filter credentials by type"
             size="small"
@@ -845,10 +842,9 @@ export function AccessControlActivityView({
               { value: "QR", label: "QR" },
             ]}
           />
-        </div>
+        </PageShellField>
       ) : activeSection === "device-command-logs" ? (
-        <label className="flex min-w-0 flex-col gap-1.5">
-          <span className={fieldLabel}>Command type</span>
+        <PageShellField label="Command type">
           <Input
             size="small"
             className="w-full"
@@ -856,11 +852,10 @@ export function AccessControlActivityView({
             value={typeFilter}
             onChange={(event) => setTypeFilter(event.target.value)}
           />
-        </label>
+        </PageShellField>
       ) : activeSection === "hikvision-sync-logs" ? (
         <>
-          <label className="flex min-w-0 flex-col gap-1.5">
-            <span className={fieldLabel}>Sync type</span>
+          <PageShellField label="Sync type">
             <Input
               size="small"
               className="w-full"
@@ -868,9 +863,8 @@ export function AccessControlActivityView({
               value={typeFilter}
               onChange={(event) => setTypeFilter(event.target.value)}
             />
-          </label>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className={fieldLabel}>Direction</span>
+          </PageShellField>
+          <PageShellField label="Direction">
             <FluentSelect
               ariaLabel="Filter by sync direction"
               size="small"
@@ -884,11 +878,10 @@ export function AccessControlActivityView({
                 { value: "PUSH", label: "Push" },
               ]}
             />
-          </div>
+          </PageShellField>
         </>
       ) : null}
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <span className={fieldLabel}>Status</span>
+      <PageShellField label="Status">
         <FluentSelect
           ariaLabel="Filter by status"
           size="small"
@@ -901,8 +894,14 @@ export function AccessControlActivityView({
           placeholder="All statuses"
           options={statusOptions}
         />
-      </div>
-    </div>
+      </PageShellField>
+    </>
+  )
+  const refreshButton = <PageShellRefreshButton onClick={() => void loadRows()} loading={loading} label="Refresh" />
+  const filters = scoped ? (
+    <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{filterFields}</div>
+  ) : (
+    <PageShellFilters actions={refreshButton}>{filterFields}</PageShellFilters>
   )
 
   const content = (
@@ -976,7 +975,7 @@ export function AccessControlActivityView({
           },
         ]}
         itemsPerPage={PAGE_SIZE}
-        showSort={!scoped}
+        showSort={false}
         page={scoped ? page : undefined}
         totalPages={scoped ? totalPages : undefined}
         totalItems={scoped ? total : undefined}
@@ -990,23 +989,10 @@ export function AccessControlActivityView({
         hiddenColumnKeys={activeSection === "hikvision-sync-logs" ? ["id", "company_id", "companyId"] : ["id"]}
         storageKey={scoped ? "device-biometric-access" : `access-control-${activeSection}`}
         emptyContent={`No ${noun} found.`}
-        className="[&>div:last-child]:mb-2"
-        toolbarClassName={scoped ? undefined : "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"}
+        showToolbar={scoped}
+        className={cn("[&>div:last-child]:mb-2", !scoped && "[&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6")}
         frameClassName={scoped ? "shadow-none" : "rounded-none border-0 shadow-none"}
-        toolbarActions={
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            className="!w-[47px] !min-w-[47px] !px-1 !py-0.5"
-            disabled={loading}
-            aria-label="Refresh"
-            title={`Refresh ${noun}`}
-            onClick={() => void loadRows()}
-          >
-            <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
-          </Button>
-        }
+        toolbarActions={scoped ? refreshButton : undefined}
       />
 
       <AppDrawer

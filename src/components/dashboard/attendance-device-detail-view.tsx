@@ -45,6 +45,8 @@ import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   PageShell,
   PageShellBody,
+  PageShellField,
+  PageShellFilters,
   PageShellHeader,
   PageShellTabs,
 } from "@/components/dashboard/page-shell";
@@ -3059,6 +3061,71 @@ export function AttendanceDeviceDetailView({
           </div>
         ) : activeTab === "employees" ? (
           <div className="min-w-0">
+            <PageShellFilters
+              summary={<span className="inline-flex flex-wrap items-center gap-1">{linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
+                    {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
+                    {assignedEmployees.length > linkedEmployeeCount && (
+                      <DeviceHelpTip label="About unlinked reader users">Link imported reader users to HRMS to manage their access.</DeviceHelpTip>
+                    )}</span>}
+              actions={<>
+                  {allows("employee_access_credentials:read") && (
+                    <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>
+                      <FingerprintIcon className="size-4" aria-hidden="true" />
+                      Biometric Access
+                    </Button>
+                  )}
+                  {canSync && isHikvision && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={identityReviewLoading}
+                      title="Compare the device’s current users with HRMS. Past attendance is not checked."
+                      aria-label="Check device identity differences"
+                      onClick={async () => {
+                        const token = readStoredToken();
+                        if (!token) { setIdentityReviewError("Please sign in again."); return; }
+                        setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
+                        try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
+                        catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
+                        finally { setIdentityReviewLoading(false); }
+                      }}
+                    >
+                      <ScanFaceIcon className="size-4" aria-hidden="true" />
+                      {identityReviewLoading ? "Checking device…" : "Check identities"}
+                    </Button>
+                  )}
+                  <ManageEmployeeAccessButton entry={{ device: { id: Number(deviceId), label: deviceName } }} onChanged={() => void fetchDeviceData()} />
+                  <Button size="sm" onClick={() => setAssignEmployeeOpen(true)} disabled={!canAssignEmployees}>
+                    <PlusIcon className="size-4" aria-hidden="true" />
+                    Advanced enrollment
+                  </Button>
+              </>}
+            >
+              <PageShellField label="Search" wide>
+                <FluentSearchBox
+                    size="small"
+                    aria-label="Search device employees"
+                    className="w-full !max-w-none"
+                    placeholder="Name, HRMS or device number…"
+                    value={employeeSearch}
+                    onChange={(_event, data) => setEmployeeSearch(data.value)}
+                  />
+              </PageShellField>
+              <PageShellField label="HR link">
+                <FluentSelect
+                    ariaLabel="Filter employees by HR link"
+                    size="small"
+                    className="w-full"
+                    value={employeeLinkFilter}
+                    onChange={(value) => setEmployeeLinkFilter(value as "all" | "linked" | "unlinked")}
+                    options={[
+                      { value: "all", label: "All users" },
+                      { value: "linked", label: "Linked to HR" },
+                      { value: "unlinked", label: "Not linked to HR" },
+                    ]}
+                  />
+              </PageShellField>
+            </PageShellFilters>
             {employeesError ? (
               <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive sm:px-6">{employeesError}</p>
             ) : null}
@@ -3122,8 +3189,7 @@ export function AttendanceDeviceDetailView({
               wrapCells
               showSort={false}
               showExport={false}
-              className="[&>div:last-child]:mb-2"
-              toolbarClassName="mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
+              className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
               frameClassName="rounded-none border-0 shadow-none"
               emptyContent={
                 <span className="flex flex-col items-center gap-2 py-4">
@@ -3138,71 +3204,7 @@ export function AttendanceDeviceDetailView({
                   ) : null}
                 </span>
               }
-              toolbarStart={
-                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                  <FluentSearchBox
-                    size="small"
-                    aria-label="Search device employees"
-                    className="min-w-0 flex-1 sm:w-64 sm:flex-none"
-                    placeholder="Name, HRMS or device number…"
-                    value={employeeSearch}
-                    onChange={(_event, data) => setEmployeeSearch(data.value)}
-                  />
-                  <FluentSelect
-                    ariaLabel="Filter employees by HR link"
-                    size="small"
-                    className="w-full sm:w-44"
-                    value={employeeLinkFilter}
-                    onChange={(value) => setEmployeeLinkFilter(value as "all" | "linked" | "unlinked")}
-                    options={[
-                      { value: "all", label: "All users" },
-                      { value: "linked", label: "Linked to HR" },
-                      { value: "unlinked", label: "Not linked to HR" },
-                    ]}
-                  />
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    {linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
-                    {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
-                    {assignedEmployees.length > linkedEmployeeCount && (
-                      <DeviceHelpTip label="About unlinked reader users">Link imported reader users to HRMS to manage their access.</DeviceHelpTip>
-                    )}
-                  </span>
-                </div>
-              }
-              toolbarActions={
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  {allows("employee_access_credentials:read") && (
-                    <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>
-                      <FingerprintIcon className="size-4" aria-hidden="true" />
-                      Biometric Access
-                    </Button>
-                  )}
-                  {canSync && isHikvision && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={identityReviewLoading}
-                      title="Checks the device’s current users. It does not verify past attendance."
-                      onClick={async () => {
-                        const token = readStoredToken();
-                        if (!token) { setIdentityReviewError("Please sign in again."); return; }
-                        setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
-                        try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
-                        catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
-                        finally { setIdentityReviewLoading(false); }
-                      }}
-                    >
-                      <ScanFaceIcon className="size-4" aria-hidden="true" />
-                      {identityReviewLoading ? "Checking device…" : "Check device identity differences"}
-                    </Button>
-                  )}
-                  <ManageEmployeeAccessButton entry={{ device: { id: Number(deviceId), label: deviceName } }} onChanged={() => void fetchDeviceData()} />
-                  <Button size="sm" onClick={() => setAssignEmployeeOpen(true)} disabled={!canAssignEmployees}>
-                    <PlusIcon className="size-4" aria-hidden="true" />
-                    Advanced enrollment
-                  </Button>
-                </div>
-              }
+              showToolbar={false}
               columns={[
                 {
                   key: "employee",
