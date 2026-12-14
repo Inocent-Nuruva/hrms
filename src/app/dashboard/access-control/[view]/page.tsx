@@ -17,6 +17,7 @@ export default async function AccessControlViewPage({
   const normalized = view?.toLowerCase()
 
   const redirectMap: Record<string, string> = {
+    doors: "/dashboard/access-control/devices",
     roles: "/dashboard/roles",
     permissions: "/dashboard/permissions",
   }
@@ -37,9 +38,9 @@ export default async function AccessControlViewPage({
     return <AccessControlActivityClient section={normalized} moduleTitle="Access Control" />
   }
 
-  if (!["doors", "templates", "organizations", "groups", "week-plans"].includes(normalized)) {
-    redirect("/dashboard/access-control")
+  if (normalized === "templates" || normalized === "organizations" || normalized === "groups" || normalized === "week-plans") {
+    return <AccessControlManagementClient section={normalized} moduleTitle="Access Control" />
   }
 
-  return <AccessControlManagementClient section={normalized} moduleTitle="Access Control" />
+  redirect("/dashboard/access-control")
 }

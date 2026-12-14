@@ -495,9 +495,8 @@ export const leaveManagementSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
-  { title: "Inventory", items: [
+  { title: "Device Management", items: [
     { title: "Devices", url: "/dashboard/access-control/devices" },
-    { title: "Door inventory", url: "/dashboard/access-control/doors" },
   ] },
   { title: "Shared configuration", items: [
     { title: "Groups", url: "/dashboard/access-control/groups" },

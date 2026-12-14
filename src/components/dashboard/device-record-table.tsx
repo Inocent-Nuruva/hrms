@@ -65,12 +65,15 @@ export function DeviceRecordTable<T>({
   records,
   columns,
   rowKey,
+  showEmptyTable = false,
 }: {
   label: string
   records: ReturnType<typeof useDeviceRecords<T>>
   columns: { label: string; render: (row: T) => ReactNode }[]
   rowKey: (row: T) => string | number
+  showEmptyTable?: boolean
 }) {
+  const emptyMessage = `No ${label.toLowerCase()} on this page.`
   return (
     <div className="space-y-3">
       {records.loading ? (
@@ -81,8 +84,8 @@ export function DeviceRecordTable<T>({
         <p role="alert" className="text-sm text-destructive">
           {records.error}
         </p>
-      ) : records.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No {label.toLowerCase()} on this page.</p>
+      ) : records.rows.length === 0 && !showEmptyTable ? (
+        <p className="text-sm text-muted-foreground">{emptyMessage}</p>
       ) : (
         <div className="overflow-x-auto">
           <StandardTable aria-label={label} className="min-w-full text-sm">
@@ -94,6 +97,11 @@ export function DeviceRecordTable<T>({
               </StandardTableRow>
             </StandardTableHeader>
             <StandardTableBody>
+              {records.rows.length === 0 && (
+                <StandardTableRow>
+                  <StandardTableCell colSpan={columns.length}>{emptyMessage}</StandardTableCell>
+                </StandardTableRow>
+              )}
               {records.rows.map((row) => (
                 <StandardTableRow key={rowKey(row)}>
                   {columns.map((column) => (

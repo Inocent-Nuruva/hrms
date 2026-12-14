@@ -171,6 +171,181 @@ async function installDeviceFixture(page: Page, grants: string[] = permissions) 
   return requests
 }
 
+test("manages door inventory in the owning device workspace", async ({ page }) => {
+  await installDeviceFixture(page, [
+    ...permissions, "access_doors:create", "access_doors:update", "access_doors:delete",
+  ])
+  const door = {
+    id: 8, device_id: 1, door_no: 2, door_name: "Lobby door", open_duration: 6,
+    sync_status: "PENDING", enable_leader_card: false,
+  }
+  const doors = [door]
+  const deviceQueries: (string | null)[] = []
+  const doorUpdates: unknown[] = []
+  let importedFrom: string | undefined
+
+  await page.route("**/api/access-control/attendance-devices?*", (route) =>
+    route.fulfill({ json: { data: [{ id: 1, device_name: "Main Gate", status: "ACTIVE" }] } }),
+  )
+  await page.route(/\/api\/access-control\/doors(?:[/?]|$)/, async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const deviceId = url.searchParams.get("device_id")
+    if (url.pathname === "/api/access-control/doors") {
+      if (request.method() === "POST") {
+        const payload = request.postDataJSON()
+        const saved = { ...payload, id: 10, open_duration: 0, sync_status: "PENDING", enable_leader_card: false }
+        doors.push(saved)
+        await route.fulfill({ json: { data: saved } })
+        return
+      }
+      deviceQueries.push(deviceId)
+      await route.fulfill({ json: { data: doors.filter((item) => String(item.device_id) === deviceId) } })
+    } else if (url.pathname.endsWith("/8/device-config")) {
+      deviceQueries.push(deviceId)
+      await route.fulfill({ json: { door_id: door.id, device_id: 1, configuration: { open_duration: 7 } } })
+    } else if (url.pathname.endsWith("/8/sync-to-device")) {
+      deviceQueries.push(deviceId)
+      Object.assign(door, { sync_status: "SYNCED", last_synced_at: "2026-12-14T08:00:00Z" })
+      await route.fulfill({ json: { door_id: door.id, device_id: 1 } })
+    } else if (url.pathname.endsWith("/8") && request.method() === "PATCH") {
+      deviceQueries.push(deviceId)
+      doorUpdates.push(request.postDataJSON())
+      Object.assign(door, request.postDataJSON())
+      await route.fulfill({ json: { data: door } })
+    } else if (url.pathname.includes("/sync-from-device/")) {
+      importedFrom = url.pathname.split("/").at(-1)
+      doors.push({ ...door, id: 9, door_no: 3, door_name: "Imported side door" })
+      await route.fulfill({ json: { failed: 0 } })
+    } else {
+      await route.fallback()
+    }
+  })
+
+  await page.goto("/dashboard/access-control/doors")
+  await expect(page).toHaveURL(/\/access-control\/devices$/)
+  await expect(page.getByRole("tab", { name: "Door inventory", exact: true })).toHaveCount(0)
+  await page.getByRole("row").filter({ hasText: "Main Gate" }).click()
+  await expect(page).toHaveURL(/\/access-control\/devices\/1$/)
+  await page.getByRole("tab", { name: "Access control", exact: true }).click()
+  const inventory = page.getByRole("region", { name: "Door inventory" })
+  await expect(inventory.getByRole("row", { name: /Lobby door/ })).toBeVisible()
+  await inventory.getByRole("button", { name: "Manage door", exact: true }).click()
+  const drawer = page.getByRole("dialog", { name: "Lobby door" })
+  await expect(drawer.getByText("Saved configuration", { exact: true })).toBeVisible()
+  await expect(drawer.locator("dd").filter({ hasText: /^6$/ })).toBeVisible()
+  await expect(drawer.getByRole("button", { name: "Open door", exact: true })).toBeVisible()
+  await expect(drawer.getByRole("button", { name: "Delete door", exact: true })).toBeVisible()
+  await drawer.getByRole("button", { name: "Read device configuration" }).click()
+  await expect(drawer.locator("pre")).toContainText('"open_duration": 7')
+  await drawer.getByRole("button", { name: "Sync configuration", exact: true }).click()
+  await drawer.getByRole("region", { name: "Confirm door action" }).getByRole("button", { name: "Sync door configuration", exact: true }).click()
+  await expect(drawer.getByText("Last synced", { exact: true })).toBeVisible()
+  await drawer.getByRole("button", { name: "Edit door", exact: true }).click()
+  const editor = page.getByRole("dialog", { name: "Edit door" })
+  await expect(editor.getByRole("combobox", { name: "Device", exact: true })).toHaveCount(0)
+  await editor.getByRole("textbox", { name: "Door Name", exact: true }).fill("Updated lobby door")
+  await editor.getByRole("button", { name: "Save door" }).click()
+  await expect(inventory.getByRole("row", { name: /Updated lobby door/ })).toBeVisible()
+  expect(doorUpdates).toEqual([{ door_name: "Updated lobby door" }])
+
+  await inventory.getByRole("button", { name: "Add door", exact: true }).click()
+  const add = page.getByRole("dialog", { name: "Add door" })
+  await add.getByRole("spinbutton", { name: "Door Number", exact: true }).fill("4")
+  await add.getByRole("textbox", { name: "Door Name", exact: true }).fill("Warehouse door")
+  await add.getByRole("button", { name: "Save door" }).click()
+  await expect(inventory.getByRole("row", { name: /Warehouse door/ })).toBeVisible()
+  expect(doors.find((item) => item.id === 10)?.device_id).toBe(1)
+
+  await inventory.getByRole("button", { name: "Import doors from device" }).click()
+  await expect(inventory.getByRole("row", { name: /Imported side door/ })).toBeVisible()
+  expect(importedFrom).toBe("1")
+  expect(new Set(deviceQueries)).toEqual(new Set(["1"]))
+})
+
+test("shows device access configuration in permission-scoped tabs with tables", async ({ page }) => {
+  await installDeviceFixture(page, [
+    ...permissions, "access_organizations:read", "access_schedule_templates:read",
+    "access_week_plans:read", "access_week_plans:update",
+  ])
+
+  const weekPlan = {
+    id: 21, device_id: 1, hikvision_plan_no: "3", name: null, enable: true,
+    segments: [{ week: "Monday", enable: true, TimeSegment: { beginTime: "08:00:00", endTime: "17:00:00" } }],
+  }
+  const planScopes: (string | null)[] = []
+  let syncedTo: number | undefined
+  await page.route(/\/api\/access-control\/(?:organizations|schedule-templates|week-plans|device-setup)(?:[/?]|$)/, async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    switch (url.pathname) {
+      case "/api/access-control/organizations":
+        return route.fulfill({ json: { data: [{ id: 4, org_name: "Head office", org_code: "HQ", sync_status: "SYNCED" }] } })
+      case "/api/access-control/schedule-templates":
+        return route.fulfill({ json: { data: url.searchParams.get("device_id") === "1" ? [
+          { id: 5, device_id: 1, template_name: "Office hours", hikvision_template_no: "6", status: "ACTIVE" },
+        ] : [] } })
+      case "/api/access-control/week-plans": {
+        const deviceId = url.searchParams.get("device_id")
+        planScopes.push(deviceId)
+        const otherPlan = { ...weekPlan, id: 22, device_id: 2, name: "Side gate plan" }
+        return route.fulfill({ json: { data: deviceId === "1" ? [weekPlan] : [weekPlan, otherPlan] } })
+      }
+      case "/api/access-control/week-plans/21":
+        return route.fulfill({ json: { data: weekPlan } })
+      case "/api/access-control/week-plans/21/sync-to-device":
+        syncedTo = request.postDataJSON().device_id
+        return route.fulfill({ json: { ok: true } })
+      case "/api/access-control/device-setup/1/preview":
+        return route.fulfill({ json: {
+          device: { id: 1, health: { status: "ONLINE" } }, included_employee_count: 2, notes: [],
+          groups: [{ id: 5, name: "Reception staff", ready: false, included_employee_count: 2,
+            issues: [{ severity: "error", message: "Assign a schedule template." }] }],
+        } })
+      default:
+        return route.fallback()
+    }
+  })
+
+  await page.goto("/dashboard/access-control/devices/1")
+  await page.getByRole("tab", { name: "Access control", exact: true }).click()
+  const tabs = page.getByRole("tablist", { name: "Device access control" })
+  await expect(tabs.getByRole("tab")).toHaveText(["Doors", "Access groups", "Organizations", "Schedule templates", "Week plans", "Setup review"])
+  const doors = tabs.getByRole("tab", { name: "Doors", exact: true })
+  await expect(doors).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("table", { name: "Doors", exact: true })).toBeVisible()
+  await doors.press("ArrowRight")
+  await expect(page.getByRole("table", { name: "Assigned access groups" })).toBeVisible()
+  await expect(page.getByRole("table", { name: "Doors", exact: true })).toHaveCount(0)
+
+  await tabs.getByRole("tab", { name: "Organizations", exact: true }).click()
+  await expect(page.getByRole("table", { name: "Organizations" }).getByText("Head office", { exact: true })).toBeVisible()
+  await tabs.getByRole("tab", { name: "Schedule templates", exact: true }).click()
+  await expect(page.getByRole("table", { name: "Schedule templates" }).getByText("Office hours", { exact: true })).toBeVisible()
+  await tabs.getByRole("tab", { name: "Week plans", exact: true }).click()
+  const plans = page.getByRole("table", { name: "Week plans", exact: true })
+  await expect(plans.getByRole("row", { name: /Week Plan 3/ })).toBeVisible()
+  await expect(plans.getByText("Side gate plan", { exact: true })).toHaveCount(0)
+  await page.getByRole("combobox", { name: "Configuration scope" }).click()
+  await page.getByRole("option", { name: "Company catalog", exact: true }).click()
+  await expect(plans.getByText("Side gate plan", { exact: true })).toBeVisible()
+  expect(planScopes).toEqual(["1", null])
+
+  await plans.getByRole("row", { name: /Week Plan 3/ }).getByRole("button", { name: "View configuration" }).click()
+  const planDrawer = page.getByRole("dialog", { name: "Week Plan 3", exact: true })
+  await expect(planDrawer.getByRole("row", { name: /Monday/ })).toContainText("08:00–17:00")
+  await planDrawer.getByRole("button", { name: "Sync to this device", exact: true }).click()
+  await planDrawer.getByRole("region", { name: "Confirm synchronization" }).getByRole("button", { name: "Sync", exact: true }).click()
+  await expect(planDrawer.getByRole("status")).toContainText("Synchronization request completed")
+  expect(syncedTo).toBe(1)
+  await planDrawer.getByRole("button", { name: "Close", exact: true }).last().click()
+
+  await tabs.getByRole("tab", { name: "Setup review", exact: true }).click()
+  await page.getByRole("button", { name: "Review setup", exact: true }).click()
+  const setup = page.getByRole("table", { name: "Setup review", exact: true })
+  await expect(setup.getByRole("row", { name: /Reception staff/ })).toContainText("Assign a schedule template.")
+})
+
 test("manages configuration, access, synchronization and history for one device", async ({ page }) => {
   const requests = await installDeviceFixture(page)
   await page.goto("/dashboard/access-control/devices/1")
@@ -212,6 +387,7 @@ test("manages configuration, access, synchronization and history for one device"
 
   await page.getByRole("tab", { name: "Access control", exact: true }).click()
   await expect(page.getByText("Lobby door", { exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "Access groups", exact: true }).click()
   await page.getByRole("button", { name: "Assign group", exact: true }).click()
   const drawer = page.getByRole("dialog", { name: "Assign access group" })
   await drawer.getByRole("combobox", { name: "Access group", exact: true }).click()

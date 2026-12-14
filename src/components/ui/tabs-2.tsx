@@ -12,7 +12,6 @@ import {
   DeviceEq20Regular,
   DocumentAdd20Regular,
   DocumentEdit20Regular,
-  Door20Regular,
   DoorArrowRight20Regular,
   Document20Regular,
   History20Regular,
@@ -47,7 +46,6 @@ import { cn } from "@/lib/utils"
 
 const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/access-control/devices": [DeviceEq20Regular, ""],
-  "/dashboard/access-control/doors": [Door20Regular, ""],
   "/dashboard/access-control/templates": [Document20Regular, ""],
   "/dashboard/access-control/week-plans": [CalendarLtr20Regular, ""],
   "/dashboard/access-control/organizations": [Building20Regular, ""],

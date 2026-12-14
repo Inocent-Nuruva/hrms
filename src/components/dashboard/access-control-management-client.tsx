@@ -1,6 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import type { AccessControlSectionKey } from "./access-control-management-view"
 
 const AccessControlManagementView = dynamic(
   () =>
@@ -14,7 +15,7 @@ export function AccessControlManagementClient({
   section,
   moduleTitle,
 }: {
-  section: string
+  section: AccessControlSectionKey
   moduleTitle?: string
 }) {
   return <AccessControlManagementView section={section} moduleTitle={moduleTitle} />

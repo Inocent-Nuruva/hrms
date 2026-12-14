@@ -9,7 +9,6 @@ import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import {
   CircleCheckIcon,
-  CircleHelpIcon,
   InfoIcon,
   QrCodeIcon,
 } from "lucide-react"
@@ -2308,6 +2307,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const actor = useDashboardActor()
   const router = useRouter()
   const activeSection = ROUTE_TO_SECTION[section] ?? "settings"
+  const isDevicesSection = activeSection === "devices"
   const isDeviceSyncLogsSection = activeSection === "device-sync-logs"
   const usesCompactSingleColumnForm = COMPACT_SINGLE_COLUMN_FORM_SECTIONS.has(activeSection)
   const canOpenAccessControlDevices =
@@ -2858,8 +2858,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
     if (deviceBranchFilter !== "all") count += 1
     if (deviceVendorFilter !== "all") count += 1
     if (deviceIntegrationFilter !== "all") count += 1
+    if (opsStatusFilter) count += 1
     return count
-  }, [deviceBranchFilter, deviceIntegrationFilter, deviceVendorFilter])
+  }, [deviceBranchFilter, deviceIntegrationFilter, deviceVendorFilter, opsStatusFilter])
 
   const onCreate = async () => {
     const token = readStoredToken()
@@ -3337,7 +3338,8 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const readOpsStatus = (row: AdminRecord) =>
     readStringFromRecord(row, ["review_status", "reviewStatus", "status", "sync_status", "syncStatus"])
   const opsCounters = isOpsSection
-    ? buildStatusCounters(filteredRows, readOpsStatus, {
+    ? buildStatusCounters(isDevicesSection ? rows : filteredRows, readOpsStatus, {
+        allLabel: isDevicesSection ? "All statuses" : undefined,
         order:
           activeSection === "mobile-punches"
             ? ["PENDING", "APPROVED", "REJECTED"]
@@ -3364,33 +3366,27 @@ export function AttendanceManagementView({ section }: { section: string }) {
               ? QrCode20Regular
               : activeSection === "mobile-punches"
                 ? Phone20Regular
-                : activeSection === "devices"
-                  ? Desktop20Regular
-                  : activeSection === "device-sync-logs"
-                    ? ArrowSync20Regular
-                    : Location20Regular
-  const sectionTitleBlock = (
-    <div className="inline-flex items-center">
-      {activeSection === "devices" ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                className="inline-flex h-5 w-5 items-center justify-center rounded-full text-slate-400 transition hover:text-slate-700"
-                aria-label="About device sync"
-              />
-            }
-          >
-            <CircleHelpIcon className="h-3.5 w-3.5" />
-          </TooltipTrigger>
-          <TooltipContent side="top" align="start" className="max-w-72 text-left leading-relaxed">
-            Click a device row to open its device page, where you can sync it and manage assigned
-            employees.
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-    </div>
+                : isDeviceSyncLogsSection
+                  ? ArrowSync20Regular
+                  : Location20Regular
+  const exportAction = (
+    <AttendanceExportButton
+      count={tableRows.length}
+      disabled={loading}
+      onExport={() =>
+        downloadAttendanceCsv(
+          `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+          columns.map((column: string) => ({
+            label: column.replaceAll("_", " "),
+            value: (row: AdminRecord) =>
+              column === "branch_id"
+                ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
+                : formatAdminValue(row[column]),
+          })),
+          tableRows,
+        )
+      }
+    />
   )
 
   const setupGuidanceControl = sectionGuidance.length ? (
@@ -3459,7 +3455,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
   ) : null
 
   const deviceFiltersControl =
-    activeSection === "devices" ? (
+    isDevicesSection ? (
       <DropdownMenu>
         <DropdownMenuTrigger
           className="relative inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-foreground transition hover:bg-muted"
@@ -3486,6 +3482,17 @@ export function AttendanceManagementView({ section }: { section: string }) {
               onChange={(event) => setDeviceSearch(event.target.value)}
               placeholder="Search code, serial, model…"
             />
+            <label className="grid gap-0.5 text-[10px]">
+              <span className="font-medium text-slate-600 dark:text-slate-300">Status</span>
+              <FluentSelect
+                ariaLabel="Status"
+                size="small"
+                className="w-full"
+                value={opsStatusFilter}
+                onChange={setOpsStatusFilter}
+                options={opsCounters.map(({ key, label }) => ({ value: key, label }))}
+              />
+            </label>
             <label className="grid gap-0.5 text-[10px]">
               <span className="font-medium text-slate-600 dark:text-slate-300">Branch</span>
               <FluentSelect
@@ -3547,12 +3554,13 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 setDeviceBranchFilter("all")
                 setDeviceVendorFilter("all")
                 setDeviceIntegrationFilter("all")
+                setOpsStatusFilter("")
               }}
             >
               Reset filters
             </button>
             <p className="text-[10px] text-muted-foreground">
-              {filteredRows.length}/{rows.length} devices
+              {tableRows.length}/{rows.length} devices
             </p>
           </div>
         </DropdownMenuContent>
@@ -3646,34 +3654,19 @@ export function AttendanceManagementView({ section }: { section: string }) {
 
   return (
     <PageShell>
-      <AttendancePageHead
-        title={sectionDisplayTitle}
-        icon={sectionIcon}
-        actions={
-          <>
-            {activeSection === "devices" ? sectionTitleBlock : null}
-            {setupGuidanceControl}
-            {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
-            <AttendanceExportButton
-              count={tableRows.length}
-              disabled={loading}
-              onExport={() =>
-                downloadAttendanceCsv(
-                  `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-                  columns.map((column: string) => ({
-                    label: column.replaceAll("_", " "),
-                    value: (row: AdminRecord) =>
-                      column === "branch_id"
-                        ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
-                        : formatAdminValue(row[column]),
-                  })),
-                  tableRows,
-                )
-              }
-            />
-          </>
-        }
-      />
+      {!isDevicesSection && (
+        <AttendancePageHead
+          title={sectionDisplayTitle}
+          icon={sectionIcon}
+          actions={
+            <>
+              {setupGuidanceControl}
+              {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
+              {exportAction}
+            </>
+          }
+        />
+      )}
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
       {supportsCreate ? (
         <AppDrawer
@@ -4245,7 +4238,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {isOpsSection && opsCounters.length > 1 ? (
+      {!isDevicesSection && isOpsSection && opsCounters.length > 1 ? (
         <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
       ) : null}
 
@@ -4422,6 +4415,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
               </Button>
             ) : null}
             {deviceFiltersControl}
+            {isDevicesSection && exportAction}
             <Button
               type="button"
               appearance={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "subtle" : "outline"}

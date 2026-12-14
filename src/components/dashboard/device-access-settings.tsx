@@ -4,11 +4,20 @@ import { ManageEmployeeAccessButton } from "./manage-employee-access"
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import { PageShellBody, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { Input } from "@/components/ui/input"
+import {
+  StandardTable,
+  StandardTableBody,
+  StandardTableCell,
+  StandardTableHead,
+  StandardTableHeader,
+  StandardTableRow,
+} from "@/components/ui/standard-fluent-table"
 import {
   assignAccessGroupDevices,
   assignAccessGroupDoors,
@@ -28,26 +37,49 @@ import {
   type AccessControlResourceKey,
   type AccessDoorLiveCommand,
   type AdminRecord,
+  type DeviceSetupPreview,
 } from "@/lib/admin-api"
 import { readStoredSessionTokens } from "@/lib/session-client"
-import { DeviceDoorEditor } from "./access-control-management-view"
+import { DeviceDoorConfiguration, DeviceDoorEditor, resolveWeekPlanName } from "./access-control-management-view"
 import { deviceRecordText } from "./device-activity"
 import { DEVICE_RECORD_PAGE_SIZE, DeviceRecordTable, useDeviceRecords } from "./device-record-table"
+import { WeekPlanSchedule } from "./week-plan-schedule"
 
 type Allows = (permission: string) => boolean
+type DoorImport = { run: () => Promise<void>; disabled: boolean; busy: boolean; error?: string }
 type SharedResource = "organizations" | "schedule-templates" | "week-plans"
+type AccessTab = "doors" | "groups" | SharedResource | "setup"
+type SetupReview = { run: () => Promise<void>; loading: boolean; error: string | null; preview: DeviceSetupPreview | null }
 const sharedResources = {
   organizations: {
     label: "Organizations",
     permission: "access_organizations",
     push: syncAccessOrganizationToDevice,
+    columns: [
+      { label: "Organization code", key: "org_code" },
+      { label: "Sync status", key: "sync_status" },
+    ],
   },
   "schedule-templates": {
     label: "Schedule templates",
     permission: "access_schedule_templates",
     push: syncAccessScheduleTemplateToDevice,
+    columns: [
+      { label: "Template number", key: "hikvision_template_no" },
+      { label: "Week plan number", key: "hikvision_week_plan_no" },
+      { label: "Type", key: "schedule_type" },
+      { label: "Status", key: "status" },
+    ],
   },
-  "week-plans": { label: "Week plans", permission: "access_week_plans", push: syncAccessWeekPlanToDevice },
+  "week-plans": {
+    label: "Week plans",
+    permission: "access_week_plans",
+    push: syncAccessWeekPlanToDevice,
+    columns: [
+      { label: "Plan number", key: "hikvision_plan_no" },
+      { label: "Enabled", key: "enable" },
+    ],
+  },
 }
 
 function nameOf(row: AdminRecord) {
@@ -58,9 +90,14 @@ function nameOf(row: AdminRecord) {
     "template_name",
     "week_plan_name",
     "plan_name",
+    "org_name",
     "organization_name",
     "name",
   )
+}
+
+function configurationName(resource: SharedResource, row: AdminRecord) {
+  return resource === "week-plans" ? resolveWeekPlanName(row) : nameOf(row)
 }
 
 function useDeviceAction(onSuccess?: () => void) {
@@ -190,56 +227,63 @@ function RecordPicker({
 
 export function DeviceAccessSettings({
   deviceId,
+  deviceName,
   allows,
+  showDoors,
+  doorImport,
   hikvision,
   active,
   onChanged,
+  setupReview,
 }: {
   deviceId: string
+  deviceName: string
   allows: Allows
+  showDoors: boolean
+  doorImport?: DoorImport
   hikvision: boolean
   active: boolean
   onChanged: () => void
+  setupReview?: SetupReview
 }) {
-  const shared = (Object.keys(sharedResources) as SharedResource[]).filter((key) =>
-    allows(`${sharedResources[key].permission}:read`),
-  )
-  const [deploying, setDeploying] = useState<SharedResource | null>(null)
+  const [selectedTab, setSelectedTab] = useState<AccessTab>("doors")
+  const tabs: PageShellTab<AccessTab>[] = []
+  if (showDoors) tabs.push({ id: "doors", label: "Doors" })
+  if (allows("access_groups:read")) tabs.push({ id: "groups", label: "Access groups" })
+  for (const resource of Object.keys(sharedResources) as SharedResource[]) {
+    const { label, permission } = sharedResources[resource]
+    if (allows(`${permission}:read`)) tabs.push({ id: resource, label })
+  }
+  if (setupReview) tabs.push({ id: "setup", label: "Setup review" })
+
+  const currentTab = tabs.find((tab) => tab.id === selectedTab)?.id ?? tabs[0]?.id
+  if (!currentTab) return null
+  const live = hikvision && active
+
   return (
-    <div className="space-y-6">
-      {allows("access_doors:read") && (
-        <DeviceDoors deviceId={deviceId} allows={allows} live={hikvision && active} />
-      )}
-      {allows("access_groups:read") && (
-        <DeviceGroups deviceId={deviceId} allows={allows} onChanged={onChanged} />
-      )}
-      {shared.length > 0 && (
-        <section className="space-y-2 border-t border-border pt-4">
-          <h2 className="text-sm font-semibold">Shared configuration</h2>
-          <div className="flex flex-wrap gap-2">
-            {shared.map((key) => (
-              <Button key={key} size="sm" variant="outline" onClick={() => setDeploying(key)}>
-                {sharedResources[key].label}
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
-      {deploying && (
-        <SharedConfiguration
-          key={deploying}
-          deviceId={deviceId}
-          resource={deploying}
-          allows={allows}
-          live={hikvision && active}
-          close={() => setDeploying(null)}
-        />
-      )}
+    <div className="min-w-0 rounded-lg border border-border">
+      <PageShellTabs tabs={tabs} active={currentTab} onChange={setSelectedTab} ariaLabel="Device access control" idPrefix="device-access" />
+      <PageShellBody idPrefix="device-access" tabId={currentTab}>
+        {currentTab === "doors" && (
+          <DeviceDoors deviceId={deviceId} deviceName={deviceName} allows={allows} live={live} doorImport={doorImport} />
+        )}
+        {currentTab === "groups" && <DeviceGroups deviceId={deviceId} allows={allows} onChanged={onChanged} />}
+        {currentTab === "setup" && setupReview && <DeviceSetupReview {...setupReview} deviceId={deviceId} />}
+        {(currentTab === "organizations" || currentTab === "schedule-templates" || currentTab === "week-plans") && (
+          <SharedConfigurationTable key={currentTab} deviceId={deviceId} deviceName={deviceName} resource={currentTab} allows={allows} live={live} />
+        )}
+      </PageShellBody>
     </div>
   )
 }
 
-function DeviceDoors({ deviceId, allows, live }: { deviceId: string; allows: Allows; live: boolean }) {
+function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
+  deviceId: string
+  deviceName: string
+  allows: Allows
+  live: boolean
+  doorImport?: DoorImport
+}) {
   const load = useCallback(
     (token: string, page: number) =>
       listAccessControlResources(token, "doors", {
@@ -254,20 +298,34 @@ function DeviceDoors({ deviceId, allows, live }: { deviceId: string; allows: All
   const records = useDeviceRecords(load)
   const [selected, setSelected] = useState<AdminRecord | null>(null)
   const [editing, setEditing] = useState<AdminRecord | "new" | null>(null)
+  const selectedDoor = selected && (records.rows.find((row) => row.id === selected.id) ?? selected)
+  const canAdd = allows("access_doors:create")
+
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Doors</h2>
-        {allows("access_doors:create") && (
-          <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-            Add door
-          </Button>
-        )}
-      </div>
+    <section className="space-y-3" aria-label="Door inventory">
+      {(doorImport || canAdd) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {doorImport && (
+            <Button size="sm" variant="outline" disabled={doorImport.disabled} onClick={async () => {
+              await doorImport.run()
+              records.refresh()
+            }}>
+              {doorImport.busy ? "Importing doors…" : "Import doors from device"}
+            </Button>
+          )}
+          {canAdd && (
+            <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+              Add door
+            </Button>
+          )}
+        </div>
+      )}
+      {doorImport?.error && <p role="alert" className="text-sm text-destructive">{doorImport.error}</p>}
       <DeviceRecordTable
         label="Doors"
         records={records}
         rowKey={(row) => String(row.id)}
+        showEmptyTable
         columns={[
           { label: "Door", render: nameOf },
           { label: "Number", render: (row) => deviceRecordText(row, "door_no") },
@@ -276,22 +334,23 @@ function DeviceDoors({ deviceId, allows, live }: { deviceId: string; allows: All
             label: "Actions",
             render: (row) => (
               <div className="flex flex-wrap gap-2">
-                <ManageEmployeeAccessButton entry={{ door: { id: Number(row.id), label: nameOf(row) }, device: { id: Number(deviceId), label: deviceRecordText(row, "device_name") || `Reader ${deviceId}` } }} label="Manage door access" />
+                <ManageEmployeeAccessButton entry={{ door: { id: Number(row.id), label: nameOf(row) }, device: { id: Number(deviceId), label: deviceName } }} label="Manage door access" />
                 <Button size="sm" variant="ghost" onClick={() => setSelected(row)}>Manage door</Button>
               </div>
             ),
           },
         ]}
       />
-      {selected && (
+      {selectedDoor && (
         <DoorActions
-          door={selected}
+          door={selectedDoor}
           deviceId={deviceId}
+          deviceName={deviceName}
           allows={allows}
           live={live}
           close={() => setSelected(null)}
           edit={() => {
-            setEditing(selected)
+            setEditing(selectedDoor)
             setSelected(null)
           }}
           refresh={records.refresh}
@@ -300,6 +359,8 @@ function DeviceDoors({ deviceId, allows, live }: { deviceId: string; allows: All
       {editing && (
         <DeviceDoorEditor
           deviceId={deviceId}
+          deviceName={deviceName}
+          canReadBranches={allows("branches:read")}
           door={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -322,6 +383,7 @@ const doorCommands: { label: string; command: AccessDoorLiveCommand }[] = [
 function DoorActions({
   door,
   deviceId,
+  deviceName,
   allows,
   live,
   close,
@@ -330,6 +392,7 @@ function DoorActions({
 }: {
   door: AdminRecord
   deviceId: string
+  deviceName: string
   allows: Allows
   live: boolean
   close: () => void
@@ -337,36 +400,55 @@ function DoorActions({
   refresh: () => void
 }) {
   const [configuration, setConfiguration] = useState<AdminRecord | null>(null)
+  const [confirmation, setConfirmation] = useState<{
+    label: string
+    operation: (token: string) => Promise<unknown>
+    message: string
+  } | null>(null)
   const action = useDeviceAction(refresh)
   const id = String(door.id)
-  async function confirm(label: string, operation: (token: string) => Promise<unknown>, message: string) {
-    if (await fluentConfirm(`${label} for ${nameOf(door)}?`, { title: label, confirmLabel: label }))
-      await action.run(operation, message)
+  const busy = action.busy
+  function confirm(label: string, operation: (token: string) => Promise<unknown>, message: string) {
+    setConfirmation({ label, operation, message })
   }
   return (
     <AppDrawer
       open
-      busy={action.busy}
+      busy={busy}
       onOpenChange={(open) => {
-        if (!open && !action.busy) close()
+        if (!open) close()
       }}
       title={nameOf(door)}
-      description={`Door ${deviceRecordText(door, "door_no")}`}
+      description={`${deviceName} · Door ${deviceRecordText(door, "door_no", "doorNo")}`}
+      footer={<Button variant="outline" disabled={busy} onClick={close}>Close</Button>}
     >
       <div className="space-y-4">
         {action.feedback}
-        <div className="flex flex-wrap gap-2">
+        <DeviceDoorConfiguration door={door} />
+        {confirmation && (
+          <section aria-label="Confirm door action" className="space-y-2 rounded-md border border-border p-3">
+            <p className="text-sm">{confirmation.label} for {nameOf(door)}?</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
+              <Button onClick={() => {
+                setConfirmation(null)
+                void action.run(confirmation.operation, confirmation.message)
+              }}>{confirmation.label}</Button>
+            </div>
+          </section>
+        )}
+        <div className="flex flex-wrap gap-2" hidden={confirmation !== null}>
           {allows("access_doors:update") && (
-            <Button variant="outline" disabled={action.busy} onClick={edit}>
+            <Button variant="outline" disabled={busy} onClick={edit}>
               Edit door
             </Button>
           )}
           {allows("access_doors:delete") && (
             <Button
               variant="outline"
-              disabled={action.busy}
+              disabled={busy}
               onClick={() =>
-                void confirm(
+                confirm(
                   "Delete door",
                   async (token) => {
                     await deleteAccessControlResourceById(token, "doors", id, deviceId)
@@ -382,7 +464,7 @@ function DoorActions({
           {live && (
             <Button
               variant="outline"
-              disabled={action.busy}
+              disabled={busy}
               onClick={() =>
                 void action.run(async (token) =>
                   setConfiguration(await getAccessControlDoorDeviceConfig(token, id, deviceId)),
@@ -395,9 +477,9 @@ function DoorActions({
           {live && allows("access_doors:update") && (
             <Button
               variant="outline"
-              disabled={action.busy}
+              disabled={busy}
               onClick={() =>
-                void confirm(
+                confirm(
                   "Sync door configuration",
                   (token) => syncAccessControlDoorToDevice(token, id, deviceId),
                   "Door synchronization completed.",
@@ -413,15 +495,15 @@ function DoorActions({
             {JSON.stringify(configuration, null, 2)}
           </pre>
         )}
-        {live && allows("access_doors:update") && (
+        {live && allows("access_doors:update") && !confirmation && (
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
             {doorCommands.map(({ label, command }) => (
               <Button
                 key={command}
                 variant="outline"
-                disabled={action.busy}
+                disabled={busy}
                 onClick={() =>
-                  void confirm(
+                  confirm(
                     label,
                     (token) => commandAccessControlDoor(token, id, command, deviceId),
                     "Door command completed.",
@@ -465,10 +547,9 @@ function DeviceGroups({
     onChanged()
   })
   return (
-    <section className="space-y-3 border-t border-border pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Access groups and rules</h2>
-        {allows("access_groups:update") && (
+    <div className="space-y-3">
+      {allows("access_groups:update") && (
+        <div className="flex justify-end">
           <Button
             size="sm"
             variant="outline"
@@ -479,12 +560,13 @@ function DeviceGroups({
           >
             Assign group
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       <DeviceRecordTable
         label="Assigned access groups"
         records={records}
         rowKey={(row) => String(row.id)}
+        showEmptyTable
         columns={[
           { label: "Group", render: nameOf },
           { label: "Status", render: (row) => deviceRecordText(row, "status") },
@@ -538,7 +620,7 @@ function DeviceGroups({
           }}
         />
       )}
-    </section>
+    </div>
   )
 }
 
@@ -783,150 +865,272 @@ function GroupRules({
   )
 }
 
-function SharedConfiguration({
+function SharedConfigurationTable({
   deviceId,
+  deviceName,
   resource,
   allows,
   live,
-  close,
 }: {
   deviceId: string
+  deviceName: string
   resource: SharedResource
   allows: Allows
   live: boolean
-  close: () => void
 }) {
   const definition = sharedResources[resource]
-  const [selected, setSelected] = useState("")
-  const [record, setRecord] = useState<AdminRecord | null>(null)
-  const [version, setVersion] = useState(0)
+  const [search, setSearch] = useState("")
+  const [scope, setScope] = useState("device")
+  const [selected, setSelected] = useState<AdminRecord | null>(null)
+  const scoped = resource !== "organizations" && scope === "device"
+  const load = useCallback(
+    (token: string, page: number) =>
+      listAccessControlResources(token, resource, {
+        page,
+        limit: DEVICE_RECORD_PAGE_SIZE,
+        search: search.trim() || undefined,
+        device_id: scoped ? Number(deviceId) : undefined,
+      }),
+    [resource, search, scoped, deviceId],
+  )
+  const records = useDeviceRecords(load)
   const canDeploy = live && allows(`${definition.permission}:update`)
-  const action = useDeviceAction()
+  const importAction = useDeviceAction(records.refresh)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          size="small"
+          className="w-full sm:w-56"
+          aria-label={`Search ${definition.label.toLowerCase()}`}
+          placeholder={`Search ${definition.label.toLowerCase()}…`}
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value)
+            records.setPage(1)
+          }}
+        />
+        {resource !== "organizations" && (
+          <FluentSelect
+            ariaLabel="Configuration scope"
+            size="small"
+            className="w-full sm:w-44"
+            value={scope}
+            options={[
+              { value: "device", label: "This device" },
+              { value: "company", label: "Company catalog" },
+            ]}
+            onChange={(value) => {
+              setScope(value)
+              records.setPage(1)
+            }}
+          />
+        )}
+        {resource === "organizations" && canDeploy && (
+          <Button variant="outline" size="sm" disabled={importAction.busy} className="sm:ml-auto" onClick={() =>
+            void importAction.run(
+              (token) => syncAccessOrganizationsFromDevice(token, deviceId),
+              "Organization import completed.",
+            )
+          }>
+            {importAction.busy ? "Importing…" : "Import from this device"}
+          </Button>
+        )}
+      </div>
+      {importAction.feedback}
+      <DeviceRecordTable
+        label={definition.label}
+        records={records}
+        rowKey={(row) => String(row.id)}
+        showEmptyTable
+        columns={[
+          { label: "Name", render: (row) => configurationName(resource, row) },
+          ...definition.columns.map(({ label, key }) => ({
+            label, render: (row: AdminRecord) => deviceRecordText(row, key),
+          })),
+          ...(resource !== "organizations" && scope === "company" ? [{
+            label: "Device",
+            render: (row: AdminRecord) => {
+              const assignedDevice = deviceRecordText(row, "device_id", "deviceId")
+              if (assignedDevice === "—") return assignedDevice
+              return assignedDevice === deviceId ? deviceName : `Device ${assignedDevice}`
+            },
+          }] : []),
+          {
+            label: "Actions",
+            render: (row) => (
+              <Button variant="ghost" size="sm" onClick={() => setSelected(row)}>View configuration</Button>
+            ),
+          },
+        ]}
+      />
+      {selected && (
+        <SharedConfigurationDetails
+          key={String(selected.id)}
+          resource={resource}
+          row={selected}
+          deviceId={deviceId}
+          deviceName={deviceName}
+          canDeploy={canDeploy}
+          close={() => setSelected(null)}
+          refresh={records.refresh}
+        />
+      )}
+    </div>
+  )
+}
+
+function SharedConfigurationDetails({
+  resource,
+  row,
+  deviceId,
+  deviceName,
+  canDeploy,
+  close,
+  refresh,
+}: {
+  resource: SharedResource
+  row: AdminRecord
+  deviceId: string
+  deviceName: string
+  canDeploy: boolean
+  close: () => void
+  refresh: () => void
+}) {
+  const definition = sharedResources[resource]
+  const recordId = String(row.id)
+  const [record, setRecord] = useState<AdminRecord | null>(null)
+  const [loadError, setLoadError] = useState("")
+  const [confirming, setConfirming] = useState(false)
+  const action = useDeviceAction(refresh)
+
+  useEffect(() => {
+    const token = readStoredSessionTokens().accessToken
+    if (!token) {
+      setLoadError("Please sign in again.")
+      return
+    }
+    let current = true
+    void getAccessControlResourceById(token, resource, recordId)
+      .then((details) => {
+        if (!current) return
+        if (details) setRecord(details)
+        else setLoadError("Configuration could not be found.")
+      })
+      .catch((cause: unknown) => {
+        if (current) setLoadError(cause instanceof Error ? cause.message : "Could not load configuration.")
+      })
+    return () => { current = false }
+  }, [resource, recordId])
+
+  function sync() {
+    setConfirming(false)
+    void action.run(async (token) => {
+      const result = (await definition.push(token, recordId, { device_id: Number(deviceId) })) as AdminRecord | null
+      const failed =
+        result?.ok === false ||
+        result?.status === "FAILED" ||
+        result?.status === "PARTIAL" ||
+        (Array.isArray(result?.results) && result.results.some((item) => item?.status === "FAILED"))
+      if (failed) throw new Error("Synchronization did not complete. Review the device synchronization history.")
+    }, "Synchronization request completed. Review the device history for the result.")
+  }
+
   return (
     <AppDrawer
       open
       busy={action.busy}
-      onOpenChange={(open) => {
-        if (!open && !action.busy) close()
-      }}
-      title={definition.label}
+      onOpenChange={(open) => { if (!open) close() }}
+      title={configurationName(resource, record ?? row)}
+      footer={<Button variant="outline" disabled={action.busy} onClick={close}>Close</Button>}
     >
-      <div className="space-y-4">
+      <div className="space-y-4 text-sm">
         {action.feedback}
-        <RecordPicker
-          key={version}
-          resource={resource}
-          label={definition.label}
-          value={selected}
-          onChange={(value) => {
-            setSelected(value)
-            setRecord(null)
-          }}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={!selected || action.busy}
-            onClick={() =>
-              void action.run(async (token) =>
-                setRecord(await getAccessControlResourceById(token, resource, selected)),
-              )
-            }
-          >
-            View configuration
-          </Button>
-          {canDeploy && (
-            <Button
-              variant="outline"
-              disabled={!selected || action.busy}
-              onClick={async () => {
-                if (
-                  await fluentConfirm("Synchronize the selected configuration to this device?", {
-                    title: "Sync to this device",
-                    confirmLabel: "Sync",
-                  })
-                ) {
-                  await action.run(async (token) => {
-                    const result = (await definition.push(token, selected, {
-                      device_id: Number(deviceId),
-                    })) as AdminRecord | null
-                    const failed =
-                      result?.ok === false ||
-                      result?.status === "FAILED" ||
-                      result?.status === "PARTIAL" ||
-                      (Array.isArray(result?.results) &&
-                        result.results.some((item) => item?.status === "FAILED"))
-                    if (failed)
-                      throw new Error(
-                        "Synchronization did not complete. Review the device synchronization history.",
-                      )
-                  }, "Synchronization request completed. Review the device history for the result.")
-                }
-              }}
-            >
-              Sync to this device
-            </Button>
-          )}
-          {canDeploy && resource === "organizations" && (
-            <Button
-              variant="outline"
-              disabled={action.busy}
-              onClick={() =>
-                void action.run(async (token) => {
-                  await syncAccessOrganizationsFromDevice(token, deviceId)
-                  setSelected("")
-                  setRecord(null)
-                  setVersion((value) => value + 1)
-                }, "Organization import completed.")
-              }
-            >
-              Import from this device
-            </Button>
-          )}
-        </div>
-        {record && (
-          <dl className="space-y-2 text-sm">
-            <div>
-              <dt className="text-muted-foreground">Name</dt>
-              <dd>{nameOf(record)}</dd>
-            </div>
-            {[
-              ["Status", "status"],
-              ["Template number", "hikvision_template_no"],
-              ["Week plan number", "hikvision_week_plan_no"],
-              ["Plan number", "hikvision_plan_no"],
-              ["Schedule type", "schedule_type"],
-              ["Description", "description"],
-            ].map(
-              ([label, key]) =>
+        {loadError ? <p role="alert" className="text-destructive">{loadError}</p> : !record ? (
+          <p role="status" className="text-muted-foreground">Loading configuration…</p>
+        ) : (
+          <>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {[...definition.columns, { label: "Description", key: "description" }].map(({ label, key }) =>
                 record[key] != null && (
                   <div key={key}>
                     <dt className="text-muted-foreground">{label}</dt>
                     <dd>{deviceRecordText(record, key)}</dd>
                   </div>
                 ),
-            )}
-          </dl>
-        )}
-        {record && Array.isArray(record.segments) && record.segments.length > 0 && (
-          <ul className="divide-y divide-border text-sm">
-            {record.segments.map((segment: AdminRecord) => {
-              const range = segment.TimeSegment as AdminRecord
-              return (
-                <li key={`${segment.week}-${segment.id}`} className="flex flex-wrap gap-3 py-2">
-                  <span>{deviceRecordText(segment, "week")}</span>
-                  <span>
-                    {range
-                      ? `${deviceRecordText(range, "beginTime")}–${deviceRecordText(range, "endTime")}`
-                      : "—"}
-                  </span>
-                  {segment.enable === false && <span className="text-muted-foreground">Inactive</span>}
-                </li>
+              )}
+            </dl>
+            {resource === "week-plans" && <WeekPlanSchedule segments={record.segments} enabled={record.enable} />}
+            {canDeploy && (
+              confirming ? (
+                <section aria-label="Confirm synchronization" className="space-y-2 rounded-md border border-border p-3">
+                  <p>Sync this configuration to {deviceName}?</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+                    <Button onClick={sync}>Sync</Button>
+                  </div>
+                </section>
+              ) : (
+                <Button variant="outline" disabled={action.busy} onClick={() => setConfirming(true)}>
+                  Sync to this device
+                </Button>
               )
-            })}
-          </ul>
+            )}
+          </>
         )}
       </div>
     </AppDrawer>
+  )
+}
+
+function DeviceSetupReview({ deviceId, run, loading, error, preview }: SetupReview & { deviceId: string }) {
+  const report = String(preview?.device.id) === deviceId ? preview : null
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {report && <p className="text-muted-foreground">Connection {report.device.health.status} · {report.included_employee_count} employees included</p>}
+        <Button variant="outline" size="sm" className="ml-auto" disabled={loading} onClick={() => void run()}>
+          {loading ? "Reviewing…" : "Review setup"}
+        </Button>
+      </div>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+      <div className="overflow-x-auto">
+        <StandardTable aria-label="Setup review">
+          <StandardTableHeader>
+            <StandardTableRow>
+              {["Access group", "Readiness", "Employees", "Issues"].map((label) => <StandardTableHead key={label}>{label}</StandardTableHead>)}
+            </StandardTableRow>
+          </StandardTableHeader>
+          <StandardTableBody>
+            {report?.groups.length ? report.groups.map((group) => (
+              <StandardTableRow key={group.id}>
+                <StandardTableCell><Link href={`/dashboard/access-control/groups/${group.id}`} className="text-primary underline">{group.name}</Link></StandardTableCell>
+                <StandardTableCell>{group.ready ? "Ready for group sync" : "Needs review"}</StandardTableCell>
+                <StandardTableCell>{group.included_employee_count}</StandardTableCell>
+                <StandardTableCell>
+                  {group.issues.length > 0 ? (
+                    <ul className="space-y-1">
+                      {group.issues.map((issue, index) => <li key={index} className={issue.severity === "error" ? "text-destructive" : "text-muted-foreground"}>{issue.message}</li>)}
+                    </ul>
+                  ) : "—"}
+                </StandardTableCell>
+              </StandardTableRow>
+            )) : (
+              <StandardTableRow>
+                <StandardTableCell colSpan={4}>
+                  {loading ? "Reviewing linked access groups…" : report ? "No access groups are linked to this device." : "Run a setup review to check group readiness."}
+                </StandardTableCell>
+              </StandardTableRow>
+            )}
+          </StandardTableBody>
+        </StandardTable>
+      </div>
+      {report && report.notes.length > 0 && (
+        <ul className="space-y-1 text-muted-foreground">
+          {report.notes.map((note) => <li key={note}>{note}</li>)}
+        </ul>
+      )}
+    </div>
   )
 }

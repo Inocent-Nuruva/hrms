@@ -107,6 +107,7 @@ import {
 } from "@/lib/admin-api";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { canSeeDashboardPage } from "@/lib/forbidden-routes";
+import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
 import { canPerformPermission } from "@/lib/dashboard-permissions";
 import { DeviceReconciliationSettings } from "./device-reconciliation-settings";
 import { cn } from "@/lib/utils";
@@ -988,6 +989,7 @@ export function AttendanceDeviceDetailView({
   showBiometricAccess?: boolean;
 }) {
   const actor = useDashboardActor();
+  const companyModules = usePublishedCompanyModules();
   const router = useRouter();
   const allows = (permission: string) => actor.ready && canPerformPermission(actor.permissionLabels, permission);
   const [editingDevice, setEditingDevice] = React.useState(false);
@@ -1146,7 +1148,9 @@ export function AttendanceDeviceDetailView({
   const isActive = String(device?.status ?? "").toUpperCase() === "ACTIVE";
   const supportsLiveOperations = isHikvision && isActive;
   const canViewAttendance = isHikvision && canSync;
-  const canViewAccess = ["access_doors:read", "access_groups:read", "access_organizations:read", "access_schedule_templates:read", "access_week_plans:read"].some(allows);
+  const doorInventoryEnabled = companyModules.features?.["access-control.access-doors"] !== false;
+  const canReadDoors = doorInventoryEnabled && allows("access_doors:read");
+  const canViewAccess = canReadDoors || ["access_groups:read", "access_organizations:read", "access_schedule_templates:read", "access_week_plans:read"].some(allows);
   const canReadReconciliation = allows("access_groups:read") && allows("data_scope:company");
   const canConfigureReconciliation = ["access_control_sync:execute", "access_groups:update", "employee_device_assignments:update", "data_scope:company"].every(allows);
   const canAssignEmployees = supportsLiveOperations && canReadEmployees && allows("employee_device_assignments:create");
@@ -2931,7 +2935,7 @@ export function AttendanceDeviceDetailView({
 
   const syncSteps: { id: DeviceSyncStepKey; label: string; visible: boolean }[] = [
     { id: "core", label: "Device information", visible: isHikvision && canUpdateDevice },
-    { id: "doors", label: "Doors", visible: supportsLiveOperations && allows("access_doors:update") },
+    { id: "doors", label: "Doors", visible: doorInventoryEnabled && supportsLiveOperations && allows("access_doors:update") },
     { id: "templates", label: "Schedule templates", visible: supportsLiveOperations && allows("access_schedule_templates:update") },
     { id: "week-plans", label: "Week plans", visible: supportsLiveOperations && allows("access_week_plans:update") },
     { id: "users", label: "Device users", visible: supportsLiveOperations && canSync },
@@ -3203,11 +3207,27 @@ export function AttendanceDeviceDetailView({
           </div>
         )}
         {activeTab === "access" && canViewAccess && (
-          <div className="space-y-5">
-            <DeviceAccessSettings deviceId={deviceId} allows={allows} hikvision={isHikvision} active={isActive}
-              onChanged={() => { setSetupPreview(null); void fetchDeviceData() }} />
-            {canPreviewSetup ? <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Device setup overview"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">Device setup overview</h3><p className="text-xs text-slate-500">Review linked groups and readiness before making configuration changes.</p></div><button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50" onClick={() => void onPreviewSetup()} disabled={setupPreviewLoading}>{setupPreviewLoading ? "Loading…" : "Review setup"}</button></div>{setupPreviewError ? <p className="text-sm text-red-700">{setupPreviewError}</p> : null}{setupPreview && String(setupPreview.device.id) === String(deviceId) ? <><p className="text-sm">Connection: {setupPreview.device.health.status} · Groups: {setupPreview.groups.length} · Employees included: {setupPreview.included_employee_count}</p>{setupPreview.groups.length ? <ul className="space-y-1">{setupPreview.groups.map((group) => <li key={group.id} className="text-sm"><Link className="text-primary underline" href={`/dashboard/access-control/groups/${group.id}`}>{group.name}</Link> — {group.ready ? "ready for group sync" : "needs review"} ({group.included_employee_count} employees){!group.ready ? <ul className="list-disc pl-5 text-xs text-red-700">{group.issues.filter((issue) => issue.severity === "error").map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}</ul> : null}</li>)}</ul> : <p className="text-sm text-slate-500">No access groups are linked to this device.</p>}<ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">{setupPreview.notes.map((note) => <li key={note}>{note}</li>)}</ul></> : null}</section> : null}
-          </div>
+          <DeviceAccessSettings
+            deviceId={deviceId}
+            deviceName={deviceName}
+            allows={allows}
+            showDoors={canReadDoors}
+            doorImport={canReadDoors && supportsLiveOperations && allows("access_doors:update") ? {
+              run: () => onSyncDeviceResource("doors"),
+              disabled: !allowResourceSync || Boolean(syncingResourceKey) || syncingId.length > 0,
+              busy: syncingResourceKey === "doors",
+              error: deviceSyncStatus.doors?.state === "error" ? deviceSyncStatus.doors.message : undefined,
+            } : undefined}
+            hikvision={isHikvision}
+            active={isActive}
+            onChanged={() => { setSetupPreview(null); void fetchDeviceData() }}
+            setupReview={canPreviewSetup ? {
+              run: onPreviewSetup,
+              loading: setupPreviewLoading,
+              error: setupPreviewError,
+              preview: setupPreview,
+            } : undefined}
+          />
         )}
 
         {activeTab === "employees" && showCredentialInventory && allows("employee_access_credentials:read") ? (

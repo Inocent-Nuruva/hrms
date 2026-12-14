@@ -70,7 +70,6 @@ export const ADMIN_SMOKE_ROUTES: string[] = [
   "/dashboard/structure/grades",
   "/dashboard/structure/numbering",
   "/dashboard/access-control/devices",
-  "/dashboard/access-control/doors",
   "/dashboard/access-control/templates",
   "/dashboard/access-control/week-plans",
   "/dashboard/access-control/organizations",
