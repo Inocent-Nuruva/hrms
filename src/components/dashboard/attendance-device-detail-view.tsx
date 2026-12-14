@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/tooltip";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
+import { DEFAULT_READER_VERIFY_MODE, READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import {
   captureEmployeeDeviceFingerprint,
   createEmployeeDeviceCard,
@@ -210,16 +211,7 @@ const FINGERPRINT_OPTIONS: FingerprintOption[] = [
   { id: "10", label: "Right Little", shortLabel: "Little", hand: "right" },
 ];
 
-const USER_VERIFY_MODE_OPTIONS = [
-  { value: "fpOrCard", label: "Fingerprint Or Card" },
-  { value: "card", label: "Card Only" },
-  { value: "fp", label: "Fingerprint Only" },
-  { value: "cardAndPw", label: "Card And Password" },
-  { value: "fpAndCard", label: "Fingerprint And Card" },
-  { value: "fpAndPw", label: "Fingerprint And Password" },
-  { value: "fpAndCardAndPw", label: "Fingerprint, Card And Password" },
-  { value: "cardOrFpOrPw", label: "Card Or Fingerprint Or Password" },
-] as const;
+const USER_VERIFY_MODE_OPTIONS = READER_VERIFY_MODES;
 
 const USER_VERIFY_MODE_CREDENTIAL_MAP: Record<string, CredentialTypeValue[]> = {
   fpOrCard: ["FINGERPRINT", "CARD"],
@@ -673,7 +665,7 @@ function formatDeviceEmployeesError(errorObject: unknown) {
   return message;
 }
 
-function buildInitialCredentialForm(userVerifyMode = "") {
+function buildInitialCredentialForm(userVerifyMode: string = DEFAULT_READER_VERIFY_MODE) {
   return {
     credential_type: "FINGERPRINT" as CredentialTypeValue,
     card_no: "",
@@ -2385,7 +2377,7 @@ export function AttendanceDeviceDetailView({
         readStringFromRecord(employee, [
           "user_verify_mode",
           "userVerifyMode",
-        ]) ?? "",
+        ]) ?? DEFAULT_READER_VERIFY_MODE,
       ),
     );
     setManageCredentialsOpen(true);

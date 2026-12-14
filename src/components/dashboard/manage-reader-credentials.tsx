@@ -6,7 +6,7 @@ import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service";
 import {
-  captureEmployeeDeviceFingerprint, createEmployeeDeviceCard, createEmployeeDevicePassword,
+  captureEmployeeDeviceFingerprint, changeEmployeeDeviceVerifyMode, createEmployeeDeviceCard, createEmployeeDevicePassword,
   deleteEmployeeDeviceFingerprint, disableEmployeeDeviceFingerprint, enableEmployeeDeviceFingerprint,
   listEmployeeDeviceFingerprints, resyncEmployeeDeviceFingerprint, updateEmployeeDevicePassword,
   type AdminRecord,
@@ -16,6 +16,10 @@ import { READER_CREDENTIALS_BY_MODE, READER_FINGERS, READER_VERIFY_MODES } from 
 import { EmployeeDeviceCards } from "./device-credentials";
 
 type Credential = "Fingerprint" | "Card" | "Password";
+
+function modeLabel(mode: string) {
+  return READER_VERIFY_MODES.find((item) => item.value === mode)?.label ?? (mode || "Unconfigured");
+}
 
 function fingerNumber(row: AdminRecord) {
   return accessText(row, "finger_no", "fingerNo", "fingerprint_id", "fingerprintId", "finger_id");
@@ -32,7 +36,9 @@ export function ManageReaderCredentials({ token, employeeId, deviceId, mode, all
   onBusyChange: (busy: boolean) => void;
   onChanged?: () => void;
 }) {
-  const available = READER_CREDENTIALS_BY_MODE[mode] ?? [];
+  const [currentMode, setCurrentMode] = useState(mode);
+  const [nextMode, setNextMode] = useState(mode);
+  const available = READER_CREDENTIALS_BY_MODE[currentMode] ?? [];
   const [type, setType] = useState<Credential | "">("");
   const [value, setValue] = useState("");
   const [version, setVersion] = useState(0);
@@ -88,9 +94,9 @@ export function ManageReaderCredentials({ token, employeeId, deviceId, mode, all
         }
       });
     } else if (type === "Card") {
-      void run("Saving card…", () => createEmployeeDeviceCard(token, employeeId, deviceId, { card_no: value.trim(), user_verify_mode: mode, sync_to_device: true }));
+      void run("Saving card…", () => createEmployeeDeviceCard(token, employeeId, deviceId, { card_no: value.trim(), user_verify_mode: currentMode, sync_to_device: true }));
     } else {
-      const payload = { password: value.trim(), user_verify_mode: mode };
+      const payload = { password: value.trim(), user_verify_mode: currentMode };
       void run("Saving password or PIN…", async () => {
         try { await createEmployeeDevicePassword(token, employeeId, deviceId, payload); }
         catch (cause) {
@@ -102,8 +108,45 @@ export function ManageReaderCredentials({ token, employeeId, deviceId, mode, all
     }
   }
 
+  async function changeMode() {
+    if (busy || !nextMode || nextMode === currentMode) return;
+    const label = modeLabel(nextMode);
+    const needsAll = /And/.test(nextMode);
+    const confirmed = await fluentConfirm(
+      needsAll
+        ? `Change the reader to "${label}"? The employee will have to present ${(READER_CREDENTIALS_BY_MODE[nextMode] ?? []).join(" and ").toLowerCase()} together, and one of them alone will be rejected.`
+        : `Change the reader to "${label}"? The employee can then use any one of: ${(READER_CREDENTIALS_BY_MODE[nextMode] ?? []).join(", ").toLowerCase()}. Door access is not changed.`,
+      { title: "Change verification mode", confirmLabel: "Change mode" },
+    );
+    if (!confirmed) return;
+    onBusyChange(true);
+    setSaving("Updating the verification mode on the reader…");
+    setError("");
+    setNotice("");
+    try {
+      const response = await changeEmployeeDeviceVerifyMode(token, employeeId, deviceId, nextMode);
+      const result = (response && typeof response === "object" && "data" in response ? (response as { data: unknown }).data : response) as { reader_confirmed?: boolean | null; message?: string } | null;
+      setCurrentMode(nextMode);
+      setType("");
+      setValue("");
+      setNotice(result?.reader_confirmed === false ? result.message ?? "The reader reported a different mode. Check the reader user." : "Verification mode updated on the reader.");
+      onChanged?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not change the verification mode.");
+    } finally {
+      setSaving("");
+      onBusyChange(false);
+    }
+  }
+
   return <div className="space-y-4 text-sm">
-    <p>Verification mode · {READER_VERIFY_MODES.find((item) => item.value === mode)?.label ?? (mode || "Unconfigured")}</p>
+    <p>Verification mode · {modeLabel(currentMode)}</p>
+    {allowUpdate && <section className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <FluentSelect label="Change verification mode" value={nextMode} disabled={busy}
+        options={READER_VERIFY_MODES.map((item) => ({ value: item.value, label: item.label }))} onChange={setNextMode} />
+      <Button className="w-max" size="sm" variant="outline" disabled={busy || !nextMode || nextMode === currentMode} onClick={() => void changeMode()}>Update mode</Button>
+      {nextMode !== currentMode && /And/.test(nextMode) && <p className="text-xs text-destructive sm:col-span-2">This mode requires every listed credential at the same time. One credential alone will fail with “Authentication failed”.</p>}
+    </section>}
     {saving && <p role="status" className="rounded-md bg-muted p-2">{saving}</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}

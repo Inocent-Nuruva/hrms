@@ -9017,6 +9017,22 @@ export async function updateEmployeeDevicePassword(
   );
 }
 
+export async function changeEmployeeDeviceVerifyMode(
+  token: string,
+  employeeId: string | number,
+  deviceId: string | number,
+  userVerifyMode: string,
+) {
+  return adminRequest<unknown>(
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/verify-mode`,
+    {
+      method: "PATCH",
+      token,
+      body: { user_verify_mode: userVerifyMode },
+    },
+  );
+}
+
 export async function deleteEmployeeDevicePassword(
   token: string,
   employeeId: string | number,

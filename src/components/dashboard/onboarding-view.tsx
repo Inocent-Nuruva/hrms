@@ -5,6 +5,7 @@ import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboar
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import { DateInput } from "@/components/ui/date-input";
+import { READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import { onboardingStepAssignmentPayload } from "@/lib/onboarding-step-assignment";
 import { onboardingStepProgress } from "@/lib/onboarding-step-progress";
 import { normalizeOnboardingWorkspaceTab } from "@/lib/onboarding-workspace-link";
@@ -1203,16 +1204,7 @@ const PENDING_ONBOARDING_STATUS = "not_started";
 
 const WORKFLOW_STATUS_FILTER_OPTIONS = ["all", "active", "inactive"] as const;
 
-const USER_VERIFY_MODE_OPTIONS = [
-  { value: "fpOrCard", label: "Fingerprint or card" },
-  { value: "card", label: "Card only" },
-  { value: "fp", label: "Fingerprint only" },
-  { value: "cardAndPw", label: "Card and password" },
-  { value: "fpAndCard", label: "Fingerprint and card" },
-  { value: "fpAndPw", label: "Fingerprint and password" },
-  { value: "fpAndCardAndPw", label: "Fingerprint, card and password" },
-  { value: "cardOrFpOrPw", label: "Card, fingerprint or password" },
-] as const;
+const USER_VERIFY_MODE_OPTIONS = READER_VERIFY_MODES;
 
 const ONBOARDING_TASK_TYPE_OPTIONS = [
   "general",

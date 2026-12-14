@@ -1,12 +1,17 @@
+/** Lets the employee use any ONE enrolled credential: card, fingerprint, or password/PIN. */
+export const DEFAULT_READER_VERIFY_MODE = "cardOrFpOrPw";
+
+// "And" modes require every listed credential at the same time; the reader
+// answers "Authentication failed" when only one is presented.
 export const READER_VERIFY_MODES = [
-  { value: "fpOrCard", label: "Fingerprint or card" },
-  { value: "card", label: "Card only" },
+  { value: "cardOrFpOrPw", label: "Any one: card, fingerprint or password/PIN (recommended)" },
+  { value: "fpOrCard", label: "Any one: fingerprint or card" },
   { value: "fp", label: "Fingerprint only" },
-  { value: "cardAndPw", label: "Card and password" },
-  { value: "fpAndCard", label: "Fingerprint and card" },
-  { value: "fpAndPw", label: "Fingerprint and password" },
-  { value: "fpAndCardAndPw", label: "Fingerprint, card and password" },
-  { value: "cardOrFpOrPw", label: "Card, fingerprint or password" },
+  { value: "card", label: "Card only" },
+  { value: "fpAndPw", label: "Fingerprint AND password (both required)" },
+  { value: "fpAndCard", label: "Fingerprint AND card (both required)" },
+  { value: "cardAndPw", label: "Card AND password (both required)" },
+  { value: "fpAndCardAndPw", label: "Fingerprint AND card AND password (all required)" },
 ] as const;
 
 export const READER_CREDENTIALS_BY_MODE: Readonly<Record<string, readonly ("Fingerprint" | "Card" | "Password")[]>> = {

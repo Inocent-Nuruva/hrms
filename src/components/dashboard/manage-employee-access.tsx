@@ -36,7 +36,7 @@ import {
   accessEmployee, accessId, accessText, listManageAccessGroups, loadGroupAccessRules,
   previewGroupMembershipRemoval, type AccessEmployee, type AccessEntry,
 } from "@/lib/employee-access-management";
-import { READER_VERIFY_MODES } from "@/lib/reader-access-options";
+import { DEFAULT_READER_VERIFY_MODE, READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { ManageReaderCredentials } from "./manage-reader-credentials";
 
@@ -410,7 +410,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
                     ...(!readerLookup ? [{ value: "new", label: "Register a new reader user" }] : []),
                   ] : []}
                   onChange={(value) => {
-                    if (value === "new") { setReaderChoice({ kind: "new" }); setVerifyMode(""); return; }
+                    if (value === "new") { setReaderChoice({ kind: "new" }); setVerifyMode(DEFAULT_READER_VERIFY_MODE); return; }
                     const number = value.slice("reader:".length);
                     const match = readerMatches.state === "ready" ? readerMatches.data.find((row) => accessText(row, "employee_no") === number) : null;
                     if (!match) return;
