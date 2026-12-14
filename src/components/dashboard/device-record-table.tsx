@@ -72,6 +72,7 @@ export function DeviceRecordTable<T>({
   actions,
   flush = false,
   wrapCells = false,
+  onRowClick,
 }: {
   label: string
   records: ReturnType<typeof useDeviceRecords<T>>
@@ -83,6 +84,8 @@ export function DeviceRecordTable<T>({
   actions?: ReactNode
   flush?: boolean
   wrapCells?: boolean
+  /** Opens the row's main view. Buttons and links in a cell keep their own click. */
+  onRowClick?: (row: T) => void
 }) {
   const tableColumns: Column<T>[] = columns.map((column) => ({
     key: column.label === "Actions" || column.label === "Details" ? "actions" : column.label,
@@ -103,6 +106,7 @@ export function DeviceRecordTable<T>({
       totalPages={records.totalPages}
       totalItems={records.total ?? undefined}
       onPageChange={records.setPage}
+      onRowSelect={onRowClick ? (_id, row) => { if (row) onRowClick(row) } : undefined}
       storageKey={`device-records:${label.toLowerCase().replace(/\s+/g, "-")}`}
       compact
       modern

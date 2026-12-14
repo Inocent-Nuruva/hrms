@@ -332,6 +332,7 @@ function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
         records={records}
         rowKey={(row) => String(row.id)}
         flush
+        onRowClick={setSelected}
         actions={
           <>
             {doorImport && (
@@ -357,7 +358,9 @@ function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
             label: "Actions",
             width: 280,
             render: (row) => (
-              <div className="flex flex-wrap justify-end gap-2">
+              // Stop clicks here, including ones inside the access drawer this
+              // button portals out, from reaching the row and opening "Manage door".
+              <div className="flex flex-wrap justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                 <ManageEmployeeAccessButton entry={{ door: { id: Number(row.id), label: nameOf(row) }, device: { id: Number(deviceId), label: deviceName } }} label="Manage door access" />
                 <Button size="sm" variant="ghost" onClick={() => setSelected(row)}>Manage door</Button>
               </div>
