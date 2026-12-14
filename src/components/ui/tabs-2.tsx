@@ -56,6 +56,7 @@ const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/access-control/hikvision-sync-logs": [ArrowSync20Regular, ""],
   "/dashboard/roles": [PeopleTeam20Regular, ""],
   "/dashboard/permissions": [ShieldKeyhole20Regular, ""],
+  "/dashboard/users": [Person20Regular, ""],
   "/dashboard/employees/all": [PeopleTeam20Regular, ""],
   "/dashboard/employees/inactive": [PersonProhibited20Regular, ""],
   "/dashboard/employees/registration": [PersonAdd20Regular, ""],

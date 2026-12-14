@@ -494,21 +494,18 @@ export const leaveManagementSectionTabGroups: DashboardSectionTabGroup[] = [
   ...leaveOperationsSectionTabGroups,
 ];
 
+// One row, like the Employees menu; the logs sit in the "More" overflow.
 const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
-  { title: "Device Management", items: [
+  { title: "Access Control", items: [
     { title: "Devices", url: "/dashboard/access-control/devices" },
-  ] },
-  { title: "Shared configuration", items: [
     { title: "Groups", url: "/dashboard/access-control/groups" },
     { title: "Organizations", url: "/dashboard/access-control/organizations" },
     { title: "Templates", url: "/dashboard/access-control/templates" },
     { title: "Week Plans", url: "/dashboard/access-control/week-plans" },
-  ] },
-  { title: "Monitoring", items: [
-    { title: "Audit Logs", url: "/dashboard/access-control/audit-logs" },
-    { title: "Command Logs", url: "/dashboard/access-control/device-command-logs" },
-    { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs" },
-    { title: "Credential inventory", url: "/dashboard/access-control/access-credentials" },
+    { title: "Credentials", url: "/dashboard/access-control/access-credentials" },
+    { title: "Audit Logs", url: "/dashboard/access-control/audit-logs", overflow: true },
+    { title: "Command Logs", url: "/dashboard/access-control/device-command-logs", overflow: true },
+    { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs", overflow: true },
   ] },
 ];
 
@@ -528,8 +525,15 @@ export const accessGovernanceSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 export const accessControlSectionTabGroups: DashboardSectionTabGroup[] = [
-  ...ACCESS_CONTROL_OPERATIONS,
-  { title: ROLES_AND_PERMISSIONS_TITLE, items: [...ROLES_AND_PERMISSIONS_TABS, { title: "Users", url: "/dashboard/users" }] },
+  {
+    title: "Access Control",
+    items: [
+      ...ACCESS_CONTROL_OPERATIONS[0].items.filter((item) => !item.overflow),
+      ...ROLES_AND_PERMISSIONS_TABS,
+      { title: "Users", url: "/dashboard/users" },
+      ...ACCESS_CONTROL_OPERATIONS[0].items.filter((item) => item.overflow),
+    ],
+  },
 ];
 
 export const officialDutySectionTabGroups: DashboardSectionTabGroup[] = [
