@@ -43,39 +43,8 @@ function time(row: AdminRecord, ...keys: string[]) {
 }
 
 export function DeviceAttendanceRecords({ deviceId }: { deviceId: string }) {
-  const [employeeNo, setEmployeeNo] = useState("")
-  const [filter, setFilter] = useState("")
-  return (
-    <AttendanceTable
-      key={filter}
-      deviceId={deviceId}
-      employeeNo={filter}
-      search={
-        <form
-          className="flex w-full items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setFilter(employeeNo.trim())
-          }}
-        >
-          <FluentSearchBox
-            size="small"
-            className="min-w-0 flex-1 !max-w-none"
-            aria-label="Device employee number"
-            placeholder="Device employee number…"
-            value={employeeNo}
-            onChange={(_event, data) => setEmployeeNo(data.value)}
-          />
-          <Button variant="outline" size="sm" type="submit">
-            Filter
-          </Button>
-        </form>
-      }
-    />
-  )
-}
-
-function AttendanceTable({ deviceId, employeeNo, search }: { deviceId: string; employeeNo: string; search: ReactNode }) {
+  const [search, setSearch] = useState("")
+  const employeeNo = search.trim()
   const load = useCallback(
     (token: string, page: number) =>
       listHikvisionDeviceAttendanceLogsPage(token, deviceId, {
@@ -92,7 +61,19 @@ function AttendanceTable({ deviceId, employeeNo, search }: { deviceId: string; e
       records={records}
       rowKey={(row) => String(row.id)}
       flush
-      search={search}
+      search={
+        <FluentSearchBox
+          size="small"
+          className="w-full !max-w-none"
+          aria-label="Device employee number"
+          placeholder="Device employee number…"
+          value={search}
+          onChange={(_event, data) => {
+            setSearch(data.value)
+            records.setPage(1)
+          }}
+        />
+      }
       columns={[
         { label: "Time", render: (row) => time(row, "event_time", "eventTime") },
         { label: "Employee", render: (row) => deviceRecordText(row, "employee_name", "employeeName") },

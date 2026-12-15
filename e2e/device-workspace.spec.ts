@@ -141,10 +141,14 @@ async function installDeviceFixture(page: Page, grants: string[] = permissions) 
     }
     if (path === "/api/hikvision/devices/1/attendance/sync" && method === "POST")
       json = { sync_started: true }
-    if (path === "/api/hikvision/devices/1/attendance/logs")
+    if (path === "/api/hikvision/devices/1/attendance/logs") {
+      const employeeNo = url.searchParams.get("employee_no")
+      const matches = !employeeNo || employeeNo === "100"
       json = {
-        data: [{ id: 12, employee_no: "100", employee_name: "Attendance Employee", event_type: "Check in" }],
+        data: matches ? [{ id: 12, employee_no: "100", employee_name: "Attendance Employee", event_type: "Check in" }] : [],
+        meta: { totalPages: employeeNo ? 1 : 2, totalItems: employeeNo ? Number(matches) : 21 },
       }
+    }
     if (path === "/api/hikvision/devices/1/attendance/sync-history")
       json = { data: [{ id: 55, status: "SUCCESS", sync_type: "ATTENDANCE" }] }
     if (
@@ -410,7 +414,20 @@ test("manages configuration, access, synchronization and history for one device"
   await page.getByRole("button", { name: "Back to employees" }).click()
   await expect(page.getByText("Device Employee", { exact: true })).toBeVisible()
   await page.getByRole("tab", { name: "Attendance", exact: true }).click()
-  await expect(page.getByText("Attendance Employee", { exact: true })).toBeVisible()
+  const attendance = page.getByRole("tabpanel", { name: "Attendance", exact: true })
+  const attendanceEmployee = attendance.getByText("Attendance Employee", { exact: true })
+  await expect(attendanceEmployee).toBeVisible()
+  await expect(attendance.getByRole("button", { name: "Filter", exact: true })).toHaveCount(0)
+  await attendance.getByRole("button", { name: "Next", exact: true }).click()
+  const attendancePath = "/api/hikvision/devices/1/attendance/logs"
+  await expect.poll(() => requests.some(({ path, query }) => path === attendancePath && query.get("page") === "2")).toBe(true)
+  const attendanceSearch = attendance.getByRole("searchbox", { name: "Device employee number" })
+  await attendanceSearch.fill("999")
+  await expect(attendance.getByText("No attendance records yet.")).toBeVisible()
+  await expect(attendanceSearch).toBeFocused()
+  expect(requests.find(({ path, query }) => path === attendancePath && query.get("employee_no") === "999")?.query.get("page")).toBe("1")
+  await attendanceSearch.locator("..").getByRole("button", { name: "clear", exact: true }).click()
+  await expect(attendanceEmployee).toBeVisible()
   await page.getByRole("tab", { name: "Synchronization", exact: true }).click()
   await page.getByRole("button", { name: "Retry attendance sync" }).click()
   await expect
