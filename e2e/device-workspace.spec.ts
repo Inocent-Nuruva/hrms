@@ -619,6 +619,10 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
   await installDeviceFixture(page, [...permissions, "employee_device_assignments:create", "employee_device_assignments:read", "data_scope:company"])
   const group = { id: 5, name: "Reception staff", status: "ACTIVE", organization_id: 7 }
   const reader = { device_id: 1, device_name: "Main Gate", employee_no: "00000072", user_verify_mode: "fp", reader_verification: { status: "VERIFIED" } }
+  await page.route(/\/api\/access-control\/attendance-devices\/1\/employees(?:\?.*)?$/, (route) => route.fulfill({ json: { data: [
+    { id: 11, employee_id: 31, employee_name: "Linked Employee", hrms_employee_no: "HR/031", employee_no: "100" },
+    { id: 52, employee_id: null, employee_name: "Amina Mwakalinga", employee_no: "00000072" },
+  ] } }))
   let membership = false
   let enrolled = false
   let fingerprintCaptured = false
@@ -647,9 +651,14 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
     membership = false
     return route.fulfill({ json: { message: "Membership removed" } })
   })
-  await page.route("**/api/access-control/attendance-devices/employee-device-assignment-matches?*", (route) => route.fulfill({ json: { data: [
-    { id: 52, employee_name: "Amina Mwakalinga", employee_no: "00000072", user_verify_mode: "fp" },
-  ] } }))
+  await page.route("**/api/access-control/attendance-devices/employee-device-assignment-matches?*", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get("deviceEmployeeNo")).toBe("00000072")
+    expect(query.get("employeeId")).toBe("32")
+    return route.fulfill({ json: { data: [
+      { id: 52, employee_name: "Amina Mwakalinga", employee_no: "00000072", user_verify_mode: "fp" },
+    ] } })
+  })
   await page.route("**/api/access-control/employees/32/devices", (route) => route.fulfill({ json: { data: enrolled ? [reader] : [] } }))
   await page.route("**/api/access-control/employees/32/devices/1/users/register", (route) => {
     readerWrites += 1
@@ -677,8 +686,15 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
 
   await page.goto("/dashboard/access-control/devices/1")
   await page.getByRole("tab", { name: "Employees & credentials" }).click()
-  await page.getByRole("button", { name: "Manage access", exact: true }).click()
   const drawer = page.getByRole("dialog", { name: "Manage access", exact: true })
+  const closeDrawer = drawer.getByRole("button", { name: "Close", exact: true }).last()
+  await page.getByRole("button", { name: "Manage access for Linked Employee", exact: true }).click()
+  await expect(drawer.getByText("Linked Employee (HR/031)", { exact: true })).toBeVisible()
+  await expect(drawer.getByRole("button", { name: "Current access" })).toHaveAttribute("aria-pressed", "true")
+  await closeDrawer.click()
+  await expect(drawer).toBeHidden()
+
+  await page.getByRole("button", { name: "Manage access", exact: true }).click()
   for (const [label, query] of [["Search employees", "Amina"], ["Search access groups", "Reception"]]) {
     const search = drawer.getByRole("searchbox", { name: label })
     await search.fill(query)
@@ -686,13 +702,21 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
     await expect(search).toHaveValue("")
     await expect(drawer).toBeVisible()
   }
-  await drawer.getByRole("combobox", { name: "Employee", exact: true }).click()
+  await closeDrawer.click()
+  await expect(drawer).toBeHidden()
+
+  await page.getByRole("button", { name: "Link reader user Amina Mwakalinga", exact: true }).click()
+  await expect(drawer.getByText("Reader user Amina Mwakalinga · 00000072", { exact: true })).toBeVisible()
+  await expect(drawer.getByRole("searchbox", { name: "Search employees" })).toHaveValue("Amina Mwakalinga")
+  const employeePicker = drawer.getByRole("combobox", { name: "Employee", exact: true })
+  await expect(employeePicker).toHaveText("Select employee")
+  await employeePicker.click()
   await page.getByRole("option", { name: /Amina Joseph Mwakalinga/ }).click()
   await drawer.getByRole("combobox", { name: "Access group", exact: true }).click()
   await page.getByRole("option", { name: "Reception staff", exact: true }).click()
   await expect(drawer.getByText("Storage door", { exact: true })).toBeVisible()
-  await drawer.getByRole("combobox", { name: "Device user", exact: true }).click()
-  await page.getByRole("option", { name: "Amina Mwakalinga (00000072)", exact: true }).click()
+  await expect(drawer.getByRole("combobox", { name: "Device user", exact: true })).toHaveText("Amina Mwakalinga (00000072)")
+  await expect(drawer.getByRole("combobox", { name: "Verification mode", exact: true })).toHaveText("Fingerprint only")
   await drawer.getByRole("button", { name: "Add to group and link reader user", exact: true }).click()
   await expect(drawer.getByText(/temporarily unavailable/i)).toBeVisible()
   await drawer.getByRole("button", { name: "Retry this reader", exact: true }).click()

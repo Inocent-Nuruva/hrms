@@ -3324,6 +3324,7 @@ export function AttendanceDeviceDetailView({
                           device: { id: Number(deviceId), label: deviceName },
                           employee: linkedEmployeeId ? { id: linkedEmployeeId, label: name, number: hrmsEmployeeNo === "—" ? undefined : hrmsEmployeeNo } : undefined,
                           readerNumber: !linked && deviceEmployeeNo !== "—" ? deviceEmployeeNo : undefined,
+                          readerUserName: !linked && name !== "Unknown employee" ? name : undefined,
                           tab: linked ? "current" : "add",
                         }} label={linked ? "Manage access for " + name : "Link reader user " + name} iconOnly onChanged={() => void fetchDeviceData()} />
                         {canViewDeviceFingerprints && (

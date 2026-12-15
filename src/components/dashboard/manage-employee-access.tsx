@@ -152,16 +152,16 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const token = readStoredSessionTokens().accessToken ?? "";
   const [tab, setTab] = React.useState<Tab>(entry.tab ?? "add");
   const [employee, setEmployee] = React.useState<AccessEmployee | null>(entry.employee ?? null);
-  const [employeeSearch, setEmployeeSearch] = React.useState("");
+  const [employeeSearch, setEmployeeSearch] = React.useState(entry.readerUserName ?? "");
   const [employeePicker, setEmployeePicker] = React.useState(!entry.employee);
   const [groupId, setGroupId] = React.useState(entry.group?.id ?? 0);
   const [groupSearch, setGroupSearch] = React.useState("");
   const [deviceId, setDeviceId] = React.useState(entry.device?.id ?? 0);
   const [readerInput, setReaderInput] = React.useState(entry.readerNumber ?? "");
   const [readerLookup, setReaderLookup] = React.useState(entry.readerNumber ?? "");
-  const [readerChoice, setReaderChoice] = React.useState<ReaderChoice | null>(null);
+  const [selectedReaderChoice, setReaderChoice] = React.useState<ReaderChoice | null>(null);
   const [failedReaderId, setFailedReaderId] = React.useState(0);
-  const [verifyMode, setVerifyMode] = React.useState("");
+  const [selectedVerifyMode, setVerifyMode] = React.useState<string | null>(null);
   const [allowOrganizationAdd, setAllowOrganizationAdd] = React.useState(false);
   const [removeGroup, setRemoveGroup] = React.useState<AdminRecord | null>(null);
   const [inspectReader, setInspectReader] = React.useState(entry.door ? entry.device?.id ?? 0 : 0);
@@ -215,6 +215,11 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const readerMatches = useAccessQuery(tab === "add" && employeeId && deviceId && assignments.state === "ready" && !selectedAssignment
     ? loadingKey("reader lookup", employeeId, deviceId, readerLookup) : null,
   () => listAttendanceDeviceAssignmentMatches(token, deviceId, employeeId!, readerLookup || undefined));
+  const entryReaderMatch = readerLookup && readerLookup === entry.readerNumber && deviceId === entry.device?.id && readerMatches.state === "ready"
+    ? readerMatches.data.find((row) => accessText(row, "employee_no") === readerLookup)
+    : undefined;
+  const readerChoice: ReaderChoice | null = selectedReaderChoice ?? (entryReaderMatch ? { kind: "existing", number: readerLookup } : null);
+  const verifyMode = selectedVerifyMode ?? accessText(entryReaderMatch ?? {}, "user_verify_mode");
   const readerDetails = useAccessQuery(tab === "add" && deviceId && allows("attendance_devices:read") ? loadingKey("reader details", deviceId) : null,
     () => getAttendanceResourceById(token, "devices", deviceId));
   const canReviewReaderChanges = allows("access_groups:read") && allows("data_scope:company");
@@ -249,13 +254,14 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
     readerMatches.state === "ready" && readerDevice && accessText(readerDevice, "status").toUpperCase() === "ACTIVE" &&
     (accessText(readerDevice, "integration_type").toLowerCase() === "hikvision" || accessText(readerDevice, "vendor_name").toLowerCase().includes("hikvision")));
 
-  function resetReaderChoice(nextDevice: number, number = "") {
+  function resetReaderChoice(nextDevice: number) {
+    const number = nextDevice === entry.device?.id ? entry.readerNumber ?? "" : "";
     setDeviceId(nextDevice);
     setReaderInput(number);
     setReaderLookup(number);
     setReaderChoice(null);
     setFailedReaderId(0);
-    setVerifyMode("");
+    setVerifyMode(null);
   }
 
   async function run(task: () => Promise<void>) {
@@ -347,6 +353,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
     });
   }
 
+  const readerUserLabel = [entry.readerUserName, entry.readerNumber].filter(Boolean).join(" · ");
   return (
     <AppDrawer open onOpenChange={(next) => { if (!next) onClose(); }} title="Manage access" icon={<KeyRoundIcon />} size="lg" busy={busy}
       description={entry.door?.label || entry.device?.label || entry.group?.label || undefined}
@@ -364,9 +371,10 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
       <div className="space-y-4">
         <div className="border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-foreground">{employee ? employeeOption(employee).label : "Select an employee"}</p>
+            <p className="text-sm font-semibold text-foreground">{employee ? employeeOption(employee).label : readerUserLabel ? "Select the HRMS employee" : "Select an employee"}</p>
             {!entry.employee && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEmployeePicker(!employeePicker)}>{employeePicker ? "Close search" : "Change employee"}</Button>}
           </div>
+          {readerUserLabel && <p className="mt-1 text-sm text-muted-foreground">Reader user {readerUserLabel}</p>}
           {employeePicker && <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <Input type="search" aria-label="Search employees" placeholder="Search by name or HRMS number" value={employeeSearch} onChange={(_, data) => setEmployeeSearch(data.value)} />
             <FluentSelect ariaLabel="Employee" placeholder="Select employee" value={employee ? String(employee.id) : ""} disabled={busy || directory.state !== "ready"} options={directory.state === "ready" ? directory.data.map(employeeOption) : []}
@@ -376,7 +384,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
                 if (!next) return;
                 setEmployee(next); setEmployeePicker(false); setAllowOrganizationAdd(false); setRemoveGroup(null);
                 setInspectReader(entry.door ? entry.device?.id ?? 0 : 0); setOperationGroup(entry.group?.id ?? 0); setFeedback([]); setError("");
-                resetReaderChoice(entry.device?.id ?? 0, entry.readerNumber);
+                resetReaderChoice(entry.device?.id ?? 0);
               }} />
             <QueryNotice result={directory} label="Loading employees" retry={refresh} />
           </div>}
@@ -395,7 +403,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             {!entry.group && <Input type="search" aria-label="Search access groups" placeholder="Search access groups" value={groupSearch} onChange={(_, data) => setGroupSearch(data.value)} />}
             <FluentSelect label="Access group" value={groupId ? String(groupId) : ""} disabled={busy || Boolean(entry.group) || groups.state !== "ready"}
               options={entry.group ? [{ value: String(entry.group.id), label: entry.group.label }] : groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
-              onChange={(value) => { setGroupId(Number(value)); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0, entry.readerNumber); setError(""); }} />
+              onChange={(value) => { setGroupId(Number(value)); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />
             {!entry.group && <QueryNotice result={groups} label="Loading access groups" retry={refresh} />}
             {entry.door && groups.state === "ready" && !groups.data.length && <p className="text-sm text-muted-foreground">No group matches this door. Configure a group for the door before adding an employee.</p>}
             <QueryNotice result={groupDetails} label="Loading group rules" retry={refresh} />
@@ -420,8 +428,8 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
               {selectedAssignment ? <div className="flex flex-wrap items-center gap-2 text-sm"><span>Already linked · {readerStatus(selectedAssignment)}</span><Button size="sm" variant="outline" onClick={() => setTab("current")} disabled={busy}>View current access</Button></div> : employeeId && groupReader && <>
                 <div className="flex flex-wrap gap-2">
                   <Input className="min-w-32 flex-1" aria-label="Find by device user number" placeholder="Exact device user number" value={readerInput} onChange={(event) => setReaderInput(event.target.value)} disabled={busy} />
-                  <Button size="sm" variant="outline" disabled={!readerInput.trim() || busy} onClick={() => { setReaderLookup(readerInput.trim()); setReaderChoice(null); refresh(); }}>Find</Button>
-                  {readerLookup && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReaderInput(""); setReaderLookup(""); setReaderChoice(null); }}>Name matches</Button>}
+                  <Button size="sm" variant="outline" disabled={!readerInput.trim() || busy} onClick={() => { setReaderLookup(readerInput.trim()); setReaderChoice(null); setVerifyMode(null); refresh(); }}>Find</Button>
+                  {readerLookup && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReaderInput(""); setReaderLookup(""); setReaderChoice(null); setVerifyMode(null); }}>Name matches</Button>}
                 </div>
                 <QueryNotice result={readerMatches} label="Looking up reader users" retry={refresh} />
                 {readerMatches.state === "ready" && readerLookup && !readerMatches.data.length && <p className="text-sm text-muted-foreground">No unlinked imported user has this number. Import the latest users from the reader and try again.</p>}

@@ -15,6 +15,7 @@ export type AccessEntry = {
   device?: AccessTarget;
   door?: AccessTarget;
   readerNumber?: string;
+  readerUserName?: string;
   tab?: "add" | "current" | "credentials";
 };
 
