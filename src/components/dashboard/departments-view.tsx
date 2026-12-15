@@ -8,7 +8,7 @@ import * as React from "react"
 import { KeyRound, Network, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { SearchToggleField } from "@/components/common/search-toggle-field"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import { FluentSelect } from "@/components/ui/fluent-select"
+import { FluentSelect, type FluentSelectOption } from "@/components/ui/fluent-select"
 import { Textarea } from "@/components/ui/textarea"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
@@ -512,7 +512,7 @@ export function DepartmentsView() {
       description: form.description.trim(),
       status: form.status || "active",
       branch_id: form.branch_id.trim() ? Number(form.branch_id) : 0,
-      parent_id: form.parent_id.trim() ? Number(form.parent_id) : undefined,
+      parent_id: form.parent_id ? Number(form.parent_id) : null,
       manager_employee_id: form.manager_employee_id ? Number(form.manager_employee_id) : null,
     }
     const nextPositionIds = form.position_ids
@@ -860,6 +860,25 @@ export function DepartmentsView() {
     },
   ]
 
+  const parentDepartmentOptions: FluentSelectOption[] = [
+    { value: "", label: "No parent" },
+    ...allDepartments.flatMap((department) => {
+      const id = readNumber(department, ["id"])
+      const branchId = readNumber(department, ["branch_id", "branchId"]) ?? 0
+      if (id === null || id === editingId || branchId !== Number(form.branch_id)) return []
+      return [{ value: String(id), label: readString(department, ["name"]) }]
+    }),
+  ]
+  if (form.parent_id && !parentDepartmentOptions.some(({ value }) => value === form.parent_id)) {
+    // Keep an existing parent visible if it is outside the branch's available choices.
+    const editedDepartment = rows.find((row) => readNumber(row, ["id"]) === editingId)
+    parentDepartmentOptions.push({
+      value: form.parent_id,
+      label: editedDepartment ? parentDepartmentName(editedDepartment) : `Department #${form.parent_id}`,
+      disabled: true,
+    })
+  }
+
   return (
     <>
     <PageShell className="overflow-hidden">
@@ -1028,7 +1047,11 @@ export function DepartmentsView() {
                   ariaLabel="Branch"
                   placeholder="Select branch"
                   value={form.branch_id}
-                  onChange={(value) => setForm((prev) => ({ ...prev, branch_id: value, position_ids: [] }))}
+                  onChange={(value) => setForm((previous) => (
+                    value === previous.branch_id
+                      ? previous
+                      : { ...previous, branch_id: value, parent_id: "", position_ids: [] }
+                  ))}
                   options={[
                     { value: "", label: "Select branch" },
                     ...branches.flatMap((branch) => {
@@ -1068,14 +1091,7 @@ export function DepartmentsView() {
                   value={form.parent_id}
                   disabled={parentDepartmentsStatus !== "ready"}
                   onChange={(value) => setForm((prev) => ({ ...prev, parent_id: value }))}
-                  options={[
-                    { value: "", label: "No parent" },
-                    ...allDepartments.flatMap((department) => {
-                      const id = readNumber(department, ["id"])
-                      if (id === null || (editingId !== null && id === editingId)) return []
-                      return [{ value: String(id), label: readString(department, ["name"]) }]
-                    }),
-                  ]}
+                  options={parentDepartmentOptions}
                 />
                 {parentDepartmentsStatus === "error" ? (
                   <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setParentDepartmentsRetry((previous) => previous + 1)}>

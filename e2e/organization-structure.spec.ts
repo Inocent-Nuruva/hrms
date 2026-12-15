@@ -1,14 +1,24 @@
 import { expect, test } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
-test("loads newly created parent departments across pages", async ({ page }) => {
-  const user = await installDashboardFixture(page, "company", ["departments:read", "departments:create"])
-  const departments = [{ id: 1, name: "Operations", status: "active" }]
+test("selects newly created parent departments in the chosen branch across pages", async ({ page }) => {
+  const user = await installDashboardFixture(page, "company", ["departments:read", "departments:create", "departments:update", "branches:read"])
+  const branches = [{ id: 11, name: "Head Office" }, { id: 12, name: "Coast Office" }]
+  const departments = [
+    { id: 1, name: "Operations", status: "active", branch_id: 11 },
+    { id: 2, name: "Coast Services", status: "active", branch_id: 12 },
+    { id: 3, name: "Company Services", status: "active", branch_id: null },
+  ]
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(url.pathname)) {
       return route.fulfill({ json: { ...user, data: user } })
+    }
+    if (url.pathname === "/api/branches") return route.fulfill({ json: { data: branches } })
+    if (request.method() === "PATCH" && url.pathname === "/api/departments/5") {
+      const department = Object.assign(departments[4], request.postDataJSON())
+      return route.fulfill({ json: department })
     }
     if (url.pathname !== "/api/departments") return route.fulfill({ json: { data: [] } })
     if (request.method() === "POST") {
@@ -17,18 +27,28 @@ test("loads newly created parent departments across pages", async ({ page }) => 
       return route.fulfill({ status: 201, json: department })
     }
     const currentPage = Number(url.searchParams.get("page") ?? 1)
-    const data = departments.slice(currentPage - 1, currentPage)
+    const itemsPerPage = url.searchParams.get("sortBy") === "id" ? 1 : 20
+    const start = (currentPage - 1) * itemsPerPage
+    const data = departments.slice(start, start + itemsPerPage)
     return route.fulfill({ json: {
       data,
-      meta: { totalItems: departments.length, totalPages: departments.length, itemsPerPage: 1, currentPage },
+      meta: { totalItems: departments.length, totalPages: Math.ceil(departments.length / itemsPerPage), itemsPerPage, currentPage },
     } })
   })
 
   await page.goto("/dashboard/departments")
   const addDepartment = page.getByRole("button", { name: "Add department", exact: true })
   const drawer = page.getByRole("dialog", { name: "Add Department" })
+  const branch = drawer.getByRole("combobox", { name: "Branch", exact: true })
+  const parent = drawer.getByRole("combobox", { name: "Parent department", exact: true })
   await addDepartment.click()
   await drawer.getByRole("textbox", { name: "Name", exact: true }).fill("Customer Service")
+  await parent.click()
+  await expect(page.getByRole("option", { name: "Company Services", exact: true })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Operations", exact: true })).toHaveCount(0)
+  await page.getByRole("option", { name: "No parent", exact: true }).click()
+  await branch.click()
+  await page.getByRole("option", { name: "Head Office", exact: true }).click()
   await drawer.getByRole("button", { name: "Save", exact: true }).click()
   await expect(drawer).toBeHidden()
 
@@ -36,14 +56,37 @@ test("loads newly created parent departments across pages", async ({ page }) => 
   await drawer.getByRole("textbox", { name: "Name", exact: true }).fill("Customer Support")
   const description = "Handles customer enquiries."
   await drawer.getByRole("textbox", { name: "Description", exact: true }).fill(description)
-  await drawer.getByRole("combobox", { name: "Parent department" }).click()
+  await branch.click()
+  await page.getByRole("option", { name: "Head Office", exact: true }).click()
+  await parent.click()
+  await expect(page.getByRole("option", { name: "Operations", exact: true })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Coast Services", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("option", { name: "Company Services", exact: true })).toHaveCount(0)
   await page.getByRole("option", { name: "Customer Service", exact: true }).click()
   const saveChild = page.waitForRequest((request) =>
     request.method() === "POST" && new URL(request.url()).pathname === "/api/departments"
   )
   await drawer.getByRole("button", { name: "Save", exact: true }).click()
-  expect((await saveChild).postDataJSON()).toMatchObject({ name: "Customer Support", description, parent_id: 2 })
+  expect((await saveChild).postDataJSON()).toMatchObject({ name: "Customer Support", description, branch_id: 11, parent_id: 4 })
   await expect(drawer).toBeHidden()
+
+  await page.getByRole("row").filter({ hasText: "Customer Support" }).getByRole("button", { name: "Edit department" }).click()
+  const editDrawer = page.getByRole("dialog", { name: "Edit Department" })
+  const editParent = editDrawer.getByRole("combobox", { name: "Parent department", exact: true })
+  await expect(editParent).toHaveText("Customer Service")
+  await editDrawer.getByRole("combobox", { name: "Branch", exact: true }).click()
+  await page.getByRole("option", { name: "Coast Office", exact: true }).click()
+  await expect(editParent).toHaveText("No parent")
+  await editParent.click()
+  await expect(page.getByRole("option", { name: "Coast Services", exact: true })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Customer Service", exact: true })).toHaveCount(0)
+  await page.getByRole("option", { name: "No parent", exact: true }).click()
+  const moveChild = page.waitForRequest((request) =>
+    request.method() === "PATCH" && new URL(request.url()).pathname === "/api/departments/5"
+  )
+  await editDrawer.getByRole("button", { name: "Save", exact: true }).click()
+  expect((await moveChild).postDataJSON()).toMatchObject({ branch_id: 12, parent_id: null })
+  await expect(editDrawer).toBeHidden()
 })
 
 for (const [size, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844]] as const) {
