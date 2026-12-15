@@ -146,11 +146,13 @@ export function PageShellToolbar({
             <PopoverContent
               align="start"
               aria-label="Filters"
-              className="max-h-[min(34rem,calc(100vh-8rem))] w-[min(27rem,calc(100vw-1.5rem))] overflow-y-auto p-4"
+              className="flex max-h-[min(34rem,var(--available-height))] w-[min(27rem,calc(100vw-1.5rem))] flex-col overflow-hidden p-0"
             >
-              <div className="grid gap-3 sm:grid-cols-2">{filters}</div>
+              <div className="min-h-0 overflow-y-auto p-4">
+                <div className="grid gap-3 sm:grid-cols-2">{filters}</div>
+              </div>
               {onApplyFilters ? (
-                <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+                <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3">
                   {onResetFilters ? (
                     <Button type="button" variant="outline" size="sm" onClick={() => { onResetFilters(); setFiltersOpen(false) }}>Reset</Button>
                   ) : null}

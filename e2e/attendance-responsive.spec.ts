@@ -196,3 +196,39 @@ test("filters, status counts and drawers work from the compact header", async ({
   await decision
   await expect(review).toHaveCount(0)
 })
+
+test("every Filters popover fits and shows its buttons on a short screen", async ({ page }) => {
+  test.setTimeout(900_000)
+  // A 1920×1080 laptop at 150% zoom.
+  await page.setViewportSize({ width: 1278, height: 560 })
+  await install(page)
+  let opened = 0
+  for (const { name } of pages) {
+    await test.step(name, async () => {
+      await page.goto(`/dashboard/attendance/${name}`)
+      await expect(page.locator("[data-dashboard-scroll] h1").first()).toBeVisible({ timeout: 60_000 })
+      await page.waitForTimeout(500)
+      // Colours come from the Fluent theme; without it a button is invisible.
+      const unstyled = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-hrms-button-tone=brand]:not(:disabled)")]
+        .filter((button) => button.offsetParent && ["rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"].includes(getComputedStyle(button).backgroundColor))
+        .map((button) => button.innerText))
+      expect.soft(await unstyled(), `${name} buttons without a colour`).toEqual([])
+      const filters = page.getByRole("button", { name: /^Filters/ })
+      if (!(await filters.count())) return
+      opened += 1
+      await filters.first().click()
+      const popover = page.getByRole("dialog", { name: "Filters" })
+      await expect(popover).toBeVisible()
+      await page.waitForTimeout(300)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/filters-${name}.png` })
+      expect.soft(await unstyled(), `${name} popover buttons without a colour`).toEqual([])
+      const apply = popover.getByRole("button", { name: "Apply", exact: true })
+      if (await apply.count()) await expect.soft(apply, `${name} Apply on screen`).toBeInViewport({ ratio: 1 })
+      const overflow = await popover.evaluate((element) => Math.max(...[element, ...element.querySelectorAll("div")]
+        .filter((box) => ["auto", "scroll", "hidden"].includes(getComputedStyle(box).overflowX))
+        .map((box) => box.scrollWidth - box.clientWidth)))
+      expect.soft(overflow, `${name} popover sideways overflow`).toBeLessThanOrEqual(1)
+    })
+  }
+  expect(opened).toBeGreaterThan(0)
+})

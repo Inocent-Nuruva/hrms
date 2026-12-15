@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { useThemeClassName } from "@fluentui/react-components"
 
 import { cn } from "@/lib/utils"
 
@@ -33,6 +34,8 @@ function PopoverContent({
   > & {
     portalContainer?: PopoverPrimitive.Portal.Props["container"]
   }) {
+  // The portal sits outside FluentProvider, so Fluent controls inside need its tokens.
+  const themeClassName = useThemeClassName()
   return (
     <PopoverPrimitive.Portal container={portalContainer}>
       <PopoverPrimitive.Positioner
@@ -40,7 +43,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
-        className="z-[300]"
+        className={cn(themeClassName, "z-[300]")}
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
