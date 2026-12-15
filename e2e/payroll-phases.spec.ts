@@ -1322,8 +1322,8 @@ test("My Finance distinguishes estimates from published pay and downloads only a
   await page.goto("/dashboard/me/finance", { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("heading", { name: "My Finance" })).toBeVisible()
   const tabs = page.getByRole("tablist", { name: "My Finance sections" })
-  await expect(tabs.getByRole("tab")).toHaveCount(6)
-  for (const name of ["Overview", "Payslips", "Earnings & Allowances", "Deductions & Contributions", "Loans & Advances", "Salary History"]) {
+  await expect(tabs.getByRole("tab")).toHaveCount(7)
+  for (const name of ["Overview", "Payslips", "Earnings & Allowances", "Deductions & Contributions", "Arrears", "Loans & Advances", "Salary History"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible()
   }
   const overviewGrid = page.getByRole("region", { name: "Finance overview sections" })
