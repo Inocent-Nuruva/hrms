@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, type FormEvent } from "react"
+import { CalendarSync20Regular } from "@fluentui/react-icons"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -71,9 +72,15 @@ export function AttendanceSaturdayRotationView() {
 
   const available = preview?.staff.map((day) => ({ ...day, remaining: day.working - Object.values(choices).filter((date) => date === day.date).length })) ?? []
   const complete = Boolean(preview?.employees.length && preview.employees.every((employee) => choices[employee.id]) && available.every((day) => day.remaining === day.working || day.remaining >= Number(minimum)))
-  return <PageShell>
-    <PageShellHeader title="Saturday rotations" description="Assign one Saturday off per eligible employee while maintaining department coverage." />
-    <PageShellBody className="space-y-5">
+  return <PageShell spacing="tight-top">
+    <PageShellHeader
+      dense
+      icon={CalendarSync20Regular}
+      title="Saturday rotations"
+      description="Assign one Saturday off per eligible employee while maintaining department coverage."
+      stats={[{ label: "Published", value: rotations.length }]}
+    />
+    <PageShellBody className="space-y-5 !py-4">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {message && <p role="status" className="text-sm">{message}</p>}
       <form className="flex flex-wrap items-end gap-3" onSubmit={onPreview}>

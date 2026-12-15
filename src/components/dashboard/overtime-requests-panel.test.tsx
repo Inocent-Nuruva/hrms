@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   decideOvertimeRequest: vi.fn(),
 }))
 vi.mock("@/lib/admin-api", () => api)
+vi.mock("@/components/theme-provider", () => ({ useTheme: () => ({ theme: "light", resolvedTheme: "light" }) }))
 vi.mock("@/hooks/use-dashboard-actor", () => ({
   useDashboardActor: () => ({ ready: true, permissionLabels: ["overtime_requests:hr-review"] }),
 }))
@@ -31,6 +32,7 @@ vi.mock("@/lib/auth-session-store", () => {
 
 it("opens the HR queue for an unlinked reviewer and explains why a request is blocked", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
   const container = document.createElement("div")
   document.body.append(container)
   const root = createRoot(container)

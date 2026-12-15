@@ -6,24 +6,21 @@ import { Textarea } from "@/components/ui/textarea"
 import * as React from "react"
 import {
   AddRegular,
-  ArrowClockwiseRegular,
   CheckmarkRegular,
+  ClockToolbox20Regular,
   DismissRegular,
 } from "@fluentui/react-icons"
 import {
   Badge,
   Button,
   Input,
-  Tab,
-  TabList,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
 } from "@fluentui/react-components"
+import { ATTENDANCE_TABLE_PROPS, AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
+import { PageShell, PageShellBody, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { toast } from "@/components/ui/fluent-toast-store"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 
 import {
   createMyOvertimeRequest,
@@ -84,6 +81,7 @@ export function OvertimeRequestsPanel() {
   const [reason, setReason] = React.useState("")
   const [reviewing, setReviewing] = React.useState<AdminRecord | null>(null)
   const [comments, setComments] = React.useState("")
+  const [requestOpen, setRequestOpen] = React.useState(false)
 
   const load = React.useCallback(async () => {
     if (!token) return
@@ -124,6 +122,7 @@ export function OvertimeRequestsPanel() {
       setWorkDate("")
       setRequestedMinutes("")
       setReason("")
+      setRequestOpen(false)
       toast.success("Overtime request sent to your line manager.")
       await load()
     } catch (cause) {
@@ -159,84 +158,126 @@ export function OvertimeRequestsPanel() {
   )
   if (!actor.ready) return null
   if (!employeeLinked && !isHr) {
-    return <p className="text-sm text-muted-foreground">An employee account or overtime review permission is required.</p>
+    return (
+      <PageShell spacing="tight-top">
+        <PageShellHeader dense icon={ClockToolbox20Regular} title="Overtime" />
+        <PageShellBody className="!py-4">
+          <p className="text-sm text-muted-foreground">An employee account or overtime review permission is required.</p>
+        </PageShellBody>
+      </PageShell>
+    )
   }
   const rows = queue === "mine" ? mine : queue === "manager" ? manager : hr
 
+  const columns: Column<AdminRecord>[] = [
+    ...(queue !== "mine" ? [{ key: "employee_name", label: "Employee", defaultWidth: 200, render: (row: AdminRecord) => <span className="font-medium">{label(row)}</span> }] : []),
+    { key: "work_date", label: "Work date", defaultWidth: 120, render: (row) => String(value(row, "workDate", "work_date") ?? "") },
+    { key: "requested_minutes", label: "Requested", defaultWidth: 110, render: (row) => `${minutes(row, "requestedMinutes", "requested_minutes")} min` },
+    { key: "actual_minutes", label: "Recorded", defaultWidth: 110, render: (row) => `${minutes(row, "actualMinutes", "actual_minutes")} min` },
+    { key: "reason", label: "Reason", defaultWidth: 260, render: (row) => <span className="truncate" title={String(row.reason ?? "")}>{String(row.reason ?? "")}</span> },
+    { key: "status", label: "Status", defaultWidth: 150, render: (row) => <Badge appearance="tint" color={String(row.status ?? "").includes("APPROVED") ? "success" : String(row.status ?? "").includes("REJECTED") ? "danger" : "warning"}>{statusLabel(row.status)}</Badge> },
+    ...(queue !== "mine" ? [{
+      key: "action",
+      label: "Action",
+      sortable: false,
+      defaultWidth: 200,
+      render: (row: AdminRecord) => queue === "hr" && typeof row.hrReviewBlockedReason === "string"
+        ? <span className="text-xs whitespace-normal text-muted-foreground">{row.hrReviewBlockedReason}</span>
+        : <Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setError(null) }}>Review</Button>,
+    }] : []),
+  ]
+  const tabs: PageShellTab<Queue>[] = [
+    ...(employeeLinked ? [{ id: "mine" as const, label: "My requests", count: mine.length }] : []),
+    ...(isManager ? [{ id: "manager" as const, label: "Manager approvals", count: manager.length }] : []),
+    ...(isHr ? [{ id: "hr" as const, label: "HR approvals", count: hr.length }] : []),
+  ]
+  const drawerOpen = requestOpen || reviewing !== null
+
   return (
-    <section className="space-y-4 border-b border-border pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Overtime</h2>
-        <Button appearance="subtle" size="small" title="Refresh overtime requests" aria-label="Refresh overtime requests" onClick={() => void load()} disabled={loading || !token} icon={loading ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <ArrowClockwiseRegular />} />
-      </div>
+    <PageShell spacing="tight-top">
+      <PageShellHeader
+        dense
+        withTabs
+        icon={ClockToolbox20Regular}
+        title="Overtime"
+        description="Request overtime and review requests before payroll."
+        actions={employeeLinked ? (
+          <Button type="button" appearance="primary" size="small" className="!min-h-8" icon={<AddRegular />} disabled={!token} onClick={() => { setError(null); setRequestOpen(true) }}>
+            Request overtime
+          </Button>
+        ) : undefined}
+      />
+      <PageShellTabs
+        dense
+        idPrefix="overtime"
+        ariaLabel="Overtime requests"
+        tabs={tabs}
+        active={queue}
+        onChange={(id) => { setQueue(id); setReviewing(null); setComments(""); setError(null) }}
+      />
+      <PageShellToolbar
+        summary={loading && rows.length === 0 ? "Loading…" : `${rows.length} ${rows.length === 1 ? "request" : "requests"}`}
+        onRefresh={() => void load()}
+        refreshing={loading}
+        refreshLabel="Refresh overtime requests"
+      />
+      {drawerOpen ? null : <AttendanceListError>{error}</AttendanceListError>}
+      <PageShellBody flush idPrefix="overtime" tabId={queue}>
+        <ResizableTable<AdminRecord>
+          {...ATTENDANCE_TABLE_PROPS}
+          key={queue}
+          title="Overtime requests"
+          data={rows}
+          columns={columns}
+          itemsPerPage={20}
+          loading={loading && rows.length === 0}
+          storageKey={`attendance-overtime-${queue}`}
+          emptyContent={<p className="py-8 text-center text-sm text-muted-foreground">No overtime requests.</p>}
+        />
+      </PageShellBody>
 
-      <TabList size="small" selectedValue={queue} onTabSelect={(_, data) => { setQueue(data.value as Queue); setReviewing(null); setComments(""); setError(null) }} aria-label="Overtime requests">
-        {([
-          ...(employeeLinked ? [["mine", "My requests"]] : []),
-          ...(isManager ? [["manager", `Manager approvals${manager.length ? ` (${manager.length})` : ""}`]] : []),
-          ...(isHr ? [["hr", `HR approvals${hr.length ? ` (${hr.length})` : ""}`]] : []),
-        ] as [Queue, string][]).map(([id, text]) => (
-          <Tab key={id} value={id}>{text}</Tab>
-        ))}
-      </TabList>
-
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-
-      {queue === "mine" ? (
-        <form onSubmit={(event) => void submit(event)} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto] md:items-end">
-          <label className="grid gap-1 text-sm"><span>Work date</span><DateInput required value={workDate} onChange={(event) => setWorkDate(event.target.value)} className="h-9 min-w-0 rounded-md border border-input bg-background px-3" /></label>
+      <AppDrawer
+        open={requestOpen}
+        onOpenChange={setRequestOpen}
+        size="sm"
+        busy={saving}
+        icon={<ClockToolbox20Regular />}
+        title="Request overtime"
+        description="Your line manager reviews it first, then HR."
+        footer={
+          <Button type="submit" form="overtime-request-form" appearance="primary" disabled={saving || !token} icon={saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <AddRegular />}>Request</Button>
+        }
+      >
+        <form id="overtime-request-form" onSubmit={(event) => void submit(event)} className="grid gap-4">
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <label className="grid gap-1 text-sm"><span>Work date</span><DateInput required value={workDate} onChange={(event) => setWorkDate(event.target.value)} className="min-w-0" /></label>
           <label className="grid gap-1 text-sm"><span>Minutes</span><Input appearance="outline" type="number" required min={1} max={1440} step={1} value={requestedMinutes} onChange={(event) => setRequestedMinutes(event.target.value)} className="min-w-0" /></label>
           <label className="grid gap-1 text-sm"><span>Reason</span><Input appearance="outline" type="text" required maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} className="min-w-0" /></label>
-          <Button type="submit" appearance="primary" disabled={saving || !token} icon={saving ? <FluentLoadingIndicator className="size-4 animate-spin" /> : <AddRegular />}>Request</Button>
         </form>
-      ) : null}
+      </AppDrawer>
 
-      <div className="overflow-x-auto">
-        <Table size="small" className="w-full min-w-[640px]">
-          <TableHeader><TableRow>
-            {queue !== "mine" ? <TableHeaderCell>Employee</TableHeaderCell> : null}
-            <TableHeaderCell>Work date</TableHeaderCell>
-            <TableHeaderCell>Requested</TableHeaderCell>
-            <TableHeaderCell>Recorded</TableHeaderCell>
-            <TableHeaderCell>Reason</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-            {queue !== "mine" ? <TableHeaderCell>Action</TableHeaderCell> : null}
-          </TableRow></TableHeader>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={String(row.id)}>
-                {queue !== "mine" ? <TableCell className="font-medium">{label(row)}</TableCell> : null}
-                <TableCell>{String(value(row, "workDate", "work_date") ?? "")}</TableCell>
-                <TableCell>{minutes(row, "requestedMinutes", "requested_minutes")} min</TableCell>
-                <TableCell>{minutes(row, "actualMinutes", "actual_minutes")} min</TableCell>
-                <TableCell className="max-w-64 truncate" title={String(row.reason ?? "")}>{String(row.reason ?? "")}</TableCell>
-                <TableCell><Badge appearance="tint" color={String(row.status ?? "").includes("APPROVED") ? "success" : String(row.status ?? "").includes("REJECTED") ? "danger" : "warning"}>{statusLabel(row.status)}</Badge></TableCell>
-                {queue !== "mine" ? (
-                  <TableCell>
-                    {queue === "hr" && typeof row.hrReviewBlockedReason === "string" ? (
-                      <span className="text-xs text-muted-foreground">{row.hrReviewBlockedReason}</span>
-                    ) : (
-                      <Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setError(null) }}>Review</Button>
-                    )}
-                  </TableCell>
-                ) : null}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {!loading && rows.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No overtime requests.</p> : null}
-      </div>
-
-      {reviewing && queue !== "mine" ? (
-        <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <label className="grid gap-1 text-sm"><span>Review comments</span><Textarea rows={2} maxLength={2000} value={comments} onChange={(event) => setComments(event.target.value)} className="min-w-0 rounded-md border border-input bg-background px-3 py-2" /></label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" appearance="primary" icon={<CheckmarkRegular />} onClick={() => void decide("approve")} disabled={saving}>Approve</Button>
+      <AppDrawer
+        open={reviewing !== null && queue !== "mine"}
+        onOpenChange={(open) => { if (!open) { setReviewing(null); setComments("") } }}
+        size="sm"
+        busy={saving}
+        icon={<ClockToolbox20Regular />}
+        title="Review overtime request"
+        description={reviewing ? `${label(reviewing)} · ${String(value(reviewing, "workDate", "work_date") ?? "")} · ${minutes(reviewing, "requestedMinutes", "requested_minutes")} min` : undefined}
+        footer={
+          <>
+            <Button type="button" appearance="subtle" onClick={() => { setReviewing(null); setComments("") }} disabled={saving}>Cancel</Button>
             <Button type="button" appearance="outline" icon={<DismissRegular />} onClick={() => void decide("reject")} disabled={saving || !comments.trim()}>Reject</Button>
-            <Button type="button" appearance="subtle" onClick={() => { setReviewing(null); setComments("") }}>Cancel</Button>
-          </div>
+            <Button type="button" appearance="primary" icon={<CheckmarkRegular />} onClick={() => void decide("approve")} disabled={saving}>Approve</Button>
+          </>
+        }
+      >
+        <div className="grid gap-4">
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          {reviewing?.reason ? <p className="text-sm">{String(reviewing.reason)}</p> : null}
+          <label className="grid gap-1 text-sm"><span>Review comments</span><Textarea rows={4} maxLength={2000} value={comments} onChange={(event) => setComments(event.target.value)} className="min-w-0" /></label>
         </div>
-      ) : null}
-    </section>
+      </AppDrawer>
+    </PageShell>
   )
 }

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { ArrowUpload20Regular } from "@fluentui/react-icons"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -41,9 +42,14 @@ export function AttendancePunchImportView() {
     }
   }
 
-  return <PageShell>
-    <PageShellHeader title="Import attendance punches" description="Preview a CSV or XLSX file before adding the punches and queuing recalculation." />
-    <PageShellBody className="space-y-4">
+  return <PageShell spacing="tight-top">
+    <PageShellHeader
+      dense
+      icon={ArrowUpload20Regular}
+      title="Import attendance punches"
+      description="Preview a CSV or XLSX file before adding the punches and queuing recalculation."
+    />
+    <PageShellBody className="space-y-4 !py-4">
       <a href={template} download="attendance-punch-template.csv" className="text-sm text-primary underline">Download CSV template</a>
       <p className="text-sm text-muted-foreground">Enter each event time with its timezone, such as 2026-12-10T08:15:00+03:00. Use IN, OUT, BREAK_IN, or BREAK_OUT for direction.</p>
       <label className="grid max-w-md gap-2 text-sm">Attendance file

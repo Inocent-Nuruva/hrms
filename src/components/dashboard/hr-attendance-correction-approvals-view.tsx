@@ -4,22 +4,17 @@ import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { CheckCircle2, Filter, RefreshCw, Undo2, XCircle } from "lucide-react";
+import { CheckCircle2, Undo2, XCircle } from "lucide-react";
 import { CheckmarkCircle20Filled, DocumentEdit20Regular, MailInboxRegular } from "@fluentui/react-icons"
-import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { ATTENDANCE_TABLE_PROPS, AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
+import { PageShell, PageShellBody, PageShellField, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
+import { FluentSelect } from "@/components/ui/fluent-select"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { Badge } from "@/components/ui/badge"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Textarea } from "@/components/ui/textarea"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   approveHrAttendanceCorrectionRequest,
   downloadHrAttendanceCorrectionEvidence,
@@ -641,7 +636,6 @@ export function HrAttendanceCorrectionApprovalsView() {
   const [actionLoading, setActionLoading] = React.useState<
     "approve" | "reject" | "return" | null
   >(null)
-  const [filtersOpen, setFiltersOpen] = React.useState(false)
 
   const selectedListRequest = React.useMemo(
     () => requests.find((row) => getRequestId(row) === selectedRequestId) ?? null,
@@ -1080,15 +1074,36 @@ export function HrAttendanceCorrectionApprovalsView() {
     [requests]
   )
 
-  const activeFilterCount = React.useMemo(() => {
-    let count = 0
-    if (statusFilter !== "queue") count += 1
-    if (departmentFilter !== "all") count += 1
-    if (managerFilter !== "all") count += 1
-    if (dateFrom.trim()) count += 1
-    if (dateTo.trim()) count += 1
-    return count
-  }, [dateFrom, dateTo, departmentFilter, managerFilter, statusFilter])
+  const departmentOptions = [
+    { value: "all", label: "All departments" },
+    ...departments.map((department) => ({
+      value: String(department.id),
+      label: readString(department, ["name"], `Department ${String(department.id)}`),
+    })),
+  ]
+  const managerOptions = [
+    { value: "all", label: "All managers" },
+    ...employees.map((employee) => ({
+      value: String(employee.id),
+      label: [employee.first_name, employee.last_name].filter(Boolean).join(" ") || `Employee ${String(employee.id)}`,
+    })),
+  ]
+  const optionLabel = (options: readonly { value: string; label: string }[], value: string) =>
+    options.find((option) => option.value === value)?.label ?? value
+  const activeFilters: PageShellActiveFilter[] = [
+    ...(statusFilter !== "queue"
+      ? [{ key: "status", label: `Status: ${optionLabel(SELF_SERVICE_REVIEW_STATUS_OPTIONS, statusFilter)}`, clear: () => setStatusFilter("queue") }]
+      : []),
+    ...(departmentFilter !== "all"
+      ? [{ key: "department", label: `Department: ${optionLabel(departmentOptions, departmentFilter)}`, clear: () => setDepartmentFilter("all") }]
+      : []),
+    ...(managerFilter !== "all"
+      ? [{ key: "manager", label: `Manager: ${optionLabel(managerOptions, managerFilter)}`, clear: () => setManagerFilter("all") }]
+      : []),
+    ...(dateFrom.trim() ? [{ key: "from", label: `From ${dateFrom}`, clear: () => setDateFrom("") }] : []),
+    ...(dateTo.trim() ? [{ key: "to", label: `To ${dateTo}`, clear: () => setDateTo("") }] : []),
+  ]
+  const activeFilterCount = activeFilters.length
 
   const canDecide = canReviewSelfServiceRequest(activeRequest)
   const finalApproval = isFinalApproval(activeRequest)
@@ -1119,167 +1134,72 @@ export function HrAttendanceCorrectionApprovalsView() {
   }, [])
 
   return (
-    <PageShell>
+    <PageShell spacing="tight-top">
       <PageShellHeader
         title="Correction Requests"
         description="Review attendance corrections submitted by employees and approve, return or reject them."
         icon={DocumentEdit20Regular}
+        dense
         stats={[
           { label: "Total", value: requests.length, tone: "info" },
           { label: "Pending", value: pendingCount, tone: "warning" },
         ]}
       />
-      {error ? (
-        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
-          {error}
-        </div>
-      ) : null}
+      <PageShellToolbar
+        filters={
+          <>
+            <PageShellField label="Status">
+              <FluentSelect
+                ariaLabel="Status"
+                size="small"
+                value={statusFilter}
+                onChange={(value) => setStatusFilter(value || "all")}
+                options={SELF_SERVICE_REVIEW_STATUS_OPTIONS.map(({ value, label }) => ({ value, label }))}
+              />
+            </PageShellField>
+            <PageShellField label="Department">
+              <FluentSelect
+                ariaLabel="Department"
+                size="small"
+                value={departmentFilter}
+                onChange={(value) => setDepartmentFilter(value || "all")}
+                options={departmentOptions}
+              />
+            </PageShellField>
+            <PageShellField label="Manager">
+              <FluentSelect
+                ariaLabel="Manager"
+                size="small"
+                value={managerFilter}
+                onChange={(value) => setManagerFilter(value || "all")}
+                options={managerOptions}
+              />
+            </PageShellField>
+            <PageShellField label="From">
+              <DatePickerPresets value={dateFrom} onChange={setDateFrom} placeholder="From" />
+            </PageShellField>
+            <PageShellField label="To">
+              <DatePickerPresets value={dateTo} onChange={setDateTo} placeholder="To" />
+            </PageShellField>
+          </>
+        }
+        activeFilters={activeFilters}
+        onClearFilters={resetFilters}
+        summary={loading && requests.length === 0 ? "Loading…" : `${requests.length} ${requests.length === 1 ? "request" : "requests"}`}
+        onRefresh={() => void loadRequests()}
+        refreshing={loading}
+      />
+      <AttendanceListError>{error}</AttendanceListError>
 
-      <PageShellBody>
+      <PageShellBody flush>
       <ResizableTable
+        {...ATTENDANCE_TABLE_PROPS}
         title="Correction Requests"
         data={requests}
         columns={requestColumns}
         itemsPerPage={12}
         loading={loading}
-        showExport={false}
         storageKey="hr-attendance-correction-approval-requests-v3"
-        toolbarActions={
-          <>
-            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-              <PopoverTrigger
-                className={cn(
-                  "relative inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-foreground transition hover:bg-muted",
-                  activeFilterCount > 0 && "border-primary/40 bg-primary/5"
-                )}
-                aria-label="Open filters"
-                title="Filters"
-              >
-                <Filter className="size-3.5 text-primary" />
-                <span className="hidden sm:inline">Filters</span>
-                {activeFilterCount > 0 ? (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                    {activeFilterCount}
-                  </span>
-                ) : null}
-              </PopoverTrigger>
-              <PopoverContent className="w-[min(100vw-1.5rem,18.5rem)] p-2.5" align="end">
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Filters
-                  </div>
-                  <label className="grid min-w-0 gap-0.5 text-[10px]">
-                    <span className="font-medium text-slate-600 dark:text-slate-300">Status</span>
-                    <Select
-                      value={statusFilter}
-                      onValueChange={(value) => setStatusFilter(value ?? "all")}
-                    >
-                      <SelectTrigger className="h-7 w-full text-[11px]">
-                        <SelectValue placeholder="Status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {SELF_SERVICE_REVIEW_STATUS_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label className="grid min-w-0 gap-0.5 text-[10px]">
-                    <span className="font-medium text-slate-600 dark:text-slate-300">Department</span>
-                    <Select
-                      value={departmentFilter}
-                      onValueChange={(value) => setDepartmentFilter(value ?? "all")}
-                    >
-                      <SelectTrigger className="h-7 w-full text-[11px]">
-                        <SelectValue placeholder="Department" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All departments</SelectItem>
-                        {departments.map((department) => (
-                          <SelectItem key={String(department.id)} value={String(department.id)}>
-                            {readString(department, ["name"], `Department ${String(department.id)}`)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label className="grid min-w-0 gap-0.5 text-[10px]">
-                    <span className="font-medium text-slate-600 dark:text-slate-300">Manager</span>
-                    <Select
-                      value={managerFilter}
-                      onValueChange={(value) => setManagerFilter(value ?? "all")}
-                    >
-                      <SelectTrigger className="h-7 w-full text-[11px]">
-                        <SelectValue placeholder="Manager" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All managers</SelectItem>
-                        {employees.map((employee) => (
-                          <SelectItem key={String(employee.id)} value={String(employee.id)}>
-                            {[employee.first_name, employee.last_name]
-                              .filter(Boolean)
-                              .join(" ") || `Employee ${String(employee.id)}`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <label className="grid min-w-0 gap-0.5 text-[10px]">
-                      <span className="font-medium text-slate-600 dark:text-slate-300">From</span>
-                      <DatePickerPresets
-                        value={dateFrom}
-                        onChange={setDateFrom}
-                        placeholder="From"
-                        className="h-7 gap-1 px-2 text-[11px] [&_svg]:size-3"
-                      />
-                    </label>
-                    <label className="grid min-w-0 gap-0.5 text-[10px]">
-                      <span className="font-medium text-slate-600 dark:text-slate-300">To</span>
-                      <DatePickerPresets
-                        value={dateTo}
-                        onChange={setDateTo}
-                        placeholder="To"
-                        className="h-7 gap-1 px-2 text-[11px] [&_svg]:size-3"
-                      />
-                    </label>
-                  </div>
-                  <div className="flex gap-1 border-t border-border pt-1.5">
-                    <button
-                      type="button"
-                      className="inline-flex h-7 flex-1 items-center justify-center rounded-md bg-primary px-2 text-[11px] font-semibold !text-white transition hover:brightness-95"
-                      onClick={() => {
-                        setFiltersOpen(false)
-                        void loadRequests()
-                      }}
-                    >
-                      Apply
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex h-7 items-center justify-center rounded-md border border-border px-2 text-[11px] font-semibold text-foreground transition hover:bg-muted"
-                      onClick={resetFilters}
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => void loadRequests()}
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <RefreshCw className={cn("size-3.5 text-primary", loading && "animate-spin")} />
-            </button>
-          </>
-        }
         emptyContent={
           <div className="flex flex-col items-center gap-1.5 py-5">
             <div

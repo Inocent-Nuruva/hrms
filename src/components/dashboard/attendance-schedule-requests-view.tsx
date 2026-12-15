@@ -1,7 +1,11 @@
 "use client"
 
 import { useEffect, useState, type FormEvent } from "react"
+import { Add16Regular, CalendarEdit20Regular } from "@fluentui/react-icons"
+import { AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { adminRequest } from "@/lib/admin-api"
@@ -24,6 +28,8 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
+  const [formOpen, setFormOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,6 +42,18 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
     return () => controller.abort()
   }, [mine, path])
 
+  async function refresh() {
+    setError("")
+    setRefreshing(true)
+    try {
+      setRows(await adminRequest<RequestRow[]>(path, { token: readStoredSessionTokens().accessToken ?? undefined, cacheTtlMs: 0 }))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not load schedule requests.")
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   async function update(body: unknown, requestId?: number) {
     const token = readStoredSessionTokens().accessToken ?? undefined
     setError("")
@@ -46,6 +64,7 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
       setRows(await adminRequest<RequestRow[]>(path, { token, cacheTtlMs: 0 }))
       setMessage(requestId ? "Decision saved." : "Schedule request submitted.")
       setReason("")
+      setFormOpen(false)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save a schedule request.")
     } finally {
@@ -58,18 +77,40 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
     void update({ request_type: type, schedule_date: date, replacement_date: type === "SATURDAY_SWAP" ? replacement : undefined, shift_id: type === "SHIFT_CHANGE" ? Number(shift) : undefined, reason })
   }
 
-  return <PageShell>
-    <PageShellHeader title={mine ? "My schedule requests" : "Schedule change approvals"} />
-    <PageShellBody className="space-y-4">
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {message && <p role="status" className="text-sm">{message}</p>}
-      {mine && <form className="grid gap-3 rounded border p-4 sm:grid-cols-2" onSubmit={submit}>
+  return <PageShell spacing="tight-top">
+    <PageShellHeader
+      dense
+      icon={CalendarEdit20Regular}
+      title={mine ? "My schedule requests" : "Schedule change approvals"}
+      description={mine ? "Ask for a different shift or Saturday off." : "Approve or reject shift and Saturday changes."}
+      stats={[{ label: "Pending", value: rows.filter((row) => row.status === "PENDING").length, tone: "warning" }]}
+      actions={mine ? <Button size="sm" onClick={() => { setError(""); setMessage(""); setFormOpen(true) }}><Add16Regular />New request</Button> : undefined}
+    />
+    <PageShellToolbar
+      summary={`${rows.length} ${rows.length === 1 ? "request" : "requests"}`}
+      onRefresh={() => void refresh()}
+      refreshing={refreshing}
+    />
+    {!formOpen && <AttendanceListError>{error}</AttendanceListError>}
+    <AppDrawer
+      open={formOpen}
+      onOpenChange={setFormOpen}
+      size="sm"
+      busy={busy}
+      icon={<CalendarEdit20Regular />}
+      title="New schedule request"
+      footer={<Button type="submit" form="schedule-request-form" disabled={busy}>Submit request</Button>}
+    >
+      <form id="schedule-request-form" className="grid gap-4" onSubmit={submit}>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <label className="grid gap-1 text-sm">Request<select className={control} value={type} onChange={(event) => setType(event.target.value)}><option value="SHIFT_CHANGE">Shift change</option><option value="SATURDAY_SWAP">Move a Saturday off</option></select></label>
         <label className="grid gap-1 text-sm">{type === "SHIFT_CHANGE" ? "Schedule date" : "Current Saturday off"}<Input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
         {type === "SHIFT_CHANGE" ? <label className="grid gap-1 text-sm">Requested shift<select className={control} required value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Select a shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <label className="grid gap-1 text-sm">Requested Saturday off<Input type="date" required value={replacement} onChange={(event) => setReplacement(event.target.value)} /></label>}
         <label className="grid gap-1 text-sm">Reason<Input required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-        <div><Button type="submit" disabled={busy}>Submit request</Button></div>
-      </form>}
+      </form>
+    </AppDrawer>
+    <PageShellBody className="space-y-4 !py-4">
+      {message && <p role="status" className="text-sm">{message}</p>}
       {rows.length ? <ul className="divide-y rounded border px-4">{rows.map((row) => <li key={row.id} className="space-y-2 py-3 text-sm">
         <p className="font-medium">{mine ? "" : `${row.employee_name} · `}{row.request_type === "SHIFT_CHANGE" ? "Shift change" : "Saturday off"} · {row.schedule_date}{row.replacement_date && ` to ${row.replacement_date}`} · {row.status.toLowerCase()}</p>
         <p>{row.reason}</p>

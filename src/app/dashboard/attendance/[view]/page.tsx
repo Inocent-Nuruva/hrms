@@ -6,7 +6,6 @@ import { HrAttendanceCorrectionApprovalsView } from "@/components/dashboard/hr-a
 import { ScheduleManagementClient } from "@/components/dashboard/schedule-management-client"
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
 import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { AttendancePeriodsView } from "@/components/dashboard/attendance-periods-view"
 import { AttendancePunchImportView } from "@/components/dashboard/attendance-punch-import-view"
 import { AttendanceScopeAssignmentsView } from "@/components/dashboard/attendance-scope-assignments-view"
@@ -160,7 +159,7 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   }
 
   if (normalized === "overtime") {
-    return <PageShell><PageShellBody><OvertimeRequestsPanel /></PageShellBody></PageShell>
+    return <OvertimeRequestsPanel />
   }
 
   if (normalized === "work-from-home-requests") {

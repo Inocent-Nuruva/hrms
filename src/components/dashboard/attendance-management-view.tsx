@@ -65,7 +65,7 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellBody, PageShellField, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { IconBadge } from "@/components/ui/icon-badge"
@@ -110,8 +110,9 @@ import {
 } from "@/components/ui/tooltip"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import {
-  ATTENDANCE_PAGE_STACK,
-  AttendanceExportButton,
+  ATTENDANCE_TABLE_PROPS,
+  AttendanceListError,
+  attendanceExportAction,
   AttendancePageHead,
   downloadAttendanceCsv,
   AttendanceStatusBadge,
@@ -3440,7 +3441,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
       ? filteredRows.filter((row) => normalizeStatusKey(readOpsStatus(row)) === opsStatusFilter)
       : filteredRows
 
-  const flushTable = isDevicesSection || isMobilePunchesSection
   const mobilePunchLocationMarkers = isMobilePunchesSection
     ? tableRows.flatMap((row) => {
         const latitude = readNumberFromRecord(row, ["latitude"])
@@ -3488,23 +3488,19 @@ export function AttendanceManagementView({ section }: { section: string }) {
       })),
       tableRows,
     )
-  const exportAction = (
-    <AttendanceExportButton
-      count={tableRows.length}
-      disabled={loading}
-      onExport={exportRows}
-    />
-  )
 
   const setupGuidanceControl = sectionGuidance.length ? (
     <TeachingPopover positioning="below-start">
       <TeachingPopoverTrigger>
         <Button
           appearance="subtle"
+          size="small"
           icon={<Info20Regular />}
-          className="w-full self-start justify-start sm:w-auto sm:justify-center"
+          className="!min-h-8 !min-w-8"
+          aria-label="Setup guidance"
+          title="Setup guidance"
         >
-          Setup guidance
+          <span className="hidden @4xl/main:inline">Setup guidance</span>
         </Button>
       </TeachingPopoverTrigger>
       <TeachingPopoverSurface>
@@ -3521,6 +3517,45 @@ export function AttendanceManagementView({ section }: { section: string }) {
       </TeachingPopoverSurface>
     </TeachingPopover>
   ) : null
+
+  const syncLogsGuide = (
+    <TeachingPopover appearance="brand" positioning="below-start">
+      <TeachingPopoverTrigger>
+        <Button
+          appearance="subtle"
+          size="small"
+          icon={<Info20Regular />}
+          className="!min-h-8 !min-w-8"
+          aria-label="About sync logs"
+          title="About sync logs"
+        >
+          <span className="hidden @4xl/main:inline">About sync logs</span>
+        </Button>
+      </TeachingPopoverTrigger>
+      <TeachingPopoverSurface className="!w-[min(26rem,calc(100vw-1.5rem))] !max-w-[26rem]">
+        <TeachingPopoverHeader>Review guidance</TeachingPopoverHeader>
+        <TeachingPopoverBody>
+          <TeachingPopoverTitle>Device sync logs are read-only</TeachingPopoverTitle>
+          <div className="grid gap-3 text-sm leading-relaxed">
+            <p>
+              Review sync failures, record counts, and timestamps here. Open the related
+              device to retry sync, confirm connectivity and credentials, or inspect the
+              employees assigned to that terminal.
+            </p>
+            {canOpenAccessControlDevices ? (
+              <Link
+                href="/dashboard/access-control/devices"
+                className="font-semibold text-inherit underline underline-offset-4"
+              >
+                Go to devices
+              </Link>
+            ) : null}
+          </div>
+        </TeachingPopoverBody>
+        <TeachingPopoverFooter primary="Got it" />
+      </TeachingPopoverSurface>
+    </TeachingPopover>
+  )
 
   const scanCurrentWifi = React.useCallback(async () => {
     setWifiScanMessage(null)
@@ -3772,7 +3807,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   return (
-    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined} spacing={isDevicesSection ? "tight" : undefined}>
+    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined} spacing={isDevicesSection ? "tight" : "tight-top"}>
       {isDevicesSection ? (
         <PageShellHeader
           title="Devices"
@@ -3807,7 +3842,20 @@ export function AttendanceManagementView({ section }: { section: string }) {
             <>
               {setupGuidanceControl}
               {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
-              {isMobilePunchesSection ? null : exportAction}
+              {isDeviceSyncLogsSection ? syncLogsGuide : null}
+              {supportsCreate ? (
+                <Button
+                  type="button"
+                  appearance="primary"
+                  size="small"
+                  className="!min-h-8"
+                  icon={<Add16Regular />}
+                  onClick={() => setCreateOpen(true)}
+                  aria-label={`Create ${activeSection.replaceAll("-", " ")}`}
+                >
+                  Create
+                </Button>
+              ) : null}
             </>
           }
         />
@@ -3819,6 +3867,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
           tabs={mobilePunchTabs}
           active={activeMobilePunchTab}
           onChange={setMobilePunchTab}
+          dense
         />
       ) : null}
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
@@ -4314,51 +4363,13 @@ export function AttendanceManagementView({ section }: { section: string }) {
           />
 
       <PageShellBody
-        flush={flushTable}
+        flush
         idPrefix={isMobilePunchesSection ? "mobile-punches" : undefined}
         tabId={isMobilePunchesSection ? activeMobilePunchTab : undefined}
-        className={flushTable ? "flex min-w-0 flex-col" : ATTENDANCE_PAGE_STACK}
+        className="flex min-w-0 flex-col"
       >
-      {error && flushTable && (!isMobilePunchesSection || activeMobilePunchTab === "punches") ? (
-        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
-          {error}
-        </div>
-      ) : error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {!isMobilePunchesSection || activeMobilePunchTab === "punches" ? <AttendanceListError>{error}</AttendanceListError> : null}
       {deviceFiltersControl}
-      {isDeviceSyncLogsSection ? (
-        <div>
-          <TeachingPopover appearance="brand" positioning="below-start">
-            <TeachingPopoverTrigger>
-              <Button appearance="subtle" icon={<Info20Regular />}>
-                About sync logs
-              </Button>
-            </TeachingPopoverTrigger>
-            <TeachingPopoverSurface className="!w-[min(26rem,calc(100vw-1.5rem))] !max-w-[26rem]">
-              <TeachingPopoverHeader>Review guidance</TeachingPopoverHeader>
-              <TeachingPopoverBody>
-                <TeachingPopoverTitle>Device sync logs are read-only</TeachingPopoverTitle>
-                <div className="grid gap-3 text-sm leading-relaxed">
-                  <p>
-                    Review sync failures, record counts, and timestamps here. Open the related
-                    device to retry sync, confirm connectivity and credentials, or inspect the
-                    employees assigned to that terminal.
-                  </p>
-                  {canOpenAccessControlDevices ? (
-                    <Link
-                      href="/dashboard/access-control/devices"
-                      className="font-semibold text-inherit underline underline-offset-4"
-                    >
-                      Go to devices
-                    </Link>
-                  ) : null}
-                </div>
-              </TeachingPopoverBody>
-              <TeachingPopoverFooter primary="Got it" />
-            </TeachingPopoverSurface>
-          </TeachingPopover>
-        </div>
-      ) : null}
-
       {isDeviceSyncLogsSection && canReadAttendanceSyncAlerts ? (
         <AttendanceSyncAlertReadiness
           token={readStoredToken()}
@@ -4395,38 +4406,39 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {isMobilePunchesSection && activeMobilePunchTab === "punches" ? (
-        <PageShellFilters
-          summary={<span aria-live="polite">{loading ? "Loading…" : `${tableRows.length} punch${tableRows.length === 1 ? "" : "es"}${sectionTotal != null && sectionTotal > rows.length ? ` on this page · ${sectionTotal} total` : ""}`}</span>}
-          actions={
-            <>
-              {exportAction}
-              <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
-            </>
-          }
-        >
-          <PageShellField label="Status">
-            <FluentSelect
-              ariaLabel="Punch status"
-              size="small"
-              value={opsStatusFilter}
-              onChange={setOpsStatusFilter}
-              options={opsCounters.map(({ key, label, count }) => ({ value: key, label: `${label} (${count})` }))}
-            />
-          </PageShellField>
-        </PageShellFilters>
+      {!isDevicesSection && !isMobilePunchesSection && opsCounters.length > 1 ? (
+        <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
       ) : null}
 
-      {!isDevicesSection && !isMobilePunchesSection && isOpsSection && opsCounters.length > 1 ? (
-        <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
+      {!isDevicesSection && (!isMobilePunchesSection || activeMobilePunchTab === "punches") ? (
+        <PageShellToolbar
+          filters={isMobilePunchesSection ? (
+            <PageShellField label="Status">
+              <FluentSelect
+                ariaLabel="Punch status"
+                size="small"
+                value={opsStatusFilter}
+                onChange={setOpsStatusFilter}
+                options={opsCounters.map(({ key, label, count }) => ({ value: key, label: `${label} (${count})` }))}
+              />
+            </PageShellField>
+          ) : undefined}
+          activeFilters={isMobilePunchesSection && opsStatusFilter
+            ? [{ key: "status", label: `Status: ${opsCounters.find(({ key }) => key === opsStatusFilter)?.label ?? opsStatusFilter}`, clear: () => setOpsStatusFilter("") }]
+            : []}
+          summary={loading
+            ? "Loading…"
+            : `${tableRows.length} ${isMobilePunchesSection ? (tableRows.length === 1 ? "punch" : "punches") : tableRows.length === 1 ? "record" : "records"}${sectionTotal != null && sectionTotal > rows.length ? ` on this page · ${sectionTotal} total` : ""}`}
+          actions={[attendanceExportAction(exportRows, tableRows.length, loading)]}
+          onRefresh={() => void fetchRows()}
+          refreshing={loading}
+        />
       ) : null}
 
       {!isMobilePunchesSection || activeMobilePunchTab === "punches" ? (
       <ResizableTable
+        {...ATTENDANCE_TABLE_PROPS}
         title={sectionDisplayTitle || "Attendance"}
-        variant={flushTable ? "default" : "card"}
-        fillHeight={isDevicesSection}
-        pinFirstColumn={isDevicesSection}
         data={tableRows}
         {...(PAGED_SECTIONS.has(activeSection)
           ? {
@@ -4609,13 +4621,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
         ]}
         itemsPerPage={20}
         loading={loading}
-        compact
-        modern={flushTable}
-        fluent={flushTable}
-        className={flushTable ? "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6" : undefined}
-        frameClassName={flushTable ? "rounded-none border-0 shadow-none" : undefined}
-        showExport={false}
-        sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
         emptyContent={isMobilePunchesSection ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
             <IconBadge icon={Phone20Regular} size="empty" tone="muted" />
@@ -4656,38 +4661,6 @@ export function AttendanceManagementView({ section }: { section: string }) {
             </p>
           </div>
         ) : undefined}
-        toolbarStart={undefined}
-        showToolbar={!flushTable}
-        toolbarActions={
-          <>
-            {supportsCreate && !isDevicesSection ? (
-              <Button
-                type="button"
-                appearance="primary"
-                size="small"
-                className="!min-h-8"
-                icon={<Add16Regular />}
-                onClick={() => setCreateOpen(true)}
-                aria-label={`Create ${activeSection.replaceAll("-", " ")}`}
-                title="Create"
-              >
-                Create
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              appearance={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "subtle" : "outline"}
-              size="small"
-              className={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "!h-8 !min-h-8 !min-w-8" : "!h-8 !min-h-8 !px-[14px]"}
-              onClick={() => void fetchRows()}
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-              icon={<ArrowSync20Regular className={loading ? "animate-spin" : undefined} />}
-            >
-            </Button>
-          </>
-        }
         enableColumnVisibility={activeSection === "devices"}
         hiddenColumnKeys={activeSection === "devices" ? ["device_code"] : []}
         storageKey={`attendance-${activeSection}`}

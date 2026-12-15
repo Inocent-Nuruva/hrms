@@ -6,7 +6,8 @@ import { Clock3Icon } from "lucide-react"
 import {
   Add16Regular,
   Add20Regular,
-  ArrowSync20Regular,
+  CalendarCancel16Regular,
+  CalendarCheckmark16Regular,
   CalendarClock20Regular,
   Delete16Regular,
   Edit16Regular,
@@ -47,7 +48,10 @@ import {
   RecordDetailsDialog,
 } from "@/components/dashboard/admin-view-shared"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { PageShell, PageShellBody, PageShellField } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import type { PageStat } from "@/components/ui/page-header"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -62,14 +66,13 @@ import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import {
-  ATTENDANCE_PAGE_STACK,
+  ATTENDANCE_TABLE_PROPS,
   AttendancePageHead,
   AttendanceStatusBadge,
   AttendanceStatusCounters,
   buildStatusCounters,
   normalizeStatusKey,
 } from "@/components/dashboard/attendance-ops-ui"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { TimeInput } from "@/components/ui/time-input"
 import { toast } from "@/components/ui/fluent-toast-store"
@@ -165,11 +168,11 @@ function ScheduleSectionGuide({ section }: { section: ScheduleSectionKey }) {
           appearance="subtle"
           size="small"
           icon={<Info20Regular />}
-          className="!h-7 !min-h-7 shrink-0 !px-1.5"
+          className="!h-8 !min-h-8 !min-w-8 shrink-0 !px-1.5"
           aria-label={guide.label}
           title={guide.label}
         >
-          <span className="hidden sm:inline">{guide.label}</span>
+          <span className="hidden @4xl/main:inline">{guide.label}</span>
         </Button>
       </TeachingPopoverTrigger>
       <TeachingPopoverSurface className="!w-[min(26rem,calc(100vw-1.5rem))] !max-w-[26rem]">
@@ -2893,48 +2896,148 @@ export function ScheduleManagementView({ section }: { section: string }) {
       ? { ...column, render: (row: AdminRecord) => <AttendanceStatusBadge status={readScheduleStatus(row)} /> }
       : column,
   )
-  const pageHead = (
-    <AttendancePageHead
-      title={activeEnhancedListMeta?.title ?? config.title}
-      description={config.description}
-      icon={CalendarClock20Regular}
-      actions={activeEnhancedListMeta ? <ScheduleSectionGuide section={activeSection} /> : undefined}
-    />
-  )
-  const statusCounters =
-    activeSection !== "shift-schedules" && scheduleCounters.length > 1 ? (
-      <AttendanceStatusCounters
-        items={scheduleCounters}
-        value={scheduleStatusFilter}
-        onChange={setScheduleStatusFilter}
-      />
-    ) : null
+  const headStats: PageStat[] | undefined = enhancedShiftList
+    ? [
+        { label: "Total", value: rows.length },
+        ...(activeSection === "shifts"
+          ? [
+              { label: "Active", value: activeStatusCount, tone: "success" as const },
+              { label: "Night", value: nightShiftCount, tone: "info" as const },
+            ]
+          : activeSection === "shift-breaks"
+            ? [{ label: "Paid", value: paidBreakCount, tone: "success" as const }]
+            : activeSection === "shift-assignments"
+              ? [{ label: "Primary", value: primaryAssignmentCount, tone: "info" as const }]
+              : activeSection === "shift-rotation-groups"
+                ? [{ label: "Active", value: activeStatusCount, tone: "success" as const }]
+                : [{ label: "Off day", value: offDayRuleCount, tone: "warning" as const }]),
+      ]
+    : undefined
+  const managementFilterLabel = activeSection === "shift-breaks" ? "Pay" : activeSection === "shift-rotation-rules" ? "Day type" : "Status"
+  const managementFilterOptions =
+    activeSection === "shift-breaks"
+      ? [
+          { value: "ALL", label: "All breaks" },
+          { value: "PAID", label: "Paid" },
+          { value: "UNPAID", label: "Unpaid" },
+        ]
+      : activeSection === "shift-rotation-rules"
+        ? [
+            { value: "ALL", label: "All day types" },
+            { value: "WORKING", label: "Working days" },
+            { value: "OFF_DAY", label: "Off days" },
+          ]
+        : [
+            { value: "ALL", label: "All statuses" },
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Inactive" },
+          ]
 
-  const enhancedListSummary = enhancedShiftList ? (
-    <>
-      <span><span className="font-semibold text-foreground">{rows.length}</span> total</span>
-      {activeSection === "shifts" ? (
-        <>
-          <span><span className="font-semibold text-emerald-700 dark:text-emerald-400">{activeStatusCount}</span> active</span>
-          <span><span className="font-semibold text-primary">{nightShiftCount}</span> night</span>
-        </>
-      ) : activeSection === "shift-breaks" ? (
-        <span><span className="font-semibold text-emerald-700 dark:text-emerald-400">{paidBreakCount}</span> paid</span>
-      ) : activeSection === "shift-assignments" ? (
-        <span><span className="font-semibold text-primary">{primaryAssignmentCount}</span> primary</span>
-      ) : activeSection === "shift-rotation-groups" ? (
-        <span><span className="font-semibold text-emerald-700 dark:text-emerald-400">{activeStatusCount}</span> active</span>
-      ) : activeSection === "shift-rotation-rules" ? (
-        <span><span className="font-semibold text-amber-700 dark:text-amber-400">{offDayRuleCount}</span> off day</span>
-      ) : null}
-    </>
-  ) : null
+  const refreshRows = () => {
+    setMessage(null)
+    void fetchRows()
+  }
+  const draftSchedules = activeSection === "timetable-generated-schedules"
+    ? rows.filter((row) => readStringFromRecord(row, ["status"]) === "DRAFT")
+    : []
+  const publishedSchedules = activeSection === "timetable-generated-schedules"
+    ? rows.filter((row) => readStringFromRecord(row, ["status"]) === "PUBLISHED")
+    : []
+  const publishDrafts = () => {
+    const token = readStoredToken()
+    void Promise.allSettled(draftSchedules.map((row) => publishGeneratedSchedule(token, String(row.id))))
+      .then((results) => {
+        const published = results.filter((result) => result.status === "fulfilled").length
+        const failed = results.length - published
+        setMessage(`Published ${published} schedule${published === 1 ? "" : "s"}${failed ? `; ${failed} failed` : ""}.`)
+        void fetchRows()
+      })
+  }
+  const unpublishPublished = () => {
+    const token = readStoredToken()
+    void Promise.allSettled(publishedSchedules.map((row) => unpublishGeneratedSchedule(token, String(row.id))))
+      .then((results) => {
+        const count = results.filter((result) => result.status === "fulfilled").length
+        setMessage(`Unpublished ${count} schedule${count === 1 ? "" : "s"}.`)
+        void fetchRows()
+      })
+  }
 
   return (
-    <PageShell>
-      {pageHead}
-      <PageShellBody flush={activeSection === "shift-schedules"} className={ATTENDANCE_PAGE_STACK}>
-      {statusCounters}
+    <PageShell spacing="tight-top">
+      <AttendancePageHead
+        title={activeEnhancedListMeta?.title ?? config.title}
+        description={config.description}
+        icon={CalendarClock20Regular}
+        stats={headStats}
+        actions={
+          <>
+            {activeEnhancedListMeta ? <ScheduleSectionGuide section={activeSection} /> : null}
+            <Button
+              appearance="primary"
+              size="small"
+              className="!min-h-8"
+              type="button"
+              icon={<Add16Regular />}
+              onClick={() => openCreate()}
+              aria-label={`Create ${config.title}`}
+            >
+              Create
+            </Button>
+          </>
+        }
+      />
+      {activeSection !== "shift-schedules" && scheduleCounters.length > 1 ? (
+        <AttendanceStatusCounters items={scheduleCounters} value={scheduleStatusFilter} onChange={setScheduleStatusFilter} />
+      ) : null}
+      {activeSection !== "shift-schedules" ? (
+        <PageShellToolbar
+          search={enhancedShiftList ? (
+            <FluentSearchBox
+              size="small"
+              className="w-full !max-w-none"
+              value={managementSearch}
+              onChange={(_event, data) => setManagementSearch(data.value)}
+              placeholder={`Search ${config.title.toLowerCase()}`}
+              aria-label={`Search ${config.title.toLowerCase()}`}
+            />
+          ) : undefined}
+          filters={enhancedShiftList ? (
+            <PageShellField label={managementFilterLabel}>
+              <FluentSelect
+                ariaLabel={`Filter ${config.title.toLowerCase()}`}
+                size="small"
+                value={managementFilter}
+                onChange={(value) => setManagementFilter(value || "ALL")}
+                options={managementFilterOptions}
+              />
+            </PageShellField>
+          ) : undefined}
+          activeFilters={enhancedShiftList && managementFilter !== "ALL"
+            ? [{
+                key: "management",
+                label: `${managementFilterLabel}: ${managementFilterOptions.find((option) => option.value === managementFilter)?.label ?? managementFilter}`,
+                clear: () => setManagementFilter("ALL"),
+              }]
+            : []}
+          summary={loading && rows.length === 0
+            ? "Loading…"
+            : scheduleTableRows.length === rows.length
+              ? `${rows.length} ${rows.length === 1 ? "record" : "records"}`
+              : `${scheduleTableRows.length} of ${rows.length} records`}
+          actions={[
+            ...(draftSchedules.length
+              ? [{ id: "publish", label: `Publish drafts (${draftSchedules.length})`, icon: <CalendarCheckmark16Regular />, onClick: publishDrafts, disabled: loading, showFrom: "wide" as const }]
+              : []),
+            ...(publishedSchedules.length
+              ? [{ id: "unpublish", label: `Unpublish published (${publishedSchedules.length})`, icon: <CalendarCancel16Regular />, onClick: unpublishPublished, disabled: loading, showFrom: "wide" as const }]
+              : []),
+          ]}
+          onRefresh={refreshRows}
+          refreshing={loading}
+        />
+      ) : null}
+      <PageShellBody flush>
       {activeSection === "shift-schedules" ? (
         <ShiftWeeklyScheduler
           rows={rows}
@@ -2958,152 +3061,23 @@ export function ScheduleManagementView({ section }: { section: string }) {
             setClearingAssignedShift({ employeeId, date, shiftId })
             setDeleteOpen(true)
           }}
-          onRefresh={() => {
-            setMessage(null)
-            void fetchRows()
-          }}
+          onRefresh={refreshRows}
         />
       ) : (
-      <ResizableTable
-        title={config.title}
-        data={scheduleTableRows}
-        columns={scheduleTableColumns}
-        variant="card"
-        loading={loading}
-        itemsPerPage={20}
-        showExport={false}
-        storageKey={`schedule-${activeSection}`}
-
-        toolbarSummary={enhancedListSummary}
-        toolbarActions={
-          <>
-            {activeSection === "timetable-generated-schedules" && rows.some((row) => readStringFromRecord(row, ["status"]) === "DRAFT") ? (
-              <Button
-                appearance="outline"
-                size="small"
-                className="!h-8 !min-h-8"
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  const token = readStoredToken()
-                  const drafts = rows.filter((row) => readStringFromRecord(row, ["status"]) === "DRAFT")
-                  void Promise.allSettled(drafts.map((row) => publishGeneratedSchedule(token, String(row.id))))
-                    .then((results) => {
-                      const published = results.filter((result) => result.status === "fulfilled").length
-                      const failed = results.length - published
-                      setMessage(`Published ${published} schedule${published === 1 ? "" : "s"}${failed ? `; ${failed} failed` : ""}.`)
-                      void fetchRows()
-                    })
-                }}
-              >
-                Publish drafts ({rows.filter((row) => readStringFromRecord(row, ["status"]) === "DRAFT").length})
-              </Button>
-            ) : null}
-            {activeSection === "timetable-generated-schedules" && rows.some((row) => readStringFromRecord(row, ["status"]) === "PUBLISHED") ? (
-              <Button
-                appearance="outline"
-                size="small"
-                className="!h-8 !min-h-8"
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  const token = readStoredToken()
-                  const publishedRows = rows.filter((row) => readStringFromRecord(row, ["status"]) === "PUBLISHED")
-                  void Promise.allSettled(publishedRows.map((row) => unpublishGeneratedSchedule(token, String(row.id))))
-                    .then((results) => {
-                      const count = results.filter((result) => result.status === "fulfilled").length
-                      setMessage(`Unpublished ${count} schedule${count === 1 ? "" : "s"}.`)
-                      void fetchRows()
-                    })
-                }}
-              >
-                Unpublish published ({rows.filter((row) => readStringFromRecord(row, ["status"]) === "PUBLISHED").length})
-              </Button>
-            ) : null}
-            {enhancedShiftList ? (
-              <>
-                <div className="hidden sm:block">
-                  <Input
-                    type="search"
-                    value={managementSearch}
-                    onChange={(event) => setManagementSearch(event.target.value)}
-                    placeholder={`Search ${config.title.toLowerCase()}`}
-                    className="w-40 lg:w-48"
-                    aria-label={`Search ${config.title.toLowerCase()}`}
-                  />
-                </div>
-                <Select value={managementFilter} onValueChange={(value) => setManagementFilter(value || "ALL")}>
-                  <SelectTrigger
-                    className={cn(
-                      "h-8 rounded-lg bg-background text-xs whitespace-nowrap",
-                      activeSection === "shift-rotation-rules" ? "w-40" : "w-31",
-                    )}
-                    controlClassName="!whitespace-nowrap"
-                    aria-label={`Filter ${config.title.toLowerCase()}`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activeSection === "shift-breaks" ? (
-                      <>
-                        <SelectItem value="ALL">All breaks</SelectItem>
-                        <SelectItem value="PAID">Paid</SelectItem>
-                        <SelectItem value="UNPAID">Unpaid</SelectItem>
-                      </>
-                    ) : activeSection === "shift-rotation-rules" ? (
-                      <>
-                        <SelectItem value="ALL">All day types</SelectItem>
-                        <SelectItem value="WORKING">Working days</SelectItem>
-                        <SelectItem value="OFF_DAY">Off days</SelectItem>
-                      </>
-                    ) : (
-                      <>
-                        <SelectItem value="ALL">All statuses</SelectItem>
-                        <SelectItem value="ACTIVE">Active</SelectItem>
-                        <SelectItem value="INACTIVE">Inactive</SelectItem>
-                      </>
-                    )}
-                  </SelectContent>
-                </Select>
-              </>
-            ) : null}
-            <Button
-              appearance="primary"
-              size="small"
-              className="!h-8 !min-h-8"
-              type="button"
-              onClick={() => {
-                openCreate()
-              }}
-              aria-label={`Create ${config.title}`}
-              title="Create"
-            >
-              <Add16Regular className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Create</span>
-            </Button>
-            <Button
-              appearance="outline"
-              size="small"
-              className="!h-8 !min-h-8 !w-8 !min-w-8"
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setMessage(null)
-                void fetchRows()
-              }}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <ArrowSync20Regular className={`h-3.5 w-3.5 text-primary ${loading ? "animate-spin" : ""}`} />
-            </Button>
-          </>
-        }
-        onRowSelect={(_, row) => {
-          if (row) {
-            openDetailsDialog(row)
-          }
-        }}
-      />
+        <ResizableTable
+          {...ATTENDANCE_TABLE_PROPS}
+          title={config.title}
+          data={scheduleTableRows}
+          columns={scheduleTableColumns}
+          loading={loading}
+          itemsPerPage={20}
+          storageKey={`schedule-${activeSection}`}
+          onRowSelect={(_, row) => {
+            if (row) {
+              openDetailsDialog(row)
+            }
+          }}
+        />
       )}
       </PageShellBody>
 

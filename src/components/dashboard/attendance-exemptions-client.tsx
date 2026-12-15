@@ -3,14 +3,12 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ATTENDANCE_PAGE_STACK, AttendancePageHead } from "@/components/dashboard/attendance-ops-ui";
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell";
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar";
 
 import * as React from "react";
 import { Badge as FluentBadge, Button as FluentButton, Checkbox, MessageBar, MessageBarBody } from "@fluentui/react-components"
 ;
-import {
-  ArrowClockwise20Regular,
-  PersonProhibited20Regular,
-} from "@fluentui/react-icons";
+import { PersonProhibited20Regular } from "@fluentui/react-icons";
 import {
   listAttendanceExemptionCandidates,
   listAttendanceExemptions,
@@ -167,33 +165,24 @@ export function AttendanceExemptionsClient() {
   };
 
   return (
-    <PageShell>
+    <PageShell spacing="tight-top">
       <AttendancePageHead
         title="Exemptions"
-        description="Exempt employees are never marked absent or late and receive no attendance alerts. Days they punch show as Present; other days show as Not Tracked. The exempt date must fall after the last closed payroll period."
+        description="Employees who are not tracked for attendance."
         icon={PersonProhibited20Regular}
-        stats={[
-          { label: "Suggested", value: candidates.length, tone: "warning" },
-          { label: "Exempt", value: exempt.length, tone: "info" },
-        ]}
-        actions={
-        <FluentButton
-          aria-label="Refresh"
-          title="Refresh"
-          type="button"
-          appearance="subtle"
-          size="small"
-          icon={
-            <ArrowClockwise20Regular
-              className={loading ? "animate-spin" : undefined}
-            />
-          }
-          onClick={() => void refresh()}
-          disabled={loading || saving}
-        />
-        }
       />
-      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
+      <PageShellToolbar
+        summary={loading ? "Loading…" : `${candidates.length} suggested · ${exempt.length} exempt`}
+        onRefresh={() => void refresh()}
+        refreshing={loading || saving}
+      />
+      <PageShellBody className={`${ATTENDANCE_PAGE_STACK} !py-4`}>
+      <p className="text-sm text-muted-foreground">
+        Exempt employees are never marked absent or late and receive no
+        attendance alerts. Days they punch show as Present; other days show as
+        Not Tracked. The exempt date must fall after the last closed payroll
+        period.
+      </p>
       {message ? (
         <MessageBar intent="success">
           <MessageBarBody>{message}</MessageBarBody>

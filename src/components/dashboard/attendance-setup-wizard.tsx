@@ -143,18 +143,18 @@ export function AttendanceSetupWizard() {
 
   return (
     <>
-      <div className="flex sm:justify-end">
-        <FluentButton
-          type="button"
-          appearance="subtle"
-          size="small"
-          icon={<Sparkle20Regular />}
-          className="w-full sm:w-auto"
-          onClick={() => setQuickstartOpen(true)}
-        >
-          Policy creation quickstart
-        </FluentButton>
-      </div>
+      <FluentButton
+        type="button"
+        appearance="subtle"
+        size="small"
+        icon={<Sparkle20Regular />}
+        className="!min-h-8 !min-w-8"
+        aria-label="Policy creation quickstart"
+        title="Policy creation quickstart"
+        onClick={() => setQuickstartOpen(true)}
+      >
+        <span className="hidden @4xl/main:inline">Policy creation quickstart</span>
+      </FluentButton>
 
       <AppDrawer
         open={quickstartOpen}

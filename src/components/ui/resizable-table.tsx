@@ -27,6 +27,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/components/theme-provider";
 import { useRenderDiagnostics } from "@/hooks/use-render-diagnostics";
+import { useFillHeight } from "@/hooks/use-fill-height";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -537,7 +538,6 @@ interface ResizableTableProps<T = Record<string, unknown>> {
 }
 
 /** A filled table never gets shorter than this; the page scrolls instead. */
-const MIN_FILL_HEIGHT = 320;
 /** The pinned column may not cover more of the table than this. */
 const MAX_PINNED_SHARE = 0.55;
 /** Opaque version of the translucent `bg-muted/50` header, so rows never show through. */
@@ -662,8 +662,6 @@ export function ResizableTable<T = Record<string, unknown>>({
 
   const overflowRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [fillMaxHeight, setFillMaxHeight] = useState<number | null>(null);
-  const [fillScrolls, setFillScrolls] = useState(false);
 
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -953,32 +951,8 @@ export function ResizableTable<T = Record<string, unknown>>({
     };
   }, []);
 
-  // Height left for the rows: the visible page minus everything above and below
-  // this table. Neither part depends on the table's own height, so it settles.
   const fills = fillHeight && fluent && !showCards;
-  useEffect(() => {
-    const el = overflowRef.current;
-    const pane = el?.closest<HTMLElement>("[data-dashboard-scroll]");
-    const content = pane?.firstElementChild;
-    if (!fills || !el || !pane || !content) {
-      setFillMaxHeight(null);
-      return;
-    }
-    const measure = () => {
-      const table = el.getBoundingClientRect();
-      const above = table.top - pane.getBoundingClientRect().top + pane.scrollTop;
-      const below = content.getBoundingClientRect().bottom - table.bottom;
-      const next = Math.max(MIN_FILL_HEIGHT, Math.floor(pane.clientHeight - above - below));
-      setFillMaxHeight((current) => (current !== null && Math.abs(current - next) < 2 ? current : next));
-      setFillScrolls((el.firstElementChild?.clientHeight ?? 0) > next);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(pane);
-    observer.observe(content);
-    if (el.firstElementChild) observer.observe(el.firstElementChild);
-    return () => observer.disconnect();
-  }, [fills]);
+  const { maxHeight: fillMaxHeight, scrolls: fillScrolls } = useFillHeight(overflowRef, fills);
 
   const getRowIdentifier = useCallback(
     (item: T, index: number): string => {

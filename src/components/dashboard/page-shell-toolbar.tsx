@@ -34,6 +34,8 @@ export type PageShellToolbarAction = {
   iconOnly?: boolean
   /** Smallest toolbar width that shows the button; below it the action is in the ⋯ menu. */
   showFrom?: ToolbarSize
+  /** Always in the ⋯ menu, for rarely used variants of another action. */
+  menuOnly?: boolean
 }
 
 export type PageShellActiveFilter = { key: string; label: string; clear: () => void }
@@ -49,6 +51,9 @@ export function PageShellToolbar({
   filters,
   activeFilters = [],
   onClearFilters,
+  onApplyFilters,
+  onResetFilters,
+  applyDisabled = false,
   summary,
   actions: pageActions = [],
   onRefresh,
@@ -64,6 +69,10 @@ export function PageShellToolbar({
   filters?: React.ReactNode
   activeFilters?: PageShellActiveFilter[]
   onClearFilters?: () => void
+  /** For filters that load only when asked: adds Apply (and Reset) to the popover. */
+  onApplyFilters?: () => void
+  onResetFilters?: () => void
+  applyDisabled?: boolean
   summary?: React.ReactNode
   actions?: PageShellToolbarAction[]
   /** Adds the standard refresh action after `actions`. */
@@ -74,6 +83,7 @@ export function PageShellToolbar({
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState<ToolbarSize>("wide")
+  const [filtersOpen, setFiltersOpen] = React.useState(false)
   React.useLayoutEffect(() => {
     const element = ref.current
     if (!element || typeof ResizeObserver === "undefined") return
@@ -100,8 +110,10 @@ export function PageShellToolbar({
       }]
     : pageActions
   const narrow = size === "narrow"
+  // A view control and Filters leave no room for the count on a phone.
+  const summaryBelow = narrow && Boolean(view) && Boolean(filters)
   const fits = (action: PageShellToolbarAction) =>
-    action.primary || SIZES.indexOf(size) >= SIZES.indexOf(action.showFrom ?? "narrow")
+    !action.menuOnly && (action.primary || SIZES.indexOf(size) >= SIZES.indexOf(action.showFrom ?? "narrow"))
   const collapsed = actions.filter((action) => !fits(action))
   // A menu for one item only adds a click: show that action as an icon instead.
   const single = collapsed.length === 1 && collapsed[0].icon ? collapsed[0] : null
@@ -112,10 +124,10 @@ export function PageShellToolbar({
     <div ref={ref} className={cn("border-b border-border bg-muted/[0.12]", className)}>
       <div className={cn("flex min-w-0 items-center gap-2 px-4 py-2 sm:px-6", narrow && "flex-wrap")}>
         {search ? <div className={cn("min-w-0", narrow ? "w-full" : "w-80 shrink")}>{search}</div> : null}
-        <div className={cn("flex min-w-0 items-center gap-2", narrow ? "w-full" : "flex-1")}>
+        <div className={cn("flex min-w-0 items-center gap-2", narrow ? "w-full" : "flex-1", summaryBelow && "flex-wrap")}>
         {view}
         {filters ? (
-          <Popover>
+          <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
             <PopoverTrigger
               render={
                 <Button
@@ -137,11 +149,19 @@ export function PageShellToolbar({
               className="max-h-[min(34rem,calc(100vh-8rem))] w-[min(27rem,calc(100vw-1.5rem))] overflow-y-auto p-4"
             >
               <div className="grid gap-3 sm:grid-cols-2">{filters}</div>
+              {onApplyFilters ? (
+                <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+                  {onResetFilters ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => { onResetFilters(); setFiltersOpen(false) }}>Reset</Button>
+                  ) : null}
+                  <Button type="button" size="sm" disabled={applyDisabled} onClick={() => { onApplyFilters(); setFiltersOpen(false) }}>Apply</Button>
+                </div>
+              ) : null}
             </PopoverContent>
           </Popover>
         ) : null}
         {summary ? (
-          <span aria-live="polite" className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">{summary}</span>
+          <span aria-live="polite" className={cn("min-w-0 truncate text-xs tabular-nums text-muted-foreground", summaryBelow && "order-last w-full")}>{summary}</span>
         ) : null}
         {actions.length ? (
           <div className="ml-auto flex shrink-0 items-center gap-2">

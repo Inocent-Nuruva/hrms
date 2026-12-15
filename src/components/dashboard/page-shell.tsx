@@ -2,9 +2,6 @@
 
 import * as React from "react"
 
-import { ArrowClockwise16Regular } from "@fluentui/react-icons"
-
-import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/page-header"
 import { useScrollSelectedTab } from "@/hooks/use-scroll-selected-tab"
 import { cn } from "@/lib/utils"
@@ -31,8 +28,8 @@ export function PageShell({
   className?: string
   /**
    * `tight` puts the card right under the section menu and close to the page
-   * bottom, for list pages whose table fills the screen. `tight-top` is the
-   * same for pages without a section menu above them.
+   * bottom, for list pages whose table fills the screen. `tight-top` adds a
+   * small gap above, where the page layout leaves none.
    */
   spacing?: "default" | "tight" | "tight-top"
   /** Use a plain layout when the body already has its own cards or table frames. */
@@ -202,50 +199,7 @@ export function PageShellBody({
   )
 }
 
-/**
- * Filter strip under the page header (list pages): labelled fields on the
- * left, page actions (refresh, pull from device…) on the right. One column on
- * phones, two from `sm`, fields in one row from `lg`, actions beside them from
- * `xl`. No inner card.
- */
-export function PageShellFilters({
-  children,
-  actions,
-  summary,
-  className,
-}: {
-  /** `PageShellField`s. */
-  children?: React.ReactNode
-  actions?: React.ReactNode
-  /** Short count text such as "12 shown". */
-  summary?: React.ReactNode
-  className?: string
-}) {
-  if (!children) {
-    // Nothing to filter: count on the left, actions on the right.
-    return (
-      <div className={cn("flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6", className)}>
-        <span className="text-xs tabular-nums text-muted-foreground">{summary}</span>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-      </div>
-    )
-  }
-  return (
-    <div className={cn("flex flex-col gap-3 border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6 xl:flex-row xl:items-end", className)}>
-      <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] xl:max-w-5xl">
-        {children}
-      </div>
-      {summary || actions ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 xl:ml-auto xl:min-h-8 xl:justify-end">
-          {summary ? <span className="text-xs tabular-nums text-muted-foreground">{summary}</span> : null}
-          {actions}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/** One labelled control in `PageShellFilters`; `wide` gives search two columns. */
+/** One labelled control in the Filters popover; `wide` spans two columns. */
 export function PageShellField({
   label,
   wide = false,
@@ -260,22 +214,5 @@ export function PageShellField({
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {children}
     </div>
-  )
-}
-
-/** The standard refresh icon button for list pages. */
-export function PageShellRefreshButton({
-  onClick,
-  loading = false,
-  label = "Refresh",
-}: {
-  onClick: () => void
-  loading?: boolean
-  label?: string
-}) {
-  return (
-    <Button type="button" variant="outline" size="icon-sm" onClick={onClick} disabled={loading} aria-label={label} title={label}>
-      <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
-    </Button>
   )
 }

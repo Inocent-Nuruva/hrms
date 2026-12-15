@@ -869,7 +869,7 @@ export function AttendanceTodayPanel() {
   ]
 
   return (
-    <section aria-labelledby="attendance-today-title" className="flex max-w-3xl flex-col gap-4 py-4">
+    <section aria-labelledby="attendance-today-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-col gap-1">
           <h2 id="attendance-today-title" className="text-sm font-semibold text-foreground">Today</h2>

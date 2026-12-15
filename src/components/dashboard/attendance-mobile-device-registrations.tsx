@@ -11,7 +11,9 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
-import { PageShellField, PageShellFilters, PageShellRefreshButton } from "@/components/dashboard/page-shell"
+import { ATTENDANCE_TABLE_PROPS } from "@/components/dashboard/attendance-ops-ui"
+import { PageShellField } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
@@ -197,27 +199,35 @@ export function AttendanceMobileDeviceRegistrations({
 
   return (
     <div className="min-w-0">
-      <PageShellFilters
-        summary={<span aria-live="polite">{loading ? "Loading…" : `${visibleRows.length} phone${visibleRows.length === 1 ? "" : "s"}${pendingCount ? ` · ${pendingCount} pending` : ""}`}</span>}
-        actions={<PageShellRefreshButton onClick={() => void load()} loading={loading} label="Refresh device registrations" />}
-      >
-        <PageShellField label="Search" wide>
+      <PageShellToolbar
+        search={
           <FluentSearchBox
             size="small"
+            className="w-full !max-w-none"
             aria-label="Search registered phones"
             placeholder="Employee, phone, installation ID…"
             value={search}
             onChange={(_event, data) => setSearch(data.value)}
           />
-        </PageShellField>
-        <PageShellField label="Status">
-          <FluentSelect ariaLabel="Phone status" size="small" value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
-        </PageShellField>
-      </PageShellFilters>
+        }
+        filters={
+          <PageShellField label="Status">
+            <FluentSelect ariaLabel="Phone status" size="small" value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
+          </PageShellField>
+        }
+        activeFilters={statusFilter
+          ? [{ key: "status", label: `Status: ${statusOptions.find((option) => option.value === statusFilter)?.label ?? statusFilter}`, clear: () => setStatusFilter("") }]
+          : []}
+        summary={loading ? "Loading…" : `${visibleRows.length} phone${visibleRows.length === 1 ? "" : "s"}${pendingCount ? ` · ${pendingCount} pending` : ""}`}
+        onRefresh={() => void load()}
+        refreshing={loading}
+        refreshLabel="Refresh device registrations"
+      />
       {error && !selected ? (
         <p role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">{error}</p>
       ) : null}
       <ResizableTable<AdminRecord>
+        {...ATTENDANCE_TABLE_PROPS}
         title="Registered phones"
         data={visibleRows}
         columns={columns}
@@ -226,13 +236,6 @@ export function AttendanceMobileDeviceRegistrations({
         itemsPerPage={20}
         onRowSelect={(_id, row) => { if (row) setSelectedId(String(row.id ?? "")) }}
         storageKey="attendance-mobile-phones"
-        compact
-        modern
-        fluent
-        showToolbar={false}
-        showSort={false}
-        showExport={false}
-        frameClassName="rounded-none border-0 shadow-none"
         emptyContent={
           <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
             <IconBadge icon={Phone20Regular} size="empty" tone="muted" />

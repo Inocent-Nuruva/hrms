@@ -58,12 +58,12 @@ export function AttendanceSyncAlertReadiness({
   const isReady = readiness?.ready === true
 
   return (
-    <section className="mb-4 flex flex-wrap items-center justify-between gap-3 border-y border-border/70 py-3">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full ${isReady ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`} data-icon-unboxed="">
+    <section className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 sm:px-6">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full ${isReady ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`} data-icon-unboxed="">
           {isReady ? <CheckmarkCircle20Regular /> : <Alert20Regular />}
         </span>
-        <div className="grid min-w-0 gap-0.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <h3 className="text-sm font-semibold">Sync alerts</h3>
           {busy && readiness === null ? <p className="text-xs text-muted-foreground">Checking alert readiness…</p> : (
             <p className="text-xs text-muted-foreground">
@@ -76,7 +76,7 @@ export function AttendanceSyncAlertReadiness({
           {error ? <p role="alert" className="text-xs text-red-600">{error}</p> : null}
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Button
           appearance="subtle"
           size="small"

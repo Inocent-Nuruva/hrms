@@ -5,6 +5,7 @@ import {
   Add16Regular,
   Database20Regular,
   Delete16Regular,
+  LockClosed16Regular,
   LockClosed20Regular,
 } from "@fluentui/react-icons";
 import {
@@ -23,10 +24,8 @@ import {
   RecordFilterChips,
   RecordStatusTag,
 } from "@/components/dashboard/employee-profile/profile-kit";
-import {
-  PageShellFilters,
-  PageShellRefreshButton,
-} from "@/components/dashboard/page-shell";
+import { ATTENDANCE_TABLE_PROPS } from "@/components/dashboard/attendance-ops-ui";
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { FluentSelect } from "@/components/ui/fluent-select";
@@ -110,14 +109,8 @@ function FormField({
 }
 
 const TABLE_PROPS = {
-  compact: true,
-  modern: true,
-  fluent: true,
-  showToolbar: false,
-  showSort: false,
-  showExport: false,
+  ...ATTENDANCE_TABLE_PROPS,
   itemsPerPage: 20,
-  frameClassName: "rounded-none border-0 shadow-none",
 } as const;
 
 function EmptyList({ text }: { text: string }) {
@@ -371,23 +364,15 @@ export function AttendanceRetentionGovernance({
 
   return (
     <div className="min-w-0">
-      <PageShellFilters
-        summary={notice ? <span role="status" className="text-emerald-700 dark:text-emerald-300">{notice}</span> : null}
-        actions={
-          <>
-            {canEdit ? (
-              <>
-                <Button type="button" appearance="secondary" size="small" className="!min-h-8" icon={<LockClosed20Regular />} onClick={() => { setError(null); setDrawer({ kind: "hold-form" }); }}>
-                  Place hold
-                </Button>
-                <Button type="button" appearance="secondary" size="small" className="!min-h-8" icon={<Add16Regular />} onClick={() => { setError(null); setDrawer({ kind: "purge-form" }); }}>
-                  Request purge
-                </Button>
-              </>
-            ) : null}
-            <PageShellRefreshButton onClick={() => void refresh()} loading={busy} label="Refresh retention safeguards" />
-          </>
-        }
+      <PageShellToolbar
+        summary={notice ? <span className="text-emerald-700 dark:text-emerald-300">{notice}</span> : null}
+        actions={canEdit ? [
+          { id: "hold", label: "Place hold", icon: <LockClosed16Regular />, onClick: () => { setError(null); setDrawer({ kind: "hold-form" }); }, showFrom: "medium" },
+          { id: "purge", label: "Request purge", icon: <Add16Regular />, onClick: () => { setError(null); setDrawer({ kind: "purge-form" }); }, showFrom: "medium" },
+        ] : []}
+        onRefresh={() => void refresh()}
+        refreshing={busy}
+        refreshLabel="Refresh retention safeguards"
       />
 
       {error && drawer === null ? (

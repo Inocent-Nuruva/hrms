@@ -113,11 +113,8 @@ export function AttendanceCleanupSettingsPanel({
     }
   }
   return (
-    <details className="mb-4 rounded-xl border border-border bg-card p-4 text-sm">
-      <summary className="cursor-pointer text-base font-semibold">
-        Automatic cleanup and storage
-      </summary>
-      <div className="mt-4 space-y-4">
+    <div className="text-sm">
+      <div className="space-y-4">
         <p className="text-muted-foreground">
           Runs at 23:59 Dar es Salaam time. Missed scheduled runs are checked
           after restart. All options are controlled for this company.
@@ -283,6 +280,6 @@ export function AttendanceCleanupSettingsPanel({
           </>
         )}
       </div>
-    </details>
+    </div>
   );
 }

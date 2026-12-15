@@ -36,9 +36,11 @@ test("reviews, approves and locks an attendance period from the attendance works
 
   await page.goto("/dashboard/attendance/periods", { waitUntil: "domcontentloaded", timeout: 120_000 })
   await expect(page.getByRole("heading", { name: "Attendance periods" })).toBeVisible()
-  await page.getByLabel("Start date").fill("2026-01-01")
-  await page.getByLabel("End date").fill("2026-01-31")
   await page.getByRole("button", { name: "Create period" }).click()
+  const form = page.getByRole("dialog", { name: "Create attendance period" })
+  await form.getByLabel("Start date").fill("2026-01-01")
+  await form.getByLabel("End date").fill("2026-01-31")
+  await form.getByRole("button", { name: "Create period" }).click()
   await page.getByRole("button", { name: "Start review" }).click()
   await page.getByRole("button", { name: "Approve period" }).click()
   await page.getByRole("button", { name: "Lock attendance" }).click()

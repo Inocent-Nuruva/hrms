@@ -2,7 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
+import { Add16Regular, CalendarCheckmark20Regular } from "@fluentui/react-icons"
+import { AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import { AppDrawer } from "@/components/ui/app-drawer"
+import { FluentSelect } from "@/components/ui/fluent-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
@@ -61,6 +66,7 @@ export function AttendancePeriodsView() {
   const [refresh, setRefresh] = useState(0)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
+  const [createOpen, setCreateOpen] = useState(false)
 
   useEffect(() => {
     if (!actor.ready) return
@@ -112,7 +118,7 @@ export function AttendancePeriodsView() {
 
   function create(event: FormEvent) {
     event.preventDefault()
-    void submit<Period>(path, { start_date: start, end_date: end }, (period) => setId(period.id))
+    void submit<Period>(path, { start_date: start, end_date: end }, (period) => { setId(period.id); setCreateOpen(false) })
   }
 
   function transition(action: Transition) {
@@ -144,24 +150,51 @@ export function AttendancePeriodsView() {
   const status = current?.period.status
   const blocked = Boolean(current?.blockers.length)
   return (
-    <PageShell>
-      <PageShellHeader title="Attendance periods" description="Review exceptions, approve results, and lock the period before payroll." />
-      <PageShellBody className="space-y-5">
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <PageShell spacing="tight-top">
+      <PageShellHeader
+        dense
+        icon={CalendarCheckmark20Regular}
+        title="Attendance periods"
+        description="Review exceptions, approve results, and lock the period before payroll."
+        stats={[{ label: "Periods", value: periods.length }]}
+        actions={canManage ? <Button size="sm" onClick={() => { setError(""); setMessage(""); setCreateOpen(true) }}><Add16Regular />Create period</Button> : undefined}
+      />
+      <PageShellToolbar
+        view={
+          <div className="w-72 min-w-0">
+          <FluentSelect
+            ariaLabel="Period"
+            size="small"
+            className="w-full min-w-0"
+            placeholder="No periods yet"
+            value={id ? String(id) : ""}
+            onChange={(value) => { if (value) setId(Number(value)); setTargets([]); setPayroll(""); setNote(""); setError(""); setMessage("") }}
+            options={periods.map((period) => ({ value: String(period.id), label: `${period.start_date} to ${period.end_date} · ${displayStatus(period.status)}` }))}
+          />
+          </div>
+        }
+        onRefresh={() => setRefresh((value) => value + 1)}
+        refreshLabel="Refresh periods"
+      />
+      {!createOpen && <AttendanceListError>{error}</AttendanceListError>}
+      <AppDrawer
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        size="sm"
+        busy={busy}
+        icon={<CalendarCheckmark20Regular />}
+        title="Create attendance period"
+        footer={<Button type="submit" form="attendance-period-form" disabled={busy}>Create period</Button>}
+      >
+        <form id="attendance-period-form" className="grid gap-4" onSubmit={create}>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <label className="grid gap-1 text-sm">Start date<Input required type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>
+          <label className="grid gap-1 text-sm">End date<Input required type="date" min={start} value={end} onChange={(event) => setEnd(event.target.value)} /></label>
+        </form>
+      </AppDrawer>
+      <PageShellBody className="space-y-5 !py-4">
         {message && <p role="status" className="text-sm">{message}</p>}
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="grid gap-1 text-sm">Period
-            <select value={id ?? ""} className={control} onChange={(event) => { setId(Number(event.target.value)); setTargets([]); setPayroll(""); setNote(""); setError(""); setMessage("") }}>
-              {periods.length === 0 && <option value="">No periods yet</option>}
-              {periods.map((period) => <option key={period.id} value={period.id}>{period.start_date} to {period.end_date} · {displayStatus(period.status)}</option>)}
-            </select>
-          </label>
-          {canManage && <form className="flex flex-wrap items-end gap-2" onSubmit={create}>
-            <label className="grid gap-1 text-sm">Start date<Input required type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>
-            <label className="grid gap-1 text-sm">End date<Input required type="date" min={start} value={end} onChange={(event) => setEnd(event.target.value)} /></label>
-            <Button type="submit" disabled={busy}>Create period</Button>
-          </form>}
-        </div>
+        {periods.length === 0 && <p className="text-sm text-muted-foreground">No periods yet.</p>}
         {current && <section className="space-y-4 rounded-md border p-4" aria-labelledby="attendance-period-status">
           <h2 id="attendance-period-status" className="font-semibold capitalize">{displayStatus(current.period.status)}</h2>
           {blocked && <ul className="space-y-1 text-sm">
