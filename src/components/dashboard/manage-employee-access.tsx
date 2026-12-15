@@ -102,19 +102,34 @@ function deviceName(row: AdminRecord) {
   return accessText(row, "device_name", "name") || "Reader " + accessText(row, "device_id", "id");
 }
 
-export function ManageEmployeeAccessButton({ entry, onChanged, label = "Manage access", iconOnly = false }: {
+/** Whether the signed-in user may open Manage access for this entry. */
+export function useCanManageEmployeeAccess(entry: AccessEntry) {
+  const actor = useDashboardActor();
+  return actor.ready && canPerformPermission(actor.permissionLabels, "access_groups:read") &&
+    (Boolean(entry.employee) || canPerformPermission(actor.permissionLabels, "employees:read"));
+}
+
+export function ManageEmployeeAccessButton({ entry, onChanged, label = "Manage access", iconOnly = false, open: controlledOpen, onOpenChange }: {
   entry: AccessEntry;
   onChanged?: () => void;
   label?: string;
   iconOnly?: boolean;
+  /** Pass with `onOpenChange` to open the drawer from elsewhere; no button is shown then. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = React.useState(false);
+  const [ownOpen, setOwnOpen] = React.useState(false);
   const changed = React.useRef(false);
-  const actor = useDashboardActor();
-  if (!actor.ready || !canPerformPermission(actor.permissionLabels, "access_groups:read") ||
-      (!entry.employee && !canPerformPermission(actor.permissionLabels, "employees:read"))) return null;
+  const allowed = useCanManageEmployeeAccess(entry);
+  const controlled = controlledOpen !== undefined;
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
+  if (!allowed) return null;
   return <>
-    {iconOnly ? (
+    {controlled ? null : iconOnly ? (
       <Button appearance="subtle" size="icon-lg" aria-label={label} title={label} icon={<ShieldCheckIcon className="size-4" aria-hidden="true" />} onClick={() => setOpen(true)} />
     ) : (
       <Button size="sm" variant="outline" aria-label={label} title={label} onClick={() => setOpen(true)}>

@@ -1,6 +1,7 @@
 "use client"
 
 import { FormField } from "@/components/ui/form-field"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import * as React from "react"
@@ -301,6 +302,8 @@ export function DepartmentsView() {
 
   const [branches, setBranches] = React.useState<AdminRecord[]>([])
   const [allDepartments, setAllDepartments] = React.useState<AdminRecord[]>([])
+  const [parentDepartmentsStatus, setParentDepartmentsStatus] = React.useState<"loading" | "ready" | "error">("loading")
+  const [parentDepartmentsRetry, setParentDepartmentsRetry] = React.useState(0)
   const [positions, setPositions] = React.useState<AdminRecord[]>([])
   const [pendingDelete, setPendingDelete] = React.useState<AdminRecord | null>(null)
   const debouncedSearch = useDebouncedValue(query.search, 350)
@@ -418,19 +421,37 @@ export function DepartmentsView() {
   }, [])
 
   React.useEffect(() => {
+    if (!openCreate) return
     const token = readStoredToken()
     if (!token) {
+      setParentDepartmentsStatus("error")
       return
     }
-    void listDepartments(token, {
-      page: 1,
-      limit: 100,
-      sortBy: "created_at",
-      sortOrder: "DESC",
-    }, { cacheTtlMs: env.NEXT_PUBLIC_LIST_CACHE_TTL_LONG_MS })
-      .then((result) => setAllDepartments(result.rows))
-      .catch(() => setAllDepartments([]))
-  }, [])
+    const controller = new AbortController()
+    setParentDepartmentsStatus("loading")
+
+    async function loadParentDepartments() {
+      const departments: AdminRecord[] = []
+      const limit = Math.min(100, env.NEXT_PUBLIC_MAX_PAGE_SIZE)
+      for (let page = 1; ; page += 1) {
+        const result = await listDepartments(token, { page, limit, sortBy: "id", sortOrder: "ASC" }, { signal: controller.signal })
+        departments.push(...result.rows)
+        const totalPages = result.totalPages ?? (result.total === null ? page : Math.ceil(result.total / result.limit))
+        if (result.rows.length === 0 || page >= totalPages) return departments
+      }
+    }
+
+    void loadParentDepartments()
+      .then((departments) => {
+        if (controller.signal.aborted) return
+        setAllDepartments(departments)
+        setParentDepartmentsStatus("ready")
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setParentDepartmentsStatus("error")
+      })
+    return () => controller.abort()
+  }, [openCreate, parentDepartmentsRetry])
 
   function fillFormFromRow(row: AdminRecord) {
     setSelectedManagerName(typeof row.manager_name === "string" ? row.manager_name : "")
@@ -456,7 +477,10 @@ export function DepartmentsView() {
     return readString(match, ["name", "code"])
   }
 
-  function departmentName(departmentId: number | null) {
+  function parentDepartmentName(row: AdminRecord) {
+    const name = readString(row, ["parent_name"])
+    if (name !== "-") return name
+    const departmentId = readNumber(row, ["parent_id"])
     if (departmentId === null) {
       return "-"
     }
@@ -766,7 +790,7 @@ export function DepartmentsView() {
     { key: "name", label: "Name", defaultWidth: 120, sortable: true, render: (r) => readString(r, ["name"]) },
     { key: "code", label: "Code", defaultWidth: 60, sortable: true, render: (r) => readString(r, ["code"]) },
     { key: "branch", label: "Branch", defaultWidth: 80, render: (r) => branchName(readNumber(r, ["branch_id"])) },
-    { key: "parent", label: "Parent", defaultWidth: 80, render: (r) => departmentName(readNumber(r, ["parent_id"])) },
+    { key: "parent", label: "Parent", defaultWidth: 80, render: parentDepartmentName },
     { key: "status", label: "Status", defaultWidth: 60, sortable: true, render: (r) => readString(r, ["status"]) },
     {
       key: "actions",
@@ -1015,7 +1039,12 @@ export function DepartmentsView() {
                 />
               </FormField>
               <FormField label="Description" className="md:col-span-2">
-                <Textarea className="min-h-20 rounded-md border border-slate-300 px-3 py-2 text-sm" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} />
+                <Textarea
+                  aria-label="Description"
+                  className="min-h-24 w-full"
+                  value={form.description}
+                  onChange={(_, data) => setForm((previous) => ({ ...previous, description: data.value }))}
+                />
               </FormField>
               <FormField label="Status">
                 <FluentSelect
@@ -1028,11 +1057,16 @@ export function DepartmentsView() {
                   ]}
                 />
               </FormField>
-              <FormField label="Parent department">
+              <FormField
+                label="Parent department"
+                hint={parentDepartmentsStatus === "loading" ? "Loading departments…" : undefined}
+                error={parentDepartmentsStatus === "error" ? "Could not load parent departments." : undefined}
+              >
                 <FluentSelect
                   ariaLabel="Parent department"
                   placeholder="No parent"
                   value={form.parent_id}
+                  disabled={parentDepartmentsStatus !== "ready"}
                   onChange={(value) => setForm((prev) => ({ ...prev, parent_id: value }))}
                   options={[
                     { value: "", label: "No parent" },
@@ -1043,6 +1077,11 @@ export function DepartmentsView() {
                     }),
                   ]}
                 />
+                {parentDepartmentsStatus === "error" ? (
+                  <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setParentDepartmentsRetry((previous) => previous + 1)}>
+                    Retry loading parent departments
+                  </Button>
+                ) : null}
               </FormField>
               <div className="grid gap-2">
                 <FormField label="Find a department manager"><Input value={managerSearch} onChange={event => setManagerSearch(event.target.value)} placeholder="Search name or employee number" /></FormField>

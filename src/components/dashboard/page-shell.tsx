@@ -25,14 +25,25 @@ export function PageShell({
   children,
   className,
   surface = "card",
+  spacing = "default",
 }: {
   children: React.ReactNode
   className?: string
+  /**
+   * `tight` puts the card right under the section menu and close to the page
+   * bottom, for list pages whose table fills the screen. `tight-top` is the
+   * same for pages without a section menu above them.
+   */
+  spacing?: "default" | "tight" | "tight-top"
   /** Use a plain layout when the body already has its own cards or table frames. */
   surface?: "card" | "plain"
 }) {
   return (
-    <div className={cn("mx-auto w-full min-w-0 pt-4 pb-6 sm:pt-6 lg:pb-10", PAGE_SHELL_WIDTH)}>
+    <div className={cn(
+      "mx-auto w-full min-w-0",
+      spacing === "default" ? "pt-4 pb-6 sm:pt-6 lg:pb-10" : spacing === "tight-top" && "pt-3",
+      PAGE_SHELL_WIDTH,
+    )}>
       <section className={cn(
         "flex min-w-0 flex-col",
         surface === "card" && "rounded-[var(--hrms-control-radius)] border border-border bg-card",
@@ -55,6 +66,7 @@ export function PageShellHeader({
   hidden,
   withTabs = false,
   compact = false,
+  dense = false,
   as,
 }: {
   title: React.ReactNode
@@ -68,11 +80,13 @@ export function PageShellHeader({
   /** Tabs follow directly below: no bottom rule here (the tab row draws it). */
   withTabs?: boolean
   compact?: boolean
+  /** Shortest header, for list pages with `PageShellToolbar`. */
+  dense?: boolean
   as?: React.ComponentProps<typeof PageHeader>["as"]
 }) {
   return (
-    <div hidden={hidden} className={cn("px-4 sm:px-6", compact ? "pt-3" : "pt-4", withTabs ? "pb-0" : "border-b border-border pb-4")}>
-      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} compact={compact} as={as} />
+    <div hidden={hidden} className={cn("px-4 sm:px-6", compact || dense ? "pt-3" : "pt-4", withTabs ? "pb-0" : cn("border-b border-border", dense ? "pb-3" : "pb-4"))}>
+      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} compact={compact} dense={dense} as={as} />
     </div>
   )
 }
@@ -93,6 +107,7 @@ export function PageShellTabs<T extends string>({
   ariaLabel,
   idPrefix,
   hidden,
+  dense = false,
 }: {
   tabs: ReadonlyArray<PageShellTab<T>>
   active: T
@@ -101,6 +116,8 @@ export function PageShellTabs<T extends string>({
   /** Unique per page, used for tab/panel ids. */
   idPrefix: string
   hidden?: boolean
+  /** Less space above the tabs, to go with a `dense` header. */
+  dense?: boolean
 }) {
   const railRef = useScrollSelectedTab(hidden ? null : active)
 
@@ -110,7 +127,7 @@ export function PageShellTabs<T extends string>({
       hidden={hidden}
       role="tablist"
       aria-label={ariaLabel}
-      className="mt-3 flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border px-2 sm:px-6"
+      className={cn("flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border px-2 sm:px-6", dense ? "mt-1" : "mt-3")}
     >
       {tabs.map((tab, index) => {
         const selected = tab.id === active

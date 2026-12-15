@@ -26,6 +26,7 @@ export function PageHeader({
   actions,
   className,
   compact = false,
+  dense = false,
   as: Heading = "h1",
 }: {
   title: React.ReactNode
@@ -37,8 +38,43 @@ export function PageHeader({
   actions?: React.ReactNode
   className?: string
   compact?: boolean
+  /**
+   * Shortest layout for full-height list pages: the action stays beside the
+   * title on every width and the stats drop below it when the content area
+   * (not the screen) is narrow.
+   */
+  dense?: boolean
   as?: "h1" | "h2" | "h3"
 }) {
+  if (dense) {
+    return (
+      <div className={cn("flex flex-wrap items-start gap-x-4 gap-y-1", className)}>
+        <div className="order-1 flex min-w-0 flex-1 items-start gap-2">
+          {icon ? <IconBadge icon={icon} size="sm" className="shrink-0" /> : null}
+          <div className="min-w-0 flex-1">
+            <div className="flex min-h-8 flex-wrap items-center gap-1">
+              <Heading className="min-w-0 text-xl font-semibold tracking-tight text-foreground wrap-anywhere md:text-2xl">{title}</Heading>
+              {titleAddon}
+            </div>
+            {description ? (
+              <p className="truncate text-sm text-muted-foreground" title={typeof description === "string" ? description : undefined}>{description}</p>
+            ) : null}
+          </div>
+        </div>
+        {actions ? <div className="order-2 flex min-h-8 max-w-full shrink-0 items-center gap-2 [&>button]:!min-h-8 [&>button]:gap-1.5 @4xl/main:order-3">{actions}</div> : null}
+        {stats?.length ? (
+          <div className={cn("order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 @4xl/main:order-2 @4xl/main:min-h-8 @4xl/main:w-auto @4xl/main:pl-0", icon && "pl-10")}>
+            {stats.map((stat) => (
+              <div key={stat.label} className="inline-flex items-baseline gap-1 text-xs">
+                <span className={cn("text-sm font-semibold tabular-nums", toneClass[stat.tone ?? "default"])}>{stat.value}</span>
+                <span className="text-muted-foreground">{stat.label}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
   return (
     <div className={cn("flex flex-wrap justify-between", compact ? "items-center gap-x-4 gap-y-2" : "items-start gap-3", className)}>
       <div className={cn("flex min-w-0 items-start", compact ? "flex-[1_1_12rem] gap-2" : "flex-[1_1_24rem] gap-3")}>

@@ -24,6 +24,7 @@ import {
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
@@ -162,7 +163,6 @@ const FLUSH_TABLE_PROPS = {
   showSort: false,
   showExport: false,
   className: "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6",
-  toolbarClassName: "mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6 [&>div:first-child]:min-w-[min(100%,14rem)]",
   frameClassName: "rounded-none border-0 shadow-none",
 } as const
 
@@ -594,25 +594,28 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
   ))
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell className="overflow-hidden" spacing="tight">
       <PageShellHeader
         title={organizationName}
         icon={Building2Icon}
         withTabs
+        dense
         stats={[{ label: "Employees", value: employees.length }]}
         actions={
           <>
             <Link
               href="/dashboard/access-control/organizations"
-              className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
+              aria-label="Organizations"
+              className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
             >
               <ArrowLeftIcon className="h-4 w-4" />
-              Organizations
+              <span className="hidden @2xl/main:inline">Organizations</span>
             </Link>
             <Button
               type="button"
               variant="outline"
               size="icon-sm"
+              className="!size-8 !min-w-8 !p-0"
               onClick={() => void fetchOrganizationData()}
               disabled={loading}
               aria-label="Refresh"
@@ -633,6 +636,7 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
         onChange={setActiveTab}
         ariaLabel="Access organization sections"
         idPrefix="access-organization"
+        dense
       />
 
       {error && organization ? (
@@ -725,6 +729,25 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
         ) : null}
 
         {organization && activeTab === "employees" ? (
+          <>
+          <PageShellToolbar
+            search={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search employees"
+                className="w-full !max-w-none"
+                placeholder="Number, name, organization or status…"
+                value={employeeSearch}
+                onChange={(_event, data) => setEmployeeSearch(data.value)}
+              />
+            }
+            summary={filteredEmployeeRows.length === employees.length
+              ? `${employees.length} ${employees.length === 1 ? "employee" : "employees"}`
+              : `${filteredEmployeeRows.length} of ${employees.length} employees`}
+            actions={[
+              { id: "assign", label: "Assign employee", icon: <Add16Regular />, primary: true, onClick: () => setAssignEmployeeOpen(true) },
+            ]}
+          />
           <ResizableTable<AdminRecord>
             {...FLUSH_TABLE_PROPS}
             title="Assigned employees"
@@ -738,23 +761,11 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
             storageKey="access-organization:employees"
             enableAnimations
             emptyContent={employeeSearch.trim() ? "No assigned employees matched your search." : "No employees assigned to this organization yet."}
-            toolbarStart={
-              <FluentSearchBox
-                size="small"
-                aria-label="Search employees"
-                className="w-full !max-w-none sm:w-80"
-                placeholder="Number, name, organization or status…"
-                value={employeeSearch}
-                onChange={(_event, data) => setEmployeeSearch(data.value)}
-              />
-            }
-            toolbarActions={
-              <Button type="button" size="sm" onClick={() => setAssignEmployeeOpen(true)}>
-                <Add16Regular data-icon="inline-start" />
-                Assign employee
-              </Button>
-            }
+            showToolbar={false}
+            fillHeight
+            pinFirstColumn
           />
+          </>
         ) : null}
       </PageShellBody>
 

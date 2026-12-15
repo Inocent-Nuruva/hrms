@@ -50,9 +50,9 @@ export function DeviceAttendanceRecords({ deviceId }: { deviceId: string }) {
       key={filter}
       deviceId={deviceId}
       employeeNo={filter}
-      toolbar={
+      search={
         <form
-          className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+          className="flex w-full items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
             setFilter(employeeNo.trim())
@@ -60,7 +60,7 @@ export function DeviceAttendanceRecords({ deviceId }: { deviceId: string }) {
         >
           <FluentSearchBox
             size="small"
-            className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+            className="min-w-0 flex-1 !max-w-none"
             aria-label="Device employee number"
             placeholder="Device employee number…"
             value={employeeNo}
@@ -75,7 +75,7 @@ export function DeviceAttendanceRecords({ deviceId }: { deviceId: string }) {
   )
 }
 
-function AttendanceTable({ deviceId, employeeNo, toolbar }: { deviceId: string; employeeNo: string; toolbar: ReactNode }) {
+function AttendanceTable({ deviceId, employeeNo, search }: { deviceId: string; employeeNo: string; search: ReactNode }) {
   const load = useCallback(
     (token: string, page: number) =>
       listHikvisionDeviceAttendanceLogsPage(token, deviceId, {
@@ -92,7 +92,7 @@ function AttendanceTable({ deviceId, employeeNo, toolbar }: { deviceId: string; 
       records={records}
       rowKey={(row) => String(row.id)}
       flush
-      toolbar={toolbar}
+      search={search}
       columns={[
         { label: "Time", render: (row) => time(row, "event_time", "eventTime") },
         { label: "Employee", render: (row) => deviceRecordText(row, "employee_name", "employeeName") },
@@ -120,11 +120,11 @@ export function DeviceActivity({ deviceId, hikvision }: { deviceId: string; hikv
       key={history}
       deviceId={deviceId}
       history={history}
-      toolbar={
+      view={
         <FluentSelect
           ariaLabel="History type"
           size="small"
-          className="w-full sm:w-56"
+          className="!w-52"
           value={history}
           onChange={(value) => setHistory(value as History)}
           options={Object.entries(histories)
@@ -136,7 +136,7 @@ export function DeviceActivity({ deviceId, hikvision }: { deviceId: string; hikv
   )
 }
 
-function HistoryTable({ deviceId, history, toolbar }: { deviceId: string; history: History; toolbar: ReactNode }) {
+function HistoryTable({ deviceId, history, view }: { deviceId: string; history: History; view: ReactNode }) {
   const load = useCallback(
     (token: string, page: number) => {
       const params = { page, limit: DEVICE_RECORD_PAGE_SIZE }
@@ -162,7 +162,7 @@ function HistoryTable({ deviceId, history, toolbar }: { deviceId: string; histor
         records={records}
         rowKey={(row) => String(row.id)}
         flush
-        toolbar={toolbar}
+        view={view}
         onRowClick={setSelected}
         columns={[
           { label: "Time", render: (row) => time(row, "started_at", "created_at", "createdAt") },

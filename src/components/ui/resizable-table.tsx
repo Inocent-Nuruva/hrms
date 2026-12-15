@@ -527,7 +527,21 @@ interface ResizableTableProps<T = Record<string, unknown>> {
   layout?: "auto" | "cards";
   /** Plural noun for the pager in the card variant, e.g. "people". */
   itemLabel?: string;
+  /**
+   * Keep the table inside the visible page: rows scroll under a fixed header
+   * and the pager stays in view. Fluent tables only; phones keep page scroll.
+   */
+  fillHeight?: boolean;
+  /** Keep the first column in place while the rest scrolls sideways. Fluent tables only. */
+  pinFirstColumn?: boolean;
 }
+
+/** A filled table never gets shorter than this; the page scrolls instead. */
+const MIN_FILL_HEIGHT = 320;
+/** The pinned column may not cover more of the table than this. */
+const MAX_PINNED_SHARE = 0.55;
+/** Opaque version of the translucent `bg-muted/50` header, so rows never show through. */
+const SOLID_HEADER_BG = "!bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 
 type SortOrder = "asc" | "desc";
 
@@ -627,6 +641,8 @@ export function ResizableTable<T = Record<string, unknown>>({
   sortIconOnly = false,
   sortContainer,
   layout = "auto",
+  fillHeight = false,
+  pinFirstColumn = false,
 }: ResizableTableProps<T> = {}) {
   const [internalSelectedIds, setInternalSelectedIds] = useState<string[]>([]);
   const selectedIds = controlledSelectedRowIds ?? internalSelectedIds;
@@ -646,6 +662,8 @@ export function ResizableTable<T = Record<string, unknown>>({
 
   const overflowRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [fillMaxHeight, setFillMaxHeight] = useState<number | null>(null);
+  const [fillScrolls, setFillScrolls] = useState(false);
 
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -934,6 +952,33 @@ export function ResizableTable<T = Record<string, unknown>>({
       window.removeEventListener("resize", update);
     };
   }, []);
+
+  // Height left for the rows: the visible page minus everything above and below
+  // this table. Neither part depends on the table's own height, so it settles.
+  const fills = fillHeight && fluent && !showCards;
+  useEffect(() => {
+    const el = overflowRef.current;
+    const pane = el?.closest<HTMLElement>("[data-dashboard-scroll]");
+    const content = pane?.firstElementChild;
+    if (!fills || !el || !pane || !content) {
+      setFillMaxHeight(null);
+      return;
+    }
+    const measure = () => {
+      const table = el.getBoundingClientRect();
+      const above = table.top - pane.getBoundingClientRect().top + pane.scrollTop;
+      const below = content.getBoundingClientRect().bottom - table.bottom;
+      const next = Math.max(MIN_FILL_HEIGHT, Math.floor(pane.clientHeight - above - below));
+      setFillMaxHeight((current) => (current !== null && Math.abs(current - next) < 2 ? current : next));
+      setFillScrolls((el.firstElementChild?.clientHeight ?? 0) > next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    observer.observe(content);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [fills]);
 
   const getRowIdentifier = useCallback(
     (item: T, index: number): string => {
@@ -1418,6 +1463,17 @@ export function ResizableTable<T = Record<string, unknown>>({
     (c) => c.sortable !== false,
   );
 
+  const firstColumn = visibleTableColumns[0];
+  const pinnedKey =
+    pinFirstColumn &&
+    !showCheckboxes &&
+    firstColumn &&
+    containerWidth > 0 &&
+    tableContentWidth > containerWidth + 1 &&
+    getColumnWidth(firstColumn) <= containerWidth * MAX_PINNED_SHARE
+      ? firstColumn.key
+      : null;
+
   return (
     <div className={`w-full min-w-0 max-w-full ${className}`}>
       {showToolbar ? (
@@ -1696,7 +1752,7 @@ export function ResizableTable<T = Record<string, unknown>>({
       ) : null}
 
       {showCards ? (
-        <ul aria-label={`${title} list`} className={cn("flex flex-col gap-2", forceCards && "px-4 py-4 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-6 xl:grid-cols-3 2xl:grid-cols-4")}>
+        <ul aria-label={`${title} list`} className={cn("flex flex-col gap-2", fillHeight && !forceCards && "px-4 py-3", forceCards && "px-4 py-4 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-6 xl:grid-cols-3 2xl:grid-cols-4")}>
           {paginatedData.map((item, index) => {
             const rowId = getRowIdentifier(item, index);
             const isSelected = selectedIds.includes(rowId);
@@ -1768,7 +1824,13 @@ export function ResizableTable<T = Record<string, unknown>>({
       >
         {fluent ? (
           <div
-            className="max-w-full overflow-x-auto overflow-y-clip overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+            className={cn(
+              "max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+              fills ? "overflow-y-auto" : "overflow-y-clip",
+              // No pager below: let the last row scroll clear of the floating support button.
+              fills && fillScrolls && totalPages <= 1 && "pb-14",
+            )}
+            style={fills && fillMaxHeight !== null ? { maxHeight: fillMaxHeight } : undefined}
             role={wrapCells ? "region" : undefined}
             aria-label={wrapCells ? `${title} scroll area` : undefined}
             tabIndex={wrapCells ? 0 : undefined}
@@ -1821,6 +1883,9 @@ export function ResizableTable<T = Record<string, unknown>>({
                           compact &&
                             "!h-8 !px-2 !py-1 !text-[10px] !font-semibold uppercase tracking-[0.08em]",
                           modern && "!h-10 !bg-muted/50 !px-3 !text-[11px] !text-muted-foreground",
+                          (fills || pinnedKey === col.key) && SOLID_HEADER_BG,
+                          fills && "!sticky top-0 !z-10 shadow-[inset_0_-1px_0_0_var(--border)]",
+                          pinnedKey === col.key && "!sticky left-0 !z-20 border-r border-border",
                         )}
                         style={{ width: getColumnWidth(col) }}
                         sortDirection={
@@ -1853,6 +1918,10 @@ export function ResizableTable<T = Record<string, unknown>>({
                         compact && "!h-9",
                         modern && "!h-12",
                         isSelected && "bg-muted/30",
+                        pinnedKey !== null &&
+                          (isSelected
+                            ? "!bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
+                            : "!bg-background hover:!bg-muted"),
                       )}
                       onClick={() => handleRowSelect(rowId, item)}
                     >
@@ -1890,6 +1959,7 @@ export function ResizableTable<T = Record<string, unknown>>({
                               isActions && "overflow-visible text-right",
                               wrapCells && isActions && "[&>div]:justify-end",
                               col.numeric && "text-right tabular-nums",
+                              pinnedKey === col.key && "!sticky left-0 !z-[5] border-r border-border !bg-inherit",
                             )}
                             style={{ width: getColumnWidth(col) }}
                             onClick={(event) => {
@@ -2196,11 +2266,15 @@ export function ResizableTable<T = Record<string, unknown>>({
       {isCard && showCards ? cardPager : null}
 
       {!isCard && totalPages > 1 && (
-        <div className="mt-1 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-1 text-xs">
+        <div className={cn(
+          "mt-1 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-1 text-xs",
+          // The pager stays at the bottom of the screen: keep it clear of the floating support button.
+          fills && "[&>div:last-child]:mr-14",
+        )}>
           <div className="min-w-0 text-muted-foreground/70">
             Page {activePage} of {totalPages} • {totalCountLabel}{" "}
             {title.toLowerCase()}
-            {totalCountLabel === 1 ? "" : "s"}
+            {totalCountLabel === 1 || /s$/i.test(title) ? "" : "s"}
           </div>
 
           <div className="flex shrink-0 gap-1">

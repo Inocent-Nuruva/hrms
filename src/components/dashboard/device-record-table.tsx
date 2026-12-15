@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { ArrowClockwise16Regular } from "@fluentui/react-icons"
 import { CircleHelpIcon } from "lucide-react"
 import { RecordStatusTag, formatStatusLabel, recordStatusTone, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
+import { PageShellToolbar, type PageShellActiveFilter, type PageShellToolbarAction } from "@/components/dashboard/page-shell-toolbar"
 import { Button } from "@/components/ui/button"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -104,16 +105,20 @@ export function useDeviceRecords<T>(loadPage: (token: string, page: number) => P
 
 /**
  * Device workspace tables, in the employee-list look (Fluent ResizableTable,
- * modern + compact). `flush` drops the frame and gives the toolbar a full-width
- * strip, for tables that sit edge to edge inside a page card.
+ * modern + compact). `flush` drops the frame, adds the shared page toolbar and
+ * fills the screen height, for tables that sit edge to edge inside a page card.
  */
 export function DeviceRecordTable<T>({
   label,
   records,
   columns,
   rowKey,
-  toolbar,
-  actions,
+  search,
+  view,
+  filters,
+  activeFilters,
+  onClearFilters,
+  actions = [],
   flush = false,
   wrapCells = false,
   onRowClick,
@@ -122,10 +127,14 @@ export function DeviceRecordTable<T>({
   records: ReturnType<typeof useDeviceRecords<T>>
   columns: { label: string; render: (row: T) => ReactNode; width?: number }[]
   rowKey: (row: T) => string | number
-  /** Controls on the left of the toolbar (search, scope…). */
-  toolbar?: ReactNode
+  /** Toolbar parts, shown with `flush`; see `PageShellToolbar`. */
+  search?: ReactNode
+  view?: ReactNode
+  filters?: ReactNode
+  activeFilters?: PageShellActiveFilter[]
+  onClearFilters?: () => void
   /** Buttons on the right of the toolbar, before Refresh. */
-  actions?: ReactNode
+  actions?: PageShellToolbarAction[]
   flush?: boolean
   wrapCells?: boolean
   /** Opens the row's main view. Buttons and links in a cell keep their own click. */
@@ -138,7 +147,8 @@ export function DeviceRecordTable<T>({
     sortable: false,
     render: column.render,
   }))
-  return (
+  const count = records.total ?? (records.totalPages <= 1 ? records.rows.length : null)
+  const table = (
     <ResizableTable<T>
       title={label}
       data={records.rows}
@@ -165,10 +175,10 @@ export function DeviceRecordTable<T>({
           `No ${label.toLowerCase()} yet.`
         )
       }
-      toolbarStart={toolbar}
+      showToolbar={!flush}
+      fillHeight={flush}
+      pinFirstColumn={flush}
       toolbarActions={
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {actions}
           <Button
             type="button"
             variant="ghost"
@@ -181,14 +191,27 @@ export function DeviceRecordTable<T>({
             <ArrowClockwise16Regular data-icon="inline-start" />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-        </div>
       }
       className={cn(flush && "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6")}
-      toolbarClassName={cn(
-        "flex-wrap",
-        flush && "mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6",
-      )}
       frameClassName={flush ? "rounded-none border-0 shadow-none" : undefined}
     />
+  )
+  if (!flush) return table
+  return (
+    <>
+      <PageShellToolbar
+        search={search}
+        view={view}
+        filters={filters}
+        activeFilters={activeFilters}
+        onClearFilters={onClearFilters}
+        summary={records.loading ? "Loading…" : count === null ? undefined : `${count} ${count === 1 ? "record" : "records"}`}
+        actions={actions}
+        onRefresh={records.refresh}
+        refreshing={records.loading}
+        refreshLabel={`Refresh ${label.toLowerCase()}`}
+      />
+      {table}
+    </>
   )
 }

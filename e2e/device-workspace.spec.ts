@@ -326,6 +326,7 @@ test("shows device access configuration in permission-scoped tabs with tables", 
   const plans = page.getByRole("table", { name: "Week plans table", exact: true })
   await expect(plans.getByRole("row", { name: /Week Plan 3/ })).toBeVisible()
   await expect(plans.getByText("Side gate plan", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Filters" }).click()
   await page.getByRole("combobox", { name: "Configuration scope" }).click()
   await page.getByRole("option", { name: "Company catalog", exact: true }).click()
   await expect(plans.getByText("Side gate plan", { exact: true })).toBeVisible()
@@ -403,7 +404,8 @@ test("manages configuration, access, synchronization and history for one device"
 
   await page.getByRole("tab", { name: "Employees & credentials" }).click()
   await expect(page.getByText("Device Employee", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Biometric Access" }).click()
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Biometric Access" }).click()
   await expect(page.getByText("****0194", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Back to employees" }).click()
   await expect(page.getByText("Device Employee", { exact: true })).toBeVisible()

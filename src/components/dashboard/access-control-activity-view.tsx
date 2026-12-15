@@ -10,7 +10,8 @@ import {
 import { HistoryIcon, KeyRoundIcon, RefreshCcwIcon, SquareTerminalIcon } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { PageShell, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellField, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter, type PageShellToolbarAction } from "@/components/dashboard/page-shell-toolbar"
 import {
   ProfileErrorState,
   ProfileLoadingState,
@@ -334,6 +335,13 @@ function activityStatusTone(status: string): RecordTone {
   return recordStatusTone(status)
 }
 
+/** Readable widths; the table scrolls sideways when they do not fit. */
+function activityColumnWidth(column: string) {
+  if (isStatusColumn(column) || /^(direction|id)$/i.test(column)) return 110
+  if (/(_at|At|time|name|Name)$/.test(column)) return 170
+  return 140
+}
+
 function isStatusColumn(column: string) {
   return /status$/i.test(column) || column === "state"
 }
@@ -501,12 +509,20 @@ function AccessControlDetailContent({
   )
 }
 
+const NO_ACTIONS: PageShellToolbarAction[] = []
+
 export function AccessControlActivityView({
   section,
   deviceId,
+  heading,
+  toolbarActions = NO_ACTIONS,
 }: {
   section: string
   deviceId?: number
+  /** Shown before the record count when the view sits inside another page. */
+  heading?: string
+  /** Extra toolbar actions, before Refresh. */
+  toolbarActions?: PageShellToolbarAction[]
   /** Kept for API compatibility; the section menu above the page names the module. */
   moduleTitle?: string
 }) {
@@ -805,21 +821,54 @@ export function AccessControlActivityView({
   const detailStatusValue = detailStatus(activeSection, selectedRecord)
   const detailStatusText = detailStatusValue === null ? "-" : stringifyValue(detailStatusValue)
 
+  const typeOptions = [
+    { value: "", label: "All types" },
+    { value: "CARD", label: "Card" },
+    { value: "FINGERPRINT", label: "Fingerprint" },
+    { value: "FACE", label: "Face" },
+    { value: "PASSWORD", label: "Password" },
+    { value: "PIN", label: "PIN" },
+    { value: "QR", label: "QR" },
+  ]
+  const directionOptions = [
+    { value: "", label: "All directions" },
+    { value: "PULL", label: "Pull" },
+    { value: "PUSH", label: "Push" },
+  ]
+  const optionLabel = (options: { value: string; label: string }[], value: string) =>
+    options.find((option) => option.value === value)?.label ?? value
+  const changeType = (value: string) => {
+    setTypeFilter(value)
+    setPage(1)
+  }
+  const changeStatus = (value: string) => {
+    setStatusFilter(value)
+    setPage(1)
+  }
+  const typeLabel =
+    activeSection === "access-credentials" ? "Type" : activeSection === "device-command-logs" ? "Command type" : "Sync type"
+  const activeFilters: PageShellActiveFilter[] = []
+  if (typeFilter) {
+    activeFilters.push({
+      key: "type",
+      label: `${typeLabel}: ${activeSection === "access-credentials" ? optionLabel(typeOptions, typeFilter) : typeFilter}`,
+      clear: () => changeType(""),
+    })
+  }
+  if (directionFilter) {
+    activeFilters.push({ key: "direction", label: `Direction: ${optionLabel(directionOptions, directionFilter)}`, clear: () => setDirectionFilter("") })
+  }
+  if (statusFilter) {
+    activeFilters.push({ key: "status", label: `Status: ${optionLabel(statusOptions, statusFilter)}`, clear: () => changeStatus("") })
+  }
+  const clearFilters = () => {
+    changeType("")
+    setDirectionFilter("")
+    changeStatus("")
+  }
+
   const filterFields = (
     <>
-      <PageShellField label="Search" wide>
-        <FluentSearchBox
-          size="small"
-          aria-label={`Search ${noun}`}
-          className="w-full !max-w-none"
-          placeholder={scoped ? "Search credentials…" : `Search ${noun}…`}
-          value={search}
-          onChange={(_event, data) => {
-            setSearch(data.value)
-            setPage(1)
-          }}
-        />
-      </PageShellField>
       {activeSection === "access-credentials" ? (
         <PageShellField label="Type">
           <FluentSelect
@@ -827,20 +876,9 @@ export function AccessControlActivityView({
             size="small"
             className="w-full"
             value={typeFilter}
-            onChange={(value) => {
-              setTypeFilter(value)
-              setPage(1)
-            }}
+            onChange={changeType}
             placeholder="All types"
-            options={[
-              { value: "", label: "All types" },
-              { value: "CARD", label: "Card" },
-              { value: "FINGERPRINT", label: "Fingerprint" },
-              { value: "FACE", label: "Face" },
-              { value: "PASSWORD", label: "Password" },
-              { value: "PIN", label: "PIN" },
-              { value: "QR", label: "QR" },
-            ]}
+            options={typeOptions}
           />
         </PageShellField>
       ) : activeSection === "device-command-logs" ? (
@@ -872,11 +910,7 @@ export function AccessControlActivityView({
               value={directionFilter}
               onChange={setDirectionFilter}
               placeholder="All directions"
-              options={[
-                { value: "", label: "All directions" },
-                { value: "PULL", label: "Pull" },
-                { value: "PUSH", label: "Push" },
-              ]}
+              options={directionOptions}
             />
           </PageShellField>
         </>
@@ -887,21 +921,43 @@ export function AccessControlActivityView({
           size="small"
           className="w-full"
           value={statusFilter}
-          onChange={(value) => {
-            setStatusFilter(value)
-            setPage(1)
-          }}
+          onChange={changeStatus}
           placeholder="All statuses"
           options={statusOptions}
         />
       </PageShellField>
     </>
   )
-  const refreshButton = <PageShellRefreshButton onClick={() => void loadRows()} loading={loading} label="Refresh" />
-  const filters = scoped ? (
-    <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{filterFields}</div>
-  ) : (
-    <PageShellFilters actions={refreshButton}>{filterFields}</PageShellFilters>
+  const recordCount = scoped ? (total ?? rows.length) : rows.length
+  const countText =
+    loading && rows.length === 0
+      ? "Loading…"
+      : !scoped && filteredRows.length !== rows.length
+        ? `${filteredRows.length} of ${rows.length} records`
+        : `${recordCount} ${recordCount === 1 ? "record" : "records"}`
+  const filters = (
+    <PageShellToolbar
+      search={
+        <FluentSearchBox
+          size="small"
+          aria-label={`Search ${noun}`}
+          className="w-full !max-w-none"
+          placeholder={`Search ${noun}…`}
+          value={search}
+          onChange={(_event, data) => {
+            setSearch(data.value)
+            setPage(1)
+          }}
+        />
+      }
+      filters={filterFields}
+      activeFilters={activeFilters}
+      onClearFilters={clearFilters}
+      summary={heading ? <><h2 className="inline font-semibold text-foreground">{heading}</h2> · {countText}</> : countText}
+      actions={toolbarActions}
+      onRefresh={() => void loadRows()}
+      refreshing={loading}
+    />
   )
 
   const content = (
@@ -911,15 +967,12 @@ export function AccessControlActivityView({
           title={title}
           description={config.description}
           icon={SECTION_ICONS[activeSection]}
-          stats={[
-            { label: "Records", value: rows.length },
-            ...(filteredRows.length !== rows.length ? [{ label: "Shown", value: filteredRows.length, tone: "info" as const }] : []),
-          ]}
+          dense
         />
       )}
       {error ? (
         scoped ? (
-          <div className="mb-3">
+          <div className="px-4 py-3 sm:px-6">
             <ProfileErrorState message={error} onRetry={() => void loadRows()} />
           </div>
         ) : (
@@ -938,7 +991,7 @@ export function AccessControlActivityView({
           ...columns.map((column) => ({
             key: column,
             label: prettifyLabel(column),
-            defaultWidth: 65,
+            defaultWidth: activityColumnWidth(column),
             sortable: !scoped,
             render: (row: AdminRecord) =>
               isStatusColumn(column) ? <StatusValue value={row[column]} /> : stringifyValue(row[column]),
@@ -946,7 +999,7 @@ export function AccessControlActivityView({
           {
             key: "actions",
             label: "Actions",
-            defaultWidth: activeSection === "access-credentials" && canManageCredentials ? 95 : 55,
+            defaultWidth: activeSection === "access-credentials" && canManageCredentials ? 110 : 90,
             sortable: false,
             render: (row: AdminRecord) => (
               <div className="flex justify-end gap-0.5" onClick={(event) => event.stopPropagation()}>
@@ -989,10 +1042,11 @@ export function AccessControlActivityView({
         hiddenColumnKeys={activeSection === "hikvision-sync-logs" ? ["id", "company_id", "companyId"] : ["id"]}
         storageKey={scoped ? "device-biometric-access" : `access-control-${activeSection}`}
         emptyContent={`No ${noun} found.`}
-        showToolbar={scoped}
-        className={cn("[&>div:last-child]:mb-2", !scoped && "[&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6")}
-        frameClassName={scoped ? "shadow-none" : "rounded-none border-0 shadow-none"}
-        toolbarActions={scoped ? refreshButton : undefined}
+        showToolbar={false}
+        fillHeight
+        pinFirstColumn
+        className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
+        frameClassName="rounded-none border-0 shadow-none"
       />
 
       <AppDrawer
@@ -1095,5 +1149,5 @@ export function AccessControlActivityView({
     </>
   )
 
-  return scoped ? content : <PageShell className="overflow-hidden">{content}</PageShell>
+  return scoped ? content : <PageShell className="overflow-hidden" spacing="tight">{content}</PageShell>
 }

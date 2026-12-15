@@ -1,6 +1,51 @@
 import { expect, test } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
+test("loads newly created parent departments across pages", async ({ page }) => {
+  const user = await installDashboardFixture(page, "company", ["departments:read", "departments:create"])
+  const departments = [{ id: 1, name: "Operations", status: "active" }]
+  await page.route("**/api/**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(url.pathname)) {
+      return route.fulfill({ json: { ...user, data: user } })
+    }
+    if (url.pathname !== "/api/departments") return route.fulfill({ json: { data: [] } })
+    if (request.method() === "POST") {
+      const department = { ...request.postDataJSON(), id: departments.length + 1 }
+      departments.push(department)
+      return route.fulfill({ status: 201, json: department })
+    }
+    const currentPage = Number(url.searchParams.get("page") ?? 1)
+    const data = departments.slice(currentPage - 1, currentPage)
+    return route.fulfill({ json: {
+      data,
+      meta: { totalItems: departments.length, totalPages: departments.length, itemsPerPage: 1, currentPage },
+    } })
+  })
+
+  await page.goto("/dashboard/departments")
+  const addDepartment = page.getByRole("button", { name: "Add department", exact: true })
+  const drawer = page.getByRole("dialog", { name: "Add Department" })
+  await addDepartment.click()
+  await drawer.getByRole("textbox", { name: "Name", exact: true }).fill("Customer Service")
+  await drawer.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(drawer).toBeHidden()
+
+  await addDepartment.click()
+  await drawer.getByRole("textbox", { name: "Name", exact: true }).fill("Customer Support")
+  const description = "Handles customer enquiries."
+  await drawer.getByRole("textbox", { name: "Description", exact: true }).fill(description)
+  await drawer.getByRole("combobox", { name: "Parent department" }).click()
+  await page.getByRole("option", { name: "Customer Service", exact: true }).click()
+  const saveChild = page.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === "/api/departments"
+  )
+  await drawer.getByRole("button", { name: "Save", exact: true }).click()
+  expect((await saveChild).postDataJSON()).toMatchObject({ name: "Customer Support", description, parent_id: 2 })
+  await expect(drawer).toBeHidden()
+})
+
 for (const [size, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844]] as const) {
   test(`assigns a department manager and previews employee numbers on ${size}`, async ({page}, info) => {
     await page.setViewportSize({width,height})

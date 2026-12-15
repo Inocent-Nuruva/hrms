@@ -24,10 +24,9 @@ import {
   PageShell,
   PageShellBody,
   PageShellField,
-  PageShellFilters,
   PageShellHeader,
-  PageShellRefreshButton,
 } from "@/components/dashboard/page-shell";
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -3037,19 +3036,6 @@ export function DataTable({
         : activeResource === "permissions"
           ? "Permission keys and the people granted them directly."
           : "Fill in the details and manage records.";
-  const pageStats = isAccessControlResource
-    ? [
-        {
-          label: resourceLabel,
-          value:
-            activeResource === "roles"
-              ? rows.length
-              : (catalogTotal ?? rows.length),
-        },
-      ]
-    : activeResource === "users"
-      ? [{ label: "Users", value: userCount }]
-      : [{ label: resourceLabel, value: rows.length }];
   const createRecordButton =
     !isAccessControlResource && canCreateResource ? (
       <Button
@@ -3062,12 +3048,12 @@ export function DataTable({
     ) : null;
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell className="overflow-hidden" spacing="tight">
       <PageShellHeader
         title={resourceLabel}
         description={pageDescription}
         icon={PageIcon}
-        stats={pageStats}
+        dense
         actions={accessControlCreateButton ?? createRecordButton}
       />
       <PageShellBody flush>
@@ -3329,11 +3315,11 @@ export function DataTable({
         ) : null}
 
         {!isAccessControlResource && activeResource === "users" ? (
-          <PageShellFilters
+          <PageShellToolbar
             summary={loading && rows.length === 0 ? "Loading…" : `${userCount} ${userCount === 1 ? "user" : "users"}`}
-            actions={onRefresh ? <PageShellRefreshButton onClick={() => void onRefresh()} loading={loading} /> : undefined}
-          >
-            <PageShellField label="Search" wide>
+            onRefresh={onRefresh ? () => void onRefresh() : undefined}
+            refreshing={loading}
+            search={
               <FluentSearchBox
                 size="small"
                 aria-label="Search users"
@@ -3345,7 +3331,8 @@ export function DataTable({
                   if (event.key === "Enter") onUsersQueryChange({ search: searchInput.trim() });
                 }}
               />
-            </PageShellField>
+            }
+            filters={<>
             <PageShellField label="Sort by">
               <Select
                 value={usersQuery.sortBy}
@@ -3383,11 +3370,12 @@ export function DataTable({
                 </SelectContent>
               </Select>
             </PageShellField>
-          </PageShellFilters>
+            </>}
+          />
         ) : null}
       </div>
 
-      <div className="relative flex min-w-0 max-w-full flex-col gap-3 overflow-x-hidden overflow-y-auto">
+      <div className="relative flex min-w-0 max-w-full flex-col gap-3">
         {isAccessControlResource ? (
           <div>
             {!token ? (
@@ -3400,7 +3388,7 @@ export function DataTable({
               </div>
             ) : (
               <>
-              <PageShellFilters
+              <PageShellToolbar
                 summary={`${filteredAccessControlRows.length}${
                   catalogTotal != null && catalogTotal !== filteredAccessControlRows.length
                     ? ` of ${catalogTotal}`
@@ -3408,10 +3396,10 @@ export function DataTable({
                       ? ` of ${rows.length}`
                       : ""
                 } shown`}
-              >
-                <PageShellField label="Search" wide>
+                search={
                   <FluentSearchBox
                     size="small"
+                    className="w-full !max-w-none"
                     value={accessControlSearch}
                     onChange={(_event, data) => setAccessControlSearch(data.value)}
                     placeholder={
@@ -3426,8 +3414,8 @@ export function DataTable({
                     }
                     autoComplete="off"
                   />
-                </PageShellField>
-              </PageShellFilters>
+                }
+              />
               <ResizableTable
                 key={`access-control-${activeResource}`}
                 title={RESOURCE_LABELS[activeResource]}
@@ -3469,6 +3457,8 @@ export function DataTable({
                 storageKey={`access-control-${activeResource}`}
                 className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
                 showToolbar={false}
+                fillHeight
+                pinFirstColumn
                 showSort={false}
                 frameClassName="rounded-none border-0 shadow-none"
               />
@@ -3513,6 +3503,8 @@ export function DataTable({
             showSort={false}
             showExport={false}
             showToolbar={false}
+            fillHeight
+            pinFirstColumn
             className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
             frameClassName="rounded-none border-0 shadow-none"
             emptyContent={

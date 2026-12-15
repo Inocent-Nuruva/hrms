@@ -4,8 +4,10 @@ import { ManageEmployeeAccessButton } from "./manage-employee-access"
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import { Add16Regular, ArrowDownload16Regular } from "@fluentui/react-icons"
 import { DoorOpenIcon, LayersIcon, ShieldCheckIcon } from "lucide-react"
-import { PageShellBody, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShellBody, PageShellField, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
@@ -261,7 +263,7 @@ export function DeviceAccessSettings({
 
   return (
     <div className="min-w-0">
-      <PageShellTabs tabs={tabs} active={currentTab} onChange={setSelectedTab} ariaLabel="Device access control" idPrefix="device-access" />
+      <PageShellTabs tabs={tabs} active={currentTab} onChange={setSelectedTab} ariaLabel="Device access control" idPrefix="device-access" dense />
       <PageShellBody idPrefix="device-access" tabId={currentTab} flush>
         {currentTab === "doors" && (
           <DeviceDoors deviceId={deviceId} deviceName={deviceName} allows={allows} live={live} doorImport={doorImport} />
@@ -309,23 +311,22 @@ function DeviceDoors({ deviceId, deviceName, allows, live, doorImport }: {
         rowKey={(row) => String(row.id)}
         flush
         onRowClick={setSelected}
-        actions={
-          <>
-            {doorImport && (
-              <Button size="sm" variant="outline" disabled={doorImport.disabled} onClick={async () => {
-                await doorImport.run()
-                records.refresh()
-              }}>
-                {doorImport.busy ? "Importing doors…" : "Import doors from device"}
-              </Button>
-            )}
-            {canAdd && (
-              <Button size="sm" onClick={() => setEditing("new")}>
-                Add door
-              </Button>
-            )}
-          </>
-        }
+        actions={[
+          ...(doorImport
+            ? [{
+                id: "import",
+                label: doorImport.busy ? "Importing doors…" : "Import doors from device",
+                icon: <ArrowDownload16Regular />,
+                disabled: doorImport.disabled,
+                showFrom: "medium" as const,
+                onClick: async () => {
+                  await doorImport.run()
+                  records.refresh()
+                },
+              }]
+            : []),
+          ...(canAdd ? [{ id: "add", label: "Add door", icon: <Add16Regular />, primary: true, onClick: () => setEditing("new") }] : []),
+        ]}
         columns={[
           { label: "Door", width: 240, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
           { label: "Number", width: 90, render: (row) => <span className="tabular-nums">{deviceRecordText(row, "door_no")}</span> },
@@ -558,17 +559,18 @@ function DeviceGroups({
         rowKey={(row) => String(row.id)}
         flush
         actions={
-          allows("access_groups:update") && (
-            <Button
-              size="sm"
-              onClick={() => {
-                setSelected("")
-                setAssigning(true)
-              }}
-            >
-              Assign group
-            </Button>
-          )
+          allows("access_groups:update")
+            ? [{
+                id: "assign",
+                label: "Assign group",
+                icon: <Add16Regular />,
+                primary: true,
+                onClick: () => {
+                  setSelected("")
+                  setAssigning(true)
+                },
+              }]
+            : []
         }
         columns={[
           { label: "Group", width: 260, render: (row) => <span className="font-medium text-foreground">{nameOf(row)}</span> },
@@ -907,6 +909,10 @@ function SharedConfigurationTable({
   const records = useDeviceRecords(load)
   const canDeploy = live && allows(`${definition.permission}:update`)
   const importAction = useDeviceAction(records.refresh)
+  const changeScope = (value: string) => {
+    setScope(value)
+    records.setPage(1)
+  }
 
   return (
     <div>
@@ -916,48 +922,55 @@ function SharedConfigurationTable({
         records={records}
         rowKey={(row) => String(row.id)}
         flush
-        toolbar={
-      <>
-        <FluentSearchBox
-          size="small"
-          className="w-full sm:w-56"
-          aria-label={`Search ${definition.label.toLowerCase()}`}
-          placeholder={`Search ${definition.label.toLowerCase()}…`}
-          value={search}
-          onChange={(_event, data) => {
-            setSearch(data.value)
-            records.setPage(1)
-          }}
-        />
-        {resource !== "organizations" && (
-          <FluentSelect
-            ariaLabel="Configuration scope"
+        search={
+          <FluentSearchBox
             size="small"
-            className="w-full sm:w-44"
-            value={scope}
-            options={[
-              { value: "device", label: "This device" },
-              { value: "company", label: "Company catalog" },
-            ]}
-            onChange={(value) => {
-              setScope(value)
+            className="w-full !max-w-none"
+            aria-label={`Search ${definition.label.toLowerCase()}`}
+            placeholder={`Search ${definition.label.toLowerCase()}…`}
+            value={search}
+            onChange={(_event, data) => {
+              setSearch(data.value)
               records.setPage(1)
             }}
           />
-        )}
-      </>
+        }
+        filters={
+          resource !== "organizations" ? (
+            <PageShellField label="Configuration scope">
+              <FluentSelect
+                ariaLabel="Configuration scope"
+                size="small"
+                value={scope}
+                options={[
+                  { value: "device", label: "This device" },
+                  { value: "company", label: "Company catalog" },
+                ]}
+                onChange={changeScope}
+              />
+            </PageShellField>
+          ) : undefined
+        }
+        activeFilters={
+          resource !== "organizations" && scope === "company"
+            ? [{ key: "scope", label: "Scope: Company catalog", clear: () => changeScope("device") }]
+            : []
         }
         actions={
-          resource === "organizations" && canDeploy && (
-            <Button variant="outline" size="sm" disabled={importAction.busy} onClick={() =>
-              void importAction.run(
-                (token) => syncAccessOrganizationsFromDevice(token, deviceId),
-                "Organization import completed.",
-              )
-            }>
-              {importAction.busy ? "Importing…" : "Import from this device"}
-            </Button>
-          )
+          resource === "organizations" && canDeploy
+            ? [{
+                id: "import",
+                label: importAction.busy ? "Importing…" : "Import from this device",
+                icon: <ArrowDownload16Regular />,
+                disabled: importAction.busy,
+                showFrom: "medium" as const,
+                onClick: () =>
+                  void importAction.run(
+                    (token) => syncAccessOrganizationsFromDevice(token, deviceId),
+                    "Organization import completed.",
+                  ),
+              }]
+            : []
         }
         columns={[
           { label: "Name", width: 220, render: (row) => <span className="font-medium text-foreground">{configurationName(resource, row)}</span> },
@@ -1156,6 +1169,10 @@ function DeviceSetupReview({ deviceId, run, loading, error, preview }: SetupRevi
   return (
     <div className="text-sm">
       {error && <p role="alert" className={`${feedbackClass} text-destructive`}>{error}</p>}
+      <PageShellToolbar
+        summary={report ? `Connection ${report.device.health.status} · ${report.included_employee_count} employees included` : undefined}
+        actions={[{ id: "review", label: loading ? "Reviewing…" : "Review setup", disabled: loading, primary: true, onClick: () => void run() }]}
+      />
       <ResizableTable<Group>
         title="Setup review"
         data={report?.groups ?? []}
@@ -1173,20 +1190,9 @@ function DeviceSetupReview({ deviceId, run, loading, error, preview }: SetupRevi
         emptyContent={
           report ? "No access groups are linked to this device." : "Run a setup review to check group readiness."
         }
-        toolbarStart={
-          report && (
-            <p className="text-xs text-muted-foreground">
-              Connection {report.device.health.status} · {report.included_employee_count} employees included
-            </p>
-          )
-        }
-        toolbarActions={
-          <Button size="sm" disabled={loading} onClick={() => void run()}>
-            {loading ? "Reviewing…" : "Review setup"}
-          </Button>
-        }
+        showToolbar={false}
+        pinFirstColumn
         className="[&>div:last-child]:mb-2"
-        toolbarClassName="mb-0 border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6"
         frameClassName="rounded-none border-0 shadow-none"
       />
       {report && report.notes.length > 0 && (

@@ -66,6 +66,7 @@ import {
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { PageShell, PageShellBody, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { formatStatusLabel, RecordStatusTag, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
@@ -3487,20 +3488,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
       })),
       tableRows,
     )
-  const exportAction = isDevicesSection ? (
-    <Button
-      type="button"
-      appearance="secondary"
-      size="small"
-      className="!min-h-8"
-      icon={<ArrowDownload16Regular />}
-      disabled={loading || tableRows.length === 0}
-      title={`Export ${tableRows.length} row${tableRows.length === 1 ? "" : "s"} to CSV`}
-      onClick={exportRows}
-    >
-      Export
-    </Button>
-  ) : (
+  const exportAction = (
     <AttendanceExportButton
       count={tableRows.length}
       disabled={loading}
@@ -3584,35 +3572,57 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const deviceFilterField = (label: string, control: React.ReactNode) => (
     <PageShellField label={label}>{control}</PageShellField>
   )
+  const deviceActiveFilters: PageShellActiveFilter[] = []
+  if (isDevicesSection && opsStatusFilter) {
+    deviceActiveFilters.push({
+      key: "status",
+      label: `Status: ${opsCounters.find((item) => item.key === opsStatusFilter)?.label ?? opsStatusFilter}`,
+      clear: () => setOpsStatusFilter(""),
+    })
+  }
+  if (isDevicesSection && deviceBranchFilter !== "all") {
+    deviceActiveFilters.push({
+      key: "branch",
+      label: `Branch: ${resolveBranchName(Number(deviceBranchFilter))}`,
+      clear: () => setDeviceBranchFilter("all"),
+    })
+  }
+  if (isDevicesSection && deviceVendorFilter !== "all") {
+    deviceActiveFilters.push({ key: "vendor", label: `Vendor: ${deviceVendorFilter}`, clear: () => setDeviceVendorFilter("all") })
+  }
+  if (isDevicesSection && deviceIntegrationFilter !== "all") {
+    deviceActiveFilters.push({ key: "integration", label: `Integration: ${deviceIntegrationFilter}`, clear: () => setDeviceIntegrationFilter("all") })
+  }
   const deviceFiltersControl =
     isDevicesSection ? (
-      <PageShellFilters
-        summary={<span aria-live="polite">{loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}</span>}
-        actions={
-          <>
-            <button
-              type="button"
-              className="whitespace-nowrap text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:text-muted-foreground disabled:no-underline"
-              disabled={!deviceFiltersActive}
-              onClick={resetDeviceFilters}
-            >
-              Reset filters
-            </button>
-            {exportAction}
-            <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
-          </>
+      <PageShellToolbar
+        search={
+          <FluentSearchBox
+            size="small"
+            aria-label="Search devices"
+            className="w-full !max-w-none"
+            placeholder="Name, code, serial, IP…"
+            value={deviceSearch}
+            onChange={(_event, data) => setDeviceSearch(data.value)}
+          />
         }
-      >
-          <PageShellField label="Search" wide>
-            <FluentSearchBox
-              size="small"
-              aria-label="Search devices"
-              className="w-full !max-w-none"
-              placeholder="Name, code, serial, IP…"
-              value={deviceSearch}
-              onChange={(_event, data) => setDeviceSearch(data.value)}
-            />
-          </PageShellField>
+        summary={loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}
+        activeFilters={deviceActiveFilters}
+        onClearFilters={resetDeviceFilters}
+        actions={[
+          {
+            id: "export",
+            label: "Export",
+            icon: <ArrowDownload16Regular />,
+            title: `Export ${tableRows.length} row${tableRows.length === 1 ? "" : "s"} to CSV`,
+            disabled: loading || tableRows.length === 0,
+            onClick: exportRows,
+            showFrom: "wide",
+          },
+        ]}
+        onRefresh={() => void fetchRows()}
+        refreshing={loading}
+        filters={<>
           {deviceFilterField("Status", (
             <FluentSelect
               ariaLabel="Status"
@@ -3672,7 +3682,8 @@ export function AttendanceManagementView({ section }: { section: string }) {
               ]}
             />
           ))}
-      </PageShellFilters>
+        </>}
+      />
     ) : null
 
   const renderMissingPrerequisites = (
@@ -3761,12 +3772,13 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   return (
-    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined}>
+    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined} spacing={isDevicesSection ? "tight" : undefined}>
       {isDevicesSection ? (
         <PageShellHeader
           title="Devices"
           description="Attendance and access terminals."
           icon={DeviceEq20Regular}
+          dense
           actions={supportsCreate ? (
             <Button
               type="button"
@@ -3780,7 +3792,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
             </Button>
           ) : null}
           stats={[
-            { label: "Devices", value: rows.length },
+            { label: "Total", value: rows.length },
             { label: "Online", value: deviceStats.online, tone: "success" },
             { label: "Offline", value: deviceStats.offline, tone: deviceStats.offline > 0 ? "danger" : "default" },
           ]}
@@ -4413,6 +4425,8 @@ export function AttendanceManagementView({ section }: { section: string }) {
       <ResizableTable
         title={sectionDisplayTitle || "Attendance"}
         variant={flushTable ? "default" : "card"}
+        fillHeight={isDevicesSection}
+        pinFirstColumn={isDevicesSection}
         data={tableRows}
         {...(PAGED_SECTIONS.has(activeSection)
           ? {

@@ -23,6 +23,7 @@ import {
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
@@ -67,7 +68,7 @@ import {
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
-import { ManageEmployeeAccessButton } from "./manage-employee-access"
+import { ManageEmployeeAccessButton, useCanManageEmployeeAccess } from "./manage-employee-access"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
@@ -188,7 +189,6 @@ const FLUSH_TABLE_PROPS = {
   showSort: false,
   showExport: false,
   className: "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6",
-  toolbarClassName: "mb-0 flex-wrap border-b border-border bg-muted/[0.12] px-4 py-2 sm:px-6 [&>div:first-child]:min-w-[min(100%,14rem)]",
   frameClassName: "rounded-none border-0 shadow-none",
 } as const
 
@@ -275,6 +275,9 @@ function RightsList({ rights, empty }: { rights: EffectiveDeviceAccess["desired_
     </ul>
   )
 }
+
+/** Permission check only: the page-level button has no employee chosen yet. */
+const GROUP_ACCESS_ENTRY = {}
 
 export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   const actor = useDashboardActor()
@@ -426,6 +429,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     void fetchGroupData()
   }, [fetchGroupData])
 
+  const [manageAccessOpen, setManageAccessOpen] = React.useState(false)
+  const canManageEmployeeAccess = useCanManageEmployeeAccess(GROUP_ACCESS_ENTRY)
   const groupName = React.useMemo(
     () => readStringFromRecord(group ?? {}, ["group_name", "groupName", "name"]) ?? `Group ${groupId}`,
     [group, groupId]
@@ -1173,12 +1178,13 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   ]
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell className="overflow-hidden" spacing="tight">
       <PageShellHeader
         title={groupName}
         titleAddon={groupStatus ? <RecordStatusTag status={groupStatus} /> : undefined}
         icon={UsersIcon}
         withTabs
+        dense
         stats={[
           { label: "Doors", value: assignedDoors.length },
           { label: "Devices", value: assignedDevices.length },
@@ -1188,10 +1194,11 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           <>
             <Link
               href="/dashboard/access-control/groups"
-              className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
+              aria-label="Groups"
+              className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
             >
               <ArrowLeftIcon className="h-4 w-4" />
-              Groups
+              <span className="hidden @2xl/main:inline">Groups</span>
             </Link>
             <Button
               type="button"
@@ -1208,6 +1215,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               type="button"
               variant="outline"
               size="icon-sm"
+              className="!size-8 !min-w-8 !p-0"
               onClick={() => void fetchGroupData()}
               disabled={loading}
               aria-label="Refresh"
@@ -1230,6 +1238,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         onChange={setActiveTab}
         ariaLabel="Access group sections"
         idPrefix="access-group"
+        dense
       />
 
       {error && group ? (
@@ -1345,6 +1354,25 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         ) : null}
 
         {group && activeTab === "doors" ? (
+          <>
+          <PageShellToolbar
+            search={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search doors"
+                className="w-full !max-w-none"
+                placeholder="Door, number, device or template…"
+                value={doorSearch}
+                onChange={(_event, data) => setDoorSearch(data.value)}
+              />
+            }
+            summary={filteredDoorRows.length === assignedDoors.length
+              ? `${assignedDoors.length} ${assignedDoors.length === 1 ? "door" : "doors"}`
+              : `${filteredDoorRows.length} of ${assignedDoors.length} doors`}
+            actions={[
+              { id: "assign", label: "Assign door", icon: <Add16Regular />, primary: true, onClick: () => setAssignOpen(true) },
+            ]}
+          />
           <ResizableTable<AdminRecord>
             {...FLUSH_TABLE_PROPS}
             title="Assigned doors"
@@ -1356,26 +1384,33 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             storageKey="access-group:doors"
             enableAnimations
             emptyContent={doorSearch.trim() ? "No assigned doors matched your search." : "No doors assigned to this group yet."}
-            toolbarStart={
-              <FluentSearchBox
-                size="small"
-                aria-label="Search doors"
-                className="w-full !max-w-none sm:w-80"
-                placeholder="Door, number, device or template…"
-                value={doorSearch}
-                onChange={(_event, data) => setDoorSearch(data.value)}
-              />
-            }
-            toolbarActions={
-              <Button type="button" size="sm" onClick={() => setAssignOpen(true)}>
-                <Add16Regular data-icon="inline-start" />
-                Assign door
-              </Button>
-            }
+            showToolbar={false}
+            fillHeight
+            pinFirstColumn
           />
+          </>
         ) : null}
 
         {group && activeTab === "devices" ? (
+          <>
+          <PageShellToolbar
+            search={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search devices"
+                className="w-full !max-w-none"
+                placeholder="Device, code or status…"
+                value={deviceSearch}
+                onChange={(_event, data) => setDeviceSearch(data.value)}
+              />
+            }
+            summary={filteredDeviceRows.length === assignedDevices.length
+              ? `${assignedDevices.length} ${assignedDevices.length === 1 ? "device" : "devices"}`
+              : `${filteredDeviceRows.length} of ${assignedDevices.length} devices`}
+            actions={[
+              { id: "assign", label: "Assign device", icon: <Add16Regular />, primary: true, onClick: () => setAssignDeviceOpen(true) },
+            ]}
+          />
           <ResizableTable<AdminRecord>
             {...FLUSH_TABLE_PROPS}
             title="Assigned devices"
@@ -1387,26 +1422,48 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             storageKey="access-group:devices"
             enableAnimations
             emptyContent={deviceSearch.trim() ? "No assigned devices matched your search." : "No devices assigned to this group yet."}
-            toolbarStart={
-              <FluentSearchBox
-                size="small"
-                aria-label="Search devices"
-                className="w-full !max-w-none sm:w-80"
-                placeholder="Device, code or status…"
-                value={deviceSearch}
-                onChange={(_event, data) => setDeviceSearch(data.value)}
-              />
-            }
-            toolbarActions={
-              <Button type="button" size="sm" onClick={() => setAssignDeviceOpen(true)}>
-                <Add16Regular data-icon="inline-start" />
-                Assign device
-              </Button>
-            }
+            showToolbar={false}
+            fillHeight
+            pinFirstColumn
           />
+          </>
         ) : null}
 
         {group && activeTab === "employees" ? (
+          <>
+          <PageShellToolbar
+            search={
+              <FluentSearchBox
+                size="small"
+                aria-label="Search employees"
+                className="w-full !max-w-none"
+                placeholder="Number, name, group or status…"
+                value={employeeSearch}
+                onChange={(_event, data) => setEmployeeSearch(data.value)}
+              />
+            }
+            summary={filteredEmployeeRows.length === employees.length
+              ? `${employees.length} ${employees.length === 1 ? "employee" : "employees"}`
+              : `${filteredEmployeeRows.length} of ${employees.length} employees`}
+            actions={[
+              ...(canManageEmployeeAccess
+                ? [{
+                    id: "manage",
+                    label: "Manage access",
+                    icon: <ShieldCheckIcon className="size-4" aria-hidden="true" />,
+                    onClick: () => setManageAccessOpen(true),
+                    showFrom: "medium" as const,
+                  }]
+                : []),
+              { id: "assign", label: "Assign employee", icon: <Add16Regular />, primary: true, onClick: () => setAssignEmployeeOpen(true) },
+            ]}
+          />
+          <ManageEmployeeAccessButton
+            entry={{ group: { id: Number(groupId), label: groupName } }}
+            open={manageAccessOpen}
+            onOpenChange={setManageAccessOpen}
+            onChanged={() => void fetchGroupData()}
+          />
           <ResizableTable<AdminRecord>
             {...FLUSH_TABLE_PROPS}
             title="Assigned employees"
@@ -1418,26 +1475,11 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             storageKey="access-group:employees"
             enableAnimations
             emptyContent={employeeSearch.trim() ? "No assigned employees matched your search." : "No employees assigned to this group yet."}
-            toolbarStart={
-              <FluentSearchBox
-                size="small"
-                aria-label="Search employees"
-                className="w-full !max-w-none sm:w-80"
-                placeholder="Number, name, group or status…"
-                value={employeeSearch}
-                onChange={(_event, data) => setEmployeeSearch(data.value)}
-              />
-            }
-            toolbarActions={
-              <>
-                <ManageEmployeeAccessButton entry={{ group: { id: Number(groupId), label: groupName } }} onChanged={() => void fetchGroupData()} />
-                <Button type="button" variant="outline" size="sm" onClick={() => setAssignEmployeeOpen(true)}>
-                  <Add16Regular data-icon="inline-start" />
-                  Assign employee
-                </Button>
-              </>
-            }
+            showToolbar={false}
+            fillHeight
+            pinFirstColumn
           />
+          </>
         ) : null}
       </PageShellBody>
 

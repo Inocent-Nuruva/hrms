@@ -31,7 +31,8 @@ import {
 } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { PageShell, PageShellField, PageShellFilters, PageShellHeader, PageShellRefreshButton } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellField, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import {
   ProfileErrorState,
@@ -114,6 +115,18 @@ const SECTION_TITLES: Record<AccessControlSectionKey, string> = {
 }
 
 /** Page header copy and the singular noun used in drawer titles and buttons. */
+const TEMPLATE_STATUS_OPTIONS = [
+  { value: "", label: "All statuses" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "INACTIVE", label: "Inactive" },
+]
+const TEMPLATE_TYPE_OPTIONS = [
+  { value: "", label: "All types" },
+  { value: "DOOR", label: "Door" },
+  { value: "ATTENDANCE", label: "Attendance" },
+  { value: "MIXED", label: "Mixed" },
+]
+
 const SECTION_META: Record<AccessControlSectionKey, { heading: string; description: string; noun: string }> = {
   templates: { heading: "Schedule templates", description: "Door and attendance schedules assigned to devices.", noun: "template" },
   organizations: { heading: "Organizations", description: "Organization units mirrored on access devices.", noun: "organization" },
@@ -1524,19 +1537,21 @@ export function AccessControlManagementView({
     }
   }
 
+  const [pullOpen, setPullOpen] = React.useState(false)
+  const [pullError, setPullError] = React.useState<string | null>(null)
   const onSyncResourcesFromDevice = async () => {
     const token = readStoredToken()
     if (!token) {
-      setError("Authentication required. Please log in again.")
+      setPullError("Authentication required. Please log in again.")
       return
     }
     const deviceId = Number(syncFromDeviceId)
     if (!Number.isFinite(deviceId) || deviceId < 1) {
-      setError(activeSection === "week-plans" ? "Select a device to pull week plans from." : "Select a device to pull templates from.")
+      setPullError(activeSection === "week-plans" ? "Select a device to pull week plans from." : "Select a device to pull templates from.")
       return
     }
     setSyncing(true)
-    setError(null)
+    setPullError(null)
     try {
       const response = activeSection === "week-plans"
         ? await syncAccessControlDeviceWeekPlans(token, deviceId)
@@ -1545,9 +1560,10 @@ export function AccessControlManagementView({
         throw new Error("Some device records could not be imported. Review the synchronization results.")
       }
       setMessage(activeSection === "week-plans" ? "Week plans synced from device." : "Templates synced from device.")
+      setPullOpen(false)
       await fetchRows()
     } catch (errorObject) {
-      setError(errorObject instanceof Error ? errorObject.message : "Sync from device failed.")
+      setPullError(errorObject instanceof Error ? errorObject.message : "Sync from device failed.")
     } finally {
       setSyncing(false)
     }
@@ -1693,13 +1709,30 @@ export function AccessControlManagementView({
     </div>
   )
 
+  const activeFilters: PageShellActiveFilter[] = []
+  if (activeSection === "templates" && templateStatusFilter) {
+    activeFilters.push({
+      key: "status",
+      label: `Status: ${TEMPLATE_STATUS_OPTIONS.find((option) => option.value === templateStatusFilter)?.label ?? templateStatusFilter}`,
+      clear: () => setTemplateStatusFilter(""),
+    })
+  }
+  if (activeSection === "templates" && templateTypeFilter) {
+    activeFilters.push({
+      key: "type",
+      label: `Type: ${TEMPLATE_TYPE_OPTIONS.find((option) => option.value === templateTypeFilter)?.label ?? templateTypeFilter}`,
+      clear: () => setTemplateTypeFilter(""),
+    })
+  }
+
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell className="overflow-hidden" spacing="tight">
       <PageShellHeader
         title={meta.heading}
         description={meta.description}
         icon={sectionIcon}
-        stats={headerStats}
+        dense
+        stats={headerStats.length > 1 ? headerStats : undefined}
         actions={
           canCreate ? (
             <Button
@@ -1726,103 +1759,115 @@ export function AccessControlManagementView({
         </div>
       ) : null}
 
-      <PageShellFilters
-        summary={loading && rows.length === 0 ? "Loading…" : `${rows.length} ${rows.length === 1 ? meta.noun : `${meta.noun}s`}`}
-        actions={
-          <>
-            {isSchedule ? (
-              <>
-                <FluentSelect
-                  ariaLabel="Device for sync from"
-                  size="small"
-                  className="w-full min-w-0 sm:w-48"
-                  value={syncFromDeviceId}
-                  placeholder="Device to pull…"
-                  onChange={setSyncFromDeviceId}
-                  options={[{ value: "", label: "Device to pull…" }, ...deviceOptions(false)]}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => void onSyncResourcesFromDevice()}
-                  disabled={syncing || !syncFromDeviceId}
-                  title={isWeekPlan ? "Pull week plans from device" : "Pull templates from device"}
-                >
-                  {syncing ? (
-                    <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ArrowDownload16Regular data-icon="inline-start" />
-                  )}
-                  From device
-                </Button>
-              </>
-            ) : null}
-            <PageShellRefreshButton onClick={() => void fetchRows()} loading={loading} />
-          </>
+      <PageShellToolbar
+        search={
+          isSchedule ? (
+            <FluentSearchBox
+              size="small"
+              className="w-full !max-w-none"
+              aria-label={isWeekPlan ? "Search week plans" : "Search templates"}
+              placeholder={isWeekPlan ? "Search week plans…" : "Search templates…"}
+              value={templateSearch}
+              onChange={(_event, data) => setTemplateSearch(data.value)}
+            />
+          ) : undefined
         }
-      >
-        {isSchedule ? (
-          <>
-            <PageShellField label="Search" wide>
-              <FluentSearchBox
-                size="small"
-                aria-label={isWeekPlan ? "Search week plans" : "Search templates"}
-                placeholder={isWeekPlan ? "Search week plans…" : "Search templates…"}
-                value={templateSearch}
-                onChange={(_event, data) => setTemplateSearch(data.value)}
-              />
-            </PageShellField>
-            {activeSection === "templates" ? (
-              <>
-                <PageShellField label="Status">
-                  <FluentSelect
-                    ariaLabel="Filter by status"
-                    size="small"
-                    value={templateStatusFilter}
-                    placeholder="All statuses"
-                    onChange={setTemplateStatusFilter}
-                    options={[
-                      { value: "", label: "All statuses" },
-                      { value: "ACTIVE", label: "Active" },
-                      { value: "INACTIVE", label: "Inactive" },
-                    ]}
-                  />
-                </PageShellField>
-                <PageShellField label="Type">
-                  <FluentSelect
-                    ariaLabel="Filter by schedule type"
-                    size="small"
-                    value={templateTypeFilter}
-                    placeholder="All types"
-                    onChange={setTemplateTypeFilter}
-                    options={[
-                      { value: "", label: "All types" },
-                      { value: "DOOR", label: "Door" },
-                      { value: "ATTENDANCE", label: "Attendance" },
-                      { value: "MIXED", label: "Mixed" },
-                    ]}
-                  />
-                </PageShellField>
-              </>
-            ) : null}
-          </>
-        ) : null}
-      </PageShellFilters>
+        filters={
+          activeSection === "templates" ? (
+            <>
+              <PageShellField label="Status">
+                <FluentSelect
+                  ariaLabel="Filter by status"
+                  size="small"
+                  value={templateStatusFilter}
+                  placeholder="All statuses"
+                  onChange={setTemplateStatusFilter}
+                  options={TEMPLATE_STATUS_OPTIONS}
+                />
+              </PageShellField>
+              <PageShellField label="Type">
+                <FluentSelect
+                  ariaLabel="Filter by schedule type"
+                  size="small"
+                  value={templateTypeFilter}
+                  placeholder="All types"
+                  onChange={setTemplateTypeFilter}
+                  options={TEMPLATE_TYPE_OPTIONS}
+                />
+              </PageShellField>
+            </>
+          ) : undefined
+        }
+        activeFilters={activeFilters}
+        onClearFilters={() => {
+          setTemplateStatusFilter("")
+          setTemplateTypeFilter("")
+        }}
+        summary={loading && rows.length === 0 ? "Loading…" : `${rows.length} ${rows.length === 1 ? meta.noun : `${meta.noun}s`}`}
+        actions={[
+          ...(isSchedule
+            ? [{
+                id: "pull",
+                label: "Pull from device",
+                icon: syncing ? <FluentLoadingIndicator className="h-3.5 w-3.5 animate-spin" /> : <ArrowDownload16Regular />,
+                title: isWeekPlan ? "Pull week plans from device" : "Pull templates from device",
+                disabled: syncing,
+                showFrom: "medium" as const,
+                onClick: () => {
+                  setPullError(null)
+                  setPullOpen(true)
+                },
+              }]
+            : []),
+        ]}
+        onRefresh={() => void fetchRows()}
+        refreshing={loading}
+      />
+
+      {isSchedule ? (
+        <AppDrawer
+          open={pullOpen}
+          onOpenChange={setPullOpen}
+          size="sm"
+          busy={syncing}
+          icon={<ArrowDownload16Regular />}
+          title={isWeekPlan ? "Pull week plans from device" : "Pull templates from device"}
+          footer={
+            <>
+              <Button type="button" variant="outline" disabled={syncing} onClick={() => setPullOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" disabled={syncing || !syncFromDeviceId} onClick={() => void onSyncResourcesFromDevice()}>
+                {syncing ? "Pulling…" : "Pull from device"}
+              </Button>
+            </>
+          }
+        >
+          {pullError ? <div className="mb-4"><ProfileNotice tone="danger">{pullError}</ProfileNotice></div> : null}
+          <FormField label="Device" required>
+            <FluentSelect
+              ariaLabel="Device to pull from"
+              value={syncFromDeviceId}
+              placeholder="Select a device"
+              onChange={setSyncFromDeviceId}
+              options={deviceOptions(false)}
+            />
+          </FormField>
+        </AppDrawer>
+      ) : null}
 
       <ResizableTable
         title={title}
         data={rows || []}
         columns={[
-          ...columns.map((key) => {
+          ...columns.map((key, index) => {
             const weekPlanName = activeSection === "week-plans" && key === "name"
               ? resolveWeekPlanName
               : undefined
             return {
               key,
               label: getAccessControlColumnLabel(key),
-              defaultWidth: 120,
+              defaultWidth: index === 0 ? 200 : STATUS_COLUMN_KEYS.has(key) || key === "enable" ? 110 : 130,
               sortable: true,
               sortValue: weekPlanName,
               render: weekPlanName ?? ((row: AdminRecord) => {
@@ -1922,6 +1967,8 @@ export function AccessControlManagementView({
         fluent
         emptyContent={`No ${meta.noun}s yet.`}
         showToolbar={false}
+        fillHeight
+        pinFirstColumn
         className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
         frameClassName="rounded-none border-0 shadow-none"
       />

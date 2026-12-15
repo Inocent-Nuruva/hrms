@@ -18,7 +18,7 @@ import { DeviceConfigurationDrawer } from "./attendance-management-view";
 import { AccessControlActivityView } from "./access-control-activity-view";
 import { EmployeeDeviceCards } from "./device-credentials";
 import { DeviceAccessSettings } from "./device-access-settings";
-import { ManageEmployeeAccessButton } from "./manage-employee-access";
+import { ManageEmployeeAccessButton, useCanManageEmployeeAccess } from "./manage-employee-access";
 import { DeviceActivity, DeviceAttendanceRecords, DeviceReconciliationOperations } from "./device-activity";
 import {
   ArrowLeftIcon,
@@ -31,6 +31,7 @@ import {
   QrCodeIcon,
   RefreshCwIcon,
   ScanFaceIcon,
+  ShieldCheckIcon,
   Trash2Icon,
 } from "lucide-react";
 
@@ -46,10 +47,10 @@ import {
   PageShell,
   PageShellBody,
   PageShellField,
-  PageShellFilters,
   PageShellHeader,
   PageShellTabs,
 } from "@/components/dashboard/page-shell";
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -933,6 +934,9 @@ function DeviceFieldList({ title, fields, actions }: { title: string; fields: De
   );
 }
 
+/** Permission check only: the page-level button has no employee chosen yet. */
+const DEVICE_ACCESS_ENTRY = {};
+
 export function AttendanceDeviceDetailView({
   deviceId,
   showBiometricAccess = false,
@@ -1246,6 +1250,8 @@ export function AttendanceDeviceDetailView({
     return () => { current = false; };
   }, [assignEmployeeOpen, assignEmployeePickerOpen, canReadEmployees, employeePickerQuery, selectedEmployeeId]);
 
+  const [manageAccessOpen, setManageAccessOpen] = React.useState(false);
+  const canManageEmployeeAccess = useCanManageEmployeeAccess(DEVICE_ACCESS_ENTRY);
   const deviceName = React.useMemo(
     () =>
       readDisplayField(device, [
@@ -2915,9 +2921,10 @@ export function AttendanceDeviceDetailView({
   );
 
   return (
-    <PageShell className="overflow-hidden">
+    <PageShell className="overflow-hidden" spacing="tight-top">
       <PageShellHeader
         withTabs
+        dense
         title={deviceName}
         icon={FingerprintIcon}
         titleAddon={
@@ -2931,17 +2938,18 @@ export function AttendanceDeviceDetailView({
             {canOpenAccessControlDevices ? (
               <Link
                 href="/dashboard/access-control/devices"
-                className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
+                aria-label="Devices"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
               >
                 <ArrowLeftIcon className="h-4 w-4" />
-                Devices
+                <span className="hidden @2xl/main:inline">Devices</span>
               </Link>
             ) : null}
             <Button
               type="button"
               variant="outline"
               size="icon-sm"
-              className="!w-[47px] !min-w-[47px] !px-1 !py-0.5"
+              className="!size-8 !min-w-8 !p-0"
               onClick={() => void fetchDeviceData()}
               disabled={loading}
               aria-label="Refresh"
@@ -2955,6 +2963,7 @@ export function AttendanceDeviceDetailView({
       {device && <PageShellTabs
         ariaLabel="Device sections"
         idPrefix="attendance-device"
+        dense
         active={activeTab}
         onChange={setActiveTab}
         tabs={[
@@ -2981,7 +2990,7 @@ export function AttendanceDeviceDetailView({
           activeTab === "access" ||
           activeTab === "attendance" ||
           activeTab === "logs" ||
-          (activeTab === "employees" && !(showCredentialInventory && allows("employee_access_credentials:read")))
+          activeTab === "employees"
         }
       >
         {activeTab === "details" ? (
@@ -3050,69 +3059,39 @@ export function AttendanceDeviceDetailView({
         )}
 
         {activeTab === "employees" && showCredentialInventory && allows("employee_access_credentials:read") ? (
-          <div className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-foreground">Biometric Access</h2>
-              <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(false)}>
-                Back to employees
-              </Button>
-            </div>
-            <AccessControlActivityView section="access-credentials" deviceId={Number(deviceId)} />
-          </div>
+          <AccessControlActivityView
+            section="access-credentials"
+            deviceId={Number(deviceId)}
+            heading="Biometric Access"
+            toolbarActions={[{
+              id: "back",
+              label: "Back to employees",
+              icon: <ArrowLeftIcon className="size-4" aria-hidden="true" />,
+              onClick: () => setShowCredentialInventory(false),
+              showFrom: "medium",
+            }]}
+          />
         ) : activeTab === "employees" ? (
           <div className="min-w-0">
-            <PageShellFilters
+            <PageShellToolbar
               summary={<span className="inline-flex flex-wrap items-center gap-1">{linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
                     {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
                     {assignedEmployees.length > linkedEmployeeCount && (
                       <DeviceHelpTip label="About unlinked reader users">Link imported reader users to HRMS to manage their access.</DeviceHelpTip>
                     )}</span>}
-              actions={<>
-                  {allows("employee_access_credentials:read") && (
-                    <Button variant="outline" size="sm" onClick={() => setShowCredentialInventory(true)}>
-                      <FingerprintIcon className="size-4" aria-hidden="true" />
-                      Biometric Access
-                    </Button>
-                  )}
-                  {canSync && isHikvision && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={identityReviewLoading}
-                      title="Compare the device’s current users with HRMS. Past attendance is not checked."
-                      aria-label="Check device identity differences"
-                      onClick={async () => {
-                        const token = readStoredToken();
-                        if (!token) { setIdentityReviewError("Please sign in again."); return; }
-                        setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
-                        try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
-                        catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
-                        finally { setIdentityReviewLoading(false); }
-                      }}
-                    >
-                      <ScanFaceIcon className="size-4" aria-hidden="true" />
-                      {identityReviewLoading ? "Checking device…" : "Check identities"}
-                    </Button>
-                  )}
-                  <ManageEmployeeAccessButton entry={{ device: { id: Number(deviceId), label: deviceName } }} onChanged={() => void fetchDeviceData()} />
-                  <Button size="sm" onClick={() => setAssignEmployeeOpen(true)} disabled={!canAssignEmployees}>
-                    <PlusIcon className="size-4" aria-hidden="true" />
-                    Advanced enrollment
-                  </Button>
-              </>}
-            >
-              <PageShellField label="Search" wide>
+              search={
                 <FluentSearchBox
-                    size="small"
-                    aria-label="Search device employees"
-                    className="w-full !max-w-none"
-                    placeholder="Name, HRMS or device number…"
-                    value={employeeSearch}
-                    onChange={(_event, data) => setEmployeeSearch(data.value)}
-                  />
-              </PageShellField>
-              <PageShellField label="HR link">
-                <FluentSelect
+                  size="small"
+                  aria-label="Search device employees"
+                  className="w-full !max-w-none"
+                  placeholder="Name, HRMS or device number…"
+                  value={employeeSearch}
+                  onChange={(_event, data) => setEmployeeSearch(data.value)}
+                />
+              }
+              filters={
+                <PageShellField label="HR link">
+                  <FluentSelect
                     ariaLabel="Filter employees by HR link"
                     size="small"
                     className="w-full"
@@ -3124,8 +3103,67 @@ export function AttendanceDeviceDetailView({
                       { value: "unlinked", label: "Not linked to HR" },
                     ]}
                   />
-              </PageShellField>
-            </PageShellFilters>
+                </PageShellField>
+              }
+              activeFilters={employeeLinkFilter === "all" ? [] : [{
+                key: "link",
+                label: employeeLinkFilter === "linked" ? "HR link: Linked to HR" : "HR link: Not linked to HR",
+                clear: () => setEmployeeLinkFilter("all"),
+              }]}
+              actions={[
+                ...(allows("employee_access_credentials:read")
+                  ? [{
+                      id: "biometric",
+                      label: "Biometric Access",
+                      icon: <FingerprintIcon className="size-4" aria-hidden="true" />,
+                      onClick: () => setShowCredentialInventory(true),
+                      showFrom: "extra-wide" as const,
+                    }]
+                  : []),
+                ...(canSync && isHikvision
+                  ? [{
+                      id: "identities",
+                      label: identityReviewLoading ? "Checking device…" : "Check identities",
+                      icon: <ScanFaceIcon className="size-4" aria-hidden="true" />,
+                      disabled: identityReviewLoading,
+                      title: "Compare the device’s current users with HRMS. Past attendance is not checked.",
+                      ariaLabel: "Check device identity differences",
+                      showFrom: "extra-wide" as const,
+                      onClick: async () => {
+                        const token = readStoredToken();
+                        if (!token) { setIdentityReviewError("Please sign in again."); return; }
+                        setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
+                        try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
+                        catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
+                        finally { setIdentityReviewLoading(false); }
+                      },
+                    }]
+                  : []),
+                ...(canManageEmployeeAccess
+                  ? [{
+                      id: "manage",
+                      label: "Manage access",
+                      icon: <ShieldCheckIcon className="size-4" aria-hidden="true" />,
+                      onClick: () => setManageAccessOpen(true),
+                      showFrom: "medium" as const,
+                    }]
+                  : []),
+                {
+                  id: "enroll",
+                  label: "Advanced enrollment",
+                  icon: <PlusIcon className="size-4" aria-hidden="true" />,
+                  disabled: !canAssignEmployees,
+                  primary: true,
+                  onClick: () => setAssignEmployeeOpen(true),
+                },
+              ]}
+            />
+            <ManageEmployeeAccessButton
+              entry={{ device: { id: Number(deviceId), label: deviceName } }}
+              open={manageAccessOpen}
+              onOpenChange={setManageAccessOpen}
+              onChanged={() => void fetchDeviceData()}
+            />
             {employeesError ? (
               <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive sm:px-6">{employeesError}</p>
             ) : null}
@@ -3205,6 +3243,8 @@ export function AttendanceDeviceDetailView({
                 </span>
               }
               showToolbar={false}
+              fillHeight
+              pinFirstColumn
               columns={[
                 {
                   key: "employee",

@@ -1414,7 +1414,7 @@ export default function AdminDashboardView({
                 : []
             }
           />
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <div data-dashboard-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
             <div className="@container/main flex min-w-0 max-w-full flex-col">
               {routeAllowed && resolvedShowOverview && showWorkforceDashboard ? (
                 <>
@@ -1440,7 +1440,7 @@ export default function AdminDashboardView({
                 {routeAllowed && showAccessControlTabs ? (
                   <DashboardSectionTabs groups={accessControlTabGroups} showGroupNavigation ariaLabel="Access Control pages" />
                 ) : null}
-                <div className="min-w-0">
+                <div className={showAccessControlTabs ? "min-w-0 empty:hidden" : "min-w-0"}>
                   {routeAllowed ? (
                     resolvedShowOverview &&
                     (showWorkforceDashboard ||
