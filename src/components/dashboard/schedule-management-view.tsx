@@ -77,6 +77,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { TimeInput } from "@/components/ui/time-input"
 import { toast } from "@/components/ui/fluent-toast-store"
 import { ShiftWeeklyScheduler } from "@/components/dashboard/shift-weekly-scheduler"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { hasPermission } from "@/lib/dashboard-permissions"
 import {
   createShiftResource,
   createTimetableResource,
@@ -195,6 +197,7 @@ type FieldType =
   | "date"
   | "time"
   | "duration"
+  | "working-intervals"
   | "boolean"
   | "select"
   | "textarea"
@@ -319,6 +322,7 @@ const SECTION_CONFIG: Record<ScheduleSectionKey, SectionConfig> = {
       { key: "shift_type", label: "Shift Type", type: "select", required: true, options: SHIFT_TYPE_OPTIONS },
       { key: "branch_id", label: "Branch", type: "select" },
       { key: "department_id", label: "Department", type: "select" },
+      { key: "working_intervals", label: "Working intervals", type: "working-intervals" },
       { key: "start_time", label: "Start Time", type: "time", required: true },
       { key: "end_time", label: "End Time", type: "time", required: true },
       { key: "expected_work_minutes", label: "Expected Work Duration", type: "duration", required: true },
@@ -445,18 +449,18 @@ const SECTION_CONFIG: Record<ScheduleSectionKey, SectionConfig> = {
   },
   timetables: {
     module: "timetable",
-    title: "Timetables",
-    moduleTitle: "Timetable Management",
-    description: "Manage master timetable definitions used for structured attendance planning.",
+    title: "Work Schedules",
+    moduleTitle: "Configuration",
+    description: "Define recurring work patterns, rotations, and holiday rules.",
     fields: [
-      { key: "name", label: "Timetable Name", type: "text", required: true, placeholder: "Main Office Timetable" },
-      { key: "code", label: "Timetable Code", type: "text", required: true, placeholder: "MAIN-TT" },
+      { key: "name", label: "Work Schedule Name", type: "text", required: true, placeholder: "Main Office Schedule" },
+      { key: "code", label: "Work Schedule Code", type: "text", required: true, placeholder: "MAIN-OFFICE" },
       { key: "description", label: "Description", type: "textarea" },
-      { key: "timetable_type", label: "Timetable Type", type: "select", required: true, options: TIMETABLE_TYPE_OPTIONS },
+      { key: "timetable_type", label: "Schedule Type", type: "select", required: true, options: TIMETABLE_TYPE_OPTIONS },
       { key: "timezone", label: "Timezone", type: "text", required: true, placeholder: "Africa/Dar_es_Salaam" },
       { key: "branch_id", label: "Branch", type: "select" },
       { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-      { key: "is_default", label: "Default Timetable", type: "boolean" },
+      { key: "is_default", label: "Default Work Schedule", type: "boolean" },
       { key: "late_after_minutes", label: "Late After", type: "duration" },
       { key: "half_day_after_minutes", label: "Half Day After", type: "duration" },
       { key: "absent_after_minutes", label: "Absent After", type: "duration" },
@@ -816,6 +820,16 @@ function buildEditValues(fields: FieldConfig[], row: AdminRecord) {
       ? (row.configuration as AdminRecord)
       : null
   for (const field of fields) {
+    if (field.type === "working-intervals") {
+      const intervals = row.working_intervals ?? row.workingIntervals
+      values[field.key] = Array.isArray(intervals) ? JSON.stringify(intervals.map((interval) => ({
+        start: shiftIntervalClock(interval.startMinute),
+        end: shiftIntervalClock(interval.endMinute),
+        startNextDay: interval.startMinute >= 1440,
+        endNextDay: interval.endMinute >= 1440,
+      }))) : ""
+      continue
+    }
     if (field.key === "configuration_shift_ids") {
       const shiftIds = Array.isArray(templateConfiguration?.shift_ids)
         ? templateConfiguration.shift_ids
@@ -1031,10 +1045,12 @@ function ScheduleDetailsContent({
   section,
   row,
   lookupMaps,
+  children,
 }: {
   section: ScheduleSectionKey
   row: AdminRecord | null
   lookupMaps: Record<string, Map<string, string>>
+  children?: React.ReactNode
 }) {
   if (!row) {
     return <p className="text-sm text-muted-foreground">No details are available for this schedule record.</p>
@@ -1094,8 +1110,117 @@ function ScheduleDetailsContent({
       ) : (
         <p className="text-sm text-muted-foreground">No readable details are available for this record.</p>
       )}
+      {children}
     </div>
   )
+}
+
+const childScheduleConfig = {
+  shifts: { section: "shift-breaks", parentKey: "shift_id", label: "Shift breaks", item: "break", permission: "shift_breaks" },
+  timetables: { section: "timetable-days", parentKey: "timetable_id", label: "Work schedule days", item: "day", permission: "timetable_days" },
+} as const
+
+function ScheduleChildEditor({ parent, parentId, lookups }: {
+  parent: keyof typeof childScheduleConfig
+  parentId: number
+  lookups: LookupState
+}) {
+  const config = childScheduleConfig[parent]
+  const { permissionLabels } = useDashboardActor()
+  const canRead = hasPermission(permissionLabels, `${config.permission}:read`)
+  const canCreate = hasPermission(permissionLabels, `${config.permission}:create`)
+  const canEdit = hasPermission(permissionLabels, `${config.permission}:update`)
+  const canDelete = hasPermission(permissionLabels, `${config.permission}:delete`)
+  const fields = SECTION_CONFIG[config.section].fields
+  const [rows, setRows] = React.useState<AdminRecord[]>()
+  const [editing, setEditing] = React.useState<number | null>(null)
+  const [deleting, setDeleting] = React.useState<number | null>(null)
+  const [values, setValues] = React.useState<Record<string, string>>({})
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState("")
+
+  const load = React.useCallback(async () => {
+    const auth = readStoredToken()
+    const found: AdminRecord[] = []
+    for (let page = 1; ; page += 1) {
+      const params = { page, limit: 100 }
+      const result = parent === "shifts"
+        ? await listShiftResources(auth, "shift-breaks", params, parentId)
+        : await listTimetableResources(auth, "timetable-days", params, parentId)
+      found.push(...result.rows)
+      if (page >= (result.totalPages ?? Infinity) || result.rows.length < params.limit) return found
+    }
+  }, [parent, parentId])
+
+  React.useEffect(() => {
+    if (!canRead) return
+    let active = true
+    void load().then((result) => { if (active) setRows(result) })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : "The child records could not be loaded.") })
+    return () => { active = false }
+  }, [canRead, load])
+
+  if (!canRead) return null
+
+  async function mutate(operation: () => Promise<unknown>) {
+    setBusy(true)
+    setError("")
+    try {
+      await operation()
+      setEditing(null)
+      setDeleting(null)
+      setRows(await load())
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The child record could not be saved.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="space-y-3 rounded-lg border p-4">
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="font-semibold">{config.label}</h3>
+      {canCreate && <Button type="button" size="small" disabled={busy} onClick={() => {
+        setDeleting(null); setEditing(0); setValues(buildInitialValues(fields))
+      }}>Add {config.item}</Button>}
+    </div>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {!rows && !error && <p role="status" className="text-sm text-muted-foreground">Loading {config.label.toLowerCase()}…</p>}
+    {rows?.length === 0 && <p className="text-sm text-muted-foreground">No {config.label.toLowerCase()} configured.</p>}
+    {rows?.map((row) => {
+      const id = Number(row.id)
+      const title = parent === "shifts" ? String(row.name) : DAY_OF_WEEK_OPTIONS.find((day) => String(day.value) === String(row.day_of_week))?.label
+      const description = parent === "shifts" ? [row.start_time, row.end_time].filter(Boolean).join(" – ") : row.is_working_day ? "Working day" : "Off day"
+      return <div key={id} className="flex flex-wrap items-center justify-between gap-3 border-t py-2 text-sm">
+        <div><p className="font-medium">{title}</p><p className="text-muted-foreground">{description}</p></div>
+        <div className="flex gap-2">
+          {canEdit && <Button type="button" size="small" disabled={busy} onClick={() => {
+            setDeleting(null); setValues(buildEditValues(fields, row)); setEditing(id)
+          }}>Edit {config.item}</Button>}
+          {canDelete && (deleting === id ? <>
+            <Button type="button" size="small" disabled={busy} onClick={() => void mutate(() => deleteScheduleRow(readStoredToken(), config.section, id))}>Confirm removal</Button>
+            <Button type="button" size="small" disabled={busy} onClick={() => setDeleting(null)}>Cancel</Button>
+          </> : <Button type="button" size="small" disabled={busy} onClick={() => { setEditing(null); setDeleting(id) }}>Remove {config.item}</Button>)}
+        </div>
+      </div>
+    })}
+    {editing !== null && <form className="grid gap-3 border-t pt-3 md:grid-cols-2" onSubmit={(event) => {
+      event.preventDefault()
+      void mutate(async () => {
+        const data = toPayload(fields, { ...values, [config.parentKey]: String(parentId) })
+        if (editing) await updateScheduleRow(readStoredToken(), config.section, editing, data)
+        else await createScheduleRow(readStoredToken(), config.section, data)
+      })
+    }}>
+      {fields.filter((field) => field.key !== config.parentKey).map((field) => <Field key={field.key} label={field.label} required={field.required}>
+        <FormField field={field} value={values[field.key] ?? ""} lookups={lookups} onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))} />
+      </Field>)}
+      <div className="flex gap-2 md:col-span-2">
+        <Button type="submit" appearance="primary" disabled={busy}>Save {config.item}</Button>
+        <Button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
+      </div>
+    </form>}
+  </section>
 }
 
 function resolveRowId(row: AdminRecord, fallbackIndex: number) {
@@ -1183,6 +1308,7 @@ function toPayload(
 
   const payload: AdminRecord = {}
   const nextValues = { ...values }
+  const intervals = readWorkingIntervalDrafts(nextValues.working_intervals)
   if (fieldKeys.has("code") && !(nextValues.code ?? "").trim()) {
     nextValues.code = slugifyScheduleCode(nextValues.name ?? "")
   }
@@ -1190,6 +1316,17 @@ function toPayload(
   for (const field of fields) {
     const raw = nextValues[field.key] ?? ""
     const trimmed = raw.trim()
+
+    if (field.type === "working-intervals") {
+      if (trimmed) {
+        payload.working_intervals = intervals.length ? intervals.map((interval) => ({
+          startMinute: shiftIntervalMinute(interval.start, interval.startNextDay),
+          endMinute: shiftIntervalMinute(interval.end, interval.endNextDay),
+        })) : null
+      }
+      continue
+    }
+    if (intervals.length && SHIFT_INTERVAL_COMPUTED_KEYS.has(field.key)) continue
 
     if (
       field.required &&
@@ -1559,6 +1696,10 @@ function FormField({
 }) {
   const options = React.useMemo(() => mapLookupOptions(field, lookups), [field, lookups])
 
+  if (field.type === "working-intervals") {
+    return <ShiftWorkingIntervalsField value={value} onChange={onChange} />
+  }
+
   if (field.key === "employee_ids") {
     return <EmployeeTagPicker value={value} options={options} onChange={onChange} />
   }
@@ -1668,6 +1809,64 @@ function FormField({
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />
+  )
+}
+
+const SHIFT_INTERVAL_COMPUTED_KEYS = new Set(["start_time", "end_time", "expected_work_minutes", "crosses_midnight"])
+
+type WorkingIntervalDraft = { start: string; end: string; startNextDay: boolean; endNextDay: boolean }
+
+function readWorkingIntervalDrafts(value?: string): WorkingIntervalDraft[] {
+  return value ? JSON.parse(value) as WorkingIntervalDraft[] : []
+}
+
+function shiftIntervalClock(minutes: number) {
+  const local = minutes % 1440
+  return `${String(Math.floor(local / 60)).padStart(2, "0")}:${String(local % 60).padStart(2, "0")}`
+}
+
+function shiftIntervalMinute(time: string, nextDay: boolean) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) {
+    throw new Error("Enter a start and end time for every working interval.")
+  }
+  const [hour, minute] = time.split(":").map(Number)
+  return hour * 60 + minute + (nextDay ? 1440 : 0)
+}
+
+function ShiftWorkingIntervalsField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const intervals = readWorkingIntervalDrafts(value)
+  return (
+    <div className="grid gap-3">
+      {intervals.map((interval, index) => {
+        const update = (replacement: Partial<WorkingIntervalDraft>) => onChange(JSON.stringify(
+          intervals.map((current, position) => position === index ? { ...current, ...replacement } : current)
+        ))
+        return (
+          <fieldset key={index} className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
+            <legend className="px-1 text-sm font-medium">Interval {index + 1}</legend>
+            <label className="grid gap-1 text-sm">
+              Start
+              <Input type="time" value={interval.start} onChange={(event) => update({ start: event.target.value })} />
+            </label>
+            <label className="grid gap-1 text-sm">
+              End
+              <Input type="time" value={interval.end} onChange={(event) => update({ end: event.target.value })} />
+            </label>
+            <Checkbox label="Start next day" checked={interval.startNextDay} disabled={index === 0}
+              onChange={(_, event) => update({ startNextDay: event.checked === true })} />
+            <Checkbox label="End next day" checked={interval.endNextDay}
+              onChange={(_, event) => update({ endNextDay: event.checked === true })} />
+            <Button type="button" appearance="subtle" className="justify-self-start" onClick={() => onChange(JSON.stringify(intervals.filter((_, position) => position !== index)))}>
+              Remove interval
+            </Button>
+          </fieldset>
+        )
+      })}
+      <Button type="button" appearance="secondary" className="justify-self-start" disabled={intervals.length >= 12}
+        onClick={() => onChange(JSON.stringify([...intervals, { start: "", end: "", startNextDay: false, endNextDay: false }]))}>
+        Add working interval
+      </Button>
+    </div>
   )
 }
 
@@ -2787,6 +2986,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
         {fields.map((field) => {
           if (
             field.hidden ||
+            (SHIFT_INTERVAL_COMPUTED_KEYS.has(field.key) && readWorkingIntervalDrafts(values.working_intervals).length > 0) ||
             (field.createOnly && mode !== "create") ||
             (field.editOnly && mode !== "edit") ||
             (isScheduleCreate && field.key === "employee_id" && scheduleAssignmentMode === "bulk") ||
@@ -2798,7 +2998,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
           return (
         <Field
           key={field.key}
-          className={!usesSingleColumnForm && (field.type === "textarea" || field.type === "multiselect") ? "md:col-span-2" : undefined}
+          className={!usesSingleColumnForm && (field.type === "textarea" || field.type === "multiselect" || field.type === "working-intervals") ? "md:col-span-2" : undefined}
           label={field.label}
           required={field.required}
           hint={field.helpText}
@@ -3087,7 +3287,10 @@ export function ScheduleManagementView({ section }: { section: string }) {
         title={`${config.title} details`}
         description="Review the selected schedule record in a readable operational summary."
         row={selectedRow}
-        content={<ScheduleDetailsContent section={activeSection} row={selectedRow} lookupMaps={lookupMaps} />}
+        content={<ScheduleDetailsContent section={activeSection} row={selectedRow} lookupMaps={lookupMaps}>
+          {detailsOpen && typeof selectedRow?.id === "number" && (activeSection === "shifts" || activeSection === "timetables") &&
+            <ScheduleChildEditor key={`${activeSection}-${selectedRow.id}`} parent={activeSection} parentId={selectedRow.id} lookups={lookups} />}
+        </ScheduleDetailsContent>}
         resolveLabel={(key) => prettifyLabel(key)}
         resolveValue={(key, row) => resolveScheduleCellValue(key, row, lookupMaps)}
         footer={selectedRow ? (

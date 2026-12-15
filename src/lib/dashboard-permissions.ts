@@ -100,7 +100,7 @@ export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
 }
 
 const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
   mode: "any",
 }
 
@@ -633,6 +633,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/payroll/setup",
   "/dashboard/payroll/enrollment",
   "/dashboard/payroll/activation",
+  "/dashboard/payroll/arrears",
   "/dashboard/payroll/deductions",
   "/dashboard/payroll/final-settlements",
   "/dashboard/operations/recruitment",
@@ -762,6 +763,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/finance/payslips": "payroll:payslips-self",
   "/dashboard/me/finance/earnings": "payroll:payslips-self",
   "/dashboard/me/finance/deductions": "payroll:payslips-self",
+  "/dashboard/me/finance/arrears": "payroll:payslips-self",
   "/dashboard/me/finance/history": "payroll:payslips-self",
   "/dashboard/me/activities": null,
   "/dashboard/me/activities/today": null,
@@ -904,11 +906,18 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/holidays": "attendance_holidays:read",
   "/dashboard/attendance/device-sync-logs": "attendance_device_sync_logs:read",
   "/dashboard/attendance/daily-summaries": "attendance_summaries:read",
+  "/dashboard/attendance/overview": "attendance_summaries:read",
+  "/dashboard/attendance/configuration-versions": {
+    permissions: ["shifts:update", "timetables:update", "attendance_policies:update"], mode: "any",
+  },
+  "/dashboard/attendance/working-time": {
+    permissions: ["shift_schedules:read", "shift_schedules:create", "attendance_policies:read"], mode: "any",
+  },
   "/dashboard/attendance/exemptions": "attendance_summaries:read",
   "/dashboard/attendance/periods": "attendance_processing:read",
   "/dashboard/attendance/punch-imports": "attendance_processing:execute",
   "/dashboard/attendance/scope-assignments": "shift_assignments:read",
-  "/dashboard/attendance/saturday-rotations": "shift_schedules:read",
+  "/dashboard/attendance/rest-day-rotations": "shift_schedules:read",
   "/dashboard/attendance/schedule-change-requests": "shift_change_requests:update",
   "/dashboard/attendance/my-schedule-requests": "shift_change_requests:read",
   "/dashboard/attendance/processing-exceptions": "attendance_processing:read",
@@ -1014,6 +1023,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/payroll/approvals": null,
   "/dashboard/payroll/activation": PAYROLL_ACTIVATION_ROUTE_PERMISSION,
   "/dashboard/payroll/deductions": "payroll:deductions-read",
+  "/dashboard/payroll/arrears": "payroll:arrears-read",
   "/dashboard/payroll/final-settlements": {
     permissions: ["payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
     mode: "any",

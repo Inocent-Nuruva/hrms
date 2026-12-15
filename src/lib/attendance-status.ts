@@ -10,6 +10,7 @@ type Def = { label: string; tone: AttendanceStatusTone }
 
 // Spec colours: Green=ok, Red=bad, Orange=warn, Blue=info, Grey=neutral.
 export const PRIMARY_STATUS: Record<string, Def> = {
+  PENDING: { label: "Pending", tone: "neutral" },
   PRESENT: { label: "Present", tone: "ok" },
   ABSENT: { label: "Absent", tone: "bad" },
   HALF_DAY: { label: "Half Day", tone: "warn" },
@@ -38,6 +39,7 @@ export const ARRIVAL_STATUS: Record<string, Def> = {
   EARLY_ARRIVAL: { label: "Early Arrival", tone: "ok" },
   LATE: { label: "Late Arrival", tone: "warn" },
   NOT_YET_CHECKED_IN: { label: "Not Yet Checked In", tone: "neutral" },
+  OVERDUE_CHECK_IN: { label: "Overdue Check-In", tone: "warn" },
   UNKNOWN: { label: "Unknown", tone: "warn" },
   NOT_APPLICABLE: { label: "N/A", tone: "neutral" },
 }

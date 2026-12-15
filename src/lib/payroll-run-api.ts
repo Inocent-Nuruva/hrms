@@ -6,6 +6,9 @@ export type PeriodInput = {
   periodId: number
   componentCode: string
   amount: string
+  /** Days and daily rate, for components paid per day. */
+  quantity?: string | null
+  rate?: string | null
   reason: string
   reference: string | null
   status: "DRAFT" | "APPROVED" | "CANCELLED"
@@ -19,7 +22,16 @@ export type PeriodInputWorkspace = {
   inputs: PeriodInput[]
   periods: { id: number; name: string; cutoffDate: string }[]
   sourcePeriods: { id: number; name: string }[]
-  components: { code: string; name: string; category?: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION" }[]
+  components: {
+    code: string
+    name: string
+    category?: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION"
+    /** Paid as days × a daily rate (per diem). */
+    paidPerDay?: boolean
+    dailyRate?: string | null
+    dailyRateLocked?: boolean
+    oncePerYear?: boolean
+  }[]
 }
 
 export type PayrollRun = {
@@ -184,7 +196,8 @@ export const payrollRunApi = {
       `${inputPath(employeeId)}/history?page=${page}`, { token },
     ),
   addInput: (token: string, employeeId: number, body: {
-    period_id: number; component_code: string; amount: string; reason: string; source_period_id?: number; reference?: string
+    period_id: number; component_code: string; amount?: string; days?: string; daily_rate?: string; reason: string
+    source_period_id?: number; reference?: string
   }) => adminRequest<PeriodInput>(inputPath(employeeId), { token, method: "POST", body }),
   decideInput: (token: string, employeeId: number, input: PeriodInput, action: "approve" | "cancel") =>
     adminRequest<PeriodInput>(`${inputPath(employeeId)}/${input.id}/${action}`, {

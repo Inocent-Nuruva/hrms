@@ -5230,11 +5230,27 @@ export function AttendanceActivityView({ section }: { section: string }) {
                             const endLabel = formatHistoryTimeLabel(endRaw ?? "—")
                             const missingStart = startLabel === "—"
                             const missingEnd = endLabel === "—"
+                            const intervals = Array.isArray(row.working_intervals)
+                              ? row.working_intervals as Record<string, unknown>[]
+                              : []
+                            const availability = Array.isArray(row.availability)
+                              ? row.availability as Record<string, unknown>[]
+                              : []
                             const expectedWork = isOffDay
                               ? "—"
                               : formatMinutesLabel(
-                                  readWithFallback(shift, ["expected_work_minutes"], row)
+                                  readWithFallback(row, ["expected_work_minutes"], shift ?? {})
                                 )
+                            const snapshot = readNestedRecord(row, ["schedule_snapshot"])
+                            const scheduled = snapshot ? readNestedRecord(snapshot, ["scheduled"]) : null
+                            const obligation = snapshot ? readNestedRecord(snapshot, ["attendanceObligation"]) : null
+                            const plannedMinutes = scheduled?.workingMinutes
+                            const requiredMinutes = obligation?.workingMinutes
+                            const attendanceNote = !isOffDay && typeof requiredMinutes === "number" && typeof plannedMinutes === "number" && requiredMinutes < plannedMinutes
+                              ? requiredMinutes === 0
+                                ? "Attendance excused"
+                                : `${formatMinutesLabel(requiredMinutes)} of attendance required`
+                              : null
                             const timetableName = timetable
                               ? readStringFromRow(timetable, ["name", "code"])
                               : null
@@ -5295,7 +5311,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                             : "text-primary"
                                         )}
                                       >
-                                        {startLabel}
+                                        {intervals.length > 1
+                                          ? intervals.map((interval, i) => <div key={i}>{formatHistoryTimeLabel(interval.start_time)}</div>)
+                                          : startLabel}
                                       </div>
                                     </div>
                                     <div className="text-muted-foreground/40" aria-hidden>
@@ -5313,7 +5331,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                             : "text-primary"
                                         )}
                                       >
-                                        {endLabel}
+                                        {intervals.length > 1
+                                          ? intervals.map((interval, i) => <div key={i}>{formatHistoryTimeLabel(interval.end_time)}</div>)
+                                          : endLabel}
                                       </div>
                                     </div>
                                     <div className="hidden min-w-[5.5rem] shrink-0 sm:block">
@@ -5323,6 +5343,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                       <div className="truncate text-sm font-semibold text-foreground">
                                         {shiftName}
                                       </div>
+                                      {Array.isArray(row.shift_sessions) && row.shift_sessions.length > 1 && <p className="text-xs text-muted-foreground">{row.shift_sessions.length} assigned shifts</p>}
+                                      {availability.map((item, index) => <div key={index} className="text-xs text-muted-foreground">
+                                        {item.kind === "ON_CALL" ? "On call" : "Standby"} {formatHistoryTimeLabel(item.start_time)} to {formatHistoryTimeLabel(item.end_time)}
+                                      </div>)}
                                     </div>
                                     <div className="hidden min-w-[4.5rem] shrink-0 text-right sm:block">
                                       <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -5331,6 +5355,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                       <div className="text-sm font-semibold tabular-nums text-foreground">
                                         {expectedWork}
                                       </div>
+                                      {attendanceNote ? <div className="text-xs text-muted-foreground">{attendanceNote}</div> : null}
                                     </div>
                                   </div>
 
@@ -6281,7 +6306,7 @@ function buildDimensionCounters(
   total: number,
   dims: { primary: Record<string, number>; punch: Record<string, number>; arrival: Record<string, number>; departure: Record<string, number> },
 ) {
-  const core = ["PRESENT", "ABSENT", "LEAVE", "NOT_YET_CHECKED_IN"]
+  const core = ["PRESENT", "ABSENT", "LEAVE", "PENDING", "NOT_YET_CHECKED_IN"]
   const primaryKeys = [...core, ...Object.keys(dims.primary).filter((k) => !core.includes(k) && dims.primary[k] > 0).sort()]
   const missing = (dims.punch.MISSING_CHECK_IN ?? 0) + (dims.punch.MISSING_CHECK_OUT ?? 0) + (dims.punch.MISSING_BOTH ?? 0)
   return [

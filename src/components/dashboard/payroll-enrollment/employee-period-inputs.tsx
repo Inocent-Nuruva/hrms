@@ -14,6 +14,13 @@ import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { payrollRunApi, type PeriodInput, type PeriodInputWorkspace } from "@/lib/payroll-run-api"
 import { useEnrollmentPermissions } from "./payroll-enrollment-kit"
 
+/** "3 days × TZS 120,000 · " for per diem; empty for plain amounts. */
+function daysPaid(input: PeriodInput, currency: string) {
+  if (!input.quantity || !input.rate) return ""
+  const days = Number(input.quantity)
+  return `${days} ${days === 1 ? "day" : "days"} × ${formatMoney(input.rate, currency)} · `
+}
+
 export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING", onChanged }: {
   employeeId: number; currency: string; category?: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION"; onChanged: () => void
 }) {
@@ -55,7 +62,7 @@ export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING
           <li key={input.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <div>
               <span className="font-medium">{workspace.components.find((item) => item.code === input.componentCode)?.name ?? input.componentCode} · {formatMoney(input.amount, currency)}</span>
-              <p className="text-muted-foreground">{input.reason}{input.reference ? ` · ${input.reference}` : ""}</p>
+              <p className="text-muted-foreground">{daysPaid(input, currency)}{input.reason}{input.reference ? ` · ${input.reference}` : ""}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <RecordStatusTag status={input.status} />
@@ -69,7 +76,7 @@ export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING
           </li>
         ))}
       </ul> : <p className="text-sm text-muted-foreground">No period inputs recorded.</p>}
-      {open && workspace ? <PeriodInputForm workspace={workspace} employeeId={employeeId} category={category}
+      {open && workspace ? <PeriodInputForm workspace={workspace} employeeId={employeeId} category={category} currency={currency}
         onClose={() => setOpen(false)} onSaved={() => { setOpen(false); change() }} /> : null}
     </div>
   )
@@ -89,7 +96,7 @@ export function EmployeePeriodInputHistory({ employeeId, currency }: { employeeI
           <span>{row.componentName} · {formatMoney(row.amount, currency)} · {row.periodName}</span>
           <RecordStatusTag status={row.status} />
         </div>
-        <p>{row.reason}{row.reference ? ` · ${row.reference}` : ""}</p>
+        <p>{daysPaid(row, currency)}{row.reason}{row.reference ? ` · ${row.reference}` : ""}</p>
         <p className="text-xs text-muted-foreground">Requested by member #{row.requestedBy} on {formatDate(row.createdAt)}
           {row.approvedBy ? ` · Approved by member #${row.approvedBy} on ${formatDate(row.updatedAt)}` : ""}</p>
       </li>)}</ul> : history ? <p className="pt-2 text-muted-foreground">No one-time entries recorded.</p> : null}
@@ -100,46 +107,73 @@ export function EmployeePeriodInputHistory({ employeeId, currency }: { employeeI
   </details>
 }
 
-function PeriodInputForm({ workspace, employeeId, category, onClose, onSaved }: {
-  workspace: PeriodInputWorkspace; employeeId: number; category: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION"; onClose: () => void; onSaved: () => void
+function PeriodInputForm({ workspace, employeeId, category, currency, onClose, onSaved }: {
+  workspace: PeriodInputWorkspace; employeeId: number; currency: string; category: "EARNING" | "DEDUCTION" | "EMPLOYER_CONTRIBUTION"; onClose: () => void; onSaved: () => void
 }) {
   const [period, setPeriod] = React.useState(String(workspace.periods[0]?.id ?? ""))
   const [component, setComponent] = React.useState("")
   const [sourcePeriod, setSourcePeriod] = React.useState("")
   const [reference, setReference] = React.useState("")
   const [amount, setAmount] = React.useState("")
+  const [days, setDays] = React.useState("")
+  const [dailyRate, setDailyRate] = React.useState("")
+  const [error, setError] = React.useState("")
   const [reason, setReason] = React.useState("")
   const { busy, run } = useSetupAction()
   const arrears = component === "ARREARS"
-  const needsReference = arrears || category !== "EARNING"
-  const valid = period && component && /^\d{1,16}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 &&
+  const selected = workspace.components.find((item) => item.code === component)
+  const perDay = Boolean(selected?.paidPerDay)
+  const needsReference = arrears || perDay || category !== "EARNING"
+  const money = (value: string) => /^\d{1,16}(\.\d{1,2})?$/.test(value) && Number(value) > 0
+  const validDays = /^\d{1,3}(\.\d{1,2})?$/.test(days) && Number(days) > 0
+  const validAmount = perDay ? validDays && money(dailyRate) : money(amount)
+  const choose = (code: string) => {
+    setComponent(code)
+    setError("")
+    const next = workspace.components.find((item) => item.code === code)
+    setDailyRate(next?.dailyRate ? String(Number(next.dailyRate)) : "")
+  }
+  const valid = period && component && validAmount &&
     reason.trim() && (!arrears || sourcePeriod) && (!needsReference || reference.trim())
   const save = async () => {
     if (!valid) return
+    setError("")
     if (await run("save", (token) => payrollRunApi.addInput(token, employeeId, {
-      period_id: Number(period), component_code: component, amount, reason: reason.trim(),
+      period_id: Number(period), component_code: component, reason: reason.trim(),
+      ...(perDay ? { days, daily_rate: dailyRate } : { amount }),
       ...(sourcePeriod && (arrears || category === "DEDUCTION") ? { source_period_id: Number(sourcePeriod) } : {}),
       ...(reference.trim() ? { reference: reference.trim() } : {}),
-    }), { success: "Payroll input drafted" })) onSaved()
+    }), { success: "Payroll input drafted", onError: setError })) onSaved()
   }
   return (
     <AppDrawer open title="Add payroll period input" size="md" busy={busy !== null}
-      dirty={Boolean(amount || reason)} onOpenChange={(value) => { if (!value) onClose() }}
+      dirty={Boolean(amount || days || reason)} onOpenChange={(value) => { if (!value) onClose() }}
       footer={<Button appearance="primary" disabled={!valid || busy !== null} onClick={() => void save()}>Save draft</Button>}>
       <div className="grid gap-3">
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <FormField label="Pay period" required><FluentSelect value={period} onChange={setPeriod}
           options={workspace.periods.map((item) => ({ value: String(item.id), label: item.name }))} /></FormField>
-        <FormField label={category === "EARNING" ? "Earning" : category === "DEDUCTION" ? "Deduction" : "Contribution"} required><FluentSelect value={component} onChange={setComponent}
+        <FormField label={category === "EARNING" ? "Earning" : category === "DEDUCTION" ? "Deduction" : "Contribution"} required
+          hint={selected?.oncePerYear ? "Paid once per calendar year." : undefined}><FluentSelect value={component} onChange={choose}
           options={workspace.components.map((item) => ({ value: item.code, label: item.name }))} /></FormField>
         {arrears || category === "DEDUCTION" ? <FormField label="Original finalized period" required={arrears}>
           <FluentSelect value={sourcePeriod} onChange={setSourcePeriod}
             options={[...(arrears ? [] : [{ value: "", label: "No correction" }]),
               ...workspace.sourcePeriods.map((item) => ({ value: String(item.id), label: item.name }))]} />
         </FormField> : null}
-        {needsReference ? <FormField label={arrears || sourcePeriod ? "Correction reference" : "Authorization reference"} required>
+        {needsReference ? <FormField label={arrears || sourcePeriod ? "Correction reference" : perDay ? "Trip reference" : "Authorization reference"} required
+          hint={perDay ? "The approved trip or duty. Each trip is paid once." : undefined}>
           <Input value={reference} maxLength={100} onChange={(event) => setReference(event.target.value)} />
         </FormField> : null}
-        <FormField label="Amount" required><Input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} /></FormField>
+        {perDay ? <>
+          <FormField label="Days" required><Input value={days} inputMode="decimal" onChange={(event) => setDays(event.target.value)} /></FormField>
+          <FormField label="Daily rate" required hint={selected?.dailyRateLocked
+            ? "Set in Payroll → Setup → Salary components."
+            : undefined}>
+            <Input value={dailyRate} inputMode="decimal" disabled={selected?.dailyRateLocked} onChange={(event) => setDailyRate(event.target.value)} />
+          </FormField>
+          <p className="text-sm">Amount: <span className="font-medium">{validAmount ? formatMoney((Number(days) * Number(dailyRate)).toFixed(2), currency) : "—"}</span></p>
+        </> : <FormField label="Amount" required><Input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} /></FormField>}
         <FormField label="Reason" required><Textarea formatting={false} value={reason} maxLength={2000} onChange={(event) => setReason(event.target.value)} /></FormField>
       </div>
     </AppDrawer>

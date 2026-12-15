@@ -277,7 +277,7 @@ export function AttendanceDailySummaryRibbon({
 }) {
   const total = items.find((item) => item.key === "")?.count ?? 0
   const primaryItems = items.filter((item) => item.key.startsWith("primary:"))
-  const legacyExclusive = new Set(["PRESENT", "ABSENT", "ON_LEAVE", "LEAVE", "NOT_YET_CHECKED_IN", "HALF_DAY", "OFFICIAL_DUTY", "OFF_DAY", "HOLIDAY", "NO_SHIFT_SCHEDULE", "UNDETERMINED", "NOT_APPLICABLE"])
+  const legacyExclusive = new Set(["PRESENT", "ABSENT", "ON_LEAVE", "LEAVE", "PENDING", "NOT_YET_CHECKED_IN", "HALF_DAY", "OFFICIAL_DUTY", "OFF_DAY", "HOLIDAY", "NO_SHIFT_SCHEDULE", "UNDETERMINED", "NOT_APPLICABLE"])
   const distributionItems = (hasPrimaryDimensions
     ? primaryItems
     : items.filter((item) => legacyExclusive.has(item.key)))

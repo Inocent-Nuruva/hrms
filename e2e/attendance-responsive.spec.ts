@@ -55,10 +55,14 @@ async function install(page: Page) {
       ...(path.includes("daily-summaries") ? { dimensions: { primary: { PRESENT: 20, ABSENT: 10 }, punch: { MISSING_CHECK_OUT: 2 }, arrival: { LATE: 15 }, departure: {} } } : {}),
     }
     else if (path.endsWith("/attendance/periods/1")) json = { period: { id: 1, start_date: today, end_date: today, status: "UNDER_REVIEW" }, blockers: [], actions: [], absences: [] }
-    else if (path.endsWith("/scope-assignments/options")) json = Object.fromEntries(["BRANCH", "DEPARTMENT", "GROUP", "EMPLOYEE", "shifts", "policies", "timetables"].map((key) => [key, [{ id: 1, name: "Example" }]]))
-    else if (/scope-assignments$|periods$|change-requests$|exemptions|overtime|my-schedule-change-requests$/.test(path)) json = rows
-    else if (/saturday-rotations\/departments$|my-schedule-change-requests\/shifts$/.test(path)) json = [{ id: 1, name: "Example" }]
-    else if (path.endsWith("/saturday-rotations")) json = [{ id: 1, department: "Operations", month: today, minimum_staff: 2, assignments: [{ date: today, employee_id: 1 }] }]
+    else if (path.endsWith("/attendance/assignments/options")) json = Object.fromEntries(["BRANCH", "DEPARTMENT", "GROUP", "EMPLOYEE", "shifts", "policies", "timetables"].map((key) => [key, [{ id: 1, name: "Example" }]]))
+    else if (path.endsWith("/attendance/assignments/conflicts") || path.endsWith("/attendance/assignments/override-conflicts")) json = []
+    else if (/attendance\/assignments$|periods$|change-requests$|exemptions|overtime|my-schedule-change-requests$/.test(path)) json = rows
+    else if (path.includes("/attendance/configuration-versions/")) json = { options: [{ id: 1, name: "Example" }], scheduled: [] }
+    else if (path.endsWith("/attendance/working-time/rules") || path.endsWith("/rest-day-rotations/proposals")) json = []
+    else if (path.endsWith("/rest-day-rotations/scopes")) json = [{ id: 1, name: "Example", type: "DEPARTMENT" }]
+    else if (path.endsWith("/my-schedule-change-requests/shifts")) json = [{ id: 1, name: "Example" }]
+    else if (path.endsWith("/rest-day-rotations")) json = [{ id: 1, department: "Operations", month: today, minimum_staff: 2, assignments: [{ date: today, employee_id: 1 }] }]
     else if (/notifications|cleanup|readiness|setup-status|inbox/.test(path)) json = { data: [] }
     await route.fulfill({ json })
   })
@@ -72,9 +76,10 @@ const pages: { name: string; kind: "table" | "form" }[] = [
     "timetables", "employee-timetables", "timetable-generated-schedules", "timetable-days", "timetable-shift-rules", "timetable-holiday-rules", "timetable-rotations", "timetable-rotation-rules",
     "policies", "holidays", "holiday-groups", "geofences", "wifi-networks", "checkpoints",
   ].map((name) => ({ name, kind: "table" as const })),
-  ...["periods", "punch-imports", "exemptions", "saturday-rotations", "shift-schedules", "schedule-change-requests", "my-schedule-requests", "attendance-history", "schedule-preview", "corrections", "punch-action"]
+  ...["periods", "overview", "working-time", "configuration-versions", "punch-imports", "exemptions", "rest-day-rotations", "shift-schedules", "schedule-change-requests", "my-schedule-requests", "attendance-history", "schedule-preview", "corrections", "punch-action"]
     .map((name) => ({ name, kind: "form" as const })),
 ]
+const selectedViews = process.env.ATTENDANCE_TEST_VIEWS?.split(",").map((view) => view.trim())
 
 for (const [size, width, height] of [["mobile", 390, 844], ["tablet", 768, 1024], ["laptop", 1366, 768]] as const) {
   test(`Attendance headers and filters stay compact on ${size}`, async ({ page }) => {
@@ -84,7 +89,7 @@ for (const [size, width, height] of [["mobile", 390, 844], ["tablet", 768, 1024]
     let current = ""
     const crashed: string[] = []
     page.on("console", (message) => { if (message.text().includes("boundary failure")) crashed.push(current) })
-    for (const { name, kind } of pages) {
+    for (const { name, kind } of pages.filter(({ name }) => !selectedViews || selectedViews.includes(name))) {
       current = name
       await test.step(name, async () => {
         await page.goto(`/dashboard/attendance/${name}`)

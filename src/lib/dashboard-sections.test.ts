@@ -33,28 +33,28 @@ describe("attendance section selection", () => {
     )
   })
 
-  it("gives Shifts and Timetables separate landing pages and primary tabs", () => {
+  it("groups schedule operations and configuration into separate workspaces", () => {
     expect(attendanceWorkspaceSectionTabGroups.map(({ title }) => title)).toEqual([
-      "My Attendance", "Attendance Operations", "Shift Management", "Timetable Management", "Attendance Setup",
+      "My Attendance", "Attendance", "Workforce Scheduling", "Attendance Periods", "Configuration", "Reports",
     ])
-    const shifts = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Shift Management")!
-    const timetables = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Timetable Management")!
-    expect(shifts.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
-      "Shifts", "Shift Schedules", "Shift Assignments",
+    const schedules = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Workforce Scheduling")!
+    const config = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Configuration")!
+    expect(schedules.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
+      "Employee Schedules", "Schedule Assignments", "Rest Day Rotation", "Schedule Requests",
     ])
-    expect(timetables.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
-      "Timetables", "Employee Timetables", "Generated Schedules",
+    expect(config.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
+      "Shifts", "Work Schedules", "Attendance Policies", "Holiday Calendars", "Attendance Checkpoints",
     ])
-    expect(findFirstAccessibleSectionUrl([shifts], ["shift_breaks:read"], "admin")).toBe("/dashboard/attendance/shift-breaks")
+    expect(findFirstAccessibleSectionUrl([config], ["shift_breaks:read"], "admin")).toBe("/dashboard/attendance/shift-breaks")
   })
 
-  it("keeps correction approvals in To do and personal requests in My Attendance", () => {
+  it("links correction approvals from To do and Attendance and keeps personal requests in My Attendance", () => {
     expect(toDoQueues).toContainEqual({
       title: "Correction Requests",
       url: "/dashboard/attendance/correction-requests",
     })
     expect(attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url)))
-      .not.toContain("/dashboard/attendance/correction-requests")
+      .toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
       title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",

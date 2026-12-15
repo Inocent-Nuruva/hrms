@@ -16,6 +16,7 @@ import { FormField } from "@/components/ui/form-field"
 import { payrollSetupApi, type PayrollSetupStatus, type SetupStepKey } from "@/lib/payroll-setup-api"
 
 import { AccountingStep } from "./accounting-step"
+import { ArrearsPolicyStep } from "./arrears-policy-step"
 import { CalendarsStep } from "./calendars-step"
 import { ComponentsStep } from "./components-step"
 import { GeneralStep } from "./general-step"
@@ -26,7 +27,7 @@ import { SetupEmptyState, usePayrollSetupPermissions, useSetupData, type StepPro
 import { StatutoryStep } from "./statutory-step"
 import { StructuresStep } from "./structures-step"
 
-export type SetupTabId = "overview" | SetupStepKey
+export type SetupTabId = "overview" | "arrears" | SetupStepKey
 
 type StepDefinition = {
   id: SetupTabId
@@ -45,6 +46,7 @@ export const SETUP_STEPS: StepDefinition[] = [
   { id: "structures", label: "6. Structures", render: (props) => <StructuresStep {...props} /> },
   { id: "policies", label: "7. Policies", render: (props) => <PoliciesStep {...props} /> },
   { id: "accounting", label: "8. Accounting & approvals", render: (props) => <AccountingStep {...props} /> },
+  { id: "arrears", label: "Arrears & recovery", render: () => <ArrearsPolicyStep /> },
 ]
 
 const STEP_IDS = new Set<SetupTabId>(SETUP_STEPS.map((step) => step.id))
@@ -64,7 +66,7 @@ export function PayrollSetupView() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const requested = searchParams?.get("step") ?? null
-  const active: SetupTabId = isTabId(requested) ? requested : "overview"
+  const active: SetupTabId = isTabId(requested) && (requested !== "arrears" || permissions.canWrite) ? requested : "overview"
 
   const [targetDate, setTargetDate] = React.useState("")
   const statusQuery = useSetupData(
@@ -86,10 +88,10 @@ export function PayrollSetupView() {
 
   const status = targetDate && statusQuery.data?.target_date !== targetDate ? null : statusQuery.data
   const incomplete = new Map(status?.steps.map((step) => [step.key, !step.complete]) ?? [])
-  const tabs: PageShellTab<SetupTabId>[] = SETUP_STEPS.map((step) => ({
+  const tabs: PageShellTab<SetupTabId>[] = SETUP_STEPS.filter((step) => step.id !== "arrears" || permissions.canWrite).map((step) => ({
     id: step.id,
     label: step.label,
-    icon: step.id === "overview" ? ClipboardTaskListLtr20Regular : SETUP_STEP_DETAILS[step.id].icon,
+    icon: step.id === "overview" || step.id === "arrears" ? ClipboardTaskListLtr20Regular : SETUP_STEP_DETAILS[step.id].icon,
     count: step.id !== "overview" && incomplete.get(step.id as SetupStepKey)
       ? (status?.steps.find((item) => item.key === step.id)?.issues.length ?? 0)
       : undefined,
@@ -119,7 +121,7 @@ export function PayrollSetupView() {
     )
   }
 
-  const total = SETUP_STEPS.length - 1
+  const total = SETUP_STEPS.length - 2
   const completed = status?.completed_steps ?? 0
   const step = SETUP_STEPS.find((item) => item.id === active) ?? SETUP_STEPS[0]
 

@@ -82,7 +82,7 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
       dense
       icon={CalendarEdit20Regular}
       title={mine ? "My schedule requests" : "Schedule change approvals"}
-      description={mine ? "Ask for a different shift or Saturday off." : "Approve or reject shift and Saturday changes."}
+      description={mine ? "Request a different shift or rest day." : "Review requests to change a shift or rest day."}
       stats={[{ label: "Pending", value: rows.filter((row) => row.status === "PENDING").length, tone: "warning" }]}
       actions={mine ? <Button size="sm" onClick={() => { setError(""); setMessage(""); setFormOpen(true) }}><Add16Regular />New request</Button> : undefined}
     />
@@ -103,16 +103,16 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
     >
       <form id="schedule-request-form" className="grid gap-4" onSubmit={submit}>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <label className="grid gap-1 text-sm">Request<select className={control} value={type} onChange={(event) => setType(event.target.value)}><option value="SHIFT_CHANGE">Shift change</option><option value="SATURDAY_SWAP">Move a Saturday off</option></select></label>
-        <label className="grid gap-1 text-sm">{type === "SHIFT_CHANGE" ? "Schedule date" : "Current Saturday off"}<Input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
-        {type === "SHIFT_CHANGE" ? <label className="grid gap-1 text-sm">Requested shift<select className={control} required value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Select a shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <label className="grid gap-1 text-sm">Requested Saturday off<Input type="date" required value={replacement} onChange={(event) => setReplacement(event.target.value)} /></label>}
+        <label className="grid gap-1 text-sm">Request<select className={control} value={type} onChange={(event) => setType(event.target.value)}><option value="SHIFT_CHANGE">Shift change</option><option value="SATURDAY_SWAP">Move a rest day</option></select></label>
+        <label className="grid gap-1 text-sm">{type === "SHIFT_CHANGE" ? "Schedule date" : "Current rest day"}<Input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        {type === "SHIFT_CHANGE" ? <label className="grid gap-1 text-sm">Requested shift<select className={control} required value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Select a shift</option>{shifts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <label className="grid gap-1 text-sm">Requested rest day<Input type="date" required value={replacement} onChange={(event) => setReplacement(event.target.value)} /></label>}
         <label className="grid gap-1 text-sm">Reason<Input required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       </form>
     </AppDrawer>
     <PageShellBody className="space-y-4 !py-4">
       {message && <p role="status" className="text-sm">{message}</p>}
       {rows.length ? <ul className="divide-y rounded border px-4">{rows.map((row) => <li key={row.id} className="space-y-2 py-3 text-sm">
-        <p className="font-medium">{mine ? "" : `${row.employee_name} · `}{row.request_type === "SHIFT_CHANGE" ? "Shift change" : "Saturday off"} · {row.schedule_date}{row.replacement_date && ` to ${row.replacement_date}`} · {row.status.toLowerCase()}</p>
+        <p className="font-medium">{mine ? "" : `${row.employee_name} · `}{row.request_type === "SHIFT_CHANGE" ? "Shift change" : "Rest day"} · {row.schedule_date}{row.replacement_date && ` to ${row.replacement_date}`} · {row.status.toLowerCase()}</p>
         <p>{row.reason}</p>
         {row.decision_note && <p className="text-muted-foreground">{row.decision_note}</p>}
         {!mine && row.status === "PENDING" && <div className="flex flex-wrap items-end gap-2">

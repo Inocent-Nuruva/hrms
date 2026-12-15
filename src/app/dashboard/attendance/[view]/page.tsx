@@ -9,8 +9,11 @@ import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-
 import { AttendancePeriodsView } from "@/components/dashboard/attendance-periods-view"
 import { AttendancePunchImportView } from "@/components/dashboard/attendance-punch-import-view"
 import { AttendanceScopeAssignmentsView } from "@/components/dashboard/attendance-scope-assignments-view"
-import { AttendanceSaturdayRotationView } from "@/components/dashboard/attendance-saturday-rotation-view"
+import { AttendanceRestDayRotationView } from "@/components/dashboard/attendance-rest-day-rotation-view"
 import { AttendanceScheduleRequestsView } from "@/components/dashboard/attendance-schedule-requests-view"
+import { AttendanceOverviewView } from "@/components/dashboard/attendance-overview-view"
+import { AttendanceConfigurationVersionsView } from "@/components/dashboard/attendance-configuration-versions-view"
+import { WorkforceWorkingTimeView } from "@/components/dashboard/workforce-working-time-view"
 
 const ALLOWED_VIEWS = new Set([
   "settings",
@@ -28,6 +31,9 @@ const ALLOWED_VIEWS = new Set([
   "holidays",
   "device-sync-logs",
   "daily-summaries",
+  "overview",
+  "configuration-versions",
+  "working-time",
   "processing-exceptions",
   "recalculation-jobs",
   "unmatched-logs",
@@ -57,7 +63,7 @@ const ALLOWED_VIEWS = new Set([
   "periods",
   "punch-imports",
   "scope-assignments",
-  "saturday-rotations",
+  "rest-day-rotations",
   "schedule-change-requests",
   "my-schedule-requests",
 ])
@@ -171,9 +177,12 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   }
 
   if (normalized === "periods") return <AttendancePeriodsView />
+  if (normalized === "overview") return <AttendanceOverviewView />
+  if (normalized === "configuration-versions") return <AttendanceConfigurationVersionsView />
+  if (normalized === "working-time") return <WorkforceWorkingTimeView />
   if (normalized === "punch-imports") return <AttendancePunchImportView />
   if (normalized === "scope-assignments") return <AttendanceScopeAssignmentsView />
-  if (normalized === "saturday-rotations") return <AttendanceSaturdayRotationView />
+  if (normalized === "rest-day-rotations") return <AttendanceRestDayRotationView />
   if (normalized === "schedule-change-requests") return <AttendanceScheduleRequestsView mine={false} />
   if (normalized === "my-schedule-requests") return <AttendanceScheduleRequestsView mine />
 

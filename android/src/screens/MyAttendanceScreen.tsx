@@ -80,7 +80,11 @@ function AttendanceHistory({ auth, initialDate, onBack }: {
   const checkIn = readString(record, 'checkInAt', 'check_in_at') || punchTime(live?.first_punch, 'in');
   const checkOut = readString(record, 'checkOutAt', 'check_out_at') || punchTime(live?.last_punch, 'out');
   const work = durationLabel(record?.workMinutes ?? record?.work_minutes);
-  const status = readString(record, 'attendanceStatus', 'attendance_status');
+  const primaryStatus = readString(record, 'primaryStatus', 'primary_status');
+  const arrivalStatus = readString(record, 'arrivalStatus', 'arrival_status');
+  const status = primaryStatus === 'PENDING' && arrivalStatus === 'OVERDUE_CHECK_IN'
+    ? arrivalStatus
+    : primaryStatus || readString(record, 'attendanceStatus', 'attendance_status');
   const loading = history.isLoading || (isToday && !record && todayQuery.isLoading);
   const error = history.isError || (isToday && !record && todayQuery.isError);
   const hasData = Boolean(record || checkIn || checkOut);

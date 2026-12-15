@@ -111,7 +111,7 @@ export default function ShiftScreen() {
 
   const submitRequest = async () => {
     if (!requestDate || !reason.trim() || (requestType === 'SHIFT_CHANGE' ? !shiftId : !replacementDate)) {
-      showFluentDialog('Complete the request', 'Choose the date and requested shift or replacement Saturday, then enter a reason.');
+      showFluentDialog('Complete the request', 'Choose the date and requested shift or replacement rest day, then enter a reason.');
       return;
     }
     setSubmitting(true);
@@ -138,7 +138,7 @@ export default function ShiftScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: background }]}>
-      <MobileTopBar auth={auth} title="My shift" showBackButton onBackPress={() => router.back()} />
+      <MobileTopBar auth={auth} title="My work schedule" showBackButton onBackPress={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={view === 'schedule' ? schedule.isRefetching : requests.isRefetching} onRefresh={() => void (view === 'schedule' ? schedule.refetch() : requests.refetch())} colors={[accent]} />}
       >
@@ -206,7 +206,22 @@ export default function ShiftScreen() {
           const title = kind === 'Working' ? stringValue(shift?.name) || stringValue(shift?.code) || 'Scheduled shift' : kind === 'Holiday' ? stringValue(holiday?.name) || 'Holiday' : kind;
           const start = timeLabel(shift?.start_time ?? shift?.startTime);
           const end = timeLabel(shift?.end_time ?? shift?.endTime);
-          const expected = expectedLabel(shift?.expected_work_minutes ?? row.expected_work_minutes);
+          const intervals = Array.isArray(row.working_intervals) ? row.working_intervals : [];
+          const hours = intervals.length > 1
+            ? intervals.map((value) => {
+              const interval = record(value);
+              return `${timeLabel(interval?.start_time)} – ${timeLabel(interval?.end_time)}`;
+            }).join('\n')
+            : `${start} – ${end}`;
+          const expected = expectedLabel(row.expected_work_minutes ?? shift?.expected_work_minutes);
+          const snapshot = record(row.schedule_snapshot);
+          const sessions = Array.isArray(row.shift_sessions) ? row.shift_sessions.length : 0;
+          const availability = rowsFrom(row.availability);
+          const obligation = record(snapshot?.attendanceObligation)?.workingMinutes;
+          const planned = record(snapshot?.scheduled)?.workingMinutes;
+          const attendanceNote = typeof obligation === 'number' && typeof planned === 'number' && obligation < planned
+            ? obligation === 0 ? 'Attendance excused' : `${expectedLabel(obligation)} of attendance required`
+            : null;
           return (
             <View key={date || index} style={[styles.dayRow, { borderBottomColor: border, borderBottomWidth: index === visibleRows.length - 1 ? 0 : StyleSheet.hairlineWidth }]}>
               <View style={styles.dateColumn}>
@@ -215,7 +230,12 @@ export default function ShiftScreen() {
               </View>
               <View style={styles.dayMain}>
                 <View style={styles.dayHeader}><Text numberOfLines={2} style={[styles.shiftName, { color: foreground }]}>{title}</Text>{date && !Number.isNaN(parsedDate.getTime()) && isToday(parsedDate) ? <Text style={[styles.today, { color: accent }]}>TODAY</Text> : null}</View>
-                {kind === 'Working' ? <Text style={[styles.timeLine, { color: muted }]}>{start} – {end}{expected !== '—' ? `  ·  ${expected}` : ''}</Text> : kind === 'Holiday' && title !== 'Holiday' ? <Text style={[styles.timeLine, { color: muted }]}>Holiday</Text> : null}
+                {kind === 'Working' ? <Text style={[styles.timeLine, { color: muted }]}>{hours}{expected !== '—' ? `  ·  ${expected}` : ''}</Text> : kind === 'Holiday' && title !== 'Holiday' ? <Text style={[styles.timeLine, { color: muted }]}>Holiday</Text> : null}
+                {kind === 'Working' && attendanceNote ? <Text style={[styles.detailLine, { color: muted }]}>{attendanceNote}</Text> : null}
+                {sessions > 1 ? <Text style={[styles.detailLine, { color: muted }]}>{sessions} assigned shifts</Text> : null}
+                {availability.map((item, order) => <Text key={order} style={[styles.detailLine, { color: muted }]}>
+                  {item.kind === 'ON_CALL' ? 'On call' : 'Standby'} {timeLabel(item.start_time)} to {timeLabel(item.end_time)}
+                </Text>)}
                 {(kind === 'Working' && stringValue(timetable?.name)) || stringValue(row.remarks) ? <Text numberOfLines={2} style={[styles.detailLine, { color: muted }]}>{[kind === 'Working' ? stringValue(timetable?.name) : '', stringValue(row.remarks)].filter(Boolean).join(' · ')}</Text> : null}
               </View>
             </View>
@@ -240,10 +260,10 @@ export default function ShiftScreen() {
             <Text style={[styles.formLabel, { color: foreground }]}>Request type</Text>
             <View style={styles.typeRow}>
               <FluentButton size="small" appearance={requestType === 'SHIFT_CHANGE' ? 'primary' : 'outline'} onPress={() => setRequestType('SHIFT_CHANGE')}>Shift change</FluentButton>
-              <FluentButton size="small" appearance={requestType === 'SATURDAY_SWAP' ? 'primary' : 'outline'} onPress={() => setRequestType('SATURDAY_SWAP')}>Move Saturday off</FluentButton>
+              <FluentButton size="small" appearance={requestType === 'SATURDAY_SWAP' ? 'primary' : 'outline'} onPress={() => setRequestType('SATURDAY_SWAP')}>Move a rest day</FluentButton>
             </View>
-            <FluentDateField label={requestType === 'SHIFT_CHANGE' ? 'Schedule date' : 'Current Saturday off'} value={requestDate} onChange={setRequestDate} />
-            {requestType === 'SATURDAY_SWAP' ? <FluentDateField label="Requested Saturday off" value={replacementDate} onChange={setReplacementDate} /> : <>
+            <FluentDateField label={requestType === 'SHIFT_CHANGE' ? 'Schedule date' : 'Current rest day'} value={requestDate} onChange={setRequestDate} />
+            {requestType === 'SATURDAY_SWAP' ? <FluentDateField label="Requested rest day" value={replacementDate} onChange={setReplacementDate} /> : <>
               <Text style={[styles.formLabel, { color: foreground }]}>Requested shift</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Select requested shift" onPress={() => setShiftPickerOpen((current) => !current)} style={[styles.selector, { backgroundColor: surface, borderColor: border }]}>
                 <Text style={{ color: selectedShift ? foreground : muted, flex: 1 }}>{stringValue(selectedShift?.name) || 'Select a shift'}</Text>
@@ -272,7 +292,7 @@ export default function ShiftScreen() {
             const type = stringValue(row.request_type);
             const status = stringValue(row.status);
             return <View key={String(row.id)} style={[styles.requestRow, { borderBottomColor: border }]}>
-              <View style={styles.requestRowTop}><Text style={[styles.requestTitle, { color: foreground }]}>{type === 'SATURDAY_SWAP' ? 'Move a Saturday off' : 'Shift change'}</Text><Text style={[styles.requestStatus, { color: status === 'APPROVED' ? COLORS.success : status === 'REJECTED' ? COLORS.error : accent }]}>{status ? status.toLowerCase() : '—'}</Text></View>
+              <View style={styles.requestRowTop}><Text style={[styles.requestTitle, { color: foreground }]}>{type === 'SATURDAY_SWAP' ? 'Move a rest day' : 'Shift change'}</Text><Text style={[styles.requestStatus, { color: status === 'APPROVED' ? COLORS.success : status === 'REJECTED' ? COLORS.error : accent }]}>{status ? status.toLowerCase() : '—'}</Text></View>
               <Text style={{ color: muted }}>{dateLabel(row.schedule_date)}{row.replacement_date ? ` → ${dateLabel(row.replacement_date)}` : ''}</Text>
               {stringValue(row.reason) ? <Text style={{ color: foreground }}>{stringValue(row.reason)}</Text> : null}
               {stringValue(row.decision_note) ? <Text style={{ color: muted }}>Review note: {stringValue(row.decision_note)}</Text> : null}

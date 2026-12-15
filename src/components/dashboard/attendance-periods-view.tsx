@@ -38,6 +38,7 @@ type Transition = "review" | "approve" | "lock" | "reopen"
 const path = "/api/attendance/periods"
 const blockerLabels: Record<string, string> = {
   PERIOD_NOT_ENDED: "Period still in progress",
+  PROCESSING_WINDOW_OPEN: "Attendance still pending",
   INCOMPLETE_SUMMARY: "Employee days need processing",
   NO_ATTENDANCE_RECORDS: "No attendance records",
   MISSING_SCHEDULE: "Missing schedules",
@@ -51,6 +52,8 @@ const blockerLabels: Record<string, string> = {
   UNPROCESSED_EVENTS: "Unprocessed device punches",
   MOBILE_PUNCHES_TO_REVIEW: "Mobile punches need review or processing",
   RECALCULATION_REQUIRED: "Recalculation jobs need attention",
+  WORKING_TIME_LIMIT: "Configured working-time limits exceeded",
+  STALE_DAILY_PLAN: "Daily schedules need to be regenerated",
 }
 
 const periodDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })

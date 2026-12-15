@@ -15,10 +15,17 @@ type Notice = {
   reason: string
   notified_on: string
   status: string
+  settlement_status?: string
   amount: string
   currency: string
   acknowledged_at: string | null
   dispute_reason: string | null
+  installment_amount: string | null
+  starting_period: string
+  payroll_collected: string
+  direct: string
+  outstanding: string
+  upcoming_installments: { period_id: number; period: string; amount: string }[]
 }
 
 const noticesPath = "/api/payroll/my-deductions"
@@ -70,10 +77,25 @@ export function DeductionNotices({ token }: { token: string }) {
       return <article key={notice.id} className="rounded-lg border p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">{notice.category} · {formatFinanceMoney(notice.amount, notice.currency)}</h3>
-          <RecordTag tone={notice.status === "DISPUTED" ? "warning" : "neutral"}>{notice.status}</RecordTag>
+          <RecordTag tone={notice.status === "DISPUTED" ? "warning" : "neutral"}>{notice.settlement_status ?? notice.status}</RecordTag>
         </div>
         <p className="mt-1 text-muted-foreground">{notice.reference} · {notice.notified_on}</p>
         <p className="mt-2">{notice.reason}</p>
+        {["APPROVED", "SUSPENDED", "DISPUTED"].includes(notice.status) &&
+          <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div><dt className="text-muted-foreground">Starting period</dt><dd>{notice.starting_period}</dd></div>
+            {notice.installment_amount && <div><dt className="text-muted-foreground">Scheduled installment</dt>
+              <dd>{formatFinanceMoney(notice.installment_amount, notice.currency)}</dd></div>}
+            <div><dt className="text-muted-foreground">Collected through payroll</dt><dd>{formatFinanceMoney(notice.payroll_collected, notice.currency)}</dd></div>
+            <div><dt className="text-muted-foreground">Direct repayments</dt><dd>{formatFinanceMoney(notice.direct, notice.currency)}</dd></div>
+            <div><dt className="text-muted-foreground">Outstanding</dt><dd>{formatFinanceMoney(notice.outstanding, notice.currency)}</dd></div>
+          </dl>}
+        {notice.upcoming_installments?.length > 0 && ["APPROVED", "SUSPENDED", "DISPUTED"].includes(notice.status) &&
+          <details className="mt-3">
+            <summary className="cursor-pointer font-medium">Upcoming installments</summary>
+            <ul className="mt-2 space-y-1">{notice.upcoming_installments.map((item) =>
+              <li key={item.period_id}>{item.period} · {formatFinanceMoney(item.amount, notice.currency)}</li>)}</ul>
+          </details>}
         {notice.dispute_reason ? <p className="mt-2 text-muted-foreground">Your dispute · {notice.dispute_reason}</p> : null}
         {canRespond ? <div className="mt-3 flex flex-wrap gap-2">
           {!notice.acknowledged_at ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void respond(notice, "ACKNOWLEDGE")}>Acknowledge receipt</Button> : null}

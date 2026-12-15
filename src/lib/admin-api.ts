@@ -6750,10 +6750,13 @@ async function listGenericCollection(
   path: string,
   token: string,
   params: UsersQueryParams = {},
+  filter?: { key: string; value: number },
 ): Promise<PaginatedUsersResult> {
   const fallbackPage = params.page && params.page > 0 ? params.page : 1;
   const fallbackLimit = params.limit && params.limit > 0 ? params.limit : 20;
-  const query = buildUsersQuery(params);
+  const queryParams = new URLSearchParams(buildUsersQuery(params));
+  if (filter) queryParams.set(filter.key, String(filter.value));
+  const query = queryParams.size ? `?${queryParams}` : "";
   const payload = await adminRequest<unknown>(`${path}${query}`, { token });
   const rows = normalizeList(payload);
   const pagination = extractUsersPagination(
@@ -6761,10 +6764,11 @@ async function listGenericCollection(
     fallbackPage,
     fallbackLimit,
   );
-  return retryEmptyPagedCollection(path, token, params, {
+  const result = {
     rows,
     ...pagination,
-  });
+  };
+  return filter ? result : retryEmptyPagedCollection(path, token, params, result);
 }
 
 function shiftResourcePath(resource: ShiftResourceKey) {
@@ -8230,11 +8234,13 @@ export async function listShiftResources(
   token: string,
   resource: ShiftResourceKey,
   params: UsersQueryParams = {},
+  parentShiftId?: number,
 ) {
   const result = await listGenericCollection(
     shiftResourcePath(resource),
     token,
     params,
+    resource === "shift-breaks" && parentShiftId ? { key: "shift_id", value: parentShiftId } : undefined,
   );
   return {
     ...result,
@@ -8368,11 +8374,13 @@ export async function listTimetableResources(
   token: string,
   resource: TimetableResourceKey,
   params: UsersQueryParams = {},
+  parentTimetableId?: number,
 ) {
   const result = await listGenericCollection(
     timetableResourcePath(resource),
     token,
     params,
+    resource === "timetable-days" && parentTimetableId ? { key: "timetable_id", value: parentTimetableId } : undefined,
   );
   return {
     ...result,
