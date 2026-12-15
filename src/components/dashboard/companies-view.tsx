@@ -2144,7 +2144,7 @@ export function CompaniesView() {
         {editingMember ? (
           <>
             <label className="grid gap-1 text-sm">Find a permission
-              <Input type="search" value={grantSearch} onChange={event => setGrantSearch(event.target.value)} />
+              <Input type="search" value={grantSearch} onChange={(_, data) => setGrantSearch(data.value)} />
             </label>
             <details className="mt-2 text-sm"><summary>Effective permissions in this company</summary>
               <ul className="max-h-44 overflow-y-auto p-2">{(Array.isArray(editingMember.permission_names) ? editingMember.permission_names : []).filter((name): name is string => typeof name === "string" && name.toLowerCase().includes(grantSearch.trim().toLowerCase())).sort().map(name => <li key={name}>{name}</li>)}</ul>

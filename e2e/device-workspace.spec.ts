@@ -660,6 +660,13 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
   await page.getByRole("tab", { name: "Employees & credentials" }).click()
   await page.getByRole("button", { name: "Manage access", exact: true }).click()
   const drawer = page.getByRole("dialog", { name: "Manage access", exact: true })
+  for (const [label, query] of [["Search employees", "Amina"], ["Search access groups", "Reception"]]) {
+    const search = drawer.getByRole("searchbox", { name: label })
+    await search.fill(query)
+    await search.locator("..").getByRole("button", { name: "clear", exact: true }).click()
+    await expect(search).toHaveValue("")
+    await expect(drawer).toBeVisible()
+  }
   await drawer.getByRole("combobox", { name: "Employee", exact: true }).click()
   await page.getByRole("option", { name: /Amina Joseph Mwakalinga/ }).click()
   await drawer.getByRole("combobox", { name: "Access group", exact: true }).click()

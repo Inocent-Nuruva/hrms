@@ -353,7 +353,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             {!entry.employee && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEmployeePicker(!employeePicker)}>{employeePicker ? "Close search" : "Change employee"}</Button>}
           </div>
           {employeePicker && <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Input type="search" aria-label="Search employees" placeholder="Search by name or HRMS number" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} />
+            <Input type="search" aria-label="Search employees" placeholder="Search by name or HRMS number" value={employeeSearch} onChange={(_, data) => setEmployeeSearch(data.value)} />
             <FluentSelect ariaLabel="Employee" placeholder="Select employee" value={employee ? String(employee.id) : ""} disabled={busy || directory.state !== "ready"} options={directory.state === "ready" ? directory.data.map(employeeOption) : []}
               onChange={(value) => {
                 if (directory.state !== "ready") return;
@@ -377,7 +377,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
         {tab === "add" && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3">
             <h3 className="text-sm font-semibold text-foreground">Group and reader</h3>
-            {!entry.group && <Input type="search" aria-label="Search access groups" placeholder="Search access groups" value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} />}
+            {!entry.group && <Input type="search" aria-label="Search access groups" placeholder="Search access groups" value={groupSearch} onChange={(_, data) => setGroupSearch(data.value)} />}
             <FluentSelect label="Access group" value={groupId ? String(groupId) : ""} disabled={busy || Boolean(entry.group) || groups.state !== "ready"}
               options={entry.group ? [{ value: String(entry.group.id), label: entry.group.label }] : groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
               onChange={(value) => { setGroupId(Number(value)); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0, entry.readerNumber); setError(""); }} />
