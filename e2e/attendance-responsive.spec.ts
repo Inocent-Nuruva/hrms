@@ -187,7 +187,7 @@ test("filters, status counts and drawers work from the compact header", async ({
   await drawer.getByRole("combobox", { name: /^Shift/ }).selectOption("1")
   await drawer.getByLabel("Effective from").fill(today)
   await drawer.getByLabel("Reason").fill("New roster")
-  const saved = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/scope-assignments"))
+  const saved = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/attendance/assignments")
   await drawer.getByRole("button", { name: "Save assignment" }).click()
   expect((await saved).postDataJSON()).toMatchObject({ scope_type: "COMPANY", shift_id: 1, effective_from: today, reason: "New roster" })
   await expect(drawer).toHaveCount(0)
