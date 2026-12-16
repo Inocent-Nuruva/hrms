@@ -62,7 +62,14 @@ async function install(page: Page) {
     else if (path.endsWith("/attendance/assignments/conflicts") || path.endsWith("/attendance/assignments/override-conflicts")) json = []
     else if (/attendance\/assignments$|periods$|change-requests$|exemptions|overtime|my-schedule-change-requests$/.test(path)) json = rows
     else if (path.includes("/attendance/configuration-versions/")) json = { options: [{ id: 1, name: "Example" }], scheduled: [] }
-    else if (path.endsWith("/attendance/working-time/rules") || path.endsWith("/rest-day-rotations/proposals")) json = []
+    else if (path.endsWith("/rest-day-rotations/proposals") || path.endsWith("/attendance/working-time/issues")) json = []
+    else if (path.endsWith("/attendance/review/unlinked-people")) json = {
+      people: rows.map(({ id }) => ({ device_id: 1, device_name: "Main gate reader", employee_no: String(id), person_name: `Example Person ${id}`, punches: 3, first_date: today, last_date: today, suggested_employee_id: id })),
+      employees: rows.map(({ id, name, employee_no }) => ({ id, name, employee_no, active: true, linked_devices: [] })),
+    }
+    else if (path.endsWith("/attendance/working-time/day-assignments")) json = rows.map((item) => ({ ...item, date: today, kind: pick(item.id, ["SHIFT", "ON_CALL", "STANDBY"]) }))
+    else if (path.endsWith("/attendance/working-time/options")) json = { employees: [{ id: 1, name: "Example Person 1" }], shifts: [{ id: 1, name: "Morning" }], timezone: "Africa/Dar_es_Salaam" }
+    else if (path.endsWith("/attendance/working-time/rules")) json = rows.map(({ id }) => ({ id, effective_on: today, max_daily_minutes: 600, max_weekly_minutes: 2700, min_shift_rest_minutes: null, min_weekly_rest_minutes: null, max_consecutive_days: 6, max_daily_availability_minutes: null, on_call_counts_as_work: false, standby_counts_as_work: false, block_period: true }))
     else if (path.endsWith("/rest-day-rotations/scopes")) json = [{ id: 1, name: "Example", type: "DEPARTMENT" }]
     else if (path.endsWith("/my-schedule-change-requests/shifts")) json = [{ id: 1, name: "Example" }]
     else if (path.endsWith("/rest-day-rotations")) json = [{ id: 1, department: "Operations", month: today, minimum_staff: 2, assignments: [{ date: today, employee_id: 1 }] }]
