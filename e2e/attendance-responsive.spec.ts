@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
+// These layout checks use intercepted requests and reload many pages in one context.
+test.use({ serviceWorkers: "block" })
+
 /** Set to a folder to save a screenshot of every page and size. */
 const SHOTS = process.env.ATTENDANCE_SHOTS
 

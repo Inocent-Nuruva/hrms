@@ -923,7 +923,7 @@ export function CalendarsStep({ permissions, onChanged }: StepProps) {
 
       <CalendarEditor
         defaults={defaults.data?.settings ?? null}
-        frequencies={defaults.data?.options.calendar_frequencies ?? ["MONTHLY"]}
+        frequencies={defaults.data?.options?.calendar_frequencies ?? ["MONTHLY"]}
         open={editing !== null}
         calendar={editing === "new" ? null : editing?.calendar ?? null}
         extending={editing !== null && editing !== "new" && editing.extending}
