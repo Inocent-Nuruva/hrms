@@ -169,6 +169,7 @@ test("General settings opens for a company without payroll settings and supports
   const defaults = {
     countryCode: "TZ", jurisdictionCode: "TZ_MAINLAND", currency: "TZS", payrollFrequency: "MONTHLY",
     financialYearStartMonth: 1, paymentDay: 25, cutoffDay: 20, prorationMethod: "CALENDAR_DAYS",
+    weeklyPaymentDay: 5, weeklyCutoffDay: 3, fortnightlyPaymentDay: 12, fortnightlyCutoffDay: 10,
     employerSector: null, decimalPrecision: 2, paymentMethod: "BANK_TRANSFER", negativeNetSalaryPolicy: "BLOCK_PAYROLL",
     payrollApprovalRequired: true, salaryStructureApprovalRequired: true, automaticEmployeeEnrollment: false, allowSelfApproval: false,
   } satisfies Omit<PayrollSettings, "id" | "status" | "version" | "createdAt" | "updatedAt" | "activatedAt">
@@ -206,7 +207,7 @@ test("General settings opens for a company without payroll settings and supports
   await expect(page).toHaveURL(/\?step=general$/)
   await expect(page.getByRole("heading", { name: "Company and jurisdiction" })).toBeVisible()
 
-  const paymentDay = page.getByRole("spinbutton", { name: "Payment day" })
+  const paymentDay = page.getByRole("spinbutton", { name: /^Monthly payment day\b/ })
   const save = page.getByRole("button", { name: /Save (suggested defaults|settings)/i })
   const activate = page.getByRole("button", { name: "Activate settings" })
   const sector = page.getByRole("combobox", { name: "Employer sector" })
@@ -522,12 +523,17 @@ test("populated payroll setup tables stay aligned across desktop, laptop, tablet
   }
   const account = { id: 1, code: reference, name: longName, accountType: "EXPENSE", status: "ACTIVE" }
   const fixture: Record<string, unknown> = {
+    settings: {
+      configured: true,
+      settings: { jurisdictionCode: "TZ_MAINLAND" },
+      options: { jurisdictions: ["TZ_MAINLAND", "TZ_ZANZIBAR"] },
+    },
     calendars: [{
       id: 1, code: "MONTHLY", name: longName, frequency: "MONTHLY", startDate: effectiveFrom, endDate: "2027-12-31",
       paymentDay: 25, cutoffDay: 20, status: "ACTIVE", isDefault: true, number_of_periods: 12,
     }],
     "statutory/schemes": [{
-      id: 1, code: "NSSF", name: longName, schemeType: "WORKERS_COMPENSATION", isActive: true, current_version_id: 2,
+      id: 1, code: "NSSF", name: longName, schemeType: "PENSION", jurisdictionCode: "TZ_MAINLAND", isActive: true, current_version_id: 2,
       versions: [{ id: 2, versionNumber: 1, status: "APPROVED", effectiveFrom, calculationMethod: "PERCENTAGE", calculationBase: "PENSIONABLE", employeeRate: "15.25", employerRate: "20.50" }],
     }],
     components: [{
@@ -564,6 +570,7 @@ test("populated payroll setup tables stay aligned across desktop, laptop, tablet
   const steps = [
     ["2. Calendars", "Payroll calendars"],
     ["3. Statutory", "Statutory schemes"],
+    ["Pension", "Pension schemes"],
     ["4. Components", "Earnings components"],
     ["5. Grades", "Salary grades"],
     ["6. Structures", "Salary structures"],
