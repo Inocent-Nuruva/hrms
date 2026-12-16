@@ -73,6 +73,7 @@ type CalendarForm = {
   end_date: string
   payment_day: string
   cutoff_day: string
+  inherit_company_days: boolean
   non_working_day_rule: PayrollNonWorkingDayRule
   month_rules: MonthRuleForm[]
   is_default: boolean
@@ -118,17 +119,25 @@ function formatDay(value: string) {
   return match ? WEEKDAY_DATE.format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : formatDate(value)
 }
 
-function nextYearForm(): CalendarForm {
+type CompanyCalendarDefaults = { paymentDay: number; cutoffDay: number; financialYearStartMonth: number; openingPeriodStart?: string | null }
+
+function nextYearForm(settings: CompanyCalendarDefaults | null): CalendarForm {
   const now = new Date()
-  // From November, set up next year's calendar (same rule as the seed).
-  const year = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear()
+  const month = (settings?.financialYearStartMonth ?? 1) - 1
+  const fiscalYear = now.getUTCFullYear() - (now.getUTCMonth() < month ? 1 : 0)
+  const monthsIntoYear = (now.getUTCMonth() - month + 12) % 12
+  const year = fiscalYear + (monthsIntoYear >= 10 ? 1 : 0)
+  const start = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+  const end = new Date(Date.UTC(year + 1, month, 0)).toISOString().slice(0, 10)
+  const opening = settings?.openingPeriodStart
   return {
     code: "MONTHLY",
     name: "Standard Monthly Payroll",
-    start_date: `${year}-01-01`,
-    end_date: `${year}-12-31`,
-    payment_day: "25",
-    cutoff_day: "20",
+    start_date: opening && opening > start && opening <= end ? opening : start,
+    end_date: end,
+    payment_day: String(settings?.paymentDay ?? 25),
+    cutoff_day: String(settings?.cutoffDay ?? 20),
+    inherit_company_days: !!settings,
     non_working_day_rule: "PREVIOUS_WORKING_DAY",
     month_rules: [],
     is_default: false,
@@ -143,6 +152,7 @@ function fromCalendar(calendar: PayrollCalendar): CalendarForm {
     end_date: calendar.endDate,
     payment_day: String(calendar.paymentDay),
     cutoff_day: String(calendar.cutoffDay),
+    inherit_company_days: calendar.inheritCompanyDays ?? false,
     non_working_day_rule: calendar.nonWorkingDayRule ?? "NO_ADJUSTMENT",
     month_rules: toMonthRuleForms(calendar.monthRules),
     is_default: calendar.isDefault,
@@ -203,18 +213,20 @@ function CalendarEditor({
   open,
   onClose,
   onSaved,
+  defaults,
 }: {
   calendar: PayrollCalendar | null
   extending: boolean
   open: boolean
   onClose: () => void
   onSaved: () => void
+  defaults: CompanyCalendarDefaults | null
 }) {
   const creating = calendar === null
   const initial = React.useMemo(() => {
-    if (!calendar) return nextYearForm()
+    if (!calendar) return nextYearForm(defaults)
     return extending ? extensionForm(calendar) : fromCalendar(calendar)
-  }, [calendar, extending])
+  }, [calendar, defaults, extending])
   const [form, setForm] = React.useState<CalendarForm>(initial)
   const [showErrors, setShowErrors] = React.useState(false)
   const action = useSetupAction()
@@ -249,6 +261,7 @@ function CalendarEditor({
               number_of_periods: months ?? undefined,
               payment_day: Number(form.payment_day),
               cutoff_day: Number(form.cutoff_day),
+              inherit_company_days: form.inherit_company_days,
               non_working_day_rule: form.non_working_day_rule,
               month_rules: toMonthRules(form.month_rules),
               is_default: form.is_default,
@@ -265,11 +278,12 @@ function CalendarEditor({
               name: form.name.trim(),
               non_working_day_rule: form.non_working_day_rule,
               month_rules: toMonthRules(form.month_rules),
+              inherit_company_days: form.inherit_company_days,
+              payment_day: Number(form.payment_day),
+              cutoff_day: Number(form.cutoff_day),
               ...(datesLocked ? {} : {
                 start_date: form.start_date,
                 end_date: form.end_date,
-                payment_day: Number(form.payment_day),
-                cutoff_day: Number(form.cutoff_day),
               }),
             }),
       { success: creating ? "Calendar created with its periods" : extending ? "Payroll periods added" : "Calendar saved" },
@@ -311,11 +325,20 @@ function CalendarEditor({
           <FormField label="End date" required error={shown("end_date")}>
             <DateInput value={form.end_date} disabled={datesLocked} onValueChange={(value) => set("end_date", value)} />
           </FormField>
+          {!extending && defaults ? <FormField label="Calendar pay and cutoff defaults">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.inherit_company_days} onChange={({ target }) => {
+                const inherit = target.checked
+                setForm((current) => ({ ...current, inherit_company_days: inherit, ...(inherit ? { payment_day: String(defaults.paymentDay), cutoff_day: String(defaults.cutoffDay) } : {}) }))
+              }} />
+              Follow General Settings for scheduled periods
+            </label>
+          </FormField> : null}
           <FormField label="Payment day" required error={shown("payment_day")} hint="Shorter months use their last day.">
-            <Input type="number" inputMode="numeric" min={1} max={31} value={form.payment_day} disabled={datesLocked} onChange={(event) => set("payment_day", event.target.value)} />
+            <Input type="number" inputMode="numeric" min={1} max={31} value={form.payment_day} disabled={form.inherit_company_days} onChange={(event) => set("payment_day", event.target.value)} />
           </FormField>
           <FormField label="Cutoff day" required error={shown("cutoff_day")}>
-            <Input type="number" inputMode="numeric" min={1} max={31} value={form.cutoff_day} disabled={datesLocked} onChange={(event) => set("cutoff_day", event.target.value)} />
+            <Input type="number" inputMode="numeric" min={1} max={31} value={form.cutoff_day} disabled={form.inherit_company_days} onChange={(event) => set("cutoff_day", event.target.value)} />
           </FormField>
         </FormGrid>
         {extending ? (
@@ -779,6 +802,7 @@ function CalendarDetail({
 /** Step 2: payroll calendars and their generated periods. */
 export function CalendarsStep({ permissions, onChanged }: StepProps) {
   const query = useSetupData(payrollSetupApi.listCalendars)
+  const defaults = useSetupData(payrollSetupApi.getSettings)
   const [selectedId, setSelectedId] = React.useState<number | null>(null)
   const [editing, setEditing] = React.useState<{ calendar: PayrollCalendar; extending: boolean } | null | "new">(null)
 
@@ -865,6 +889,7 @@ export function CalendarsStep({ permissions, onChanged }: StepProps) {
       ) : null}
 
       <CalendarEditor
+        defaults={defaults.data?.settings ?? null}
         open={editing !== null}
         calendar={editing === "new" ? null : editing?.calendar ?? null}
         extending={editing !== null && editing !== "new" && editing.extending}

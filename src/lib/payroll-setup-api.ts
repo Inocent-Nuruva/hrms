@@ -66,11 +66,16 @@ type PayrollSettingsValues = {
   currency: string
   payrollFrequency: string
   financialYearStartMonth: number
+  openingPeriodStart?: IsoDate | null
+  processingLeadDays?: number
+  automaticPreparerId?: Id | null
+  runReferenceFormat?: string
   paymentDay: number
   cutoffDay: number
   prorationMethod: string
   employerSector: EmployerSector | null
   decimalPrecision: number
+  roundingMode?: "HALF_UP" | "HALF_EVEN" | "DOWN"
   paymentMethod: string
   negativeNetSalaryPolicy: string
   payrollApprovalRequired: boolean
@@ -89,6 +94,7 @@ export type PayrollSettingsResponse = (
   | { configured: true; settings: PayrollSettings }
   | { configured: false; settings: PayrollSettingsValues & { id: null; status: null; version: 0 } }
 ) & {
+  taxYear?: { year: number; from: IsoDate; to: IsoDate }
   options: {
     jurisdictions: string[]
     proration_methods: string[]
@@ -105,11 +111,16 @@ export type SavePayrollSettingsInput = {
   currency: string
   payroll_frequency: string
   financial_year_start_month: number
+  opening_period_start?: IsoDate | null
+  processing_lead_days?: number
+  automatic_preparer_id?: Id | null
+  run_reference_format?: string
   payment_day: number
   cutoff_day: number
   proration_method: string
   employer_sector: EmployerSector | null
   decimal_precision: number
+  rounding_mode?: "HALF_UP" | "HALF_EVEN" | "DOWN"
   payment_method: string
   negative_net_salary_policy: string
   payroll_approval_required: boolean
@@ -147,6 +158,7 @@ export type PayrollCalendar = Versioned & {
   endDate: IsoDate
   paymentDay: number
   cutoffDay: number
+  inheritCompanyDays?: boolean
   nonWorkingDayRule: PayrollNonWorkingDayRule
   monthRules: PayrollMonthRule[]
   status: "DRAFT" | "ACTIVE" | "CLOSED"
@@ -185,6 +197,7 @@ export type CreatePayrollCalendarInput = {
   number_of_periods?: number
   payment_day: number
   cutoff_day: number
+  inherit_company_days?: boolean
   non_working_day_rule?: PayrollNonWorkingDayRule
   month_rules?: PayrollMonthRule[]
   is_default?: boolean
@@ -197,6 +210,7 @@ export type UpdatePayrollCalendarInput = {
   end_date?: IsoDate
   payment_day?: number
   cutoff_day?: number
+  inherit_company_days?: boolean
   non_working_day_rule?: PayrollNonWorkingDayRule
   month_rules?: PayrollMonthRule[]
   is_default?: boolean
@@ -665,7 +679,7 @@ export type SaveGlAccountInput = {
 
 export type AccountingMapping = Versioned & {
   id: Id
-  postingEvent: "COMPONENT" | "NET_SALARY_PAYMENT"
+  postingEvent: "COMPONENT" | "NET_SALARY_PAYMENT" | "RECOVERY_RECEIPT"
   componentId: Id | null
   debitAccountId: Id
   creditAccountId: Id
@@ -681,13 +695,13 @@ export type AccountingMappingsResponse = {
 }
 
 export type AccountingMappingInput = {
-  posting_event: "COMPONENT" | "NET_SALARY_PAYMENT"
+  posting_event: AccountingMapping["postingEvent"]
   component_code?: string | null
   debit_account_code: string
   credit_account_code: string
 }
 
-export type ApprovalWorkflowType = "EMPLOYEE_ENROLLMENT" | "PAYROLL_RUN"
+export type ApprovalWorkflowType = "EMPLOYEE_ENROLLMENT" | "PAYROLL_RUN" | "ARREARS" | "RECOVERY"
 
 export type ApprovalLevel = {
   id: Id
@@ -709,7 +723,7 @@ export type ApprovalWorkflow = Versioned & {
 
 export type ApproverOptions = {
   roles: Array<{ id: Id; name: string; display_name?: string; displayName?: string; can_review_run?: boolean; can_approve_run?: boolean; [key: string]: unknown }>
-  users: Array<{ id: Id; name: string; email?: string | null; can_review_run?: boolean; can_approve_run?: boolean }>
+  users: Array<{ id: Id; name: string; email?: string | null; can_review_run?: boolean; can_approve_run?: boolean; can_prepare_run?: boolean }>
 }
 
 export type SaveApprovalWorkflowInput = {

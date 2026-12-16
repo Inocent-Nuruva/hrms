@@ -72,6 +72,11 @@ export type PeriodReadinessSummary = {
   endDate: IsoDate
   cutoffDate: IsoDate
   paymentDate: IsoDate
+  processingDate?: IsoDate
+  financialYear?: { year: number; from: IsoDate; to: IsoDate }
+  taxYear?: { year: number; from: IsoDate; to: IsoDate }
+  beforeOpeningPeriod?: boolean
+  automaticCalculationError?: string | null
   status: PayrollPeriodStatus
   version: number
   openedAt: Timestamp | null

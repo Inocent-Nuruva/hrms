@@ -465,6 +465,8 @@ test("populated payroll setup tables stay aligned across desktop, laptop, tablet
     "gl-accounts": [account],
     "accounting-mappings": { mappings: [{ componentId: 1, debitAccount: account, creditAccount: account }] },
     "approval-workflows/EMPLOYEE_ENROLLMENT": null,
+    "approval-workflows/ARREARS": null,
+    "approval-workflows/RECOVERY": null,
     "approval-workflows/PAYROLL_RUN": {
       id: 1, version: 1, isActive: true,
       levels: [{ id: 1, level_order: 1, name: "Review", approver_type: "ROLE", role_id: 6, company_user_id: null }],

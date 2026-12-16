@@ -4,7 +4,7 @@ import { useEffect, useReducer, useState } from "react"
 import { ProfileSectionHeader, RecordTag } from "@/components/dashboard/employee-profile/profile-record-views"
 import { Button } from "@/components/ui/button"
 import { fluentPrompt } from "@/components/ui/fluent-dialog-service"
-import { adminRequest } from "@/lib/admin-api"
+import { adminRequest, fileToBase64UploadDto } from "@/lib/admin-api"
 import { formatFinanceMoney } from "@/lib/my-finance-api"
 
 type Notice = {
@@ -14,6 +14,8 @@ type Notice = {
   category: string
   reason: string
   notified_on: string
+  consent_requested_on?: string | null
+  consent_received?: boolean
   status: string
   settlement_status?: string
   amount: string
@@ -68,6 +70,24 @@ export function DeductionNotices({ token }: { token: string }) {
     }
   }
 
+  async function uploadConsent(notice: Notice, event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const file = new FormData(event.currentTarget).get("consent")
+    if (!(file instanceof File) || !file.size) return
+    setBusy(true)
+    setError("")
+    try {
+      await adminRequest(`${noticesPath}/${notice.id}/consent`, { token, method: "POST", body: {
+        expected_version: notice.version, file: await fileToBase64UploadDto(file),
+      } })
+      reload()
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Consent could not be uploaded.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return <section aria-label="Deduction notices" className="space-y-3">
     <ProfileSectionHeader title="Deduction notices" />
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -81,6 +101,14 @@ export function DeductionNotices({ token }: { token: string }) {
         </div>
         <p className="mt-1 text-muted-foreground">{notice.reference} · {notice.notified_on}</p>
         <p className="mt-2">{notice.reason}</p>
+        {notice.status === "DRAFT" && notice.consent_requested_on && (notice.consent_received
+          ? <p className="mt-3" role="status">Signed consent received. Payroll will review the document.</p>
+          : <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(event) => void uploadConsent(notice, event)}>
+            <label className="grid gap-1">Signed consent document
+              <input type="file" name="consent" accept=".pdf,.docx,.jpg,.jpeg,.png" required />
+            </label>
+            <Button size="sm" type="submit" disabled={busy}>Upload signed consent</Button>
+          </form>)}
         {["APPROVED", "SUSPENDED", "DISPUTED"].includes(notice.status) &&
           <dl className="mt-3 grid gap-2 sm:grid-cols-2">
             <div><dt className="text-muted-foreground">Starting period</dt><dd>{notice.starting_period}</dd></div>

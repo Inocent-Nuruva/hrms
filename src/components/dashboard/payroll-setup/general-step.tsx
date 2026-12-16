@@ -21,6 +21,7 @@ import {
   StepSection,
   ToggleRow,
   formatDateTime,
+  formatDate,
   hasErrors,
   toOptions,
   useSetupAction,
@@ -64,10 +65,15 @@ type FormState = {
   currency: string
   payroll_frequency: string
   financial_year_start_month: string
+  opening_period_start: string
+  processing_lead_days: string
+  automatic_preparer_id: string
+  run_reference_format: string
   payment_day: string
   cutoff_day: string
   proration_method: string
   decimal_precision: string
+  rounding_mode: NonNullable<SavePayrollSettingsInput["rounding_mode"]>
   payment_method: string
   negative_net_salary_policy: string
   payroll_approval_required: boolean
@@ -84,10 +90,15 @@ function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
     currency: settings.currency,
     payroll_frequency: settings.payrollFrequency,
     financial_year_start_month: String(settings.financialYearStartMonth),
+    opening_period_start: settings.openingPeriodStart ?? "",
+    processing_lead_days: String(settings.processingLeadDays ?? 0),
+    automatic_preparer_id: String(settings.automaticPreparerId ?? ""),
+    run_reference_format: settings.runReferenceFormat ?? "RUN-{run}",
     payment_day: String(settings.paymentDay),
     cutoff_day: String(settings.cutoffDay),
     proration_method: settings.prorationMethod,
     decimal_precision: String(settings.decimalPrecision),
+    rounding_mode: settings.roundingMode ?? "HALF_UP",
     payment_method: settings.paymentMethod,
     negative_net_salary_policy: settings.negativeNetSalaryPolicy,
     payroll_approval_required: settings.payrollApprovalRequired,
@@ -108,6 +119,9 @@ function validate(form: FormState): FieldErrors {
   const precision = Number(form.decimal_precision)
   return {
     currency: /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase()) ? undefined : "Use the 3-letter currency code, e.g. TZS.",
+    opening_period_start: !form.opening_period_start || /^\d{4}-\d{2}-01$/.test(form.opening_period_start) ? undefined : "Select the first day of a month.",
+    processing_lead_days: form.processing_lead_days !== "" && Number.isInteger(Number(form.processing_lead_days)) && Number(form.processing_lead_days) >= 0 && Number(form.processing_lead_days) <= 31 ? undefined : "Enter 0 to 31 days.",
+    run_reference_format: form.run_reference_format.includes("{run}") && /^[A-Za-z0-9_-]+$/.test(form.run_reference_format.replace(/\{(?:run|period|company)\}/g, "1")) ? undefined : "Include {run}. Use letters, digits, hyphens, underscores, and the supported placeholders.",
     payment_day: payment >= 1 && payment <= 31 ? undefined : "Enter a day from 1 to 31.",
     cutoff_day:
       !(cutoff >= 1 && cutoff <= 31)
@@ -115,7 +129,7 @@ function validate(form: FormState): FieldErrors {
         : payment >= 1 && cutoff > payment
           ? "The cutoff must be on or before the payment day."
           : undefined,
-    decimal_precision: Number.isInteger(precision) && precision >= 0 && precision <= 4 ? undefined : "Use 0 to 4 decimal places.",
+    decimal_precision: form.decimal_precision !== "" && Number.isInteger(precision) && precision >= 0 && precision <= 2 ? undefined : "Use 0 to 2 decimal places.",
   }
 }
 
@@ -127,11 +141,16 @@ function toInput(form: FormState, version: number): SavePayrollSettingsInput {
     currency: form.currency.trim().toUpperCase(),
     payroll_frequency: form.payroll_frequency,
     financial_year_start_month: Number(form.financial_year_start_month),
+    opening_period_start: form.opening_period_start || null,
+    processing_lead_days: Number(form.processing_lead_days),
+    automatic_preparer_id: form.automatic_preparer_id ? Number(form.automatic_preparer_id) : null,
+    run_reference_format: form.run_reference_format,
     payment_day: dayNumber(form.payment_day),
     cutoff_day: dayNumber(form.cutoff_day),
     proration_method: form.proration_method,
     employer_sector: form.employer_sector ? (form.employer_sector as EmployerSector) : null,
     decimal_precision: Number(form.decimal_precision),
+    rounding_mode: form.rounding_mode,
     payment_method: form.payment_method,
     negative_net_salary_policy: form.negative_net_salary_policy,
     payroll_approval_required: form.payroll_approval_required,
@@ -144,6 +163,7 @@ function toInput(form: FormState, version: number): SavePayrollSettingsInput {
 /** Step 1: company-wide payroll rules (jurisdiction, pay day, cutoff, proration, controls). */
 export function GeneralStep({ permissions, onChanged }: StepProps) {
   const query = useSetupData(payrollSetupApi.getSettings)
+  const preparers = useSetupData(payrollSetupApi.approverOptions)
   const action = useSetupAction()
   const [form, setForm] = React.useState<FormState | null>(null)
   const [showErrors, setShowErrors] = React.useState(false)
@@ -172,7 +192,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
     })
     if (saved) {
       setShowErrors(false)
-      query.setData({ configured: true, settings: saved, options })
+      query.setData({ ...response, configured: true, settings: saved })
       onChanged()
     }
   }
@@ -182,12 +202,12 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
       success: "Payroll settings activated",
     })
     if (saved) {
-      query.setData({ configured: true, settings: saved, options })
+      query.setData({ ...response, configured: true, settings: saved })
       onChanged()
     }
   }
 
-  const numberInput = (key: "payment_day" | "cutoff_day" | "decimal_precision", min: number, max: number) => (
+  const numberInput = (key: "payment_day" | "cutoff_day" | "decimal_precision" | "processing_lead_days", min: number, max: number) => (
     <Input
       type="number"
       inputMode="numeric"
@@ -251,6 +271,9 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             options={MONTHS.map((month, index) => ({ value: String(index + 1), label: month }))}
             disabled={readOnly}
           />
+          {response.taxYear ? <FormField label="Current statutory tax year">
+            <p className="text-sm">{formatDate(response.taxYear.from)} – {formatDate(response.taxYear.to)}</p>
+          </FormField> : null}
         </FormGrid>
       </StepSection>
 
@@ -262,6 +285,26 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
           <FormField label="Cutoff day" required error={shown("cutoff_day")} hint="Last day for attendance, overtime and other inputs.">
             {numberInput("cutoff_day", 1, 31)}
           </FormField>
+          <FormField label="First live payroll period" hint="Periods before this date are skipped when opening payroll." error={shown("opening_period_start")}>
+            <Input type="date" value={form.opening_period_start} disabled={readOnly} onChange={(event) => set("opening_period_start", event.target.value)} />
+          </FormField>
+          <FormField label="Processing days before payment" hint="Processing moves to the cutoff date if the calculated date is earlier." error={shown("processing_lead_days")}>
+            {numberInput("processing_lead_days", 0, 31)}
+          </FormField>
+          <SelectField
+            label="Scheduled calculation preparer"
+            value={form.automatic_preparer_id}
+            onChange={(value) => set("automatic_preparer_id", value)}
+            disabled={readOnly || preparers.loading || !!preparers.error}
+            options={[
+              { value: "", label: "Calculate manually" },
+              ...(preparers.data?.users ?? []).filter((person) => person.can_prepare_run || String(person.id) === form.automatic_preparer_id).map((person) => ({ value: String(person.id), label: person.name || person.email || String(person.id) })),
+            ]}
+            hint="Calculates due open periods. Review, approval and locking still follow the payroll workflow."
+          />
+          <FormField label="Payroll reference format" hint="Use {run}, optionally {company} or {period}. Example PAY-{period}-{run}." error={shown("run_reference_format")}>
+            <Input value={form.run_reference_format} disabled={readOnly} maxLength={60} onChange={(event) => set("run_reference_format", event.target.value)} />
+          </FormField>
           <SelectField
             label="Proration method"
             required
@@ -271,9 +314,13 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             disabled={readOnly}
             hint={PRORATION_HINTS[form.proration_method]}
           />
-          <FormField label="Decimal precision" required error={shown("decimal_precision")} hint="Rounding of calculated amounts.">
-            {numberInput("decimal_precision", 0, 4)}
+          <FormField label="Earnings decimal places" required error={shown("decimal_precision")} hint="Applied to earnings before statutory calculations. Payments and deductions retain two decimal places.">
+            {numberInput("decimal_precision", 0, 2)}
           </FormField>
+          <SelectField label="Earnings rounding mode" value={form.rounding_mode} disabled={readOnly}
+            onChange={(value) => set("rounding_mode", value as FormState["rounding_mode"])}
+            options={[{ value: "HALF_UP", label: "Round half up" }, { value: "HALF_EVEN", label: "Round half to even" }, { value: "DOWN", label: "Round toward zero" }]}
+          />
           <SelectField
             label="Payment method"
             required
@@ -291,8 +338,10 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             disabled={readOnly}
             hint={
               form.negative_net_salary_policy === "BLOCK_PAYROLL"
-                ? "Payroll cannot be approved while any employee's net pay is below zero."
-                : "The shortfall is carried to the next period."
+                ? "Stop calculation when net pay is below zero."
+                : form.negative_net_salary_policy === "REVIEW"
+                  ? "Show negative net pay in a draft for review. Approval stays blocked until it is corrected."
+                  : "Leave unpaid Staff Finance installments on their schedules when available net pay is insufficient."
             }
           />
         </FormGrid>

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Button } from "@/components/ui/button"
-import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { FormField } from "@/components/ui/form-field"
 import { Textarea } from "@/components/ui/textarea"
 import { ProfileErrorState, ProfileInfoCard, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
@@ -44,9 +44,11 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const workflow = batch?.workflow
   const pending = workflow?.levels.find((level) => !level.decision)
   const managesWorkflow = has("payroll:workflow-manage")
+  const canCancel = has("payroll:runs-process") && status === "PROCESSING" &&
+    (batch?.status === "CALCULATED" || (batch?.status === "APPROVED" && (has("payroll:runs-approve") || managesWorkflow)))
   const actions: { id: RunAction; label: string }[] = []
   if (has("payroll:runs-process") && ["OPEN", "PROCESSING"].includes(status))
-    actions.push({ id: "calculate", label: batch ? "Recalculate payroll" : "Calculate payroll" })
+    actions.push({ id: "calculate", label: batch && batch.status !== "CANCELLED" ? "Recalculate payroll" : "Calculate payroll" })
   if (workflow?.canReview)
     actions.push({ id: "review", label: "Complete review" })
   if (workflow?.canApprove)
@@ -65,7 +67,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
       if (!pending || !reason) return
       override = { stage: pending.name, reason }
     }
-    if ((id === "lock" || id === "close" || (id === "calculate" && !!batch)) &&
+    if ((id === "lock" || id === "close" || (id === "calculate" && !!batch && batch.status !== "CANCELLED")) &&
       !(await fluentConfirm(id === "lock"
         ? "Lock these payroll amounts and publish payslips as pending payment?"
         : id === "close" ? "Close this payroll period after reconciling payments and Staff Finance recoveries?"
@@ -73,6 +75,18 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
     const result = await run(id, (token) => payrollRunApi.transition(token, periodId, id, batch?.version ?? 0, override))
     if (result) {
       setOverrideReason(null)
+      query.setData(result)
+      void query.reload()
+      onChanged()
+    }
+  }
+
+  const cancelCalculation = async () => {
+    if (!batch) return
+    const reason = await fluentPrompt("Enter a reason for cancelling this calculation.", "", { title: "Cancel calculation" })
+    if (!reason?.trim()) return
+    const result = await run("cancel", (token) => payrollRunApi.cancelCalculation(token, periodId, batch.version, reason.trim()))
+    if (result) {
       query.setData(result)
       void query.reload()
       onChanged()
@@ -87,8 +101,10 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   return (
     <ProfileInfoCard title="Payroll summary" actions={batch && batch.status !== "LOCKED" ? <RecordStatusTag status={batch.status} /> : null}>
       {query.error ? <ProfileErrorState message={query.error} onRetry={() => void query.reload()} /> : null}
-      {batch ? (
+      {batch && batch.status !== "CANCELLED" ? (
         <div className="space-y-3">
+          {batch.reference ? <p className="text-sm text-muted-foreground">Reference {batch.reference}</p> : null}
+          {batch.needsNetPayReview ? <p role="status" className="text-sm text-destructive">Resolve negative net pay and recalculate before approving or locking payroll.</p> : null}
           {totals.length ? totals.map((total) => (
             <div key={total.currency} className="space-y-2">
               {totals.length > 1 ? <p className="text-xs font-medium text-muted-foreground">{total.currency}</p> : null}
@@ -122,15 +138,17 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
             </details>
           ) : null}
         </div>
-      ) : <p className="text-sm text-muted-foreground">{query.loading ? "Loading payroll run…" : "Payroll has yet to be calculated."}</p>}
+      ) : <p className="text-sm text-muted-foreground">{query.loading ? "Loading payroll run…" : batch?.status === "CANCELLED" ? "Calculate payroll again when the period is ready." : "Payroll has yet to be calculated."}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {actions.map((action) => <Button key={action.id} appearance={action.id === "lock" ? "primary" : "secondary"}
           disabled={busy !== null || query.loading || Boolean(query.error) || overrideReason !== null || (action.id === "close" && unpaidCount > 0)}
           onClick={() => action.id === "override" ? setOverrideReason("") : void transition(action)}>{action.label}</Button>)}
+        {canCancel && <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
+          onClick={() => void cancelCalculation()}>Cancel calculation</Button>}
         {["OPEN", "PROCESSING", "LOCKED", "CLOSED"].includes(status) ? (
           <Button appearance="secondary" onClick={() => setMovementsOpen(true)}>Payroll movements</Button>
         ) : null}
-        {batch && has("payroll:runs-export") ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
+        {batch && batch.status !== "CANCELLED" && has("payroll:runs-export") ? <Button appearance="secondary" disabled={busy !== null || query.loading || Boolean(query.error)}
           onClick={() => void downloadReport()}>{busy === "report" ? "Downloading report…" : "Download Excel report"}</Button> : null}
         {batch?.status === "LOCKED" && has("payroll:runs-export") ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
         <Button appearance="secondary" onClick={() => setWagesOpen(true)}>Salary holds and releases</Button>

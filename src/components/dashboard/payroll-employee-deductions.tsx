@@ -9,9 +9,11 @@ import { Input } from "@/components/ui/input"
 import { fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { readToken } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
-import { adminRequest, downloadAdminBlob, fileToBase64UploadDto } from "@/lib/admin-api"
+import { adminRequest, downloadAdminBlob } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { saveBlob } from "@/lib/contracts-api"
+import { PayrollAdjustmentScheduleEditor } from "./payroll-adjustment-schedule-editor"
+import { PayrollDocumentField, type PayrollDocument } from "./payroll-document-field"
 
 type DeductionCategory = {
   id: number
@@ -31,6 +33,8 @@ type DeductionCase = {
   id: number
   version: number
   employee_id: number
+  category_id: number
+  consent_requested_on?: string | null
   proposed_overpayment: string | null
   employee_name: string
   employee_no: string
@@ -46,14 +50,13 @@ type DeductionCase = {
 }
 
 type Lookup = { id: number; label: string }
-type CaseDocument = { id: number; title: string; file_name: string; is_verified: boolean }
 type DocumentKind = "EVIDENCE" | "CONSENT"
 type Options = {
   employees: Lookup[]
   periods: Lookup[]
   currency: string | null
   components: { code: string; name: string }[]
-  documents: CaseDocument[]
+  documents: PayrollDocument[]
 }
 const noOptions: Options = { employees: [], periods: [], currency: null, components: [], documents: [] }
 type Refund = { id: number; version: number; status: string; amount: string; reason: string; reference: string | null }
@@ -61,7 +64,7 @@ type History = {
   reason: string
   evidence_id: number | null
   consent_id: number | null
-  documents: (CaseDocument & { kind: DocumentKind; uploaded_by: number | null })[]
+  documents: (PayrollDocument & { kind: DocumentKind; uploaded_by: number | null })[]
   allocations: { run_id: number | null; settlement_id: number | null; period: string; amount: string; collected: boolean }[]
   refunds: Refund[]
   repayments: { id: number; amount: string; reference: string; paid_on: string; reverses_id: number | null }[]
@@ -145,62 +148,6 @@ const policyTemplates: Record<string, PolicyTemplate> = {
   },
 }
 
-/** Pick a file already added for this employee, or add one. */
-function DocumentField({ kind, label, required, documents, employeeId, onUploaded, onError }: {
-  kind: DocumentKind
-  label: string
-  required?: boolean
-  documents: CaseDocument[]
-  employeeId: string
-  onUploaded: (document: CaseDocument) => void
-  onError: (message: string) => void
-}) {
-  const [value, setValue] = React.useState("")
-  const [uploading, setUploading] = React.useState(false)
-  const name = kind === "EVIDENCE" ? "evidence_id" : "consent_id"
-
-  async function upload(file: File) {
-    setUploading(true)
-    onError("")
-    try {
-      const saved = await adminRequest<CaseDocument>(`${casesPath}/documents`, {
-        token: readToken(),
-        method: "POST",
-        body: {
-          employee_id: Number(employeeId),
-          kind,
-          title: file.name.replace(/\.[^.]+$/, "").trim().slice(0, 255) || label,
-          file: await fileToBase64UploadDto(file),
-        },
-      })
-      onUploaded(saved)
-      setValue(String(saved.id))
-    } catch (cause) {
-      onError(cause instanceof Error ? cause.message : "Could not upload the document.")
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  return (
-    <FormField label={label} required={required} className="sm:col-span-2"
-      hint={!employeeId ? "Choose the employee first." : uploading ? "Uploading…" : "Choose a file already added, or upload a PDF or image."}>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <select name={name} className={selectClass} value={value} required={required} disabled={!employeeId || uploading} onChange={(event) => setValue(event.target.value)}>
-          <option value="">No document</option>
-          {documents.map((document) => <option key={document.id} value={document.id}>{document.title}{document.is_verified ? " · Verified" : ""}</option>)}
-        </select>
-        <Input type="file" aria-label={`Upload ${label.toLowerCase()}`} accept="application/pdf,image/jpeg,image/png" disabled={!employeeId || uploading}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) void upload(file)
-            event.target.value = ""
-          }} />
-      </div>
-    </FormField>
-  )
-}
-
 export function EmployeeDeductionsView() {
   const actor = useDashboardActor()
   return <EmployeeDeductionsViewContent key={actor.version} actor={actor} />
@@ -233,6 +180,7 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
   const [focusedCase, setFocusedCase] = React.useState<DeductionCase | null>(null)
   const [history, setHistory] = React.useState<History | null>(null)
   const [historyError, setHistoryError] = React.useState("")
+  const [proposalDocuments, setProposalDocuments] = React.useState<PayrollDocument[]>([])
 
   React.useEffect(() => {
     if (!canRead) return
@@ -284,6 +232,19 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
     })
     return () => controller.abort()
   }, [canRead, focusedCase, revision])
+
+  const proposalEmployeeId = canPrepare && focusedCase?.status === "DRAFT" && focusedCase.proposed_overpayment
+    ? focusedCase.employee_id : null
+  React.useEffect(() => {
+    if (!proposalEmployeeId) return
+    let current = true
+    void adminRequest<Options>(`${casesPath}/options?${new URLSearchParams({ employee_id: String(proposalEmployeeId) })}`, { token: readToken() })
+      .then((result) => { if (current) setProposalDocuments(result.documents) })
+      .catch((err: unknown) => {
+        if (current) setHistoryError(err instanceof Error ? err.message : "Could not load the employee's documents.")
+      })
+    return () => { current = false }
+  }, [proposalEmployeeId])
 
   function open(kind: "policy" | "case") {
     setDrawerError("")
@@ -413,10 +374,11 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
     setHistoryError("")
     try {
       const installment = values.get("installment_amount")
+      const consent = values.get("consent_id")
       await adminRequest(`${casesPath}/${focusedCase.id}/proposal-evidence`, {
         method: "POST", token: readToken(), body: {
           expected_version: focusedCase.version, amount: values.get("amount"),
-          evidence_id: Number(values.get("evidence_id")), consent_id: Number(values.get("consent_id")),
+          evidence_id: Number(values.get("evidence_id")), ...(consent && { consent_id: Number(consent) }),
           ...(installment && { installment_amount: installment }),
         },
       })
@@ -429,18 +391,19 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
     }
   }
 
-  async function openDocument(document: CaseDocument) {
+  async function openDocument(document: PayrollDocument) {
     const token = readToken()
     if (!focusedCase || !token) return
     setHistoryError("")
     try {
-      await downloadAdminBlob(`${casesPath}/${focusedCase.id}/documents/${document.id}`, token, document.file_name)
+      const file = await downloadAdminBlob(`${casesPath}/${focusedCase.id}/documents/${document.id}`, token, document.file_name)
+      saveBlob(file.blob, file.filename)
     } catch (cause: unknown) {
       setHistoryError(cause instanceof Error ? cause.message : "Could not open the document.")
     }
   }
 
-  async function verifyDocument(document: CaseDocument) {
+  async function verifyDocument(document: PayrollDocument) {
     if (!focusedCase) return
     setSaving(true)
     setHistoryError("")
@@ -592,8 +555,9 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
             <FormField label="Currency" required><Input key={options.currency} name="currency" required maxLength={3} defaultValue={options.currency ?? ""} /></FormField>
             <FormField label="Authorized amount" required><Input name="amount" type="number" step="0.01" min="0.01" required /></FormField>
             <FormField label="Installment amount"><Input name="installment_amount" type="number" step="0.01" min="0.01" /></FormField>
-            {([["EVIDENCE", "Supporting evidence", selectedCategory?.requires_document], ["CONSENT", "Signed written consent", selectedCategory?.requires_consent]] as const).map(([kind, label, required]) => (
-              <DocumentField key={`${kind}:${employee?.id ?? ""}`} kind={kind} label={label} required={required} documents={options.documents}
+            {([["EVIDENCE", "Supporting evidence", selectedCategory?.requires_document], ["CONSENT", "Signed written consent", false]] as const).map(([kind, label, required]) => (
+              <PayrollDocumentField key={`${kind}:${employee?.id ?? ""}`} name={kind === "EVIDENCE" ? "evidence_id" : "consent_id"}
+                uploadPath={`${casesPath}/documents`} uploadFields={{ kind }} label={label} required={required} documents={options.documents}
                 employeeId={employee ? String(employee.id) : ""} onError={setDrawerError}
                 onUploaded={(document) => setOptions((current) => ({ ...current, documents: [document, ...current.documents] }))} />
             ))}
@@ -614,10 +578,21 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
             }}>
               <FormField label="Verified recoverable amount" required><Input name="amount" inputMode="decimal" required /></FormField>
               <FormField label="Amount per payroll"><Input name="installment_amount" inputMode="decimal" /></FormField>
-              <FormField label="Evidence document ID" required><Input name="evidence_id" type="number" min={1} required /></FormField>
-              <FormField label="Written consent document ID" required><Input name="consent_id" type="number" min={1} required /></FormField>
+              {([["EVIDENCE", "Supporting evidence", true], ["CONSENT", "Signed written consent", false]] as const).map(([kind, label, required]) => (
+                <PayrollDocumentField key={`${focusedCase.id}:${kind}`} name={kind === "EVIDENCE" ? "evidence_id" : "consent_id"}
+                  uploadPath={`${casesPath}/documents`} uploadFields={{ kind }} label={label} required={required} documents={proposalDocuments}
+                  employeeId={String(focusedCase.employee_id)} initialId={kind === "EVIDENCE" ? history.evidence_id : null} onError={setHistoryError}
+                  onUploaded={(document) => setProposalDocuments((current) => [document, ...current])} />
+              ))}
               <Button size="sm" type="submit" disabled={saving}>Save recovery evidence</Button>
             </form>}
+          {canPrepare && focusedCase?.status === "DRAFT" && !history.consent_id &&
+            categories.some((category) => category.id === focusedCase.category_id && category.requires_consent) &&
+            (focusedCase.consent_requested_on ? <p role="status">Awaiting signed consent from the employee.</p>
+              : <Button size="sm" variant="outline" disabled={saving}
+                onClick={() => void decide(`${casesPath}/${focusedCase.id}/consent-request`, "request consent", focusedCase.version)}>
+                Request signed consent
+              </Button>)}
           {history.documents.length ? <section className="space-y-2">
             <h3 className="font-semibold">Supporting documents</h3>
             <ul className="space-y-2">{history.documents.map((document) => (
@@ -645,7 +620,7 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
               <h3 className="font-semibold">Recovery schedule</h3>
               {history.schedule?.items.map((item) => <p key={item.period_id}>{item.period} · {focusedCase?.currency} {item.amount}</p>)}
               {canAdjust && focusedCase && ["APPROVED", "SUSPENDED"].includes(focusedCase.status) &&
-                <ScheduleEditor key={focusedCase.id} record={focusedCase} onSaved={() => { setFocusedCase(null); reload() }} />}
+                <PayrollAdjustmentScheduleEditor key={focusedCase.id} record={focusedCase} casesPath={casesPath} onSaved={() => { setFocusedCase(null); reload() }} />}
             </section>}
           <section className="space-y-3">
             <h3 className="font-semibold">Direct repayments</h3>
@@ -726,69 +701,4 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
       </AppDrawer>
     </div>
   )
-}
-
-function ScheduleEditor({ record, onSaved }: { record: DeductionCase; onSaved: () => void }) {
-  const [open, setOpen] = React.useState(false)
-  const [periods, setPeriods] = React.useState<Lookup[]>([])
-  const [installments, setInstallments] = React.useState([1])
-  const [error, setError] = React.useState("")
-  const [saving, setSaving] = React.useState(false)
-  const next = React.useRef(2)
-
-  React.useEffect(() => {
-    if (!open) return
-    const request = new AbortController()
-    void adminRequest<Lookup[]>(`${casesPath}/${record.id}/schedule-options`, {
-      token: readToken(), signal: request.signal,
-    }).then((result) => { if (!request.signal.aborted) setPeriods(result) })
-      .catch((cause: unknown) => {
-        if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load payroll periods.")
-      })
-    return () => request.abort()
-  }, [open, record.id])
-
-  async function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    setSaving(true)
-    setError("")
-    try {
-      await adminRequest(`${casesPath}/${record.id}/schedule`, {
-        token: readToken(), method: "POST", body: {
-          expected_version: record.version, reason: values.get("reason"),
-          installments: installments.map((key) => ({
-            period_id: Number(values.get(`period-${key}`)), amount: values.get(`amount-${key}`),
-          })),
-        },
-      })
-      onSaved()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the schedule.")
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-primary">Replace future installments</summary>
-    <form className="space-y-3 py-3" onSubmit={save}>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      {installments.map((key) => <div key={key} className="grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
-        <select name={`period-${key}`} aria-label="Payroll period" required defaultValue="" className={selectClass}>
-          <option value="">Select payroll period</option>
-          {periods.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-        </select>
-        <Input name={`amount-${key}`} aria-label="Scheduled amount" placeholder="Amount" inputMode="decimal" required />
-        <Button type="button" size="sm" variant="ghost" disabled={installments.length === 1}
-          onClick={() => setInstallments((items) => items.filter((item) => item !== key))}>Remove</Button>
-      </div>)}
-      <FormField label="Reason" required><Input name="reason" maxLength={1000} required /></FormField>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={installments.length >= periods.length}
-          onClick={() => { const key = next.current++; setInstallments((items) => [...items, key]) }}>Add installment</Button>
-        <Button type="submit" size="sm" disabled={saving || !periods.length}>Save installments</Button>
-      </div>
-    </form>
-  </details>
 }

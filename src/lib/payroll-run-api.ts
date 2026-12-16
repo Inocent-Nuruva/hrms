@@ -36,9 +36,11 @@ export type PeriodInputWorkspace = {
 
 export type PayrollRun = {
   id: number
+  reference?: string
+  needsNetPayReview?: boolean
   version: number
   preparedBy: number
-  status: "CALCULATED" | "APPROVED" | "LOCKED"
+  status: "CALCULATED" | "APPROVED" | "LOCKED" | "CANCELLED"
   reportContext?: {
     source: "CALCULATION" | "CURRENT_RECORD_BACKFILL"
     legacyIdentities?: Record<number, { name: string; number: string }>
@@ -190,6 +192,8 @@ export const payrollRunApi = {
     }),
   transition: (token: string, periodId: number, action: "calculate" | "review" | "approve" | "override" | "lock" | "close", version: number, override?: { stage: "Review" | "Approval"; reason: string }) =>
     adminRequest<PayrollRun>(`${periodPath(periodId)}/${action}`, { token, method: "POST", body: { expected_version: version, ...override } }),
+  cancelCalculation: (token: string, periodId: number, version: number, reason: string) =>
+    adminRequest<PayrollRun>(`${periodPath(periodId)}/cancel-calculation`, { token, method: "POST", body: { expected_version: version, reason } }),
   inputs: (token: string, employeeId: number) => adminRequest<PeriodInputWorkspace>(inputPath(employeeId), { token }),
   inputHistory: (token: string, employeeId: number, page: number) =>
     adminRequest<{ total: number; pageSize: number; entries: (PeriodInput & { periodName: string; componentName: string; updatedAt: string })[] }>(

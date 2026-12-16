@@ -157,6 +157,7 @@ type MappingRow = {
   label: string
   detail: string
   componentCode: string | null
+  postingEvent: AccountingMapping["postingEvent"]
   mapping: AccountingMapping | null
 }
 
@@ -195,7 +196,7 @@ function MappingEditor({
       (token) =>
         payrollSetupApi.saveMappings(token, [
           {
-            posting_event: row.componentCode ? "COMPONENT" : "NET_SALARY_PAYMENT",
+            posting_event: row.postingEvent,
             component_code: row.componentCode,
             debit_account_code: form.debit,
             credit_account_code: form.credit,
@@ -279,6 +280,7 @@ function mappingRows(components: SalaryComponent[], mappings: AccountingMapping[
       label: `${component.code} · ${component.name}`,
       detail: humanize(component.category),
       componentCode: component.code,
+      postingEvent: "COMPONENT",
       mapping: byComponent.get(component.id) ?? null,
     }))
   rows.push({
@@ -286,7 +288,13 @@ function mappingRows(components: SalaryComponent[], mappings: AccountingMapping[
     label: "Net salary payment",
     detail: "Paying net salaries to employees' banks.",
     componentCode: null,
+    postingEvent: "NET_SALARY_PAYMENT",
     mapping: mappings.find((item) => item.postingEvent === "NET_SALARY_PAYMENT") ?? null,
+  })
+  rows.push({
+    key: "recovery-receipt", label: "Direct recovery receipt", detail: "Debit cash or bank and credit the employee receivable.",
+    componentCode: null, postingEvent: "RECOVERY_RECEIPT",
+    mapping: mappings.find((item) => item.postingEvent === "RECOVERY_RECEIPT") ?? null,
   })
   return rows
 }
@@ -325,13 +333,17 @@ function WorkflowEditor({
   options,
   canWrite,
   onSaved,
+  workflowType = "EMPLOYEE_ENROLLMENT",
+  defaultName = "Salary enrollment approval",
 }: {
   workflow: ApprovalWorkflow | null
   options: ApproverOptions
   canWrite: boolean
   onSaved: () => void
+  workflowType?: "EMPLOYEE_ENROLLMENT" | "ARREARS" | "RECOVERY"
+  defaultName?: string
 }) {
-  const [name, setName] = React.useState(workflow?.name ?? "Salary enrollment approval")
+  const [name, setName] = React.useState(workflow?.name ?? defaultName)
   const [active, setActive] = React.useState(workflow?.isActive ?? false)
   const [levels, setLevels] = React.useState<LevelForm[]>(() => toLevelForms(workflow))
   const [showErrors, setShowErrors] = React.useState(false)
@@ -366,7 +378,7 @@ function WorkflowEditor({
     const saved = await action.run(
       "save",
       (token) =>
-        payrollSetupApi.saveWorkflow(token, "EMPLOYEE_ENROLLMENT", {
+        payrollSetupApi.saveWorkflow(token, workflowType, {
           expected_version: workflow?.version,
           name: name.trim(),
           is_active: active,
@@ -393,7 +405,8 @@ function WorkflowEditor({
         </FormField>
         <ToggleRow
           label="Workflow active"
-          description="When active, every salary enrollment passes these levels in order."
+          description={workflowType === "EMPLOYEE_ENROLLMENT" ? "Submitted salary enrollments pass these levels in order."
+            : "Newly submitted cases pass these levels in order."}
           checked={active}
           disabled={readOnly}
           onChange={setActive}
@@ -524,19 +537,23 @@ type AccountingData = {
   mappings: Awaited<ReturnType<typeof payrollSetupApi.listMappings>>
   workflow: ApprovalWorkflow | null
   runWorkflow: ApprovalWorkflow | null
+  arrearsWorkflow: ApprovalWorkflow | null
+  recoveryWorkflow: ApprovalWorkflow | null
   approvers: ApproverOptions
 }
 
 async function loadAccounting(token: string): Promise<AccountingData> {
-  const [accounts, components, mappings, workflow, runWorkflow, approvers] = await Promise.all([
+  const [accounts, components, mappings, workflow, runWorkflow, approvers, arrearsWorkflow, recoveryWorkflow] = await Promise.all([
     payrollSetupApi.listGlAccounts(token),
     payrollSetupApi.listComponents(token),
     payrollSetupApi.listMappings(token),
     payrollSetupApi.getWorkflow(token, "EMPLOYEE_ENROLLMENT"),
     payrollSetupApi.getWorkflow(token, "PAYROLL_RUN"),
     payrollSetupApi.approverOptions(token),
+    payrollSetupApi.getWorkflow(token, "ARREARS"),
+    payrollSetupApi.getWorkflow(token, "RECOVERY"),
   ])
-  return { accounts, components, mappings, workflow, runWorkflow, approvers }
+  return { accounts, components, mappings, workflow, runWorkflow, approvers, arrearsWorkflow, recoveryWorkflow }
 }
 
 const RUN_STAGES = [{ name: "Review", label: "Reviewer" }, { name: "Approval", label: "Approver" }] as const
@@ -606,9 +623,9 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
   if (query.error) return <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
   if (!query.data) return <ProfileLoadingState label="Loading accounting and approvals…" />
 
-  const { accounts, components, mappings, workflow, runWorkflow, approvers } = query.data
+  const { accounts, components, mappings, workflow, runWorkflow, approvers, arrearsWorkflow, recoveryWorkflow } = query.data
   const rows = mappingRows(components, mappings.mappings)
-  const unmapped = rows.filter((row) => !row.mapping).length
+  const unmapped = rows.filter((row) => row.postingEvent !== "RECOVERY_RECEIPT" && !row.mapping).length
 
   return (
     <div className="flex flex-col gap-8">
@@ -714,6 +731,14 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
           </p>
         ) : null}
       </StepSection>
+
+      {([
+        { title: "Arrears approval", workflow: arrearsWorkflow, type: "ARREARS" },
+        { title: "Recovery approval", workflow: recoveryWorkflow, type: "RECOVERY" },
+      ] as const).map((item) => <StepSection key={item.type} title={item.title}>
+        <WorkflowEditor key={item.workflow?.version ?? "new"} workflow={item.workflow} workflowType={item.type}
+          defaultName={item.title} options={approvers} canWrite={permissions.canWrite} onSaved={() => void refresh()} />
+      </StepSection>)}
 
       {accountEditor !== null ? (
         <AccountEditor

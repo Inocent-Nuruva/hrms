@@ -154,8 +154,12 @@ export function PeriodReadinessDrawer({
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
               <span>Cut-off: {formatDate(readiness.cutoffDate)}</span>
+              {readiness.processingDate ? <span>Processing {formatDate(readiness.processingDate)}</span> : null}
+              {readiness.financialYear ? <span>Financial year {formatDate(readiness.financialYear.from)} – {formatDate(readiness.financialYear.to)}</span> : null}
+              {readiness.taxYear ? <span>Tax year {readiness.taxYear.year}</span> : null}
               {readiness.openedAt ? <span>Opened: {formatDateTime(readiness.openedAt)}</span> : null}
             </div>
+            {readiness.automaticCalculationError ? <p role="status" className="text-sm text-destructive">{readiness.automaticCalculationError}</p> : null}
 
             {scheduled ? (
               <>

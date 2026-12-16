@@ -82,7 +82,7 @@ export function PeriodsTab({ permissions, linkedPeriodId }: {
     [periods.data],
   )
   const open = rows.find((row) => row.status === "OPEN") ?? null
-  const next = rows.find((row) => row.status === "SCHEDULED") ?? null
+  const next = rows.find((row) => row.status === "SCHEDULED" && !row.beforeOpeningPeriod) ?? null
   const highlighted = open ?? next
 
   const columns: SetupColumn<PeriodReadinessSummary>[] = [
@@ -97,8 +97,9 @@ export function PeriodsTab({ permissions, linkedPeriodId }: {
       ),
     },
     { key: "cutoff", header: "Cut-off", cell: (row) => <span className="whitespace-nowrap">{formatDate(row.cutoffDate)}</span> },
+    { key: "processing", header: "Processing", cell: (row) => <span className="whitespace-nowrap">{formatDate(row.processingDate)}</span> },
     { key: "payment", header: "Payment", cell: (row) => <span className="whitespace-nowrap">{formatDate(row.paymentDate)}</span> },
-    { key: "status", header: "Status", cell: (row) => <SetupStatusTag status={row.status} /> },
+    { key: "status", header: "Status", cell: (row) => row.beforeOpeningPeriod ? <span>Before opening</span> : <SetupStatusTag status={row.status} /> },
   ]
 
   return (
