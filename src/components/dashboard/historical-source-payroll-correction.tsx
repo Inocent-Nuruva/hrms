@@ -68,8 +68,8 @@ function CorrectionForm({ source, onClose, onSaved }: { source: Source; onClose:
     title="Correct closed payroll" description={source.kind === "ATTENDANCE" ? source.workDate : `Leave request #${source.requestId}`}>
     <form className="space-y-4" onSubmit={(event) => void submit(event)}>
       {(error || options.error) ? <p role="alert" className="text-sm text-destructive">{error || options.error}</p> : null}
-      <FormField label="Original earning code" required><Input name="earning_code" required maxLength={80} /></FormField>
-      <FormField label="Corrected earning total for the original payroll period" required>
+      <FormField label="Original payroll component code" hint="Use UNPAID_LEAVE to correct an unpaid-time deduction." required><Input name="earning_code" required maxLength={80} /></FormField>
+      <FormField label="Corrected component total for the original payroll period" required>
         <Input name="corrected" required inputMode="decimal" pattern={String.raw`\d{1,16}(\.\d{1,2})?`} />
       </FormField>
       <PayrollDocumentField name="evidence_id" label="Verified correction evidence" required uploadPath="/api/payroll/arrears/evidence"
