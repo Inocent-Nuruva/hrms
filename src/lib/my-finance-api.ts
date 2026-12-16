@@ -111,8 +111,8 @@ export const myFinanceApi = {
     adminRequest(`${BASE}/payslips/${id}`, Payslip, { token, signal }),
   downloadPayslip: (token: string, id: number) =>
     downloadAdminBlob(`${BASE}/payslips/${id}/download`, token, `payslip-${id}.pdf`),
-  history: (token: string, year: number, signal?: AbortSignal) =>
-    adminRequest(`${BASE}/payroll/history${queryString({ year })}`, History, { token, signal }),
+  history: (token: string, year: number, signal?: AbortSignal, basis?: "calendar" | "financial") =>
+    adminRequest(`${BASE}/payroll/history${queryString({ year, basis })}`, History.extend({ from: z.string().optional(), to: z.string().optional() }), { token, signal }),
 }
 
 const integerFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })

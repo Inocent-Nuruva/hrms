@@ -30,29 +30,32 @@ function currentPayrollMonth() {
   return `${year}-${month}`
 }
 
-type HistoryResult = { token: string; year: number; revision: number } &
-  ({ data: FinancePayrollHistory; error?: never } | { error: string; data?: never })
+type YearBasis = "calendar" | "financial"
+type HistoryWithRange = FinancePayrollHistory & { from?: string; to?: string }
+type HistoryResult = { token: string; year: number; revision: number; basis: YearBasis } &
+  ({ data: HistoryWithRange; error?: never } | { error: string; data?: never })
 
 export function MyFinanceHistory({ token }: { token: string }) {
   const currentMonth = currentPayrollMonth()
   const currentYear = Number(currentMonth.slice(0, 4))
   const [year, setYear] = React.useState(currentYear)
   const [draftYear, setDraftYear] = React.useState(String(currentYear))
+  const [basis, setBasis] = React.useState<YearBasis>("calendar")
   const [revision, setRevision] = React.useState(0)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
   const [loaded, setLoaded] = React.useState<HistoryResult | null>(null)
-  const result = loaded?.token === token && loaded.year === year && loaded.revision === revision ? loaded : null
+  const result = loaded?.token === token && loaded.year === year && loaded.revision === revision && loaded.basis === basis ? loaded : null
 
   React.useEffect(() => {
     const abort = new AbortController()
-    myFinanceApi.history(token, year, abort.signal).then(
-      (data) => { if (!abort.signal.aborted) setLoaded({ token, year, revision, data }) },
+    myFinanceApi.history(token, year, abort.signal, basis === "calendar" ? undefined : basis).then(
+      (data) => { if (!abort.signal.aborted) setLoaded({ token, year, revision, basis, data }) },
       (cause: unknown) => {
-        if (!abort.signal.aborted) setLoaded({ token, year, revision, error: cause instanceof Error && cause.message ? cause.message : "Salary history could not be loaded." })
+        if (!abort.signal.aborted) setLoaded({ token, year, revision, basis, error: cause instanceof Error && cause.message ? cause.message : "Salary history could not be loaded." })
       },
     )
     return () => abort.abort()
-  }, [revision, token, year])
+  }, [basis, revision, token, year])
 
   function applyYear(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -72,6 +75,12 @@ export function MyFinanceHistory({ token }: { token: string }) {
               <Input inputMode="numeric" value={draftYear} maxLength={4} onChange={(_event, data) => { setDraftYear(data.value); setFieldError(null) }} />
             </FormField>
           </div>
+          <FormField label="Year type">
+            <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={basis} onChange={(event) => setBasis(event.target.value === "financial" ? "financial" : "calendar")}>
+              <option value="calendar">Calendar year</option>
+              <option value="financial">Company financial year</option>
+            </select>
+          </FormField>
           <Button appearance="primary" type="submit">Show year</Button>
         </form>
       </ProfileInfoCard>
@@ -82,9 +91,11 @@ export function MyFinanceHistory({ token }: { token: string }) {
   )
 }
 
-function HistoryContent({ history, currentMonth }: { history: FinancePayrollHistory; currentMonth: string }) {
+function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; currentMonth: string }) {
   const statementsByCurrency = new Map<string, FinancePayslip[]>()
-  const yearToDate = history.year === Number(currentMonth.slice(0, 4))
+  const yearToDate = history.from && history.to
+    ? currentMonth >= history.from.slice(0, 7) && currentMonth <= history.to.slice(0, 7)
+    : history.year === Number(currentMonth.slice(0, 4))
   for (const statement of history.statements) {
     const rows = statementsByCurrency.get(statement.currency) ?? []
     rows.push(statement)
