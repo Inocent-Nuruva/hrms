@@ -15,6 +15,7 @@ import type {
   StatutoryScheme,
 } from "@/lib/payroll-setup-api"
 import { cn } from "@/lib/utils"
+import { LEAVE_POLICY_EMPLOYMENT_TYPE_OPTIONS } from "@/lib/leave-policy-form"
 
 import { decimalOrNull, formatAmount, formatRate, humanize, isDecimal, type FieldErrors } from "./payroll-setup-kit"
 
@@ -31,6 +32,7 @@ export type LineDraft = {
   amount: string
   percentage: string
   applicability: Applicability
+  employmentType: string
 }
 
 const CATEGORY_ORDER: Category[] = ["EARNING", "DEDUCTION", "EMPLOYER_CONTRIBUTION"]
@@ -43,6 +45,14 @@ const APPLICABILITY_OPTIONS = [
   { value: "ALWAYS", label: "Always" },
   { value: "IF_APPLICABLE", label: "If applicable" },
 ]
+export const STRUCTURE_EMPLOYMENT_TYPE_OPTIONS = [
+  ...LEAVE_POLICY_EMPLOYMENT_TYPE_OPTIONS,
+  { value: "probation", label: "Probation" },
+]
+
+function usesComponentEligibility(method: Method) {
+  return !["FIXED_AMOUNT", "PERCENTAGE", "FORMULA", "EMPLOYEE_SPECIFIC"].includes(method)
+}
 
 /** "1500000.00" → "1500000" for editing. */
 export function editableDecimal(value: string | null | undefined) {
@@ -72,6 +82,7 @@ export function lineFromComponent(component: SalaryComponent): LineDraft {
     amount: "",
     percentage: "",
     applicability: "ALWAYS",
+    employmentType: "",
   }
 }
 
@@ -83,7 +94,8 @@ export function lineFromStructure(line: SalaryStructureLine): LineDraft {
     base: line.calculationBase ?? (line.calculationMethod === "PERCENTAGE" ? "BASIC" : ""),
     amount: editableDecimal(line.amount),
     percentage: editableDecimal(line.percentage),
-    applicability: line.applicability,
+    applicability: line.calculationMethod === "EMPLOYEE_SPECIFIC" ? "ALWAYS" : line.applicability,
+    employmentType: line.calculationMethod === "EMPLOYEE_SPECIFIC" ? "" : line.applicableEmploymentType ?? "",
   }
 }
 
@@ -95,6 +107,7 @@ export function toLineInputs(lines: LineDraft[]): SalaryStructureLineInput[] {
     amount: line.method === "FIXED_AMOUNT" ? decimalOrNull(line.amount) : null,
     percentage: line.method === "PERCENTAGE" ? decimalOrNull(line.percentage) : null,
     applicability: line.applicability,
+    applicable_employment_type: line.applicability === "IF_APPLICABLE" ? line.employmentType || null : null,
     display_order: (index + 1) * 10,
   }))
 }
@@ -130,6 +143,8 @@ export function checkLines(
       continue
     }
     if (component.status !== "ACTIVE") errors[`${line.key}.component`] = `${component.code} is inactive; remove it or activate it first.`
+    if (line.applicability === "IF_APPLICABLE" && !usesComponentEligibility(line.method) && !line.employmentType)
+      errors[`${line.key}.applicability`] = "Choose an employment type for this line."
     if (line.method === "FIXED_AMOUNT") {
       const amount = decimalOrNull(line.amount)
       if (amount !== null && !isDecimal(amount)) errors[`${line.key}.amount`] = "Enter a positive number."
@@ -156,6 +171,8 @@ export function checkLines(
 
 /** Read-only text for lines whose method has no editable value. */
 function methodNote(method: Method, component: SalaryComponent) {
+  if (component.calculationConfig?.attendance_metric) return "From approved attendance"
+  if (component.calculationConfig?.leave_type_code) return "From approved leave"
   switch (method) {
     case "EMPLOYEE_SPECIFIC":
       return "Set per employee"
@@ -168,6 +185,8 @@ function methodNote(method: Method, component: SalaryComponent) {
       return "Entered each period"
     case "CALCULATED":
       return "Calculated by payroll"
+    case "FORMULA":
+      return "Uses the earning formula"
     case "POLICY_BASED":
       return "From payroll policy"
     default:
@@ -336,15 +355,32 @@ export function StructureLinesEditor({
                   ) : null}
                 </div>
 
-                <FormField label="Applies">
-                  <FluentSelect
-                    value={line.applicability}
-                    ariaLabel={`${line.componentCode} applicability`}
-                    disabled={disabled}
-                    options={APPLICABILITY_OPTIONS}
-                    onChange={(value) => update(line.key, { applicability: value as Applicability })}
-                  />
-                </FormField>
+                <div className="space-y-2">
+                  <FormField label="Applies" error={lineError("applicability")}>
+                    <FluentSelect
+                      value={line.method === "EMPLOYEE_SPECIFIC" ? "ALWAYS" : line.applicability}
+                      ariaLabel={`${line.componentCode} applicability`}
+                      disabled={disabled || line.method === "EMPLOYEE_SPECIFIC"}
+                      options={APPLICABILITY_OPTIONS}
+                      onChange={(value) => update(line.key, { applicability: value as Applicability, employmentType: "" })}
+                    />
+                  </FormField>
+                  {line.applicability === "IF_APPLICABLE" && line.method !== "EMPLOYEE_SPECIFIC" ? (
+                    usesComponentEligibility(line.method) ? (
+                      <p className="text-xs text-muted-foreground">Uses the component’s eligibility rules.</p>
+                    ) : (
+                      <FormField label="Employment type">
+                        <FluentSelect
+                          value={line.employmentType}
+                          ariaLabel={`${line.componentCode} employment type`}
+                          disabled={disabled}
+                          options={[{ value: "", label: "Select employment type" }, ...STRUCTURE_EMPLOYMENT_TYPE_OPTIONS]}
+                          onChange={(employmentType) => update(line.key, { employmentType })}
+                        />
+                      </FormField>
+                    )
+                  ) : null}
+                </div>
 
                 <div className="flex flex-wrap items-center gap-1 @md/drawer:col-span-2 @md/drawer:justify-end @min-[52rem]/drawer:col-span-1 @min-[52rem]/drawer:pt-5">
                   <Button

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 import { FormField } from "@/components/ui/form-field"
 import { AttendanceTodayPanel } from "@/components/dashboard/dashboard-attendance-actions"
+import { AttendancePunchImportDrawer } from "@/components/dashboard/attendance-punch-import-drawer"
 import { AttendanceCleanupSettingsPanel } from "@/components/dashboard/attendance-cleanup-settings"
 import type { AttendanceDailySummaryStatusCounts } from "@/lib/admin-api"
 import {
@@ -32,22 +33,18 @@ import {
   Add16Regular,
   ArrowDownload16Regular,
   ArrowReset20Regular,
+  ArrowUpload16Regular,
   ArrowSync20Regular,
-  Building20Regular,
   Calendar20Regular,
   CheckmarkCircle16Regular,
-  ChevronDown20Regular,
   CalendarClock20Regular,
   Broom16Regular,
   Broom20Regular,
   ClockAlarm16Regular,
   ClockAlarm20Regular,
-  Code20Regular,
   DocumentEdit20Regular,
-  Desktop20Regular,
   DismissCircle16Regular,
   Edit20Regular,
-  PersonQuestionMark20Regular,
   Warning20Regular,
 } from "@fluentui/react-icons"
 import {
@@ -55,6 +52,8 @@ import {
   motion,
   useReducedMotion,
 } from "framer-motion"
+import { useSearchParams } from "next/navigation"
+import { notifyAttendanceReviewChanged } from "@/lib/attendance-review"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useAuth } from "@/hooks/useAuth"
@@ -95,14 +94,12 @@ import {
   getMyAttendanceSchedule,
   getMyAttendanceToday,
   listAttendanceProcessingExceptionsPage,
-  listAttendanceUnmatchedLogsPage,
   listAttendanceProcessingJobsPage,
   getAttendanceProcessingExceptionStatusCounts,
   listMyAttendanceCorrectionRequests,
   refreshAttendanceDailySummaries,
   listAttendanceDailySummariesPage,
   getAttendanceDailySummaryStatusCounts,
-  listAttendanceDevices,
   listBranches,
   listEmployees,
   listMyAttendanceHistory,
@@ -132,7 +129,6 @@ type AttendanceActivitySectionKey =
   | "daily-summaries"
   | "processing-exceptions"
   | "recalculation-jobs"
-  | "unmatched-logs"
   | "today"
   | "punch-action"
   | "attendance-history"
@@ -220,24 +216,19 @@ function toTimeInputValue(value: unknown) {
 
 const SECTION_CONFIG: Record<AttendanceActivitySectionKey, SectionConfig> = {
   "daily-summaries": {
-    title: "Daily Summaries",
+    title: "Daily Attendance",
     groupTitle: "Attendance Operations",
     description: "Review processed daily attendance summaries returned by the attendance engine.",
   },
   "processing-exceptions": {
-    title: "Processing Exceptions",
+    title: "Punch Problems",
     groupTitle: "Attendance Operations",
-    description: "Review unresolved attendance processing exceptions and resolve or ignore them.",
+    description: "Missing or doubtful punches. Correct the day, or close the problem with a note.",
   },
   "recalculation-jobs": {
     title: "Recalculation Jobs",
     groupTitle: "Attendance Operations",
     description: "Review attendance processing jobs and run recalculation actions when data needs to be rebuilt.",
-  },
-  "unmatched-logs": {
-    title: "Unmatched Logs",
-    groupTitle: "Attendance Operations",
-    description: "Review processed events that could not be matched back to an employee cleanly.",
   },
   today: {
     title: "Today",
@@ -1525,17 +1516,6 @@ function resolveVisibleColumns(rows: AdminRecord[], section: AttendanceActivityS
           "dateTo",
           "employee_name",
         ]
-      : section === "unmatched-logs"
-      ? [
-          "id",
-          "attendanceDate",
-          "branch_name",
-          "companyName",
-          "createdAt",
-          "device_name",
-          "direction",
-          "employee_name",
-        ]
       : [
           "id",
           "employee_name",
@@ -2284,218 +2264,6 @@ function DailySummaryDetailsContent({
   )
 }
 
-function UnmatchedLogDetailsContent({
-  row,
-  detailsError,
-}: {
-  row: AdminRecord | null
-  detailsError: string | null
-}) {
-  const [technicalOpen, setTechnicalOpen] = React.useState(false)
-
-  if (!row) {
-    return <p className="text-sm text-muted-foreground">No unmatched log details are available.</p>
-  }
-
-  const humanizeCode = (value: string) => value
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-
-  const employeeName = readFirstValue(row, ["employee_name", "employeeName"]) ?? "Unmatched employee"
-  const employeeNo = readFirstValue(row, ATTENDANCE_EMPLOYEE_NO_KEYS) ?? "Not provided"
-  const companyName = readFirstValue(row, ["companyName", "company_name"]) ?? "Company unavailable"
-  const branchName = readFirstValue(row, ["branch_name", "branchName"]) ?? "Branch unavailable"
-  const deviceName = readFirstValue(row, ["device_name", "deviceName"]) ?? "Device unavailable"
-  const attendanceDate = readFirstValue(row, ["attendance_date", "attendanceDate"])
-  const receivedAt = readFirstValue(row, ["received_at", "receivedAt", "created_at", "createdAt"])
-  const status = humanizeCode(readFirstValue(row, ["processing_status", "processingStatus", "status"]) ?? "Unmatched")
-  const reason = humanizeCode(readFirstValue(row, ["processing_reason", "processingReason", "reason"]) ?? "Identity not found")
-  const direction = humanizeCode(readFirstValue(row, ["direction"]) ?? "Not determined")
-  const processingVersion = readFirstValue(row, ["processing_version", "processingVersion"])
-  const payloadHash = readFirstValue(row, ["payload_hash", "payloadHash"])
-  const payloadValue = ["raw_payload_snapshot", "rawPayloadSnapshot", "raw_payload", "rawPayload", "payload"]
-    .map((key) => row[key])
-    .find((value) => value !== null && value !== undefined)
-  let payloadRecord: AdminRecord | null = null
-  let payloadFallback = "Payload not available."
-  if (typeof payloadValue === "string" && payloadValue.trim()) {
-    try {
-      const parsedPayload = JSON.parse(payloadValue)
-      if (parsedPayload && typeof parsedPayload === "object" && !Array.isArray(parsedPayload)) {
-        payloadRecord = parsedPayload as AdminRecord
-      } else {
-        payloadFallback = String(parsedPayload)
-      }
-    } catch {
-      payloadFallback = payloadValue
-    }
-  } else if (payloadValue && typeof payloadValue === "object") {
-    payloadRecord = payloadValue as AdminRecord
-  }
-
-  const payloadLabelOverrides: Record<string, string> = {
-    time: "Event time",
-    employeeNoString: "Employee number",
-    serialNo: "Device serial number",
-    userType: "User type",
-    doorNo: "Door number",
-    cardReaderNo: "Card reader number",
-    cardNo: "Card number",
-    MACAddr: "MAC address",
-    RS485No: "RS-485 number",
-    remoteHostAddr: "Remote host",
-    attendanceStatus: "Attendance status",
-    verifyNo: "Verification number",
-    deviceNo: "Device number",
-    major: "Major event code",
-    minor: "Minor event code",
-    type: "Event type",
-  }
-  const payloadPriority = [
-    "time",
-    "employeeNoString",
-    "serialNo",
-    "userType",
-    "attendanceStatus",
-    "doorNo",
-    "cardReaderNo",
-    "remoteHostAddr",
-    "type",
-    "major",
-    "minor",
-  ]
-  const formatPayloadLabel = (key: string) => payloadLabelOverrides[key] ?? key
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  const formatPayloadValue = (key: string, value: unknown) => {
-    if (key === "time" && typeof value === "string") {
-      return formatPrettyDateTime(value)
-    }
-    if (typeof value === "boolean") return value ? "Yes" : "No"
-    if (value && typeof value === "object") return JSON.stringify(value)
-    if (value === "") return "Not provided"
-    return String(value)
-  }
-  const payloadEntries = payloadRecord
-    ? Object.entries(payloadRecord)
-        .sort(([firstKey], [secondKey]) => {
-          const firstPriority = payloadPriority.indexOf(firstKey)
-          const secondPriority = payloadPriority.indexOf(secondKey)
-          if (firstPriority === -1 && secondPriority === -1) return firstKey.localeCompare(secondKey)
-          if (firstPriority === -1) return 1
-          if (secondPriority === -1) return -1
-          return firstPriority - secondPriority
-        })
-        .map(([key, value]) => ({
-          key,
-          label: formatPayloadLabel(key),
-          value: formatPayloadValue(key, value),
-        }))
-    : []
-
-  const overviewItems = [
-    { label: "Company", value: companyName, icon: <Building20Regular /> },
-    { label: "Branch", value: branchName, icon: <Building20Regular /> },
-    { label: "Device", value: deviceName, icon: <Desktop20Regular /> },
-    { label: "Attendance date", value: formatPrettyDate(attendanceDate), icon: <Calendar20Regular /> },
-    { label: "Received", value: formatPrettyDateTime(receivedAt), icon: <ClockAlarm20Regular /> },
-    { label: "Direction", value: direction, icon: <ArrowSync20Regular /> },
-  ]
-
-  return (
-    <div className="space-y-5 pr-1">
-      {detailsError ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-          Showing the latest available details. {detailsError}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300" data-icon-unboxed="">
-            <PersonQuestionMark20Regular />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-foreground">{employeeName}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">Employee number {employeeNo}</p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          <Warning20Regular />
-          {status}
-        </span>
-      </div>
-
-      <section>
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Log context</h4>
-        <div className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          {overviewItems.map((item) => (
-            <div key={item.label} className="flex min-w-0 items-start gap-2.5">
-              <span className="mt-0.5 text-primary">{item.icon}</span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                <p className="mt-0.5 break-words text-sm font-medium text-foreground">{item.value}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="border-y border-border/70 py-4">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Processing result</h4>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Status</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{status}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Reason</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{reason}</p>
-          </div>
-        </div>
-      </section>
-
-      <div className="rounded-lg border border-border/70 bg-muted/20">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium text-foreground"
-          aria-expanded={technicalOpen}
-          onClick={() => setTechnicalOpen((current) => !current)}
-        >
-          <Code20Regular />
-          Technical payload
-          <span className="ml-auto text-xs font-normal text-muted-foreground">
-            {technicalOpen ? "Hide event details" : "Show event details"}
-          </span>
-          <ChevronDown20Regular className={cn("transition-transform", technicalOpen && "rotate-180")} />
-        </button>
-        {technicalOpen ? <div className="border-t border-border/70 p-4">
-          {payloadEntries.length > 0 ? (
-            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-              {payloadEntries.map((item) => (
-                <div key={item.key} className="min-w-0">
-                  <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
-                  <dd className="mt-1 break-words text-sm font-medium text-foreground">{item.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-muted-foreground">{payloadFallback}</p>
-          )}
-          {payloadHash || processingVersion ? (
-            <dl className="mt-5 grid gap-4 border-t border-border/70 pt-4 text-xs sm:grid-cols-2">
-              {processingVersion ? <div><dt className="font-medium text-muted-foreground">Processing version</dt><dd className="mt-1 text-sm font-medium text-foreground">{processingVersion}</dd></div> : null}
-              {payloadHash ? <div><dt className="font-medium text-muted-foreground">Payload reference</dt><dd className="mt-1 break-all font-mono text-[11px] text-foreground">{payloadHash}</dd></div> : null}
-            </dl>
-          ) : null}
-        </div> : null}
-      </div>
-    </div>
-  )
-}
-
 function resolveTableCellValue(section: AttendanceActivitySectionKey, column: string, row: AdminRecord): React.ReactNode {
   if (section === "daily-summaries") {
     if (column === "arrival_cutoff") {
@@ -2898,7 +2666,7 @@ function exceptionEmployeeLabel(employees: AdminRecord[], id: string) {
   return employee ? getEmployeeOptionLabel(employee) : `Employee #${id}`
 }
 
-/** Rows per page for Unmatched logs and Recalculation jobs (paged on the server). */
+/** Rows per page for Recalculation jobs (paged on the server). */
 const OPS_PAGE_SIZE = 50
 const DAILY_SUMMARY_PAGE_SIZE_OPTIONS = [20, 50, 100, 130, 200] as const
 const DEFAULT_DAILY_SUMMARY_PAGE_SIZE = 130
@@ -3070,7 +2838,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [dailySummaryFetchedAt, setDailySummaryFetchedAt] = React.useState<Date | null>(null)
   const [dailySummaryPage, setDailySummaryPage] = React.useState(1)
   const [exceptionPage, setExceptionPage] = React.useState(1)
-  // Server paging for Unmatched logs and Recalculation jobs.
+  // Server paging for Recalculation jobs.
   const [opsPage, setOpsPage] = React.useState(1)
   const [opsTotal, setOpsTotal] = React.useState<number | null>(null)
   const [opsTotalPages, setOpsTotalPages] = React.useState<number | null>(null)
@@ -3114,7 +2882,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
   const branchesRef = React.useRef<AdminRecord[]>([])
   const employeesRef = React.useRef<AdminRecord[]>([])
-  const devicesRef = React.useRef<AdminRecord[]>([])
   /** Free-text search — sent to GET /api/attendance/daily-summaries after a short debounce. */
   const [recordSearch, setRecordSearch] = React.useState("")
   const debouncedRecordSearch = useDebouncedValue(recordSearch, 300)
@@ -3200,6 +2967,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   const [hasAppliedDailySummaryFilters, setHasAppliedDailySummaryFilters] = React.useState(true)
   const [rebuildFormOpen, setRebuildFormOpen] = React.useState(false)
+  // Old links to the import page open the drawer here.
+  const importRequested = useSearchParams()?.get("action") === "import"
+  const [importOpen, setImportOpen] = React.useState(importRequested)
   const [cleanupOpen, setCleanupOpen] = React.useState(false)
   const [recalcActionBusy, setRecalcActionBusy] = React.useState(false)
   const [historyFilters, setHistoryFilters] = React.useState<Record<string, string>>(() => ({
@@ -3647,6 +3417,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
           search: appliedProcessingExceptionFilters.search.trim() || undefined,
           status: appliedProcessingExceptionFilters.status || undefined,
           exception_type: appliedProcessingExceptionFilters.exception_type || undefined,
+          exclude_unlinked: true,
         } as const
         const [result, statusCounts] = await Promise.all([
           listAttendanceProcessingExceptionsPage(token, serverExceptionParams),
@@ -3664,111 +3435,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
         setDailySummaryTotal(null)
         setDailySummaryTotalPages(null)
         setRows(filteredRows)
-        setSingleRecord(null)
-        setCorrectionRequests([])
-        return
-      }
-
-      if (activeSection === "unmatched-logs") {
-        // One page from the server; name lookups run alongside instead of
-        // one after another, and devices are only fetched once per visit.
-        const lookupParams = { page: 1, limit: 200, sortBy: "created_at", sortOrder: "DESC" } as const
-        const [result, devicesResult, branchesResult, employeesResult] = await Promise.all([
-          listAttendanceUnmatchedLogsPage(token, {
-            page: opsPage,
-            limit: OPS_PAGE_SIZE,
-            sortBy: "event_time",
-            sortOrder: "DESC",
-          }),
-          devicesRef.current.length
-            ? Promise.resolve(null)
-            : listAttendanceDevices(token, lookupParams).catch(() => null),
-          branchesRef.current.length ? Promise.resolve(null) : listBranches(token, lookupParams).catch(() => null),
-          employeesRef.current.length ? Promise.resolve(null) : listEmployees(token, lookupParams).catch(() => null),
-        ])
-        if (devicesResult) devicesRef.current = devicesResult.rows
-        const deviceDirectory = devicesRef.current
-        let branchDirectory = branchesRef.current
-        if (branchesResult) {
-          branchDirectory = branchesResult.rows
-          setBranches(branchDirectory)
-        }
-        let employeeDirectory = employeesRef.current
-        if (employeesResult) {
-          employeeDirectory = employeesResult.rows
-          setEmployees(employeeDirectory)
-        }
-        setOpsTotal(result.total)
-        setOpsTotalPages(result.totalPages)
-        const branchNameById = new Map(
-          branchDirectory.flatMap((branch) => {
-            const id = readNumberFromRow(branch, ["id", "branch_id", "branchId"])
-            const name = readStringFromRow(branch, ["name", "branch_name", "branchName"])
-            return id !== null && name ? [[id, name] as const] : []
-          })
-        )
-        const deviceNameById = new Map(
-          deviceDirectory.flatMap((device) => {
-            const id = readNumberFromRow(device, ["id", "device_id", "deviceId", "attendance_device_id"])
-            const name = readStringFromRow(device, ["device_name", "deviceName", "name", "device_code"])
-            return id !== null && name ? [[id, name] as const] : []
-          })
-        )
-        const employeeNameByNumber = new Map(
-          employeeDirectory.flatMap((employee) => {
-            const employeeNo = readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NO_KEYS)
-            const firstName = readStringFromRow(employee, ["first_name", "firstName"])
-            const middleName = readStringFromRow(employee, ["middle_name", "middleName"])
-            const lastName = readStringFromRow(employee, ["last_name", "lastName"])
-            const preferredName = readStringFromRow(employee, ["preferred_name", "preferredName"])
-            const legalName = [firstName, middleName, lastName].filter(Boolean).join(" ")
-            const employeeName =
-              readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NAME_KEYS) ||
-              (preferredName && preferredName !== legalName
-                ? [preferredName, middleName, lastName].filter(Boolean).join(" ")
-                : legalName)
-            return employeeNo && employeeName
-              ? [[employeeNo.trim().toLowerCase(), employeeName] as const]
-              : []
-          })
-        )
-        const readableRows = result.rows.map((row) => {
-          const branchId = readNumberFromRow(row, ["branch_id", "branchId"])
-          const deviceId = readNumberFromRow(row, ["device_id", "deviceId"])
-          const employeeNo = readStringFromRow(row, ATTENDANCE_EMPLOYEE_NO_KEYS)
-          const source = readStringFromRow(row, ["source"])
-          const sourceLabel = source
-            ? `${source.charAt(0).toUpperCase()}${source.slice(1).toLowerCase()}`
-            : null
-          const direction = readStringFromRow(row, ["direction"])
-          return {
-            ...row,
-            branch_name:
-              readStringFromRow(row, ["branch_name", "branchName"]) ||
-              (branchId !== null ? branchNameById.get(branchId) : null) ||
-              "Unknown branch",
-            companyName:
-              readStringFromRow(row, ["companyName", "company_name"]) ||
-              user?.companyName ||
-              "Company",
-            device_name:
-              readStringFromRow(row, ["device_name", "deviceName"]) ||
-              (deviceId !== null ? deviceNameById.get(deviceId) : null) ||
-              (sourceLabel ? `${sourceLabel} attendance device` : "Attendance device"),
-            direction:
-              !direction || direction.toUpperCase() === "UNKNOWN"
-                ? "Not determined"
-                : prettifyLabel(direction),
-            employee_name:
-              readStringFromRow(row, ["employee_name", "employeeName"]) ||
-              (employeeNo ? employeeNameByNumber.get(employeeNo.trim().toLowerCase()) : null) ||
-              "Unmatched employee",
-          }
-        })
-        setDailySummaryRows([])
-        setDailySummaryTotal(null)
-        setDailySummaryTotalPages(null)
-        setRows(readableRows)
         setSingleRecord(null)
         setCorrectionRequests([])
         return
@@ -3859,9 +3525,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   const detailsTitle = React.useMemo(() => {
     if (activeSection === "daily-summaries") return "Daily summary details"
-    if (activeSection === "processing-exceptions") return "Processing exception details"
+    if (activeSection === "processing-exceptions") return "Punch problem details"
     if (activeSection === "recalculation-jobs") return "Recalculation job details"
-    if (activeSection === "unmatched-logs") return "Unmatched log details"
     return "Attendance record details"
   }, [activeSection])
 
@@ -3874,21 +3539,15 @@ export function AttendanceActivityView({ section }: { section: string }) {
     }
     if (activeSection === "processing-exceptions") {
       if (detailsError) {
-        return `Review the selected attendance processing exception. ${detailsError}`
+        return `Review the selected punch problem. ${detailsError}`
       }
-      return "Review the selected attendance processing exception and update its status."
+      return "Review the selected punch problem and update its status."
     }
     if (activeSection === "recalculation-jobs") {
       if (detailsError) {
         return `Review the selected attendance processing job. ${detailsError}`
       }
       return "Review the selected attendance processing job."
-    }
-    if (activeSection === "unmatched-logs") {
-      if (detailsError) {
-        return `Review the selected unmatched attendance log. ${detailsError}`
-      }
-      return "Review the selected unmatched attendance log."
     }
     return "Selected attendance record details."
   }, [activeSection, detailsError, detailsLoading])
@@ -3958,8 +3617,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const isOpsSection =
     activeSection === "daily-summaries" ||
     activeSection === "processing-exceptions" ||
-    activeSection === "recalculation-jobs" ||
-    activeSection === "unmatched-logs"
+    activeSection === "recalculation-jobs"
   const [opsStatusFilter, setOpsStatusFilter] = React.useState("")
   React.useEffect(() => {
     setOpsStatusFilter("")
@@ -3974,9 +3632,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const opsBaseRows = activeSection === "daily-summaries" ? displayedDailySummaryRows : rows
   const opsCounters = React.useMemo(
     () =>
-      activeSection === "unmatched-logs"
-        ? []
-        : activeSection === "processing-exceptions" && exceptionStatusCounts
+      activeSection === "processing-exceptions" && exceptionStatusCounts
           ? [
               { key: "", label: "All", count: exceptionStatusCounts.total },
               ...["OPEN", "RESOLVED", "IGNORED"].map((key) => ({
@@ -4181,7 +3837,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
     const exceptionId = getProcessingExceptionId(detailsRow)
     if (exceptionId === null) {
-      setError("The selected processing exception is missing its id.")
+      setError("The selected punch problem is missing its id.")
       return
     }
 
@@ -4197,10 +3853,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
       if (updatedRecord) {
         setDetailsRow((current) => ({ ...(current ?? {}), ...updatedRecord }))
       }
-      setMessage(`Processing exception marked as ${exceptionStatus.toLowerCase()}.`)
+      setMessage(`Marked as ${exceptionStatus.toLowerCase()}.`)
+      notifyAttendanceReviewChanged()
       await fetchSectionData(true)
     } catch (errorObject) {
-      setError(formatLoadError(errorObject, "Could not update the processing exception."))
+      setError(formatLoadError(errorObject, "Could not update the punch problem."))
     } finally {
       setDetailsActionBusy("")
     }
@@ -4682,14 +4339,20 @@ export function AttendanceActivityView({ section }: { section: string }) {
             {dailySummaryFetchedAt ? ` · fetched ${dailySummaryFetchedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : null}
           </>
         }
-        actions={(["xlsx", "csv", "pdf"] as const).map((format) => ({
-          id: `export-${format}`,
-          label: attendanceExporting ? "Exporting…" : `Export ${format.toUpperCase()}`,
-          icon: <ArrowDownload16Regular />,
-          onClick: () => void exportDailySummaryReport(format),
-          disabled: attendanceExporting,
-          ...(format === "xlsx" ? { showFrom: "wide" as const } : { menuOnly: true }),
-        }))}
+        actions={[
+          ...(["xlsx", "csv", "pdf"] as const).map((format) => ({
+            id: `export-${format}`,
+            label: attendanceExporting ? "Exporting…" : `Export ${format.toUpperCase()}`,
+            icon: <ArrowDownload16Regular />,
+            onClick: () => void exportDailySummaryReport(format),
+            disabled: attendanceExporting,
+            ...(format === "xlsx" ? { showFrom: "wide" as const } : { menuOnly: true }),
+          })),
+          ...(canResolveExceptions ? [
+            { id: "import", label: "Import punches", icon: <ArrowUpload16Regular />, onClick: () => setImportOpen(true), showFrom: "extra-wide" as const },
+            { id: "rebuild", label: "Rebuild days", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), menuOnly: true },
+          ] : []),
+        ]}
         {...refreshProps}
       />
     ) : activeSection === "processing-exceptions" ? (
@@ -4707,7 +4370,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
               if (event.key === "Enter") patchProcessingExceptionFilters({ search: processingExceptionFilters.search })
             }}
             placeholder="Search name or number, then Enter"
-            aria-label="Search processing exceptions by employee name or number"
+            aria-label="Search punch problems by employee name or number"
           />
         }
         filters={processingExceptionFilterFields}
@@ -4716,7 +4379,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
         onApplyFilters={applyProcessingExceptionDraftFilters}
         onResetFilters={resetProcessingExceptionFiltersToToday}
         applyDisabled={loading}
-        summary={countLabel(exceptionTotal ?? opsRows.length, "exception")}
+        summary={countLabel(exceptionTotal ?? opsRows.length, "problem")}
         actions={[attendanceExportAction(exportOpsRows, opsRows.length, loading)]}
         {...refreshProps}
       />
@@ -4725,15 +4388,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
         summary={countLabel(opsStatusFilter ? opsRows.length : opsTotal ?? opsRows.length, "job")}
         actions={[
           { id: "rebuild", label: "Rebuild", title: "Refresh daily summaries", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), showFrom: "medium" },
-          attendanceExportAction(exportOpsRows, opsRows.length, loading),
-          ...(canManageCleanup ? [cleanupAction] : []),
-        ]}
-        {...refreshProps}
-      />
-    ) : activeSection === "unmatched-logs" ? (
-      <PageShellToolbar
-        summary={countLabel(opsTotal ?? rows.length, "log")}
-        actions={[
           attendanceExportAction(exportOpsRows, opsRows.length, loading),
           ...(canManageCleanup ? [cleanupAction] : []),
         ]}
@@ -4788,13 +4442,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
         ? Warning20Regular
         : activeSection === "recalculation-jobs"
           ? ArrowSync20Regular
-          : activeSection === "unmatched-logs"
-            ? PersonQuestionMark20Regular
-            : activeSection === "schedule-preview"
-              ? CalendarClock20Regular
-              : activeSection === "corrections"
-                ? DocumentEdit20Regular
-                : ClockAlarm20Regular
+          : activeSection === "schedule-preview"
+            ? CalendarClock20Regular
+            : activeSection === "corrections"
+              ? DocumentEdit20Regular
+              : ClockAlarm20Regular
 
   return (
     <PageShell spacing="tight-top">
@@ -4851,7 +4503,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
         activeSection !== "daily-summaries" &&
         activeSection !== "processing-exceptions" &&
         activeSection !== "recalculation-jobs" &&
-        activeSection !== "unmatched-logs" &&
         rows.length === 0 &&
         !singleRecord &&
         correctionRequests.length === 0 ? (
@@ -5720,23 +5371,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
           />
         ) : null}
 
-        {activeSection === "unmatched-logs" ? (
-          <TableBlock
-            title={config.title}
-            rows={rows}
-            section={activeSection}
-            loading={loading}
-            itemsPerPage={OPS_PAGE_SIZE}
-            page={opsPage}
-            totalPages={opsTotalPages}
-            totalItems={opsTotal}
-            onPageChange={setOpsPage}
-            onRowSelect={(_, row) => {
-              void openRecordDetails(row)
-            }}
-          />
-        ) : null}
-
         {activeSection === "recalculation-jobs" ? (
           <TableBlock
             title={config.title}
@@ -5761,7 +5395,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
         activeSection !== "schedule-preview" &&
         activeSection !== "processing-exceptions" &&
         activeSection !== "recalculation-jobs" &&
-        activeSection !== "unmatched-logs" &&
         activeSection !== "corrections" ? (
           <div className="-mx-4 sm:-mx-6">
             <TableBlock
@@ -5769,17 +5402,20 @@ export function AttendanceActivityView({ section }: { section: string }) {
               rows={rows}
               section={activeSection}
               loading={loading}
-              onRowSelect={
-                activeSection === "unmatched-logs"
-                  ? (_, row) => {
-                      void openRecordDetails(row)
-                    }
-                  : undefined
-              }
             />
           </div>
         ) : null}
       </PageShellBody>
+
+      {importOpen && activeSection === "daily-summaries" && canResolveExceptions ? (
+        <AttendancePunchImportDrawer
+          onClose={() => {
+            setImportOpen(false)
+            if (importRequested) window.history.replaceState(null, "", window.location.pathname)
+          }}
+          onImported={() => void fetchSectionData(true)}
+        />
+      ) : null}
 
       <AppDrawer
         open={rebuildFormOpen}
@@ -6070,13 +5706,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
         }}
         title={detailsTitle}
         description={detailsDescription}
-        popupClassName={activeSection === "daily-summaries" || activeSection === "unmatched-logs" ? "sm:max-w-3xl" : undefined}
+        popupClassName={activeSection === "daily-summaries" ? "sm:max-w-3xl" : undefined}
         row={detailsDisplayRow}
         content={
           activeSection === "daily-summaries" ? (
             <DailySummaryDetailsContent row={detailsRow} detailsError={detailsError} />
-          ) : activeSection === "unmatched-logs" ? (
-            <UnmatchedLogDetailsContent row={detailsRow} detailsError={detailsError} />
           ) : undefined
         }
         resolveLabel={(key) => prettifyLabel(key)}

@@ -52,6 +52,7 @@ import {
   listTeamMovements,
   listEmployees,
   fetchPayrollSalaryStructures,
+  assignablePayrollSalaryStructures,
   listPositions,
   overridePrimarySalaryApproval,
   overrideSalaryApproval,
@@ -339,14 +340,6 @@ export function MovementOperationsView({
   >(
     [],
   );
-  const salaryStructureCodes = React.useMemo(() => {
-    const byCode = new Map<string, string>();
-    for (const row of salaryStructures) {
-      if (String(row.status ?? "").toUpperCase() !== "ACTIVE") continue;
-      byCode.set(String(row.code), String(row.name ?? row.code));
-    }
-    return [...byCode].map(([code, name]) => ({ code, name }));
-  }, [salaryStructures]);
   // Overrides saved on the movement being edited, and whose they are.
   const [initialSalaryOverrides, setInitialSalaryOverrides] = React.useState<{
     employeeId: string;
@@ -367,6 +360,11 @@ export function MovementOperationsView({
     "create" | "edit" | "decide" | "salary-override"
   >("create");
   const [form, setForm] = React.useState<Record<string, string>>({});
+  const salaryStructureCodes = React.useMemo(
+    () => assignablePayrollSalaryStructures(salaryStructures, form.effective_date)
+      .map(({ code, name }) => ({ code, name })),
+    [salaryStructures, form.effective_date],
+  );
   const isSalaryOverride = createMode === "salary-override";
   const overrideAllSalarySteps = form.approval_scope === "all";
   const [formError, setFormError] = React.useState<string | null>(null);

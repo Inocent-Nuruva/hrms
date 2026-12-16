@@ -38,11 +38,13 @@ import {
 } from "@/components/dashboard/self-service-approval-timeline"
 import { showErrorAlert } from "@/lib/error-alert"
 import { showSuccessAlert } from "@/lib/success-alert"
+import { notifyAttendanceReviewChanged } from "@/lib/attendance-review"
 import { readStoredSessionTokens } from "@/lib/session-client"
 import { cn } from "@/lib/utils"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useForbiddenRouteGuard } from "@/hooks/use-forbidden-route-guard"
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions"
+import { HistoricalSourcePayrollCorrection } from "./historical-source-payroll-correction"
 
 type ChangeRow = {
   field: string
@@ -725,6 +727,8 @@ export function HrAttendanceCorrectionApprovalsView() {
   }, [selectedListRequest, selectedRequestDetail])
 
   const changeRows = React.useMemo(() => extractCorrectionRows(activeRequest), [activeRequest])
+  const correctionEmployeeId = readNumber(activeRequest, ["employee_id", "employeeId"])
+  const correctionWorkDate = readString(activeRequest, ["attendance_date", "attendanceDate", "work_date"], "").slice(0, 10)
   const statusMeta = React.useMemo(
     () => getStatusMeta(activeRequest?.status ?? selectedListRequest?.status ?? ""),
     [activeRequest, selectedListRequest]
@@ -1053,6 +1057,7 @@ export function HrAttendanceCorrectionApprovalsView() {
         setFeedback(successMessage)
         setDecisionComment("")
         showSuccessAlert(successMessage)
+        notifyAttendanceReviewChanged()
         await loadRequests()
       } catch (errorObject) {
         const message =
@@ -1310,6 +1315,9 @@ export function HrAttendanceCorrectionApprovalsView() {
 
             {activeRequest ? (
               <>
+                {correctionEmployeeId && /^\d{4}-\d{2}-\d{2}$/.test(correctionWorkDate) ? (
+                  <HistoricalSourcePayrollCorrection source={{ kind: "ATTENDANCE", employeeId: correctionEmployeeId, workDate: correctionWorkDate }} />
+                ) : null}
                 {detailLoading ? (
                   <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <FluentLoadingIndicator className="size-3 animate-spin" />

@@ -4040,12 +4040,8 @@ export function EmployeeRegisterForm() {
                         />
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/shift-assignments">
-                          Manage shift assignments
-                        </Link>
-                        <span className="text-muted-foreground">·</span>
-                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/employee-timetables">
-                          Manage employee timetables
+                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/scope-assignments">
+                          Manage schedule assignments
                         </Link>
                       </div>
                     </div>
@@ -4292,6 +4288,7 @@ export function EmployeeRegisterForm() {
                                 onChange={(event) => updateShiftAssignmentField("effectiveTo", event.target.value)}
                               />
                             </Field>
+                            {rotationGroupOptions.length > 0 || onboarding.shiftAssignment.rotationGroupId ? (
                             <Field
                               label="Rotation Group (optional)"
                               htmlFor="provisioning-rotation-group"
@@ -4327,6 +4324,7 @@ export function EmployeeRegisterForm() {
                                 </SelectContent>
                               </Select>
                             </Field>
+                            ) : null}
                             <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                               <div className="min-w-0 space-y-0.5">
                                 <p className="text-sm font-medium text-foreground">Primary shift</p>

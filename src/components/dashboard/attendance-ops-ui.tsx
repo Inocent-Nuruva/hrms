@@ -18,9 +18,9 @@ import type { PageStat } from "@/components/ui/page-header"
 import { cn } from "@/lib/utils"
 
 /**
- * Shared building blocks for the Attendance Operations pages (daily
- * summaries, processing exceptions, recalculation jobs, unmatched logs,
- * mobile punches, device sync logs, exemptions). The data table, toolbar,
+ * Shared building blocks for the attendance list pages (daily attendance,
+ * punch problems, recalculation jobs, mobile punches, device sync logs,
+ * exemptions). The data table, toolbar,
  * filters, pagination and phone card layout come from ResizableTable; these
  * pieces add the page head, clickable status counters, status badges and the
  * shift timeline so every attendance page looks the same.

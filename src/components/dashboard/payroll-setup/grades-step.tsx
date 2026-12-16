@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import {
   Add20Regular,
   CheckmarkCircle20Regular,
@@ -16,11 +17,17 @@ import {
 } from "@/components/dashboard/employee-profile/profile-kit"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
-import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { DateInput } from "@/components/ui/date-input"
+import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { payrollSetupApi, type SalaryGrade, type SaveSalaryGradeInput } from "@/lib/payroll-setup-api"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
+import {
+  payrollSetupApi, type GradeImpact, type GradeMapping, type GradeReviewInput, type GradeTarget,
+  type SalaryGrade, type GradeRevision, type SaveSalaryGradeInput,
+} from "@/lib/payroll-setup-api"
 
 import {
   FormGrid,
@@ -30,9 +37,11 @@ import {
   SetupTable,
   StepSection,
   decimalOrNull,
+  formatDate,
   formatMoney,
   hasErrors,
   isDecimal,
+  todayIso,
   useSetupAction,
   useSetupData,
   type FieldErrors,
@@ -62,6 +71,10 @@ type GradeForm = {
   maximum: string
   sortOrder: string
   description: string
+  effectiveFrom: string
+  steps: string
+  progressionMonths: string
+  reason: string
 }
 
 function toForm(grade: SalaryGrade | null): GradeForm {
@@ -74,6 +87,10 @@ function toForm(grade: SalaryGrade | null): GradeForm {
     maximum: editableDecimal(grade?.maximumAmount),
     sortOrder: grade ? String(grade.sortOrder) : "",
     description: grade?.description ?? "",
+    effectiveFrom: todayIso(),
+    steps: (grade?.steps ?? []).map(editableDecimal).join("\n"),
+    progressionMonths: grade?.progressionMonths?.toString() ?? "",
+    reason: "",
   }
 }
 
@@ -96,6 +113,15 @@ function validate(form: GradeForm): FieldErrors {
   if (min !== null && mid !== null && min > mid) errors.midpoint = "The midpoint cannot be below the minimum."
   if (mid !== null && max !== null && mid > max) errors.maximum = "The maximum cannot be below the midpoint."
   else if (min !== null && max !== null && min > max) errors.maximum = "The maximum cannot be below the minimum."
+  if (!form.effectiveFrom) errors.effectiveFrom = "Enter an effective date."
+  const steps = form.steps.split(/\r?\n/).map(decimalOrNull).filter((value): value is string => value !== null)
+  if (steps.length > 50 || steps.some((value, index) => !isDecimal(value) || Number(value) <= 0 ||
+    (min !== null && Number(value) < min) || (max !== null && Number(value) > max) ||
+    (index > 0 && Number(value) <= Number(steps[index - 1]))))
+    errors.steps = "Enter up to 50 increasing salaries within the grade band."
+  if (form.progressionMonths && (!/^\d+$/.test(form.progressionMonths) ||
+    Number(form.progressionMonths) < 1 || Number(form.progressionMonths) > 120 || steps.length < 2))
+    errors.progressionMonths = "Choose 1 to 120 months and add at least two steps."
   if (form.sortOrder.trim() && !/^\d+$/.test(form.sortOrder.trim())) errors.sortOrder = "Enter a whole number."
   return errors
 }
@@ -106,6 +132,10 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
   const [editing, setEditing] = React.useState<SalaryGrade | "new" | null>(null)
 
   const grades = query.data ?? []
+  const actor = useDashboardActor()
+  const canPrepareSteps = canPerformPermission(actor.permissionLabels, "employee_movements:create") &&
+    (canPerformPermission(actor.permissionLabels, "employee_salary:read") ||
+      canPerformPermission(actor.permissionLabels, "payroll:profiles-read"))
 
   const columns: SetupColumn<SalaryGrade>[] = [
     { key: "code", header: "Code", className: "min-w-20", cell: (row) => <span className="font-medium">{row.code}</span> },
@@ -113,6 +143,7 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
     { key: "min", header: "Minimum", numeric: true, cell: (row) => formatMoney(row.minimumAmount, row.currency) },
     { key: "mid", header: "Midpoint", numeric: true, cell: (row) => formatMoney(row.midpointAmount, row.currency) },
     { key: "max", header: "Maximum", numeric: true, cell: (row) => formatMoney(row.maximumAmount, row.currency) },
+    { key: "steps", header: "Scale", cell: (row) => row.steps?.length ? `${row.steps.length} steps` : "Salary band" },
     { key: "status", header: "Status", cell: (row) => <SetupStatusTag status={row.status} /> },
   ]
 
@@ -167,7 +198,9 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
           key={editing === "new" ? "new" : editing.id}
           grade={editing === "new" ? null : editing}
           canWrite={permissions.canWrite}
+          canApprove={permissions.canApproveStructures}
           onClose={() => setEditing(null)}
+          onChanged={() => { void query.reload(); onChanged() }}
           onSaved={(saved, close) => {
             query.setData((rows) => {
               const list = rows ?? []
@@ -182,88 +215,245 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
         />
       ) : null}
       <PositionGradeAssignments grades={grades} permissions={permissions} onChanged={onChanged} />
+      {canPrepareSteps ? <ProgressionQueue /> : null}
     </StepSection>
   )
 }
 
+function ImpactSummary({ impact }: { impact: GradeImpact }) {
+  const affectedWithoutIssues = impact.employees.filter((employee) => !employee.problem)
+  return (
+    <ProfileNotice tone={impact.requiresReview || impact.structures.length ? "warning" : "info"}>
+      <div className="space-y-1">
+        <p>{impact.affectedCount} affected employees.</p>
+        {impact.structures.length > 0 ? <p>Conflicting structures: {impact.structures.join(", ")}.</p> : null}
+        {impact.employees.some((employee) => employee.problem) ? (
+          <ul className="list-disc pl-4">
+            {impact.employees.flatMap(({ employeeId, employeeNumber, issues, date, problem }) =>
+              (issues ?? (problem ? [{ date, problem }] : [])).map((issue) => (
+                <li key={`${employeeId}-${issue.date}-${issue.problem}`}>{employeeNumber} · {formatDate(issue.date)} · {issue.problem}</li>
+              )))}
+          </ul>
+        ) : null}
+        {affectedWithoutIssues.length ? (
+          <details>
+            <summary className="cursor-pointer">Other affected employees</summary>
+            <ul className="list-disc pl-4">
+              {affectedWithoutIssues.map(({ employeeId, employeeNumber, date }) => (
+                <li key={employeeId}>{employeeNumber} · {formatDate(date)}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
+    </ProfileNotice>
+  )
+}
+
+async function gradeReviewChoice(approve: boolean, impact?: GradeImpact): Promise<GradeReviewInput | null> {
+  if (!approve) {
+    const reason = await fluentPrompt("Give the preparer a reason.", "", {
+      title: "Reject grade change", confirmLabel: "Reject",
+    })
+    return reason?.trim() ? { approve: false, reason: reason.trim() } : null
+  }
+  if (!impact || impact.structures.length) return null
+  const issues = impact.employees.filter((employee) => employee.problem)
+    .map((employee) => `${employee.employeeNumber} · ${employee.problem}`)
+  const approved = await fluentConfirm(
+    [`${impact.affectedCount} affected employees.`, ...issues,
+      impact.requiresReview ? "Approval acknowledges these impacts. Payroll will still validate the employee?s assignment and salary." : "",
+    ].filter(Boolean).join("\n"),
+    { title: "Approve grade change", confirmLabel: "Approve" },
+  )
+  return approved ? { approve: true, acknowledge_impact: impact.requiresReview } : null
+}
+
 function PositionGradeAssignments({ grades, permissions, onChanged }: StepProps & { grades: SalaryGrade[] }) {
-  const query = useSetupData(payrollSetupApi.listPositionGrades, permissions.ready && permissions.canRead)
+  const [type, setType] = React.useState<GradeTarget>("positions")
+  const query = useSetupData((token) => payrollSetupApi.gradeTargets(token, type), permissions.ready && permissions.canRead, type)
   const { busy, run } = useSetupAction()
-  const [positionId, setPositionId] = React.useState("")
+  const [targetId, setTargetId] = React.useState("")
   const [selection, setSelection] = React.useState<string | null>(null)
-  const positions = query.data ?? []
-  const position = positions.find((item) => String(item.id) === positionId)
-  const currentGrade = position?.salaryGradeId ? String(position.salaryGradeId) : "none"
+  const [date, setDate] = React.useState(todayIso)
+  const [reason, setReason] = React.useState("")
+  const [impact, setImpact] = React.useState<GradeImpact | null>(null)
+  const targets = query.data ?? []
+  const target = targets.find((item) => String(item.id) === targetId)
+  const currentGrade = target?.salaryGradeId ? String(target.salaryGradeId) : "none"
   const grade = selection ?? currentGrade
   const options = [
     { value: "none", label: "No assigned grade" },
-    ...grades.filter((item) => item.status === "ACTIVE").map((item) => ({
-      value: String(item.id), label: `${item.code} · ${item.name}`,
-    })),
+    ...grades.map((item) => ({ value: String(item.id), label: `${item.code} · ${item.name}` })),
   ]
+  const body = { salary_grade_id: grade === "none" ? null : Number(grade), effective_from: date, reason: reason.trim() || undefined }
+
+  async function checkImpact() {
+    if (!target) return
+    const result = await run("mapping-impact", (token) => payrollSetupApi.gradeMappingImpact(token, type, target.id, body))
+    if (result) setImpact(result)
+  }
 
   async function save() {
-    if (!position) return
-    const saved = await run("map-position", (token) => payrollSetupApi.mapPositionGrade(token, position.id, {
-      salary_grade_id: grade === "none" ? null : Number(grade),
-      expected_updated_at: position.updatedAt,
-    }), { success: "Position salary grade saved." })
-    if (!saved) {
+    if (!target) return
+    const result = await run("map-grade", (token) => payrollSetupApi.mapGrade(token, type, target.id, {
+      ...body, ...(type === "positions" ? { expected_updated_at: target.updatedAt } : {}),
+    }), { success: "Mapping submitted for approval." })
+    if (result) {
+      setSelection(null)
+      setImpact(null)
       await query.reload()
-      return
+      onChanged()
     }
-    query.setData((rows) => (rows ?? []).map((item) => item.id === saved.id ? saved : item))
-    setSelection(null)
-    onChanged()
+  }
+
+  async function review(mapping: GradeMapping, approve: boolean) {
+    if (!target || mapping.id === null) return
+    const result = approve ? await run("mapping-impact", (token) => payrollSetupApi.gradeMappingImpact(token, type, target.id, {
+      salary_grade_id: mapping.gradeId, effective_from: mapping.effectiveFrom,
+    })) : undefined
+    if (result) setImpact(result)
+    const decision = await gradeReviewChoice(approve, result)
+    if (!decision) return
+    const reviewed = await run("review-mapping", (token) => payrollSetupApi.reviewGradeMapping(token, mapping.id!, decision))
+    if (reviewed) {
+      setImpact(null)
+      await query.reload()
+      onChanged()
+    }
   }
 
   return (
-    <StepSection title="Job position mapping" description="Employees inherit the salary grade assigned to their job position.">
-      {query.loading && !query.data ? <ProfileLoadingState label="Loading job positions…" /> : null}
+    <StepSection title="Grade mappings">
+      <FormGrid>
+        <SelectField label="Map by" value={type} options={[
+          { value: "positions", label: "Job position" }, { value: "employment-grades", label: "Employment grade" },
+        ]} onChange={(value) => { setType(value as GradeTarget); setTargetId(""); setSelection(null); setImpact(null) }} />
+        <SelectField label={type === "positions" ? "Job position" : "Employment grade"} value={targetId}
+          onChange={(value) => { setTargetId(value); setSelection(null); setImpact(null) }}
+          options={targets.map((item) => ({ value: String(item.id), label: item.code ? `${item.name} (${item.code})` : item.name }))}
+          placeholder="Select a record" disabled={!!busy || query.loading} />
+      </FormGrid>
       {query.error ? <ProfileErrorState message={query.error} onRetry={() => void query.reload()} /> : null}
-      {query.data && !positions.length ? <p className="text-sm text-muted-foreground">Add a job position in Organization Structure to assign its grade.</p> : null}
-      {positions.length ? (
+      {target ? (
         <>
           <FormGrid>
-            <SelectField label="Job position" value={positionId} onChange={(value) => { setPositionId(value); setSelection(null) }}
-              options={positions.map((item) => ({ value: String(item.id), label: item.code ? `${item.name} (${item.code})` : item.name }))}
-              placeholder="Select a position" disabled={!!busy} />
-            <SelectField label="Grade for this position" value={grade} onChange={setSelection}
-              options={options} disabled={!position || !permissions.canWrite || !!busy} />
+            <SelectField label="Payroll grade" value={grade} onChange={(value) => { setSelection(value); setImpact(null) }}
+              options={options} disabled={!permissions.canWrite || !!busy || !!target.pending} />
+            <FormField label="Effective from">
+              <DateInput value={date} onValueChange={(value) => { setDate(value); setImpact(null) }}
+                disabled={!permissions.canWrite || !!target.pending} />
+            </FormField>
+            <FormField label="Reason">
+              <Input value={reason} disabled={!permissions.canWrite || !!target.pending}
+                onChange={(_, data) => { setReason(data.value); setImpact(null) }} maxLength={500} />
+            </FormField>
           </FormGrid>
-          {permissions.canWrite ? <div><Button onClick={() => void save()} disabled={!position || grade === currentGrade || !!busy}>Save position grade</Button></div> : null}
+          {impact ? <ImpactSummary impact={impact} /> : null}
+          {target.pending ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm">Pending for {formatDate(target.pending.effectiveFrom)}</span>
+              {permissions.canApproveStructures ? <>
+                <Button disabled={!!busy} onClick={() => void review(target.pending!, true)}>Review and approve</Button>
+                <Button appearance="secondary" disabled={!!busy} onClick={() => void review(target.pending!, false)}>Reject</Button>
+              </> : null}
+            </div>
+          ) : permissions.canWrite ? (
+            <div className="flex gap-2">
+              <Button appearance="secondary" disabled={!!busy || !date || grade === currentGrade} onClick={() => void checkImpact()}>Check impact</Button>
+              <Button disabled={!!busy || !impact || grade === currentGrade} onClick={() => void save()}>Submit mapping</Button>
+            </div>
+          ) : null}
+          {target.history?.length ? (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">Mapping history</summary>
+              <ul className="mt-2 space-y-1 text-sm">
+                {target.history.map((item) => (
+                  <li key={item.id}>{item.effectiveFrom === "0001-01-01" ? "Initial mapping" : formatDate(item.effectiveFrom)}
+                    {" · "}{grades.find(({ id }) => id === item.gradeId)?.code ?? "No assigned grade"}{" · "}{item.state}
+                    {item.reviewerNote ? ` · ${item.reviewerNote}` : ""}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </>
       ) : null}
     </StepSection>
   )
 }
 
+function ProgressionQueue() {
+  const [open, setOpen] = React.useState(false)
+  const [date, setDate] = React.useState(todayIso)
+  const query = useSetupData((token) => payrollSetupApi.salaryProgressions(token, date), open && !!date, date)
+  const { busy, run } = useSetupAction()
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-sm font-medium">Due step progressions</summary>
+      <div className="mt-3 space-y-3">
+        <FormField label="Proposed effective date">
+          <DateInput value={date} onValueChange={setDate} />
+        </FormField>
+        {query.error ? <ProfileErrorState message={query.error} onRetry={() => void query.reload()} /> : null}
+        {open && query.loading ? <ProfileLoadingState label="Checking eligible salary steps…" /> : null}
+        {query.data?.length === 0 ? <p className="text-sm text-muted-foreground">No employees are due to advance on this date.</p> : null}
+        {(query.data ?? []).map((row) => (
+          <div key={row.employeeId} className="flex flex-wrap items-center justify-between gap-2 border-b py-2">
+            <div className="text-sm">
+              <p>{row.employeeNumber} · {row.gradeCode} · Step {row.currentStep} to {row.nextStep} · {formatMoney(row.amount, row.currency)}</p>
+              {row.problem ? <p className="text-muted-foreground">{row.problem}</p> : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {row.movementId ? <Link href="/dashboard/movements/cases" className="text-sm text-primary underline">Movement #{row.movementId} · {row.movementStatus}</Link> : null}
+              {!row.movementId || row.canRetry ? (
+                <Button appearance="secondary" disabled={!!busy || !!row.problem || query.loading}
+                  onClick={() => void run("progression", (token) => payrollSetupApi.prepareSalaryProgression(token, row.employeeId, row.effectiveFrom, row.canRetry),
+                    { success: "Salary revision draft prepared." }).then(() => query.reload())}>
+                  {row.canRetry ? "Retry progression" : "Prepare revision"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 function GradeDrawer({
   grade,
   canWrite,
+  canApprove,
   onClose,
+  onChanged,
   onSaved,
 }: {
   grade: SalaryGrade | null
   canWrite: boolean
+  canApprove: boolean
   onClose: () => void
+  onChanged: () => void
   onSaved: (grade: SalaryGrade, close: boolean) => void
 }) {
   const initial = React.useMemo(() => toForm(grade), [grade])
   const [form, setForm] = React.useState<GradeForm>(initial)
   const [showErrors, setShowErrors] = React.useState(false)
+  const [impact, setImpact] = React.useState<GradeImpact | null>(null)
+  const versions = useSetupData((token) => payrollSetupApi.gradeVersions(token, grade!.id), !!grade, String(grade?.id))
+  const pending = versions.data?.some((item) => item.state === "PENDING")
   const { busy, run } = useSetupAction()
   const errors = validate(form)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const readOnly = !canWrite
 
-  const set = <K extends keyof GradeForm>(key: K, value: GradeForm[K]) => setForm((current) => ({ ...current, [key]: value }))
+  const set = <K extends keyof GradeForm>(key: K, value: GradeForm[K]) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    setImpact(null)
+  }
   const fieldError = (key: string) => (showErrors ? errors[key] ?? null : null)
 
-  async function save() {
-    setShowErrors(true)
-    if (hasErrors(errors)) return
-    const body: SaveSalaryGradeInput = {
+  function formBody(): SaveSalaryGradeInput {
+    return {
       expected_version: grade?.version,
       code: form.code.trim().toUpperCase(),
       name: form.name.trim(),
@@ -273,13 +463,54 @@ function GradeDrawer({
       maximum_amount: decimalOrNull(form.maximum) ?? "0",
       sort_order: form.sortOrder.trim() ? Number(form.sortOrder.trim()) : undefined,
       description: form.description.trim() || null,
+      steps: form.steps.split(/\r?\n/).map((value) => decimalOrNull(value)).filter((value): value is string => value !== null),
+      progression_months: form.progressionMonths ? Number(form.progressionMonths) : null,
+      effective_from: form.effectiveFrom,
+      reason: form.reason.trim() || undefined,
     }
-    const saved = await run(
-      "save",
-      (token) => (grade ? payrollSetupApi.updateGrade(token, grade.id, body) : payrollSetupApi.createGrade(token, body)),
-      { success: grade ? "Salary grade saved" : "Salary grade added", failure: "The grade could not be saved" },
-    )
-    if (saved) onSaved(saved, true)
+  }
+
+  async function checkImpact() {
+    setShowErrors(true)
+    if (!grade || hasErrors(errors)) return
+    const result = await run("impact", (token) => payrollSetupApi.gradeImpact(token, grade.id, formBody()))
+    if (result) setImpact(result)
+  }
+
+  async function save() {
+    setShowErrors(true)
+    if (hasErrors(errors)) return
+    if (grade) {
+      if (!impact || impact.structures.length) return
+      const saved = await run("save", (token) => payrollSetupApi.updateGrade(token, grade.id, formBody()),
+        { success: "Grade change submitted for approval." })
+      if (saved) {
+        setImpact(null)
+        onChanged()
+        onClose()
+      }
+    } else {
+      const saved = await run("save", (token) => payrollSetupApi.createGrade(token, formBody()), { success: "Salary grade added." })
+      if (saved) onSaved(saved, true)
+    }
+  }
+
+  async function review(version: GradeRevision, approve: boolean) {
+    if (!grade || version.id === null) return
+    const band = version.band
+    const result = approve ? await run("impact", (token) => payrollSetupApi.gradeImpact(token, grade.id, {
+      code: grade.code, name: band.name, currency: band.currency,
+      minimum_amount: band.minimumAmount, midpoint_amount: band.midpointAmount, maximum_amount: band.maximumAmount,
+      steps: band.steps, progression_months: band.progressionMonths, effective_from: version.effectiveFrom,
+    })) : undefined
+    if (result) setImpact(result)
+    const decision = await gradeReviewChoice(approve, result)
+    if (!decision) return
+    const saved = await run("review", (token) => payrollSetupApi.reviewGrade(token, version.id!, decision))
+    if (saved) {
+      onChanged()
+      onClose()
+    }
   }
 
   async function toggleStatus() {
@@ -295,9 +526,12 @@ function GradeDrawer({
     const saved = await run(
       "status",
       (token) => (activating ? payrollSetupApi.activateGrade(token, grade.id) : payrollSetupApi.deactivateGrade(token, grade.id)),
-      { success: activating ? "Grade activated" : "Grade deactivated" },
+      { success: "Grade status change saved." },
     )
-    if (saved) onSaved(saved, false)
+    if (saved) {
+      onChanged()
+      onClose()
+    }
   }
 
   const midpointSuggestion = (() => {
@@ -336,11 +570,13 @@ function GradeDrawer({
               {busy === "status" ? "Updating…" : grade.status === "ACTIVE" ? "Deactivate" : "Activate"}
             </Button>
           ) : null}
-          {canWrite ? (
-            <Button appearance="primary" disabled={busy !== null || (Boolean(grade) && !dirty)} onClick={() => void save()}>
-              {busy === "save" ? "Saving…" : grade ? "Save changes" : "Add grade"}
+          {canWrite && !pending ? <>
+            {grade ? <Button appearance="secondary" disabled={busy !== null || !dirty} onClick={() => void checkImpact()}>Check impact</Button> : null}
+            <Button appearance="primary" disabled={busy !== null || (Boolean(grade) && (!dirty || !impact || !!impact.structures.length))}
+              onClick={() => void save()}>
+              {busy === "save" ? "Saving…" : grade ? "Submit change" : "Add grade"}
             </Button>
-          ) : null}
+          </> : null}
         </>
       }
     >
@@ -420,6 +656,27 @@ function GradeDrawer({
             />
           </FormField>
         </FormGrid>
+        <FormGrid>
+          <FormField label="Effective from" required error={fieldError("effectiveFrom")}>
+            <DateInput value={form.effectiveFrom} onValueChange={(value) => set("effectiveFrom", value)} disabled={readOnly} />
+          </FormField>
+          <FormField label="Reason">
+            <Input value={form.reason} disabled={readOnly} maxLength={500} onChange={(_, data) => set("reason", data.value)} />
+          </FormField>
+        </FormGrid>
+        <details open={form.steps || form.progressionMonths ? true : undefined}>
+          <summary className="cursor-pointer text-sm font-medium">Optional salary steps</summary>
+          <div className="mt-3 space-y-3">
+            <FormField label="Step salaries" hint="Enter one amount per line, starting with Step 1." error={fieldError("steps")}>
+              <Textarea formatting={false} value={form.steps} disabled={readOnly}
+                onChange={(_, data) => set("steps", data.value)} />
+            </FormField>
+            <FormField label="Months between steps" hint="Leave blank to turn off scheduled progression." error={fieldError("progressionMonths")}>
+              <Input value={form.progressionMonths} inputMode="numeric" disabled={readOnly}
+                onChange={(_, data) => set("progressionMonths", data.value)} />
+            </FormField>
+          </div>
+        </details>
         <FormField label="Description">
           <Textarea
             formatting={false}
@@ -429,11 +686,28 @@ function GradeDrawer({
             onChange={(_event, data) => set("description", data.value)}
           />
         </FormField>
-        {grade ? (
-          <ProfileNotice tone="info">
-            Changing the band is refused if a draft, pending or active salary structure on this grade would fall outside it.
-          </ProfileNotice>
-        ) : null}
+        {impact ? <ImpactSummary impact={impact} /> : null}
+        {grade ? <StepSection title="Grade versions">
+          {versions.error ? <ProfileErrorState message={versions.error} onRetry={() => void versions.reload()} /> : null}
+          {(versions.data ?? []).map((version) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={version.id ?? version.versionNumber}>
+              <div className="text-sm">
+                <p>Version {version.versionNumber} · {version.effectiveFrom === "0001-01-01" ? "Initial band" : formatDate(version.effectiveFrom)} · {version.state}
+                  {version.band.status === "INACTIVE" ? " · Inactive" : ""}</p>
+                <p className="text-muted-foreground">
+                  {formatMoney(version.band.minimumAmount, version.band.currency)} – {formatMoney(version.band.maximumAmount, version.band.currency)}
+                  {version.band.steps?.length ? ` · ${version.band.steps.length} steps` : ""}
+                  {version.reason ? ` · ${version.reason}` : ""}
+                </p>
+                {version.reviewerNote ? <p className="text-muted-foreground">{version.reviewerNote}</p> : null}
+              </div>
+              {canApprove && version.state === "PENDING" ? <div className="flex gap-2">
+                <Button disabled={!!busy} onClick={() => void review(version, true)}>Review and approve</Button>
+                <Button appearance="secondary" disabled={!!busy} onClick={() => void review(version, false)}>Reject</Button>
+              </div> : null}
+            </div>
+          ))}
+        </StepSection> : null}
       </div>
     </AppDrawer>
   )

@@ -1753,7 +1753,7 @@ export function EmployeeSelfServiceProfileView() {
     const defaultShift = asRecord(attendanceAssignments.default_shift)
     return [
       { label: "Default shift", value: readString(defaultShift, ["name", "code"], "-") },
-      { label: "Default timetable", value: readString(defaultTimetable, ["name", "code"], "-") },
+      { label: "Default work schedule", value: readString(defaultTimetable, ["name", "code"], "-") },
       { label: "Shift assignments", value: String(readArray(attendanceAssignments.shift_assignments).length) },
       { label: "Timetable assignments", value: String(readArray(attendanceAssignments.timetable_assignments).length) },
       { label: "Schedule overrides", value: String(readArray(attendanceAssignments.schedule_overrides).length) },

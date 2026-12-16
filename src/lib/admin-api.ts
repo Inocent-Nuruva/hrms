@@ -277,6 +277,8 @@ export interface AttendanceQueryParams extends UsersQueryParams {
   status?: string;
   attendance_status?: string;
   exception_type?: string;
+  /** Leaves out punches of people who are not linked to an employee; they have their own page. */
+  exclude_unlinked?: boolean;
   /** Filter attendance policies by active flag (GET /api/attendance/config/policies). */
   is_active?: boolean;
 }
@@ -5391,6 +5393,7 @@ function buildAttendanceQuery(params: AttendanceQueryParams) {
   if (params.exception_type && params.exception_type.trim()) {
     searchParams.set("exception_type", params.exception_type.trim());
   }
+  if (params.exclude_unlinked) searchParams.set("exclude_unlinked", "true");
   if (params.attendance_status && params.attendance_status.trim()) {
     searchParams.set("attendance_status", params.attendance_status.trim());
   }
@@ -6207,14 +6210,6 @@ export async function downloadAttendanceReport(
     filename,
     contentType: response.headers.get("content-type"),
   };
-}
-
-/** One page of unmatched logs (list pages page on the server). */
-export async function listAttendanceUnmatchedLogsPage(
-  token: string,
-  params: AttendanceQueryParams = {},
-): Promise<PaginatedUsersResult> {
-  return listAttendanceCollectionPage("/api/attendance/processing/unmatched-logs", token, params);
 }
 
 /** One page of recalculation / processing jobs. */
@@ -8234,13 +8229,13 @@ export async function listShiftResources(
   token: string,
   resource: ShiftResourceKey,
   params: UsersQueryParams = {},
-  parentShiftId?: number,
+  filter?: { key: string; value: number },
 ) {
   const result = await listGenericCollection(
     shiftResourcePath(resource),
     token,
     params,
-    resource === "shift-breaks" && parentShiftId ? { key: "shift_id", value: parentShiftId } : undefined,
+    filter,
   );
   return {
     ...result,
@@ -8334,6 +8329,32 @@ export async function getEmployeeAttendanceAssignmentPresence(
   };
 }
 
+/** Every dated schedule change in a range, e.g. the week on screen. */
+export async function listDatedSchedules(
+  token: string,
+  from: string,
+  through: string,
+  signal?: AbortSignal,
+) {
+  const rows: AdminRecord[] = [];
+  const limit = 100;
+  for (let page = 1; ; page += 1) {
+    const query = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      from_date: from,
+      to_date: through,
+    });
+    const payload = await adminRequest<unknown>(
+      `${shiftResourcePath("shift-schedules")}?${query}`,
+      { token, signal, cacheTtlMs: 0 },
+    );
+    const found = normalizeList(payload);
+    rows.push(...found.map(normalizeScheduleResourceRecord));
+    if (found.length < limit) return rows;
+  }
+}
+
 export async function createShiftResource(
   token: string,
   resource: ShiftResourceKey,
@@ -8374,13 +8395,13 @@ export async function listTimetableResources(
   token: string,
   resource: TimetableResourceKey,
   params: UsersQueryParams = {},
-  parentTimetableId?: number,
+  filter?: { key: string; value: number },
 ) {
   const result = await listGenericCollection(
     timetableResourcePath(resource),
     token,
     params,
-    resource === "timetable-days" && parentTimetableId ? { key: "timetable_id", value: parentTimetableId } : undefined,
+    filter,
   );
   return {
     ...result,
@@ -10646,15 +10667,14 @@ export async function decideLeaveEncashmentRequest(
 }
 
 /**
- * Records that HR handed an approved encashment to payroll manually.
- * `payroll_period_code` is free text naming the payroll period; `reference`
- * is optional and defaults to LEAVE-ENCASHMENT-<id>.
+ * Records an approved encashment handoff to the selected payroll period.
  */
 export async function recordLeaveEncashmentPayrollHandoff(
   token: string,
   id: string | number,
   data: {
-    payroll_period_code: string;
+    payroll_period_id?: number;
+    payroll_period_code?: string;
     /** Defaults to the calculated amount's currency. */
     currency?: string;
     /** Omit to use the policy-calculated amount; a different value is an override. */
@@ -10668,6 +10688,12 @@ export async function recordLeaveEncashmentPayrollHandoff(
     token,
     body: data,
   });
+}
+
+export function listLeaveEncashmentPayrollPeriods(token: string, id: number) {
+  return adminRequest<{ id: number; code: string; name: string; calendar: string; payDate: string }[]>(
+    `/api/leave/encashments/${id}/payroll-periods`, { token },
+  );
 }
 
 export async function recordLeaveEncashmentPayment(
@@ -18142,7 +18168,7 @@ export async function listMyOvertimeRequests(token: string) {
 
 export async function createMyOvertimeRequest(
   token: string,
-  data: { work_date: string; requested_minutes: number; reason: string },
+  data: { work_date: string; requested_minutes: number; reason: string; pay_kind?: "ORDINARY" | "CALL_OUT" },
 ) {
   const payload = await adminRequest<unknown>(
     "/api/payroll/overtime-requests/me",
@@ -18177,13 +18203,14 @@ export async function decideOvertimeRequest(
   id: string | number,
   decision: "approve" | "reject",
   comments?: string,
+  nightMinutes?: number,
 ) {
   const payload = await adminRequest<unknown>(
     `/api/payroll/overtime-requests/${stage}/${id}/${decision}`,
     {
       method: "POST",
       token,
-      body: comments ? { comments } : {},
+      body: { ...(comments && { comments }), ...(nightMinutes !== undefined && { approved_night_minutes: nightMinutes }) },
     },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -18489,10 +18516,13 @@ export async function previewPayrollSalaryStructure(
  */
 export function assignablePayrollSalaryStructures(
   structures: PayrollSalaryStructureSummary[],
+  effectiveDate?: string,
 ) {
   const byCode = new Map<string, PayrollSalaryStructureSummary>();
   for (const row of structures) {
     if (String(row.status).toUpperCase() !== "ACTIVE") continue;
+    if (effectiveDate && (row.effectiveFrom > effectiveDate ||
+      (row.effectiveTo && row.effectiveTo < effectiveDate))) continue;
     const existing = byCode.get(row.code);
     if (!existing || Number(row.versionNumber) > Number(existing.versionNumber)) {
       byCode.set(row.code, row);
@@ -21186,9 +21216,82 @@ export interface AnalyticsRefreshPayload extends AnalyticsQueryParams {
   refresh_mode?: "INCREMENTAL" | "FULL_REFRESH" | "PERIOD_CLOSE" | "MANUAL";
 }
 
-export interface StatutoryReportRunPayload extends AnalyticsQueryParams {
-  report_code: string;
+export interface StatutoryReportRunPayload {
+  report_code: "PAYE" | "PENSION" | "PAYE_PENSION" | "CONTRIBUTIONS";
+  tax_year?: number;
+  month?: number;
+  date_from?: string;
+  date_to?: string;
 }
+
+export interface StatutoryFilingTotal {
+  payment_month: string | null;
+  scheme_code: string;
+  scheme_name: string;
+  currency: string;
+  employee_count: number;
+  employee_amount: string;
+  employer_amount: string;
+  total_amount: string;
+}
+
+export interface StatutoryFilingRun {
+  id: string;
+  runNo: string;
+  reportCode?: StatutoryReportRunPayload["report_code"];
+  status: "GENERATED" | "REVIEW_REQUIRED";
+  createdAt?: string;
+  snapshot: {
+    export_details_version?: number;
+    period: { dateFrom: string; dateTo: string };
+    tax_year: { year: number; from: string; to: string };
+    totals: StatutoryFilingTotal[];
+    monthly_totals: StatutoryFilingTotal[];
+    lines?: Array<{ payment_date: string; scheme_code: string; scheme_name: string; scheme_type: "INCOME_TAX" | "PENSION" | "HEALTH_INSURANCE" | "STUDENT_LOAN" | "EMPLOYER_LEVY" | "WORKERS_COMPENSATION" }>;
+    issues: Array<{
+      run_id: number | null;
+      final_settlement_id?: number;
+      period_id: number;
+      employee_id: number;
+      employee_number: string | null;
+      scheduled_payment_date: string;
+      actual_payment_dates: string[];
+      reason: string;
+    }>;
+  };
+}
+
+export type StatutoryReportHistory = {
+  items: Array<Pick<StatutoryFilingRun, "id" | "runNo" | "status"> & {
+    reportCode: StatutoryReportRunPayload["report_code"];
+    periodFrom: string;
+    periodTo: string;
+    createdAt: string;
+  }>;
+  next_cursor: string | null;
+};
+
+export type StatutoryFundRegistration = {
+  fund: "NSSF" | "PSSSF" | "ZSSF" | "NHIF" | "ZHSF" | "HESLB" | "SDL" | "WCF";
+  registration_number: string;
+  region_code?: string;
+  employer_vote_number?: string | null;
+};
+
+export type StatutoryFilingSetup = {
+  legal_name: string;
+  has_address: boolean;
+  has_tin: boolean;
+  registrations: Record<string, StatutoryFundRegistration | undefined>;
+};
+
+export type StatutoryFilingExportParams = {
+  kind: "PAYE" | "PENSION" | "CONTRIBUTION";
+  month?: string;
+  year?: number;
+  scheme_code?: string;
+  layout?: "TEMPLATE";
+};
 
 function buildAnalyticsQuery(params: AnalyticsQueryParams = {}) {
   const searchParams = new URLSearchParams();
@@ -21575,10 +21678,12 @@ export async function downloadOperationalAnalyticsReport(
   code: string,
   params: Record<string, string | number | undefined> = {},
 ): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
+  return downloadAnalyticsFile(token, `/api/analytics/reports/operational/${encodeURIComponent(code)}/export${buildRecordQuery(params)}`, `${code.toLowerCase()}-report`);
+}
+
+async function downloadAnalyticsFile(token: string, path: string, fallbackFilename: string) {
   const response = await fetch(
-    buildUrl(
-      `/api/analytics/reports/operational/${encodeURIComponent(code)}/export${buildRecordQuery(params)}`,
-    ),
+    buildUrl(path),
     {
       method: "GET",
       headers: {
@@ -21616,7 +21721,7 @@ export async function downloadOperationalAnalyticsReport(
     /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
   );
   const rawFilename =
-    filenameMatch?.[1] ?? filenameMatch?.[2] ?? `${code.toLowerCase()}-report`;
+    filenameMatch?.[1] ?? filenameMatch?.[2] ?? fallbackFilename;
 
   return {
     blob,
@@ -21781,7 +21886,57 @@ export async function runStatutoryReport(
       body: data,
     },
   );
-  return normalizeSingle(payload) ?? asRecord(payload);
+  return normalizeSingle(payload) as unknown as StatutoryFilingRun | null;
+}
+
+export async function getStatutoryReportHistory(token: string, beforeId?: string, signal?: AbortSignal) {
+  const query = buildRecordQuery({ before_id: beforeId });
+  const payload = await adminRequest<StatutoryReportHistory | { data: StatutoryReportHistory }>(
+    `/api/analytics/statutory-reports${query}`,
+    { token, signal },
+  );
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function openStatutoryReport(token: string, id: string) {
+  const payload = await adminRequest<StatutoryFilingRun | { data: StatutoryFilingRun }>(
+    `/api/analytics/statutory-reports/${encodeURIComponent(id)}`,
+    { token },
+  );
+  return "data" in payload ? payload.data : payload;
+}
+
+export function downloadStatutoryFiling(token: string, id: string, params: StatutoryFilingExportParams) {
+  const filename = params.layout === "TEMPLATE" ? "statutory-filing-template.xlsx" : "statutory-supporting-schedule.xlsx";
+  return downloadAnalyticsFile(token, `/api/analytics/statutory-reports/${encodeURIComponent(id)}/export${buildRecordQuery(params)}`, filename);
+}
+
+export type StatutoryFilingReceipt = {
+  filing_period: string;
+  scheme_code: string;
+  authority: string;
+  authority_reference: string;
+  submitted_on: string;
+};
+
+export async function getStatutoryFilingReceipts(token: string, id: string) {
+  const payload = await adminRequest<StatutoryFilingReceipt[] | { data: StatutoryFilingReceipt[] }>(`/api/analytics/statutory-reports/${id}/receipts`, { token });
+  return Array.isArray(payload) ? payload : payload.data;
+}
+
+export async function recordStatutoryFilingReceipt(token: string, id: string, receipt: StatutoryFilingExportParams & Pick<StatutoryFilingReceipt, "submitted_on" | "authority_reference">) {
+  const payload = await adminRequest<StatutoryFilingReceipt | { data: StatutoryFilingReceipt }>(`/api/analytics/statutory-reports/${id}/receipts`, { token, method: "POST", body: receipt });
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function getStatutoryFilingSetup(token: string) {
+  const payload = await adminRequest<StatutoryFilingSetup | { data: StatutoryFilingSetup }>("/api/analytics/statutory-reports/filing-setup", { token });
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function saveStatutoryFundRegistration(token: string, data: StatutoryFundRegistration & { scheme_code: string }) {
+  const payload = await adminRequest<StatutoryFundRegistration | { data: StatutoryFundRegistration }>("/api/analytics/statutory-reports/filing-setup", { method: "PUT", token, body: data });
+  return "data" in payload ? payload.data : payload;
 }
 
 // ── Default Avatars ──────────────────────────────────────────────────────────

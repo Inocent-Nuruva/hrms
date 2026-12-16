@@ -75,11 +75,10 @@ async function install(page: Page) {
 const pages: { name: string; kind: "table" | "form" }[] = [
   ...[
     "daily-summaries", "processing-exceptions", "recalculation-jobs", "unmatched-logs", "device-sync-logs", "mobile-punches", "overtime", "correction-requests",
-    "shifts", "shift-breaks", "shift-assignments", "shift-rotation-groups", "shift-rotation-rules", "scope-assignments",
-    "timetables", "employee-timetables", "timetable-generated-schedules", "timetable-days", "timetable-shift-rules", "timetable-holiday-rules", "timetable-rotations", "timetable-rotation-rules",
+    "shifts", "scope-assignments", "timetables", "timetable-generated-schedules", "extra-shifts", "working-time",
     "policies", "holidays", "holiday-groups", "geofences", "wifi-networks", "checkpoints",
   ].map((name) => ({ name, kind: "table" as const })),
-  ...["periods", "overview", "working-time", "configuration-versions", "punch-imports", "exemptions", "rest-day-rotations", "shift-schedules", "schedule-change-requests", "my-schedule-requests", "attendance-history", "schedule-preview", "corrections", "punch-action"]
+  ...["periods", "exemptions", "rest-day-rotations", "shift-schedules", "schedule-change-requests", "my-schedule-requests", "attendance-history", "schedule-preview", "corrections", "punch-action"]
     .map((name) => ({ name, kind: "form" as const })),
 ]
 const selectedViews = process.env.ATTENDANCE_TEST_VIEWS?.split(",").map((view) => view.trim())
@@ -159,7 +158,7 @@ test("filters, status counts and drawers work from the compact header", async ({
   await expect.poll(() => lastQuery()?.get("exception_type")).toBeFalsy()
 
   // The search loads on Enter and reloads when cleared.
-  const search = page.getByRole("searchbox", { name: /Search processing exceptions/ })
+  const search = page.getByRole("searchbox", { name: /Search punch problems/ })
   await search.fill("QA/1001")
   await search.press("Enter")
   await expect.poll(() => lastQuery()?.get("search")).toBe("QA/1001")
@@ -187,7 +186,9 @@ test("filters, status counts and drawers work from the compact header", async ({
   await page.goto("/dashboard/attendance/scope-assignments")
   await page.getByRole("button", { name: "New assignment" }).click({ timeout: 60_000 })
   const drawer = page.getByRole("dialog", { name: "New assignment" })
-  await drawer.getByRole("combobox", { name: /^Shift/ }).selectOption("1")
+  await drawer.getByRole("combobox", { name: "Who" }).selectOption("COMPANY")
+  await drawer.getByRole("combobox", { name: "Work schedule or shift" }).click()
+  await page.getByRole("option", { name: "Example (shift)" }).click()
   await drawer.getByLabel("Effective from").fill(today)
   await drawer.getByLabel("Reason").fill("New roster")
   const saved = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/attendance/assignments")

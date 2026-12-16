@@ -40,6 +40,11 @@ export type Version = {
   calculation: {
     basicSalary: string; grossSalary: string; totalDeductions: string
     lines: { category: string; code: string; label: string; amount: string }[]
+    report?: { nonStatutoryPreTax?: string; statutory: {
+      scheme_code: string; scheme_type: string; generates_liability?: boolean; base_amount: string;
+      paye_special?: { taxable_base: string; withholding: string };
+      employee_amount: string; employer_amount: string; pay_cycle?: { eligible_base: string }
+    }[] }
   }
 }
 export type Workspace = {

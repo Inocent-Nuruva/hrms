@@ -8,6 +8,7 @@ import {
   Add20Regular,
   CalendarCancel16Regular,
   CalendarCheckmark16Regular,
+  CalendarClock16Regular,
   CalendarClock20Regular,
   Delete16Regular,
   Edit16Regular,
@@ -67,6 +68,7 @@ import { Input } from "@/components/ui/input"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import {
   ATTENDANCE_TABLE_PROPS,
+  AttendanceListError,
   AttendancePageHead,
   AttendanceStatusBadge,
   AttendanceStatusCounters,
@@ -76,6 +78,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { TimeInput } from "@/components/ui/time-input"
 import { toast } from "@/components/ui/fluent-toast-store"
+import { PendingScheduledChanges, ScheduledChangesDrawer, useCanScheduleChanges } from "@/components/dashboard/scheduled-changes"
+import { RotationCycleEditor, WEEK_DAYS, WeekPatternEditor } from "@/components/dashboard/schedule-pattern-editor"
 import { ShiftWeeklyScheduler } from "@/components/dashboard/shift-weekly-scheduler"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { hasPermission } from "@/lib/dashboard-permissions"
@@ -85,10 +89,10 @@ import {
   deleteShiftResourceById,
   deleteTimetableResourceById,
   getCurrentAdmin,
-  listAttendanceHolidays,
   getShiftResourceById,
   getTimetableResourceById,
   listAttendanceHolidayGroups,
+  listAttendancePolicies,
   listBranches,
   listDepartments,
   listAllEmployees,
@@ -108,7 +112,15 @@ import {
 import { cn } from "@/lib/utils"
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 
-type ScheduleSectionKey = ShiftResourceKey | TimetableResourceKey
+type ScheduleSectionKey =
+  | "shifts"
+  | "shift-breaks"
+  | "shift-schedules"
+  | "timetables"
+  | "timetable-days"
+  | "timetable-shift-rules"
+  | "timetable-holiday-rules"
+  | "timetable-generated-schedules"
 type ScheduleModuleKey = "shift" | "timetable"
 
 const scheduleSectionGuides: Partial<Record<ScheduleSectionKey, { label: string; title: string; tips: string[] }>> = {
@@ -116,45 +128,18 @@ const scheduleSectionGuides: Partial<Record<ScheduleSectionKey, { label: string;
     label: "Shift guide",
     title: "Create reusable shifts",
     tips: [
-      "Set the shift name, code, and expected working hours once, then reuse it in schedules and assignments.",
-      "Mark overnight shifts when their end time falls on the following day.",
-      "Use search and status filters to find existing shifts; use the row actions to edit or remove one.",
+      "Enter the name, hours and work duration. Everything else is optional.",
+      "Under Attendance rules and Overtime, leave a value blank to use the attendance policy. Fill it in only when this shift is different.",
+      "Open a saved shift to add its breaks.",
     ],
   },
-  "shift-breaks": {
-    label: "Break guide",
-    title: "Set up a shift break",
+  timetables: {
+    label: "Work schedule guide",
+    title: "Build a work schedule",
     tips: [
-      "Each break belongs to a shift. Choose the shift, give the break a name and type, then set its start time, end time, and duration.",
-      "Mark it paid or unpaid according to your policy. Use Fixed for a set break time, or Flexible when employees may take the break within the configured window.",
-      "Use search or the break filter to find saved breaks. Select Create to add one, or use the row actions to edit or delete it.",
-    ],
-  },
-  "shift-assignments": {
-    label: "Assignment guide",
-    title: "Assign a shift to an employee",
-    tips: [
-      "Choose one employee and a shift, then set when the assignment starts and, if needed, when it ends.",
-      "Optionally link a rotation group. Mark an assignment Primary when it should take precedence as the employee’s main shift assignment.",
-      "Use search and the status filter to find assignments; use the row actions to update or remove one.",
-    ],
-  },
-  "shift-rotation-groups": {
-    label: "Rotation guide",
-    title: "Set up a rotation cycle",
-    tips: [
-      "Create a named group and set how many days are in its repeating cycle.",
-      "After creating the group, add rotation rules for each cycle day to specify the shift or mark a rest day.",
-      "Use the group’s code to identify it when linking assignments or templates.",
-    ],
-  },
-  "shift-rotation-rules": {
-    label: "Rule guide",
-    title: "Define each day in a rotation",
-    tips: [
-      "Choose a rotation group and enter the day index within its cycle.",
-      "Choose a shift for a working day, or mark the rule as an off day.",
-      "Make sure the group’s rules cover its full cycle so the pattern repeats as intended.",
+      "Create the work schedule, then open it and choose the shift for each day.",
+      "For a repeating cycle such as two days on and two off, choose the Rotational type and set each day of the cycle.",
+      "Use Assignments to choose who follows it.",
     ],
   },
 }
@@ -214,12 +199,23 @@ type FieldConfig = {
   placeholder?: string
   helpText?: string
   autoFillLabelFromOption?: boolean
+  /** Starts the create form with this value. */
+  defaultValue?: string
+  /** Shown only in the details, never in a form. */
+  displayOnly?: boolean
+  /** Folded away under this heading in the form. */
+  group?: string
+  /** A blank value is saved as empty instead of being left unchanged. */
+  clearable?: boolean
+  /** A blank value uses this attendance policy setting. */
+  policyKey?: string
   options?: Array<{ label: string; value: string }>
 }
 
 type SectionConfig = {
   module: ScheduleModuleKey
   title: string
+  noun: string
   moduleTitle: string
   description: string
   fields: FieldConfig[]
@@ -230,28 +226,17 @@ type LookupState = {
   departments: AdminRecord[]
   employees: AdminRecord[]
   shifts: AdminRecord[]
-  shiftAssignments: AdminRecord[]
   leaveRequests: AdminRecord[]
   timetables: AdminRecord[]
-  holidays: AdminRecord[]
   holidayGroups: AdminRecord[]
-  rotationGroups: AdminRecord[]
-  timetableDays: AdminRecord[]
   timetableShiftOptions: AdminRecord[]
-  timetableRotations: AdminRecord[]
 }
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
 const SINGLE_COLUMN_SCHEDULE_FORMS = new Set<ScheduleSectionKey>([
-  "shift-breaks",
-  "shift-assignments",
-  "shift-rotation-groups",
+  "shift-schedules",
   "timetables",
-  "timetable-holiday-rules",
-  "timetable-rotations",
-  "employee-timetables",
-  "shift-rotation-rules",
 ])
 
 const STATUS_OPTIONS = [
@@ -278,30 +263,13 @@ const TIMETABLE_TYPE_OPTIONS = [
   { label: "Rotational", value: "ROTATIONAL" },
 ]
 
-const DAY_OF_WEEK_LABELS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-]
+const dayName = (value: unknown) =>
+  WEEK_DAYS.find((day) => day.value === Number(value))?.label ?? `Day ${String(value)}`
 
-const DAY_OF_WEEK_OPTIONS = DAY_OF_WEEK_LABELS.map((label, index) => ({
-  label,
-  value: String(index),
-}))
-
-const DAY_OF_WEEK_VALUE_MAP: Record<string, string> = {
-  MONDAY: "0",
-  TUESDAY: "1",
-  WEDNESDAY: "2",
-  THURSDAY: "3",
-  FRIDAY: "4",
-  SATURDAY: "5",
-  SUNDAY: "6",
-}
+const SHIFT_RULES = "Attendance rules"
+const SHIFT_OVERTIME = "Overtime"
+const SHIFT_PUNCHING = "Clocking in and out"
+const MORE_DETAILS = "More details"
 
 const HOLIDAY_ACTION_OPTIONS = [
   { label: "Off Day", value: "OFF_DAY" },
@@ -313,56 +281,53 @@ const SECTION_CONFIG: Record<ScheduleSectionKey, SectionConfig> = {
   shifts: {
     module: "shift",
     title: "Shifts",
-    moduleTitle: "Shift Management",
-    description: "Manage the master shift definitions used across attendance scheduling.",
+    noun: "shift",
+    moduleTitle: "Shift",
+    description: "Working hours that schedules and rosters reuse.",
     fields: [
       { key: "name", label: "Shift Name", type: "text", required: true, placeholder: "Morning Shift" },
-      { key: "code", label: "Shift Code", type: "text", required: true, placeholder: "MORNING", helpText: "Short unique code, max 50 characters. Filled from the name if you leave it blank." },
-      { key: "description", label: "Description", type: "textarea", placeholder: "Optional note about this shift." },
-      { key: "shift_type", label: "Shift Type", type: "select", required: true, options: SHIFT_TYPE_OPTIONS },
-      { key: "branch_id", label: "Branch", type: "select" },
-      { key: "department_id", label: "Department", type: "select" },
-      { key: "working_intervals", label: "Working intervals", type: "working-intervals" },
+      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS, defaultValue: "ACTIVE" },
       { key: "start_time", label: "Start Time", type: "time", required: true },
-      { key: "end_time", label: "End Time", type: "time", required: true },
+      { key: "end_time", label: "End Time", type: "time", required: true, helpText: "An end at or before the start means the next day." },
       { key: "expected_work_minutes", label: "Expected Work Duration", type: "duration", required: true },
       { key: "minimum_work_minutes", label: "Minimum Work Duration", type: "duration", required: true },
       { key: "half_day_minutes", label: "Half Day Threshold", type: "duration", required: true },
-      { key: "grace_in_minutes", label: "Grace In", type: "duration" },
-      { key: "grace_out_minutes", label: "Grace Out", type: "duration" },
-      { key: "late_after_minutes", label: "Late After", type: "duration" },
-      { key: "half_day_after_minutes", label: "Half Day After", type: "duration" },
-      { key: "absent_after_minutes", label: "Absent After", type: "duration" },
-      { key: "early_leave_after_minutes", label: "Early Leave After", type: "duration" },
-      { key: "check_in_before_minutes", label: "Check-in Window Before Start", type: "number" },
-      { key: "check_in_after_minutes", label: "Check-in Window After Start", type: "number" },
-      { key: "check_out_before_minutes", label: "Check-out Window Before End", type: "number" },
-      { key: "check_out_after_minutes", label: "Check-out Window After End", type: "number" },
-      { key: "max_overtime_minutes", label: "Max Overtime", type: "duration" },
-      { key: "overtime_start_after_minutes", label: "Overtime Starts After", type: "duration" },
-      { key: "overtime_rate_multiplier", label: "Overtime Multiplier", type: "number" },
-      { key: "weekend_multiplier", label: "Weekend Multiplier", type: "number" },
-      { key: "holiday_multiplier", label: "Holiday Multiplier", type: "number" },
-      { key: "overtime_requires_approval", label: "Overtime Requires Approval", type: "boolean" },
-      { key: "overtime_auto_calculate", label: "Calculate Overtime Automatically", type: "boolean" },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
       { key: "is_night_shift", label: "Night Shift", type: "boolean" },
-      { key: "crosses_midnight", label: "Crosses Midnight", type: "boolean" },
-      { key: "allow_overtime", label: "Allow Overtime", type: "boolean" },
-      { key: "requires_checkout", label: "Requires Checkout", type: "boolean" },
-      { key: "allow_early_checkin", label: "Allow Early Check-In", type: "boolean" },
-      { key: "allow_late_checkout", label: "Allow Late Checkout", type: "boolean" },
-      { key: "allow_multiple_checkin", label: "Allow Multiple Check-Ins", type: "boolean" },
-      { key: "auto_mark_absent", label: "Mark Absent Automatically", type: "boolean" },
-      { key: "allow_mobile_attendance", label: "Allow Mobile Attendance", type: "boolean" },
-      { key: "allow_remote_attendance", label: "Allow Remote Attendance", type: "boolean" },
-      { key: "require_geofence", label: "Require Geofence", type: "boolean" },
-      { key: "require_biometric", label: "Require Biometric", type: "boolean" },
+      { key: "branch_id", label: "Branch", type: "select", clearable: true },
+      { key: "department_id", label: "Department", type: "select", clearable: true },
+      { key: "crosses_midnight", label: "Crosses Midnight", type: "boolean", hidden: true },
+      { key: "grace_in_minutes", label: "Grace In", type: "duration", group: SHIFT_RULES, policyKey: "grace_period_minutes" },
+      { key: "late_after_minutes", label: "Late After", type: "duration", group: SHIFT_RULES, policyKey: "late_after_minutes" },
+      { key: "half_day_after_minutes", label: "Half Day After", type: "duration", group: SHIFT_RULES, policyKey: "half_day_after_minutes" },
+      { key: "absent_after_minutes", label: "Absent After", type: "duration", group: SHIFT_RULES, policyKey: "absent_after_minutes" },
+      { key: "auto_mark_absent", label: "Mark Absent Automatically", type: "boolean", group: SHIFT_RULES, policyKey: "auto_absent_if_no_checkin" },
+      { key: "grace_out_minutes", label: "Grace Out", type: "duration", group: SHIFT_RULES },
+      { key: "early_leave_after_minutes", label: "Early Leave After", type: "duration", group: SHIFT_RULES },
+      { key: "allow_overtime", label: "Allow Overtime", type: "boolean", group: SHIFT_OVERTIME, policyKey: "allow_overtime" },
+      { key: "max_overtime_minutes", label: "Max Overtime", type: "duration", group: SHIFT_OVERTIME, policyKey: "max_overtime_minutes_per_day" },
+      { key: "overtime_start_after_minutes", label: "Overtime Starts After", type: "duration", group: SHIFT_OVERTIME, policyKey: "overtime_start_after_minutes" },
+      { key: "overtime_requires_approval", label: "Overtime Requires Approval", type: "boolean", group: SHIFT_OVERTIME },
+      { key: "allow_early_checkin", label: "Allow Early Check-In", type: "boolean", group: SHIFT_PUNCHING, policyKey: "allow_early_checkin" },
+      { key: "allow_late_checkout", label: "Allow Late Checkout", type: "boolean", group: SHIFT_PUNCHING, policyKey: "allow_late_checkout" },
+      { key: "check_in_before_minutes", label: "Check-in Opens Before Start (minutes)", type: "number", group: SHIFT_PUNCHING },
+      { key: "check_in_after_minutes", label: "Check-in Closes After Start (minutes)", type: "number", group: SHIFT_PUNCHING },
+      { key: "check_out_before_minutes", label: "Check-out Opens Before End (minutes)", type: "number", group: SHIFT_PUNCHING },
+      { key: "check_out_after_minutes", label: "Check-out Closes After End (minutes)", type: "number", group: SHIFT_PUNCHING },
+      { key: "requires_checkout", label: "Requires Checkout", type: "boolean", group: SHIFT_PUNCHING },
+      { key: "allow_mobile_attendance", label: "Allow Mobile Attendance", type: "boolean", group: SHIFT_PUNCHING },
+      { key: "allow_remote_attendance", label: "Allow Remote Attendance", type: "boolean", group: SHIFT_PUNCHING },
+      { key: "require_geofence", label: "Require Geofence", type: "boolean", group: SHIFT_PUNCHING },
+      { key: "require_biometric", label: "Require Biometric", type: "boolean", displayOnly: true },
+      { key: "working_intervals", label: "Working intervals", type: "working-intervals", group: "Split shift" },
+      { key: "code", label: "Shift Code", type: "text", required: true, placeholder: "MORNING", helpText: "Short unique code, filled from the name.", group: MORE_DETAILS },
+      { key: "shift_type", label: "Shift Type", type: "select", required: true, options: SHIFT_TYPE_OPTIONS, defaultValue: "FIXED", group: MORE_DETAILS },
+      { key: "description", label: "Description", type: "textarea", placeholder: "Optional note about this shift.", clearable: true, group: MORE_DETAILS },
     ],
   },
   "shift-breaks": {
     module: "shift",
     title: "Shift Breaks",
+    noun: "break",
     moduleTitle: "Shift Management",
     description: "Manage break windows that belong to a shift.",
     fields: [
@@ -376,113 +341,60 @@ const SECTION_CONFIG: Record<ScheduleSectionKey, SectionConfig> = {
       { key: "is_flexible", label: "Flexible Break", type: "boolean" },
     ],
   },
-  "shift-assignments": {
-    module: "shift",
-    title: "Shift Assignments",
-    moduleTitle: "Shift Management",
-    description: "Link employees or groups to their assigned shifts.",
-    fields: [
-      { key: "employee_id", label: "Employee", type: "select", required: true },
-      { key: "shift_id", label: "Shift", type: "select", required: true },
-      { key: "effective_from", label: "Effective From", type: "date", required: true },
-      { key: "effective_to", label: "Effective To", type: "date" },
-      { key: "rotation_group_id", label: "Rotation Group", type: "select" },
-      { key: "assigned_by", label: "Assigned By User Id", type: "number", hidden: true },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-      { key: "is_primary", label: "Primary Assignment", type: "boolean" },
-    ],
-  },
   "shift-schedules": {
     module: "shift",
-    title: "Shift Schedules",
-    moduleTitle: "Shift Management",
-    description: "Manage dated schedule entries generated from or attached to shifts.",
+    title: "Week calendar",
+    noun: "day change",
+    moduleTitle: "Schedules",
+    description: "What each person works this week. A change here applies to that day only.",
     fields: [
-      {
-        key: "employee_id",
-        label: "Employee",
-        type: "select",
-        required: true,
-        helpText: "Choose one employee for a single schedule, or use Bulk Employees below to create the same schedule for many employees at once.",
-      },
-      {
-        key: "employee_ids",
-        label: "Bulk Employees",
-        type: "multiselect",
-        createOnly: true,
-        helpText: "Optional. Every selected employee will receive the same shift, date, and schedule settings in one action.",
-      },
-      { key: "shift_id", label: "Shift", type: "select", required: true, helpText: "This is the main shift to assign on the selected date." },
-      { key: "schedule_date", label: "Schedule Date", type: "date", required: true, helpText: "Date when this shift schedule should apply." },
-      { key: "override_shift_id", label: "Override Shift", type: "select", helpText: "Use this only when the schedule should differ from the main shift for that date." },
-      { key: "holiday_id", label: "Holiday", type: "select", helpText: "Optional holiday linked to this schedule entry." },
+      { key: "employee_id", label: "Employee", type: "select", required: true },
+      { key: "employee_ids", label: "Employees", type: "multiselect", createOnly: true },
+      { key: "schedule_date", label: "Date", type: "date", required: true },
+      { key: "is_off_day", label: "Day Off", type: "boolean" },
+      { key: "shift_id", label: "Shift", type: "select", helpText: "Not needed for a day off." },
+      { key: "remarks", label: "Remarks", type: "textarea", clearable: true },
+      { key: "override_shift_id", label: "Override Shift", type: "number", hidden: true, clearable: true },
       { key: "assigned_by", label: "Assigned By User Id", type: "number", hidden: true },
-      { key: "remarks", label: "Remarks", type: "textarea", helpText: "Optional note for admins about why this schedule was created or adjusted." },
-      { key: "generated_from_rotation", label: "Generated From Rotation", type: "boolean", helpText: "Set Yes when this schedule came from a rotation pattern." },
-      { key: "is_off_day", label: "Off Day", type: "boolean", helpText: "Set Yes when the selected date should be treated as an off day." },
-    ],
-  },
-  "shift-rotation-groups": {
-    module: "shift",
-    title: "Rotation Groups",
-    moduleTitle: "Shift Management",
-    description: "Manage groups that rotate across shifts.",
-    fields: [
-      { key: "name", label: "Rotation Group Name", type: "text", required: true },
-      { key: "code", label: "Rotation Group Code", type: "text", required: true },
-      { key: "cycle_days", label: "Cycle Days", type: "number", required: true },
-      { key: "description", label: "Description", type: "textarea" },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-    ],
-  },
-  "shift-rotation-rules": {
-    module: "shift",
-    title: "Rotation Rules",
-    moduleTitle: "Shift Management",
-    description: "Manage the rotation rules used by shift rotation groups.",
-    fields: [
-      { key: "rotation_group_id", label: "Rotation Group", type: "select", required: true },
-      { key: "shift_id", label: "Shift", type: "select" },
-      { key: "day_index", label: "Day Index", type: "number", required: true, helpText: "Day number inside the rotation cycle." },
-      { key: "is_off_day", label: "Off Day", type: "boolean" },
     ],
   },
   timetables: {
     module: "timetable",
     title: "Work Schedules",
-    moduleTitle: "Configuration",
-    description: "Define recurring work patterns, rotations, and holiday rules.",
+    noun: "work schedule",
+    moduleTitle: "Work schedule",
+    description: "Which shift applies on each day of the week or rotation.",
     fields: [
       { key: "name", label: "Work Schedule Name", type: "text", required: true, placeholder: "Main Office Schedule" },
-      { key: "code", label: "Work Schedule Code", type: "text", required: true, placeholder: "MAIN-OFFICE" },
-      { key: "description", label: "Description", type: "textarea" },
-      { key: "timetable_type", label: "Schedule Type", type: "select", required: true, options: TIMETABLE_TYPE_OPTIONS },
-      { key: "timezone", label: "Timezone", type: "text", required: true, placeholder: "Africa/Dar_es_Salaam" },
-      { key: "branch_id", label: "Branch", type: "select" },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-      { key: "is_default", label: "Default Work Schedule", type: "boolean" },
-      { key: "late_after_minutes", label: "Late After", type: "duration" },
-      { key: "half_day_after_minutes", label: "Half Day After", type: "duration" },
-      { key: "absent_after_minutes", label: "Absent After", type: "duration" },
-      { key: "max_overtime_minutes", label: "Max Overtime", type: "duration" },
-      { key: "allow_early_checkin", label: "Allow Early Check-In", type: "boolean" },
-      { key: "allow_late_checkout", label: "Allow Late Checkout", type: "boolean" },
-      { key: "auto_absent_if_no_checkin", label: "Mark Absent When No Check-In", type: "boolean" },
+      { key: "timetable_type", label: "Schedule Type", type: "select", required: true, options: TIMETABLE_TYPE_OPTIONS, defaultValue: "FIXED", helpText: "Choose Rotational for a repeating cycle that does not follow the week." },
+      { key: "branch_id", label: "Branch", type: "select", clearable: true },
+      { key: "is_default", label: "Default Work Schedule", type: "boolean", helpText: "Used for everyone without their own assignment." },
+      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS, defaultValue: "ACTIVE" },
+      { key: "late_after_minutes", label: "Late After", type: "duration", group: SHIFT_RULES, policyKey: "late_after_minutes" },
+      { key: "half_day_after_minutes", label: "Half Day After", type: "duration", group: SHIFT_RULES, policyKey: "half_day_after_minutes" },
+      { key: "absent_after_minutes", label: "Absent After", type: "duration", group: SHIFT_RULES, policyKey: "absent_after_minutes" },
+      { key: "max_overtime_minutes", label: "Max Overtime", type: "duration", group: SHIFT_RULES, policyKey: "max_overtime_minutes_per_day" },
+      { key: "allow_early_checkin", label: "Allow Early Check-In", type: "boolean", group: SHIFT_RULES, policyKey: "allow_early_checkin" },
+      { key: "allow_late_checkout", label: "Allow Late Checkout", type: "boolean", group: SHIFT_RULES, policyKey: "allow_late_checkout" },
+      { key: "auto_absent_if_no_checkin", label: "Mark Absent When No Check-In", type: "boolean", group: SHIFT_RULES, policyKey: "auto_absent_if_no_checkin" },
+      { key: "timezone", label: "Timezone", type: "text", required: true, placeholder: "Africa/Dar_es_Salaam", group: MORE_DETAILS },
+      { key: "code", label: "Work Schedule Code", type: "text", required: true, placeholder: "MAIN-OFFICE", helpText: "Short unique code, filled from the name.", group: MORE_DETAILS },
+      { key: "description", label: "Description", type: "textarea", clearable: true, group: MORE_DETAILS },
     ],
   },
   "timetable-days": {
     module: "timetable",
     title: "Timetable Days",
+    noun: "day",
     moduleTitle: "Timetable Management",
     description: "Manage the day entries that belong to a timetable.",
     fields: [
       { key: "timetable_id", label: "Timetable", type: "select", required: true },
-      { key: "day_of_week", label: "Day Of Week", type: "select", required: true, options: DAY_OF_WEEK_OPTIONS },
-      { key: "default_shift_id", label: "Default Shift", type: "select" },
-      { key: "expected_check_in_time", label: "Expected Check-In Time", type: "time" },
-      { key: "expected_check_out_time", label: "Expected Check-Out Time", type: "time" },
-      { key: "flexible_start_from", label: "Flexible Start From", type: "time" },
-      { key: "flexible_start_to", label: "Flexible Start To", type: "time" },
+      { key: "default_shift_id", label: "Default Shift", type: "select", clearable: true },
+      { key: "expected_check_in_time", label: "Expected Check-In Time", type: "time", clearable: true },
+      { key: "expected_check_out_time", label: "Expected Check-Out Time", type: "time", clearable: true },
+      { key: "flexible_start_from", label: "Flexible Start From", type: "time", clearable: true },
+      { key: "flexible_start_to", label: "Flexible Start To", type: "time", clearable: true },
       { key: "minimum_work_minutes", label: "Minimum Work Duration", type: "duration" },
       { key: "break_minutes", label: "Break Duration", type: "duration" },
       { key: "is_working_day", label: "Working Day", type: "boolean" },
@@ -494,80 +406,44 @@ const SECTION_CONFIG: Record<ScheduleSectionKey, SectionConfig> = {
   "timetable-shift-rules": {
     module: "timetable",
     title: "Timetable Shift Rules",
+    noun: "shift choice",
     moduleTitle: "Timetable Management",
     description: "Manage rules that connect shifts to timetable days.",
     fields: [
       { key: "timetable_day_id", label: "Timetable Day", type: "select", required: true },
       { key: "shift_id", label: "Shift", type: "select", required: true },
-      { key: "priority_order", label: "Priority Order", type: "number" },
-      { key: "max_employees", label: "Max Employees (blank = unlimited)", type: "number" },
-      { key: "is_primary", label: "Primary Shift Rule", type: "boolean" },
+      { key: "max_employees", label: "Max Employees (blank = no limit)", type: "number", clearable: true },
+      { key: "priority_order", label: "Order in the list", type: "number" },
+      { key: "is_primary", label: "Main choice for the day", type: "boolean" },
     ],
   },
   "timetable-holiday-rules": {
     module: "timetable",
     title: "Timetable Holiday Rules",
+    noun: "holiday rule",
     moduleTitle: "Timetable Management",
     description: "Manage holiday behavior for each timetable.",
     fields: [
       { key: "timetable_id", label: "Timetable", type: "select", required: true },
-      { key: "holiday_group_id", label: "Holiday Group", type: "select", required: true },
-      { key: "action_type", label: "Action Type", type: "select", required: true, options: HOLIDAY_ACTION_OPTIONS },
+      { key: "holiday_group_id", label: "Holiday Calendar", type: "select", required: true },
+      { key: "action_type", label: "On these holidays", type: "select", required: true, options: HOLIDAY_ACTION_OPTIONS },
       { key: "apply_overtime_rules", label: "Apply Overtime Rules", type: "boolean" },
       { key: "auto_mark_offday", label: "Auto Mark Off Day", type: "boolean" },
     ],
   },
-  "timetable-rotations": {
-    module: "timetable",
-    title: "Timetable Rotations",
-    moduleTitle: "Timetable Management",
-    description: "Manage rotation blocks inside the timetable cycle.",
-    fields: [
-      { key: "timetable_id", label: "Timetable", type: "select", required: true },
-      { key: "name", label: "Rotation Name", type: "text", required: true },
-      { key: "cycle_days", label: "Cycle Days", type: "number", required: true },
-      { key: "description", label: "Description", type: "textarea" },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-    ],
-  },
-  "timetable-rotation-rules": {
-    module: "timetable",
-    title: "Timetable Rotation Rules",
-    moduleTitle: "Timetable Management",
-    description: "Manage the rules that define how timetable rotations progress.",
-    fields: [
-      { key: "rotation_id", label: "Timetable Rotation", type: "select", required: true },
-      { key: "day_index", label: "Day Index", type: "number", required: true },
-      { key: "shift_id", label: "Shift", type: "select" },
-      { key: "is_off_day", label: "Off Day", type: "boolean" },
-    ],
-  },
-  "employee-timetables": {
-    module: "timetable",
-    title: "Employee Timetables",
-    moduleTitle: "Timetable Management",
-    description: "Manage employee-to-timetable assignments.",
-    fields: [
-      { key: "employee_id", label: "Employee", type: "select", required: true },
-      { key: "timetable_id", label: "Timetable", type: "select", required: true },
-      { key: "effective_from", label: "Effective From", type: "date", required: true },
-      { key: "effective_to", label: "Effective To", type: "date" },
-      { key: "assigned_by", label: "Assigned By User Id", type: "number", hidden: true },
-      { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
-    ],
-  },
   "timetable-generated-schedules": {
     module: "timetable",
-    title: "Generated Schedules",
-    moduleTitle: "Timetable Management",
-    description: "Manage schedules generated from timetables for specific dates and employees.",
+    title: "Rosters",
+    noun: "roster day",
+    moduleTitle: "Schedules",
+    description: "Plan dates as drafts, then publish them.",
     fields: [
       { key: "employee_id", label: "Employee", type: "select", required: true },
       { key: "employee_ids", label: "Bulk Employees", type: "multiselect", createOnly: true, helpText: "Assign this shift/date to several employees in one atomic batch." },
       { key: "schedule_date", label: "Schedule Date", type: "date", required: true },
-      { key: "timetable_day_shift_option_id", label: "Timetable Shift Option", type: "select", helpText: "Choose a shift option configured for this weekday." },
-      { key: "shift_id", label: "Shift", type: "select", helpText: "Used when assigning a shift outside a timetable option." },
-      { key: "timetable_id", label: "Timetable", type: "select", helpText: "Optional when a timetable shift option is selected." },
+      { key: "timetable_day_shift_option_id", label: "Shift Choice", type: "select", helpText: "One of the shifts the work schedule offers on this weekday." },
+      { key: "shift_id", label: "Shift", type: "select", helpText: "Use this when none of the shift choices fit." },
+      { key: "timetable_id", label: "Work Schedule", type: "select", helpText: "Not needed with a shift choice." },
       { key: "is_off_day", label: "Off Day", type: "boolean" },
       { key: "remarks", label: "Remarks", type: "textarea" },
     ],
@@ -579,15 +455,10 @@ const EMPTY_LOOKUPS: LookupState = {
   departments: [],
   employees: [],
   shifts: [],
-  shiftAssignments: [],
   leaveRequests: [],
   timetables: [],
-  holidays: [],
   holidayGroups: [],
-  rotationGroups: [],
-  timetableDays: [],
   timetableShiftOptions: [],
-  timetableRotations: [],
 }
 
 function readStoredToken() {
@@ -669,6 +540,10 @@ function ensureShiftScheduleDateIsNotPast(value: unknown) {
   if (scheduleDate && scheduleDate < currentLocalDateKey()) {
     throw new Error("Shift schedules cannot be created or changed for previous days.")
   }
+}
+
+function ensureDayHasShift(payload: AdminRecord) {
+  if (!payload.shift_id && payload.is_off_day !== true) throw new Error("Choose a shift, or mark the day off.")
 }
 
 function ensureShiftScheduleCanBeRemoved(value: unknown) {
@@ -780,7 +655,7 @@ function readNestedRecord(row: AdminRecord, keys: string[]) {
 }
 
 function buildInitialValues(fields: FieldConfig[]) {
-  return Object.fromEntries(fields.map((field) => [field.key, ""]))
+  return Object.fromEntries(fields.map((field) => [field.key, field.defaultValue ?? ""]))
 }
 
 function minutesToDurationParts(value: string) {
@@ -815,10 +690,6 @@ function durationPartsToMinutes(hoursValue: string, minutesValue: string) {
 
 function buildEditValues(fields: FieldConfig[], row: AdminRecord) {
   const values: Record<string, string> = {}
-  const templateConfiguration =
-    typeof row.configuration === "object" && row.configuration !== null
-      ? (row.configuration as AdminRecord)
-      : null
   for (const field of fields) {
     if (field.type === "working-intervals") {
       const intervals = row.working_intervals ?? row.workingIntervals
@@ -828,35 +699,6 @@ function buildEditValues(fields: FieldConfig[], row: AdminRecord) {
         startNextDay: interval.startMinute >= 1440,
         endNextDay: interval.endMinute >= 1440,
       }))) : ""
-      continue
-    }
-    if (field.key === "configuration_shift_ids") {
-      const shiftIds = Array.isArray(templateConfiguration?.shift_ids)
-        ? templateConfiguration.shift_ids
-        : Array.isArray(templateConfiguration?.shiftIds)
-          ? templateConfiguration.shiftIds
-          : []
-      values[field.key] = shiftIds
-        .map((entry) => (typeof entry === "number" || typeof entry === "string" ? String(entry) : ""))
-        .filter(Boolean)
-        .join(",")
-      continue
-    }
-    if (field.key === "configuration_default_shift_id") {
-      values[field.key] = stringifyLookupValue(
-        templateConfiguration?.default_shift_id ?? templateConfiguration?.defaultShiftId
-      )
-      continue
-    }
-    if (field.key === "configuration_rotation_group_id") {
-      values[field.key] = stringifyLookupValue(
-        templateConfiguration?.rotation_group_id ?? templateConfiguration?.rotationGroupId
-      )
-      continue
-    }
-    if (field.key === "configuration_notes") {
-      values[field.key] =
-        typeof templateConfiguration?.notes === "string" ? templateConfiguration.notes : ""
       continue
     }
     const value = row[field.key]
@@ -877,17 +719,6 @@ function buildEditValues(fields: FieldConfig[], row: AdminRecord) {
         : ""
       continue
     }
-    if (field.key === "day_of_week") {
-      if (typeof value === "number" && Number.isFinite(value)) {
-        values[field.key] = String(value)
-        continue
-      }
-      if (typeof value === "string" && value.trim()) {
-        const trimmedValue = value.trim()
-        values[field.key] = DAY_OF_WEEK_VALUE_MAP[trimmedValue.toUpperCase()] ?? trimmedValue
-        continue
-      }
-    }
     if (field.type === "date" && typeof value === "string" && value.trim()) {
       values[field.key] = value.trim().slice(0, 10)
       continue
@@ -897,31 +728,9 @@ function buildEditValues(fields: FieldConfig[], row: AdminRecord) {
   return values
 }
 
-function stringifyLookupValue(value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return String(value)
-  }
-  if (typeof value === "string" && value.trim()) {
-    return value.trim()
-  }
-  return ""
-}
-
 function resolveVisibleColumns(section: ScheduleSectionKey, rows: AdminRecord[]) {
   const preferredBySection: Partial<Record<ScheduleSectionKey, string[]>> = {
-    shifts: ["name", "status", "start_time", "end_time"],
-    "shift-breaks": ["name", "shift_id", "start_time", "end_time"],
-    "shift-assignments": ["employee_id", "shift_id", "effective_from", "status"],
-    "shift-schedules": ["employee_id", "shift_id", "schedule_date", "is_off_day"],
-    "shift-rotation-groups": ["name", "code", "cycle_days", "status"],
-    "shift-rotation-rules": ["rotation_group_id", "shift_id", "day_index", "is_off_day"],
-    timetables: ["name", "status", "timetable_type"],
-    "timetable-days": ["timetable_id", "day_of_week", "default_shift_id", "is_working_day"],
-    "timetable-shift-rules": ["timetable_day_id", "shift_id", "priority_order", "max_employees", "is_primary"],
-    "timetable-holiday-rules": ["timetable_id", "holiday_group_id", "action", "is_paid"],
-    "timetable-rotations": ["name", "rotation_group_id", "status"],
-    "timetable-rotation-rules": ["rotation_id", "shift_id", "day_index", "is_off_day"],
-    "employee-timetables": ["employee_id", "timetable_id", "effective_from", "status"],
+    timetables: ["name", "timetable_type", "branch_id", "is_default", "status"],
     "timetable-generated-schedules": ["employee_id", "schedule_date", "shift_id", "status"],
   }
 
@@ -929,8 +738,7 @@ function resolveVisibleColumns(section: ScheduleSectionKey, rows: AdminRecord[])
   const keySet = new Set<string>()
   rows.forEach((row) => Object.keys(row).forEach((key) => keySet.add(key)))
   const ordered = preferred.filter((key) => keySet.has(key))
-  const extras = Array.from(keySet).filter((key) => !ordered.includes(key)).sort((a, b) => a.localeCompare(b))
-  return [...ordered, ...extras].slice(0, Math.max(ordered.length, 4))
+  return ordered
 }
 
 function buildScheduleLookupLabelMaps(lookups: LookupState, companyName: string | null) {
@@ -971,12 +779,6 @@ function buildScheduleLookupLabelMaps(lookups: LookupState, companyName: string 
     holiday_group_id: toMap(lookups.holidayGroups, ["id", "holiday_group_id"], (row, id) => {
       return readStringFromRecord(row, ["name", "group_name", "title"]) ?? `Holiday Group ${id}`
     }),
-    holiday_id: toMap(lookups.holidays, ["id", "holiday_id", "holidayId"], (row, id) => {
-      return readStringFromRecord(row, ["name", "holiday_name", "title"]) ?? `Holiday ${id}`
-    }),
-    rotation_group_id: toMap(lookups.rotationGroups, ["id", "rotation_group_id", "rotationGroupId"], (row, id) => {
-      return readStringFromRecord(row, ["name", "rotation_group_name", "title"]) ?? `Rotation Group ${id}`
-    }),
   } satisfies Record<string, Map<string, string>>
 }
 
@@ -993,6 +795,12 @@ function resolveScheduleCellValue(
   return stringifyValue(raw)
 }
 
+function formatMinutes(total: number) {
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  return [hours || !minutes ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ")
+}
+
 function buildScheduleDetailTitle(section: ScheduleSectionKey, row: AdminRecord, lookupMaps: Record<string, Map<string, string>>) {
   const config = SECTION_CONFIG[section]
   const direct =
@@ -1004,7 +812,7 @@ function buildScheduleDetailTitle(section: ScheduleSectionKey, row: AdminRecord,
   if (direct) return direct
 
   const id = resolveRowId(row, 0)
-  return `${config.title.slice(0, -1) || config.title} ${id ? `#${String(id)}` : ""}`.trim()
+  return `${config.noun.charAt(0).toUpperCase()}${config.noun.slice(1)} ${id ? `#${String(id)}` : ""}`.trim()
 }
 
 function buildScheduleDetailEntries(
@@ -1022,7 +830,11 @@ function buildScheduleDetailEntries(
     if (raw === undefined || raw === null || field.hidden) {
       continue
     }
-    const value = String(resolveScheduleCellValue(field.key, row, lookupMaps))
+    const value = field.type === "duration" && typeof raw === "number"
+      ? formatMinutes(raw)
+      : typeof raw === "boolean"
+        ? raw ? "Yes" : "No"
+        : String(resolveScheduleCellValue(field.key, row, lookupMaps))
     if (!value || value === "-") {
       continue
     }
@@ -1115,22 +927,71 @@ function ScheduleDetailsContent({
   )
 }
 
-const childScheduleConfig = {
-  shifts: { section: "shift-breaks", parentKey: "shift_id", label: "Shift breaks", item: "break", permission: "shift_breaks" },
-  timetables: { section: "timetable-days", parentKey: "timetable_id", label: "Work schedule days", item: "day", permission: "timetable_days" },
-} as const
+type LabelMaps = Record<string, Map<string, string>>
+type ChildSchedule = {
+  section: ScheduleSectionKey
+  parentKey: string
+  label: string
+  permission: string
+  /** Rows are created somewhere else, so they are only edited here. */
+  editOnly?: boolean
+  title: (row: AdminRecord, labels: LabelMaps) => string
+  description: (row: AdminRecord, labels: LabelMaps) => string
+  nested?: ChildSchedule
+}
 
-function ScheduleChildEditor({ parent, parentId, lookups }: {
-  parent: keyof typeof childScheduleConfig
+const clockRange = (...times: unknown[]) => times.filter(Boolean).map((time) => String(time).slice(0, 5)).join(" – ")
+
+const SHIFT_BREAKS: ChildSchedule = {
+  section: "shift-breaks",
+  parentKey: "shift_id",
+  label: "Breaks",
+  permission: "shift_breaks",
+  title: (row) => String(row.name),
+  description: (row) => `${clockRange(row.start_time, row.end_time)} · ${row.is_paid ? "paid" : "unpaid"}`,
+}
+
+const SCHEDULE_DAYS: ChildSchedule = {
+  section: "timetable-days",
+  parentKey: "timetable_id",
+  label: "Day details",
+  permission: "timetable_days",
+  editOnly: true,
+  title: (row) => dayName(row.day_of_week),
+  description: (row, labels) => row.is_working_day
+    ? labels.shift_id?.get(String(row.default_shift_id)) ?? (clockRange(row.expected_check_in_time, row.expected_check_out_time) || "Working day")
+    : "Day off",
+  nested: {
+    section: "timetable-shift-rules",
+    parentKey: "timetable_day_id",
+    label: "Shift choices",
+    permission: "timetable_days",
+    title: (row, labels) => labels.shift_id?.get(String(row.shift_id)) ?? `Shift ${String(row.shift_id)}`,
+    description: (row) => [row.is_primary ? "Main choice" : "", row.max_employees ? `Up to ${String(row.max_employees)} people` : "No limit"].filter(Boolean).join(" · "),
+  },
+}
+
+const HOLIDAY_RULES: ChildSchedule = {
+  section: "timetable-holiday-rules",
+  parentKey: "timetable_id",
+  label: "Holiday rules",
+  permission: "timetable_holiday_rules",
+  title: (row, labels) => labels.holiday_group_id?.get(String(row.holiday_group_id)) ?? `Holiday calendar ${String(row.holiday_group_id)}`,
+  description: (row) => HOLIDAY_ACTION_OPTIONS.find(({ value }) => value === row.action_type)?.label ?? "",
+}
+
+function ScheduleChildEditor({ config, parentId, lookups, labels }: {
+  config: ChildSchedule
   parentId: number
   lookups: LookupState
+  labels: LabelMaps
 }) {
-  const config = childScheduleConfig[parent]
+  const item = SECTION_CONFIG[config.section].noun
   const { permissionLabels } = useDashboardActor()
   const canRead = hasPermission(permissionLabels, `${config.permission}:read`)
-  const canCreate = hasPermission(permissionLabels, `${config.permission}:create`)
+  const canCreate = !config.editOnly && hasPermission(permissionLabels, `${config.permission}:create`)
   const canEdit = hasPermission(permissionLabels, `${config.permission}:update`)
-  const canDelete = hasPermission(permissionLabels, `${config.permission}:delete`)
+  const canDelete = !config.editOnly && hasPermission(permissionLabels, `${config.permission}:delete`)
   const fields = SECTION_CONFIG[config.section].fields
   const [rows, setRows] = React.useState<AdminRecord[]>()
   const [editing, setEditing] = React.useState<number | null>(null)
@@ -1141,24 +1002,29 @@ function ScheduleChildEditor({ parent, parentId, lookups }: {
 
   const load = React.useCallback(async () => {
     const auth = readStoredToken()
+    const filter = { key: config.parentKey, value: parentId }
     const found: AdminRecord[] = []
     for (let page = 1; ; page += 1) {
       const params = { page, limit: 100 }
-      const result = parent === "shifts"
-        ? await listShiftResources(auth, "shift-breaks", params, parentId)
-        : await listTimetableResources(auth, "timetable-days", params, parentId)
+      const result = SECTION_CONFIG[config.section].module === "shift"
+        ? await listShiftResources(auth, config.section as ShiftResourceKey, params, filter)
+        : await listTimetableResources(auth, config.section as TimetableResourceKey, params, filter)
       found.push(...result.rows)
-      if (page >= (result.totalPages ?? Infinity) || result.rows.length < params.limit) return found
+      if (page < (result.totalPages ?? Infinity) && result.rows.length === params.limit) continue
+      // Weeks read Monday first, while the stored number starts on Sunday.
+      return config.section === "timetable-days"
+        ? found.sort((left, right) => (Number(left.day_of_week) + 6) % 7 - (Number(right.day_of_week) + 6) % 7)
+        : found
     }
-  }, [parent, parentId])
+  }, [config, parentId])
 
   React.useEffect(() => {
     if (!canRead) return
     let active = true
     void load().then((result) => { if (active) setRows(result) })
-      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : "The child records could not be loaded.") })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : `Could not load ${config.label.toLowerCase()}.`) })
     return () => { active = false }
-  }, [canRead, load])
+  }, [canRead, config.label, load])
 
   if (!canRead) return null
 
@@ -1171,43 +1037,45 @@ function ScheduleChildEditor({ parent, parentId, lookups }: {
       setDeleting(null)
       setRows(await load())
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The child record could not be saved.")
+      setError(failure instanceof Error ? failure.message : `Could not save this ${item}.`)
     } finally {
       setBusy(false)
     }
   }
 
-  return <section className="space-y-3 rounded-lg border p-4">
+  return <section className="space-y-3 rounded-lg border p-4" aria-label={config.label}>
     <div className="flex items-center justify-between gap-3">
       <h3 className="font-semibold">{config.label}</h3>
       {canCreate && <Button type="button" size="small" disabled={busy} onClick={() => {
         setDeleting(null); setEditing(0); setValues(buildInitialValues(fields))
-      }}>Add {config.item}</Button>}
+      }}>Add {item}</Button>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!rows && !error && <p role="status" className="text-sm text-muted-foreground">Loading {config.label.toLowerCase()}…</p>}
-    {rows?.length === 0 && <p className="text-sm text-muted-foreground">No {config.label.toLowerCase()} configured.</p>}
+    {rows?.length === 0 && <p className="text-sm text-muted-foreground">{config.editOnly ? "Save the weekly pattern first." : "None yet."}</p>}
     {rows?.map((row) => {
       const id = Number(row.id)
-      const title = parent === "shifts" ? String(row.name) : DAY_OF_WEEK_OPTIONS.find((day) => String(day.value) === String(row.day_of_week))?.label
-      const description = parent === "shifts" ? [row.start_time, row.end_time].filter(Boolean).join(" – ") : row.is_working_day ? "Working day" : "Off day"
+      const title = config.title(row, labels)
       return <div key={id} className="flex flex-wrap items-center justify-between gap-3 border-t py-2 text-sm">
-        <div><p className="font-medium">{title}</p><p className="text-muted-foreground">{description}</p></div>
+        <div><p className="font-medium">{title}</p><p className="text-muted-foreground">{config.description(row, labels)}</p></div>
         <div className="flex gap-2">
-          {canEdit && <Button type="button" size="small" disabled={busy} onClick={() => {
+          {canEdit && <Button type="button" size="small" disabled={busy} aria-label={`Edit ${title}`} onClick={() => {
             setDeleting(null); setValues(buildEditValues(fields, row)); setEditing(id)
-          }}>Edit {config.item}</Button>}
+          }}>Edit</Button>}
           {canDelete && (deleting === id ? <>
             <Button type="button" size="small" disabled={busy} onClick={() => void mutate(() => deleteScheduleRow(readStoredToken(), config.section, id))}>Confirm removal</Button>
             <Button type="button" size="small" disabled={busy} onClick={() => setDeleting(null)}>Cancel</Button>
-          </> : <Button type="button" size="small" disabled={busy} onClick={() => { setEditing(null); setDeleting(id) }}>Remove {config.item}</Button>)}
+          </> : <Button type="button" size="small" disabled={busy} aria-label={`Remove ${title}`} onClick={() => { setEditing(null); setDeleting(id) }}>Remove</Button>)}
         </div>
+        {config.nested && editing === id && <div className="w-full">
+          <ScheduleChildEditor config={config.nested} parentId={id} lookups={lookups} labels={labels} />
+        </div>}
       </div>
     })}
     {editing !== null && <form className="grid gap-3 border-t pt-3 md:grid-cols-2" onSubmit={(event) => {
       event.preventDefault()
       void mutate(async () => {
-        const data = toPayload(fields, { ...values, [config.parentKey]: String(parentId) })
+        const data = toPayload(fields, { ...values, [config.parentKey]: String(parentId) }, { sendCleared: Boolean(editing) })
         if (editing) await updateScheduleRow(readStoredToken(), config.section, editing, data)
         else await createScheduleRow(readStoredToken(), config.section, data)
       })
@@ -1216,11 +1084,36 @@ function ScheduleChildEditor({ parent, parentId, lookups }: {
         <FormField field={field} value={values[field.key] ?? ""} lookups={lookups} onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))} />
       </Field>)}
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit" appearance="primary" disabled={busy}>Save {config.item}</Button>
+        <Button type="submit" appearance="primary" disabled={busy}>Save {item}</Button>
         <Button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
       </div>
     </form>}
   </section>
+}
+
+/** What belongs to a shift or work schedule, edited on the record itself. */
+function ScheduleChildren({ section, row, id, lookups, labels }: {
+  section: ScheduleSectionKey
+  row: AdminRecord
+  id: number
+  lookups: LookupState
+  labels: LabelMaps
+}) {
+  const [weekVersion, setWeekVersion] = React.useState(0)
+  if (section === "shifts") return <ScheduleChildEditor config={SHIFT_BREAKS} parentId={id} lookups={lookups} labels={labels} />
+  if (section !== "timetables") return null
+  const shifts = lookups.shifts
+    .filter((shift) => shift.status !== "INACTIVE")
+    .map((shift) => ({ value: String(shift.id), label: String(shift.name) }))
+  return <>
+    {row.timetable_type === "ROTATIONAL"
+      ? <RotationCycleEditor timetableId={id} shifts={shifts} />
+      : <>
+        <WeekPatternEditor timetableId={id} shifts={shifts} onSaved={() => setWeekVersion((current) => current + 1)} />
+        <ScheduleChildEditor key={weekVersion} config={SCHEDULE_DAYS} parentId={id} lookups={lookups} labels={labels} />
+      </>}
+    <ScheduleChildEditor config={HOLIDAY_RULES} parentId={id} lookups={lookups} labels={labels} />
+  </>
 }
 
 function resolveRowId(row: AdminRecord, fallbackIndex: number) {
@@ -1252,60 +1145,9 @@ function slugifyScheduleCode(name: string) {
 function toPayload(
   fields: FieldConfig[],
   values: Record<string, string>,
-  options: { currentUserId?: number | null } = {}
+  options: { currentUserId?: number | null; sendCleared?: boolean } = {}
 ) {
   const fieldKeys = new Set(fields.map((field) => field.key))
-  if (fieldKeys.has("configuration_shift_ids")) {
-    const name = values.name?.trim() ?? ""
-    const templateType = values.template_type?.trim() ?? ""
-    if (!name) {
-      throw new Error("Template Name is required.")
-    }
-    if (!templateType) {
-      throw new Error("Template Type is required.")
-    }
-
-    const shiftIds = (values.configuration_shift_ids ?? "")
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .map((entry) => Number(entry))
-      .filter((entry) => Number.isFinite(entry))
-
-    const payload: AdminRecord = {
-      name,
-      template_type: templateType,
-      configuration: {},
-    }
-
-    if (values.status?.trim()) {
-      payload.status = values.status.trim()
-    }
-
-    const configuration: AdminRecord = {}
-    if (shiftIds.length > 0) {
-      configuration.shift_ids = shiftIds
-    }
-
-    const defaultShiftId = Number(values.configuration_default_shift_id ?? "")
-    if (Number.isFinite(defaultShiftId) && defaultShiftId > 0) {
-      configuration.default_shift_id = defaultShiftId
-    }
-
-    const rotationGroupId = Number(values.configuration_rotation_group_id ?? "")
-    if (Number.isFinite(rotationGroupId) && rotationGroupId > 0) {
-      configuration.rotation_group_id = rotationGroupId
-    }
-
-    const notes = values.configuration_notes?.trim() ?? ""
-    if (notes) {
-      configuration.notes = notes
-    }
-
-    payload.configuration = configuration
-    return payload
-  }
-
   const payload: AdminRecord = {}
   const nextValues = { ...values }
   const intervals = readWorkingIntervalDrafts(nextValues.working_intervals)
@@ -1314,6 +1156,7 @@ function toPayload(
   }
 
   for (const field of fields) {
+    if (field.displayOnly) continue
     const raw = nextValues[field.key] ?? ""
     const trimmed = raw.trim()
 
@@ -1337,6 +1180,7 @@ function toPayload(
     }
 
     if (!trimmed) {
+      if (options.sendCleared && (field.policyKey || field.clearable)) payload[field.key] = null
       continue
     }
 
@@ -1344,15 +1188,6 @@ function toPayload(
       const parsed = Number(trimmed)
       if (!Number.isFinite(parsed)) {
         throw new Error(`${field.label} must be a valid number.`)
-      }
-      payload[field.key] = parsed
-      continue
-    }
-
-    if (field.key === "day_of_week") {
-      const parsed = Number(trimmed)
-      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 6) {
-        throw new Error("Day Of Week must be a number between 0 and 6.")
       }
       payload[field.key] = parsed
       continue
@@ -1527,11 +1362,7 @@ function mapLookupOptions(field: FieldConfig, lookups: LookupState) {
         .map(resolveEmployeeLookupOption)
         .filter((option): option is { value: string; label: string } => option !== null)
     case "shift_id":
-    case "current_shift_id":
-    case "requested_shift_id":
-    case "override_shift_id":
     case "default_shift_id":
-    case "configuration_default_shift_id":
       return lookups.shifts
         .map((row) => {
           const nestedShift = readNestedRecord(row, ["shift"])
@@ -1550,65 +1381,23 @@ function mapLookupOptions(field: FieldConfig, lookups: LookupState) {
           return { value: String(id), label: code && name ? `${name} (${code})` : name || code || `Shift ${id}` }
         })
         .filter((option): option is { value: string; label: string } => option !== null)
-    case "configuration_shift_ids":
-      return withLabel(lookups.shifts, ["id", "shift_id", "shiftId"], (row, id) => {
-        const nestedShift = readNestedRecord(row, ["shift"])
-        const name =
-          readStringFromRecord(row, ["name", "shift_name", "shiftName"]) ??
-          (nestedShift ? readStringFromRecord(nestedShift, ["name", "shift_name", "shiftName"]) : null)
-        const code =
-          readStringFromRecord(row, ["code", "shift_code", "shiftCode"]) ??
-          (nestedShift ? readStringFromRecord(nestedShift, ["code", "shift_code", "shiftCode"]) : null)
-        return code && name ? `${name} (${code})` : name || code || `Shift ${id}`
-      })
     case "timetable_id":
       return withLabel(lookups.timetables, ["id", "timetable_id", "timetableId"], (row, id) => {
         const name = readStringFromRecord(row, ["name", "timetable_name", "timetableName"])
         const code = readStringFromRecord(row, ["code", "timetable_code", "timetableCode"])
         return code && name ? `${name} (${code})` : name || code || `Timetable ${id}`
       })
-    case "holiday_id":
-      return withLabel(lookups.holidays, ["id", "holiday_id", "holidayId"], (row, id) => {
-        const nestedHoliday = readNestedRecord(row, ["holiday"])
-        const name =
-          readStringFromRecord(row, ["name", "holiday_name", "holidayName", "title"]) ??
-          (nestedHoliday
-            ? readStringFromRecord(nestedHoliday, ["name", "holiday_name", "holidayName", "title"])
-            : null)
-        const date =
-          readStringFromRecord(row, ["holiday_date", "holidayDate", "date", "start_date", "startDate"]) ??
-          (nestedHoliday
-            ? readStringFromRecord(nestedHoliday, ["holiday_date", "holidayDate", "date", "start_date", "startDate"])
-            : null)
-        return name && date ? `${name} (${date})` : name || date || `Holiday ${id}`
-      })
     case "holiday_group_id":
       return withLabel(lookups.holidayGroups, ["id", "holiday_group_id"], (row, id) => {
         return readStringFromRecord(row, ["name", "group_name", "title"]) ?? `Holiday Group ${id}`
-      })
-    case "rotation_group_id":
-    case "configuration_rotation_group_id":
-      return withLabel(lookups.rotationGroups, ["id", "rotation_group_id", "rotationGroupId"], (row, id) => {
-        const name = readStringFromRecord(row, ["name", "rotation_group_name", "rotationGroupName"])
-        const code = readStringFromRecord(row, ["code", "rotation_group_code", "rotationGroupCode"])
-        return code && name ? `${name} (${code})` : name || code || `Rotation Group ${id}`
-      })
-    case "timetable_day_id":
-      return withLabel(lookups.timetableDays, ["id", "timetable_day_id", "timetableDayId"], (row, id) => {
-        const day = readStringFromRecord(row, ["day_of_week", "dayOfWeek"])
-        return day ? `${prettifyLabel(day)} (${id})` : `Timetable Day ${id}`
       })
     case "timetable_day_shift_option_id":
       return withLabel(lookups.timetableShiftOptions, ["id", "timetable_day_shift_option_id"], (row, id) => {
         const shift = readNestedRecord(row, ["shift"])
         const name = shift ? readStringFromRecord(shift, ["name", "code"]) : null
-        const day = readStringFromRecord(row, ["timetable_day_id", "timetableDayId"])
-        return `${name || `Shift option ${id}`}${day ? ` · Day ${day}` : ""}`
-      })
-    case "rotation_id":
-      return withLabel(lookups.timetableRotations, ["id", "rotation_id", "rotationId"], (row, id) => {
-        const name = readStringFromRecord(row, ["name", "rotation_name", "rotationName"])
-        return name ?? `Rotation ${id}`
+        const day = readNestedRecord(row, ["timetable_day", "timetableDay"])
+        const weekday = day ? day.day_of_week ?? day.dayOfWeek : undefined
+        return `${name || `Shift choice ${id}`}${weekday === undefined ? "" : ` · ${dayName(weekday)}`}`
       })
     default:
       return []
@@ -1632,6 +1421,13 @@ function TimeSelectField({
       onChange={(event) => onChange(event.target.value)}
     />
   )
+}
+
+/** A spin button reports arrow presses as a number and typed text as text. */
+function spinValue(data: { value?: number | null; displayValue?: string }) {
+  if (typeof data.value === "number") return data.value
+  const typed = Number.parseInt(data.displayValue ?? "", 10)
+  return Number.isNaN(typed) ? null : typed
 }
 
 function DurationSelectField({
@@ -1664,7 +1460,7 @@ function DurationSelectField({
           value={hours}
           displayValue={hours === null ? "" : `${hours} hr`}
           placeholder="0 hr"
-          onChange={(_event, data) => updateDuration(data.value ?? null, minutes)}
+          onChange={(_event, data) => updateDuration(spinValue(data), minutes)}
         />
       </Field>
       <Field label="Minutes">
@@ -1676,7 +1472,7 @@ function DurationSelectField({
           value={minutes}
           displayValue={minutes === null ? "" : `${minutes} min`}
           placeholder="0 min"
-          onChange={(_event, data) => updateDuration(hours, data.value ?? null)}
+          onChange={(_event, data) => updateDuration(hours, spinValue(data))}
         />
       </Field>
     </div>
@@ -1727,9 +1523,9 @@ function FormField({
         className="w-full"
         value={value}
         onChange={onChange}
-        placeholder={`Select ${field.label}`}
+        placeholder={field.policyKey ? "Use the policy" : `Select ${field.label}`}
         options={[
-          { value: "", label: `Select ${field.label}` },
+          { value: "", label: field.policyKey ? "Use the policy" : `Select ${field.label}` },
           { value: "true", label: "Yes" },
           { value: "false", label: "No" },
         ]}
@@ -1962,6 +1758,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
   )
 
   const [rows, setRows] = React.useState<AdminRecord[]>([])
+  const [rosterVersion, setRosterVersion] = React.useState(0)
   const [lookups, setLookups] = React.useState<LookupState>(EMPTY_LOOKUPS)
   const [loading, setLoading] = React.useState(false)
   const [lookupLoading, setLookupLoading] = React.useState(false)
@@ -1980,13 +1777,15 @@ export function ScheduleManagementView({ section }: { section: string }) {
   const [clearingAssignedShift, setClearingAssignedShift] = React.useState<{
     employeeId: string
     date: string
-    shiftId: string
   } | null>(null)
   const [createOpen, setCreateOpen] = React.useState(false)
   const [editOpen, setEditOpen] = React.useState(false)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [selectedRow, setSelectedRow] = React.useState<AdminRecord | null>(null)
+  const [startsOn, setStartsOn] = React.useState("")
+  const [changesOpen, setChangesOpen] = React.useState(false)
+  const [policy, setPolicy] = React.useState<AdminRecord | null>(null)
   const [managementSearch, setManagementSearch] = React.useState("")
   const [managementFilter, setManagementFilter] = React.useState("ALL")
   const [currentCompanyName, setCurrentCompanyName] = React.useState<string | null>(() =>
@@ -2080,6 +1879,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
     let cancelled = false
 
     const needed = new Set(fields.map((field) => field.key))
+    if (activeSection === "timetables") ["shift_id", "holiday_group_id"].forEach((key) => needed.add(key))
 
     const loadLookups = async () => {
       setLookupLoading(true)
@@ -2090,20 +1890,15 @@ export function ScheduleManagementView({ section }: { section: string }) {
           departmentsResult,
           employeesResult,
           shiftsResult,
-          shiftAssignmentsResult,
           leaveRequestsResult,
           timetablesResult,
-          holidaysResult,
           holidayGroupsResult,
-          rotationGroupsResult,
-          timetableDaysResult,
           timetableShiftOptionsResult,
-          timetableRotationsResult,
         ] = await Promise.allSettled([
           needed.has("branch_id")
             ? listBranches(token, { page: 1, limit: 100 })
             : Promise.resolve({ rows: [] }),
-          needed.has("department_id")
+          needed.has("department_id") || activeSection === "shift-schedules"
             ? listDepartments(token, { page: 1, limit: 100 })
             : Promise.resolve({ rows: [] }),
           needed.has("employee_id")
@@ -2115,24 +1910,8 @@ export function ScheduleManagementView({ section }: { section: string }) {
               return { rows: fallback.rows }
             })
             : Promise.resolve({ rows: [] }),
-          activeSection === "shift-schedules" || [
-            "shift_id",
-            "current_shift_id",
-            "requested_shift_id",
-            "override_shift_id",
-            "default_shift_id",
-            "configuration_shift_ids",
-            "configuration_default_shift_id",
-          ].some((key) => needed.has(key))
+          needed.has("shift_id")
             ? listShiftResources(token, "shifts", { page: 1, limit: 100, sortBy: "created_at", sortOrder: "DESC" })
-            : Promise.resolve({ rows: [] }),
-          activeSection === "shift-schedules"
-            ? listShiftResources(token, "shift-assignments", {
-              page: 1,
-              limit: 100,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
             : Promise.resolve({ rows: [] }),
           activeSection === "shift-schedules"
             ? listAllApprovedLeaveRequests(token)
@@ -2145,38 +1924,11 @@ export function ScheduleManagementView({ section }: { section: string }) {
               sortOrder: "DESC",
             })
             : Promise.resolve({ rows: [] }),
-          needed.has("holiday_id")
-            ? listAttendanceHolidays(token, { page: 1, limit: 100, sortBy: "created_at", sortOrder: "DESC" })
-            : Promise.resolve({ rows: [] }),
           needed.has("holiday_group_id")
             ? listAttendanceHolidayGroups(token, { page: 1, limit: 100, sortBy: "created_at", sortOrder: "DESC" })
             : Promise.resolve({ rows: [] }),
-          ["rotation_group_id", "configuration_rotation_group_id"].some((key) => needed.has(key))
-            ? listShiftResources(token, "shift-rotation-groups", {
-              page: 1,
-              limit: 100,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
-            : Promise.resolve({ rows: [] }),
-          needed.has("timetable_day_id")
-            ? listTimetableResources(token, "timetable-days", {
-              page: 1,
-              limit: 100,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
-            : Promise.resolve({ rows: [] }),
           needed.has("timetable_day_shift_option_id")
             ? listTimetableResources(token, "timetable-shift-rules", { page: 1, limit: 500 })
-            : Promise.resolve({ rows: [] }),
-          needed.has("rotation_id")
-            ? listTimetableResources(token, "timetable-rotations", {
-              page: 1,
-              limit: 100,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
             : Promise.resolve({ rows: [] }),
         ])
 
@@ -2196,15 +1948,10 @@ export function ScheduleManagementView({ section }: { section: string }) {
           departments: resolveRows(departmentsResult, "departments"),
           employees: resolveRows(employeesResult, "employees"),
           shifts: resolveRows(shiftsResult, "shifts"),
-          shiftAssignments: resolveRows(shiftAssignmentsResult, "shift assignments"),
           leaveRequests: resolveRows(leaveRequestsResult, "approved leave"),
           timetables: resolveRows(timetablesResult, "timetables"),
-          holidays: resolveRows(holidaysResult, "holidays"),
           holidayGroups: resolveRows(holidayGroupsResult, "holiday groups"),
-          rotationGroups: resolveRows(rotationGroupsResult, "rotation groups"),
-          timetableDays: resolveRows(timetableDaysResult, "timetable days"),
-          timetableShiftOptions: resolveRows(timetableShiftOptionsResult, "timetable shift options"),
-          timetableRotations: resolveRows(timetableRotationsResult, "timetable rotations"),
+          timetableShiftOptions: resolveRows(timetableShiftOptionsResult, "shift choices"),
         })
 
         if (failedLookups.length > 0) {
@@ -2228,11 +1975,29 @@ export function ScheduleManagementView({ section }: { section: string }) {
     }
   }, [activeSection, fields])
 
+  // Shows what applies while a rule is blank. Without access to policies the form still works.
+  React.useEffect(() => {
+    if (!fields.some((field) => field.policyKey)) return
+    let active = true
+    listAttendancePolicies(readStoredToken(), { is_active: true }).then(({ rows }) => {
+      if (!active) return
+      const policies = rows.filter((row) => (row.is_active ?? row.isActive) !== false)
+      setPolicy(policies.sort((left, right) => Number(left.id) - Number(right.id))[0] ?? null)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [fields])
+
   const fetchRows = React.useCallback(async () => {
     const token = readStoredToken()
     if (!token) {
       setRows([])
       setError("Authentication required. Please log in again.")
+      return
+    }
+
+    if (activeSection === "shift-schedules") {
+      setError(null)
+      setRosterVersion((version) => version + 1)
       return
     }
 
@@ -2258,49 +2023,19 @@ export function ScheduleManagementView({ section }: { section: string }) {
     () => buildScheduleLookupLabelMaps(lookups, currentCompanyName),
     [currentCompanyName, lookups]
   )
-  const enhancedShiftList = [
-    "shifts",
-    "shift-breaks",
-    "shift-assignments",
-    "shift-rotation-groups",
-    "shift-rotation-rules",
-  ].includes(activeSection)
+  const enhancedShiftList = activeSection === "shifts" || activeSection === "timetables"
   const filteredManagementRows = React.useMemo(() => {
     if (!enhancedShiftList) return rows
     const query = managementSearch.trim().toLowerCase()
     return rows.filter((row) => {
       const status = readStringFromRecord(row, ["status"])?.toUpperCase() || "ACTIVE"
-      if (
-        managementFilter !== "ALL"
-        && activeSection !== "shift-breaks"
-        && activeSection !== "shift-rotation-rules"
-        && status !== managementFilter
-      ) return false
-      if (activeSection === "shift-breaks" && managementFilter !== "ALL") {
-        const isPaid = row.is_paid === true || row.isPaid === true
-        if (managementFilter === "PAID" && !isPaid) return false
-        if (managementFilter === "UNPAID" && isPaid) return false
-      }
-      if (activeSection === "shift-rotation-rules" && managementFilter !== "ALL") {
-        const isOffDay = row.is_off_day === true || row.isOffDay === true
-        if (managementFilter === "OFF_DAY" && !isOffDay) return false
-        if (managementFilter === "WORKING" && isOffDay) return false
-      }
+      if (managementFilter !== "ALL" && status !== managementFilter) return false
       if (!query) return true
-      const scalarValues = Object.values(row)
-        .filter((value) => ["string", "number", "boolean"].includes(typeof value))
-        .map((value) => String(value))
-      const employeeId = row.employee_id ?? row.employeeId
-      const shiftId = row.shift_id ?? row.shiftId
-      const rotationGroupId = row.rotation_group_id ?? row.rotationGroupId
-      const relationLabels = [
-        employeeId === null || employeeId === undefined ? "" : lookupMaps.employee_id?.get(String(employeeId)) || "",
-        shiftId === null || shiftId === undefined ? "" : lookupMaps.shift_id?.get(String(shiftId)) || "",
-        rotationGroupId === null || rotationGroupId === undefined ? "" : lookupMaps.rotation_group_id?.get(String(rotationGroupId)) || "",
-      ]
-      return [...scalarValues, ...relationLabels].some((value) => value.toLowerCase().includes(query))
+      return Object.values(row)
+        .filter((value) => ["string", "number"].includes(typeof value))
+        .some((value) => String(value).toLowerCase().includes(query))
     })
-  }, [activeSection, enhancedShiftList, lookupMaps, managementFilter, managementSearch, rows])
+  }, [enhancedShiftList, managementFilter, managementSearch, rows])
   const activeStatusCount = React.useMemo(
     () => rows.filter((row) => (readStringFromRecord(row, ["status"])?.toUpperCase() || "ACTIVE") === "ACTIVE").length,
     [rows]
@@ -2309,19 +2044,6 @@ export function ScheduleManagementView({ section }: { section: string }) {
     () => rows.filter((row) => row.is_night_shift === true || row.isNightShift === true).length,
     [rows]
   )
-  const paidBreakCount = React.useMemo(
-    () => rows.filter((row) => row.is_paid === true || row.isPaid === true).length,
-    [rows]
-  )
-  const primaryAssignmentCount = React.useMemo(
-    () => rows.filter((row) => row.is_primary === true || row.isPrimary === true).length,
-    [rows]
-  )
-  const offDayRuleCount = React.useMemo(
-    () => rows.filter((row) => row.is_off_day === true || row.isOffDay === true).length,
-    [rows]
-  )
-
   // Defined before tableColumns so the actions column can reference it safely.
   const openEdit = React.useCallback(async (id: string, overrides?: Record<string, string>) => {
     const token = readStoredToken()
@@ -2336,7 +2058,13 @@ export function ScheduleManagementView({ section }: { section: string }) {
         throw new Error("This record could not be loaded.")
       }
       setEditingId(id)
+      setStartsOn("")
       const initialEditState = buildEditValues(fields, record)
+      if (activeSection === "shift-schedules" && initialEditState.override_shift_id) {
+        // One shift per day: an older override becomes the day's shift.
+        initialEditState.shift_id = initialEditState.override_shift_id
+        initialEditState.override_shift_id = ""
+      }
       const initialEditDraftKey = buildFormDraftStorageKey(`schedule:${activeSection}:edit:${id}`)
       clearPersistedFormState(initialEditDraftKey)
       setEditValues({ ...initialEditState, ...overrides })
@@ -2357,13 +2085,16 @@ export function ScheduleManagementView({ section }: { section: string }) {
     setScheduleAssignmentMode(prefill?.employeeIds?.length ? "bulk" : "single")
     setCreateValues((current) => ({
       ...current,
+      ...("timezone" in current && !current.timezone
+        ? { timezone: String(rows[0]?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone) }
+        : {}),
       ...(prefill?.employeeId ? { employee_id: prefill.employeeId, employee_ids: "" } : {}),
       ...(prefill?.employeeIds?.length ? { employee_id: "", employee_ids: prefill.employeeIds.join(",") } : {}),
       ...(prefill?.scheduleDate ? { schedule_date: prefill.scheduleDate } : {}),
       ...(prefill?.shiftId ? { shift_id: prefill.shiftId, override_shift_id: "", is_off_day: "false" } : {}),
     }))
     setCreateOpen(true)
-  }, [])
+  }, [rows])
 
   const tableColumns = React.useMemo(
     () => {
@@ -2517,279 +2248,6 @@ export function ScheduleManagementView({ section }: { section: string }) {
         ]
       }
 
-      if (activeSection === "shift-breaks") {
-        return [
-          {
-            key: "name",
-            label: "Break",
-            defaultWidth: 225,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const name = readStringFromRecord(row, ["name"]) || "Unnamed break"
-              const type = readStringFromRecord(row, ["break_type", "breakType"]) || "OTHER"
-              return (
-                <div className="flex min-w-0 items-center gap-2.5 py-1">
-                  <span className="h-8 w-1 shrink-0 bg-primary" aria-hidden />
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold text-foreground">{name}</span>
-                    <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">{prettifyLabel(type)} break</span>
-                  </span>
-                </div>
-              )
-            },
-          },
-          {
-            key: "shift_id",
-            label: "Shift",
-            defaultWidth: 190,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.shift_id ?? row.shiftId
-              return <span className="truncate text-xs font-medium text-foreground">{lookupMaps.shift_id?.get(String(id ?? "")) || "Unassigned shift"}</span>
-            },
-          },
-          {
-            key: "break_window",
-            label: "Break window",
-            defaultWidth: 195,
-            sortable: true,
-            sortValue: (row: AdminRecord) => readStringFromRecord(row, ["start_time", "startTime"]),
-            render: (row: AdminRecord) => {
-              const start = readStringFromRecord(row, ["start_time", "startTime"])
-              const end = readStringFromRecord(row, ["end_time", "endTime"])
-              const duration = readNumberFromRecord(row, ["duration_minutes", "durationMinutes"])
-              return (
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-foreground">
-                    <Clock3Icon className="size-3.5 text-primary" />
-                    {start ? formatDisplayTime(start) : "—"} <span className="text-muted-foreground">–</span> {end ? formatDisplayTime(end) : "—"}
-                  </span>
-                  {duration !== null ? <span className="mt-0.5 block text-[10px] text-muted-foreground">{duration} minutes</span> : null}
-                </span>
-              )
-            },
-          },
-          {
-            key: "break_settings",
-            label: "Policy",
-            defaultWidth: 175,
-            sortable: false,
-            render: (row: AdminRecord) => {
-              const paid = row.is_paid === true || row.isPaid === true
-              const flexible = row.is_flexible === true || row.isFlexible === true
-              return (
-                <span className="inline-flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-                  <span className={paid ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>
-                    {paid ? "Paid" : "Unpaid"}
-                  </span>
-                  <span aria-hidden="true" className="text-muted-foreground/50">·</span>
-                  <span className="text-primary">{flexible ? "Flexible" : "Fixed"}</span>
-                </span>
-              )
-            },
-          },
-          actionColumn,
-        ]
-      }
-
-      if (activeSection === "shift-assignments") {
-        return [
-          {
-            key: "employee_id",
-            label: "Employee",
-            defaultWidth: 245,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.employee_id ?? row.employeeId
-              return (
-                <div className="flex min-w-0 items-center gap-2.5 py-1">
-                  <span className="flex size-7 shrink-0 items-center justify-center bg-primary/10 text-[10px] font-bold text-primary">
-                    {(lookupMaps.employee_id?.get(String(id ?? "")) || "E").slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="truncate text-xs font-semibold text-foreground">{lookupMaps.employee_id?.get(String(id ?? "")) || "Unknown employee"}</span>
-                </div>
-              )
-            },
-          },
-          {
-            key: "shift_id",
-            label: "Assigned shift",
-            defaultWidth: 190,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.shift_id ?? row.shiftId
-              return <span className="truncate text-xs font-medium text-foreground">{lookupMaps.shift_id?.get(String(id ?? "")) || "Unknown shift"}</span>
-            },
-          },
-          {
-            key: "effective_period",
-            label: "Effective period",
-            defaultWidth: 205,
-            sortable: true,
-            sortValue: (row: AdminRecord) => readStringFromRecord(row, ["effective_from", "effectiveFrom"]),
-            render: (row: AdminRecord) => {
-              const from = readStringFromRecord(row, ["effective_from", "effectiveFrom"])
-              const to = readStringFromRecord(row, ["effective_to", "effectiveTo"])
-              return (
-                <span className="min-w-0">
-                  <span className="block text-xs font-medium text-foreground">{from ? formatDisplayDate(from) : "Not set"}</span>
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground">{to ? `Until ${formatDisplayDate(to)}` : "No end date"}</span>
-                </span>
-              )
-            },
-          },
-          {
-            key: "assignment_state",
-            label: "Assignment",
-            defaultWidth: 165,
-            sortable: true,
-            sortValue: (row: AdminRecord) => readStringFromRecord(row, ["status"]),
-            render: (row: AdminRecord) => {
-              const status = readStringFromRecord(row, ["status"])?.toUpperCase() || "ACTIVE"
-              const primary = row.is_primary === true || row.isPrimary === true
-              return (
-                <span className="inline-flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-                  <span className={scheduleStatusTextClass(status)}>{prettifyLabel(status)}</span>
-                  <span aria-hidden="true" className="text-muted-foreground/50">·</span>
-                  <span className="text-primary">{primary ? "Primary" : "Secondary"}</span>
-                </span>
-              )
-            },
-          },
-          {
-            key: "rotation_group_id",
-            label: "Rotation",
-            defaultWidth: 165,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.rotation_group_id ?? row.rotationGroupId
-              return <span className="truncate text-xs text-muted-foreground">{id ? lookupMaps.rotation_group_id?.get(String(id)) || `Group ${String(id)}` : "No rotation"}</span>
-            },
-          },
-          actionColumn,
-        ]
-      }
-
-      if (activeSection === "shift-rotation-groups") {
-        return [
-          {
-            key: "name",
-            label: "Rotation group",
-            defaultWidth: 285,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const name = readStringFromRecord(row, ["name"]) || "Unnamed group"
-              const code = readStringFromRecord(row, ["code"])
-              const description = readStringFromRecord(row, ["description"])
-              return (
-                <div className="flex min-w-0 items-center gap-2.5 py-1">
-                  <span className="h-8 w-1 shrink-0 bg-primary" aria-hidden />
-                  <span className="min-w-0">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-foreground">{name}</span>
-                      {code ? <span className="bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted-foreground">{code}</span> : null}
-                    </span>
-                    {description ? <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{description}</span> : null}
-                  </span>
-                </div>
-              )
-            },
-          },
-          {
-            key: "cycle_days",
-            label: "Cycle",
-            defaultWidth: 150,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const days = readNumberFromRecord(row, ["cycle_days", "cycleDays"])
-              return (
-                <span className="min-w-0">
-                  <span className="block text-xs font-semibold text-foreground">{days ?? "—"} {days === 1 ? "day" : "days"}</span>
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground">Repeating rotation</span>
-                </span>
-              )
-            },
-          },
-          {
-            key: "rules",
-            label: "Rules",
-            defaultWidth: 145,
-            sortable: false,
-            render: (row: AdminRecord) => {
-              const nestedRules = Array.isArray(row.rules) ? row.rules.length : null
-              return <span className="text-xs font-medium text-foreground">{nestedRules === null ? "Open to manage" : `${nestedRules} ${nestedRules === 1 ? "rule" : "rules"}`}</span>
-            },
-          },
-          {
-            key: "status",
-            label: "Status",
-            defaultWidth: 115,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const status = readStringFromRecord(row, ["status"])?.toUpperCase() || "ACTIVE"
-              return (
-                <span className={cn("text-[10px] font-semibold", scheduleStatusTextClass(status))}>
-                  {prettifyLabel(status)}
-                </span>
-              )
-            },
-          },
-          actionColumn,
-        ]
-      }
-
-      if (activeSection === "shift-rotation-rules") {
-        return [
-          {
-            key: "rotation_group_id",
-            label: "Rotation group",
-            defaultWidth: 235,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.rotation_group_id ?? row.rotationGroupId
-              return <span className="truncate text-xs font-semibold text-foreground">{lookupMaps.rotation_group_id?.get(String(id ?? "")) || "Unknown rotation group"}</span>
-            },
-          },
-          {
-            key: "day_index",
-            label: "Cycle day",
-            defaultWidth: 135,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const day = readNumberFromRecord(row, ["day_index", "dayIndex"])
-              return <span className="inline-flex size-8 items-center justify-center bg-primary/10 text-xs font-bold text-primary">{day ?? "—"}</span>
-            },
-          },
-          {
-            key: "shift_id",
-            label: "Shift",
-            defaultWidth: 205,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const id = row.shift_id ?? row.shiftId
-              const offDay = row.is_off_day === true || row.isOffDay === true
-              return <span className="truncate text-xs font-medium text-foreground">{offDay ? "No shift" : lookupMaps.shift_id?.get(String(id ?? "")) || "Unassigned shift"}</span>
-            },
-          },
-          {
-            key: "is_off_day",
-            label: "Day type",
-            defaultWidth: 140,
-            sortable: true,
-            render: (row: AdminRecord) => {
-              const offDay = row.is_off_day === true || row.isOffDay === true
-              return (
-                <span className={cn(
-                  "text-[10px] font-semibold",
-                  offDay ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
-                )}>{offDay ? "Off day" : "Working day"}</span>
-              )
-            },
-          },
-          actionColumn,
-        ]
-      }
-
       return [
         ...columns.map((column) => ({
           key: column,
@@ -2798,6 +2256,9 @@ export function ScheduleManagementView({ section }: { section: string }) {
           sortable: true,
           render: (row: AdminRecord) => {
             const value = resolveScheduleCellValue(column, row, lookupMaps)
+            if (column === "timetable_type") return prettifyLabel(String(value).toLowerCase())
+            if (column === "branch_id" && value === "-") return "All branches"
+            if (column === "is_default" || column === "is_off_day") return row[column] ? "Yes" : "No"
             if (column !== "status") return value
 
             const status = String(value || "ACTIVE").toUpperCase()
@@ -2829,6 +2290,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
       const payload = toPayload(fields, createValues, { currentUserId })
       if (activeSection === "shift-schedules") {
         ensureShiftScheduleDateIsNotPast(payload.schedule_date)
+        ensureDayHasShift(payload)
         const bulkEmployeeIds = Array.isArray(payload.employee_ids)
           ? payload.employee_ids.map((entry) => String(entry).trim()).filter(Boolean)
           : []
@@ -2843,7 +2305,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
             : []
 
         if (targetEmployeeIds.length === 0) {
-          throw new Error("Select one employee or choose Bulk Employees before creating schedules.")
+          throw new Error("Choose at least one employee.")
         }
 
         const basePayload = { ...payload }
@@ -2858,7 +2320,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
         )
         setMessage(
           targetEmployeeIds.length > 1
-            ? `Created ${targetEmployeeIds.length} shift schedules successfully.`
+            ? `Saved for ${targetEmployeeIds.length} employees.`
             : "Created successfully."
         )
       } else if (activeSection === "timetable-generated-schedules") {
@@ -2875,8 +2337,13 @@ export function ScheduleManagementView({ section }: { section: string }) {
           setMessage("Schedule draft created successfully.")
         }
       } else {
-        await createScheduleRow(token, activeSection, payload)
-        setMessage("Created successfully.")
+        const created = await createScheduleRow(token, activeSection, payload) as AdminRecord | null
+        if (activeSection === "timetables" && created?.id) {
+          setMessage("Created. Now choose the shift for each day.")
+          openDetailsDialog(await getScheduleRow(token, activeSection, String(created.id)) ?? created)
+        } else {
+          setMessage("Created successfully.")
+        }
       }
       setFormError(null)
       setCreateOpen(false)
@@ -2898,12 +2365,16 @@ export function ScheduleManagementView({ section }: { section: string }) {
     }
 
     try {
-      const payload = toPayload(fields, editValues, { currentUserId })
+      const payload = toPayload(fields, editValues, { currentUserId, sendCleared: true })
       if (activeSection === "shift-schedules") {
         ensureShiftScheduleDateIsNotPast(payload.schedule_date)
+        ensureDayHasShift(payload)
       }
-      await updateScheduleRow(token, activeSection, editingId, payload)
-      setMessage("Updated successfully.")
+      if (scheduledKind && startsOn) payload.effective_on = startsOn
+      const saved = await updateScheduleRow(token, activeSection, editingId, payload) as { scheduled_change?: { effective_on: string } } | null
+      setMessage(saved?.scheduled_change
+        ? `Scheduled. The new values start on ${formatDisplayDate(saved.scheduled_change.effective_on)}; the current ones stay until then.`
+        : "Updated successfully.")
       setFormError(null)
       setEditOpen(false)
       setEditValues(initialFormState)
@@ -2927,15 +2398,14 @@ export function ScheduleManagementView({ section }: { section: string }) {
         ensureShiftScheduleCanBeRemoved(clearingAssignedShift.date)
         await createScheduleRow(token, activeSection, {
           employee_id: clearingAssignedShift.employeeId,
-          shift_id: clearingAssignedShift.shiftId,
           schedule_date: clearingAssignedShift.date,
           is_off_day: true,
           ...(currentUserId ? { assigned_by: currentUserId } : {}),
         })
-        setMessage("Shift removed from the selected future day.")
+        setMessage("Marked as a day off.")
       } else {
         await deleteScheduleRow(token, activeSection, deletingId)
-        setMessage(activeSection === "shift-schedules" ? "Future schedule removed successfully." : "Deleted successfully.")
+        setMessage(activeSection === "shift-schedules" ? "Day change removed. The normal schedule applies again." : "Deleted successfully.")
       }
       setFormError(null)
       setDeleteOpen(false)
@@ -2955,21 +2425,36 @@ export function ScheduleManagementView({ section }: { section: string }) {
   ) => {
     const isScheduleCreate = activeSection === "shift-schedules" && mode === "create"
     const usesSingleColumnForm = SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection)
+    const grid = cn("grid items-start gap-4", !usesSingleColumnForm && "md:grid-cols-2")
+    const groups = [...new Set(fields.flatMap((field) => field.group ? [field.group] : []))]
 
     return (
-      <div className={cn("grid items-start gap-4", !usesSingleColumnForm && "md:grid-cols-2")}>
+      <div className="space-y-4">
+      {mode === "edit" && scheduledKind ? (
+        <>
+          <PendingScheduledChanges kind={scheduledKind} configurationId={Number(editingId)} />
+          {canScheduleChanges ? (
+            <Field
+              label="Effective from"
+              hint={startsOn && startsOn > currentLocalDateKey()
+                ? "The current values stay in use until this date. Name, code, location and status can only change today."
+                : "Today. Choose a later date to schedule the change."}
+            >
+              <DatePickerPresets value={startsOn} min={currentLocalDateKey()} onChange={setStartsOn} placeholder="Today" />
+            </Field>
+          ) : null}
+        </>
+      ) : null}
+      <div className={grid}>
         {isScheduleCreate ? (
           <Field
             className="md:col-span-2"
-            label="Assignment mode"
-            hint={scheduleAssignmentMode === "bulk"
-              ? "Search for and select everyone who should receive this schedule."
-              : "Choose one employee for this schedule."}
+            label="Who"
           >
             <div className="flex min-h-10 items-center gap-3 border-b border-border pb-3">
               <Switch
                 checked={scheduleAssignmentMode === "bulk"}
-                label={scheduleAssignmentMode === "bulk" ? "Bulk employees" : "Single employee"}
+                label={scheduleAssignmentMode === "bulk" ? "Several employees" : "One employee"}
                 onChange={(_event, data) => {
                   const nextMode = data.checked ? "bulk" : "single"
                   setScheduleAssignmentMode(nextMode)
@@ -2983,9 +2468,38 @@ export function ScheduleManagementView({ section }: { section: string }) {
             </div>
           </Field>
         ) : null}
-        {fields.map((field) => {
+        {fields.filter((field) => !field.group).map(renderField)}
+        {lookupLoading ? (
+          <p className={cn("text-xs text-slate-500", !usesSingleColumnForm && "md:col-span-2")}>
+            Loading available options…
+          </p>
+        ) : null}
+      </div>
+      {groups.map((group) => {
+        const grouped = fields.filter((field) => field.group === group)
+        const fromPolicy = grouped.filter((field) => field.policyKey)
+        const own = fromPolicy.filter((field) => values[field.key]?.trim()).length
+        return (
+          <details key={group} className="rounded-md border border-border">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+              {group}
+              {fromPolicy.length ? (
+                <span className="ml-2 font-normal text-muted-foreground">
+                  {own ? `${own} different from the policy setting` : "Uses the policy"}
+                </span>
+              ) : null}
+            </summary>
+            <div className={cn(grid, "border-t border-border p-3")}>{grouped.map(renderField)}</div>
+          </details>
+        )
+      })}
+      </div>
+    )
+
+    function renderField(field: FieldConfig) {
           if (
             field.hidden ||
+            field.displayOnly ||
             (SHIFT_INTERVAL_COMPUTED_KEYS.has(field.key) && readWorkingIntervalDrafts(values.working_intervals).length > 0) ||
             (field.createOnly && mode !== "create") ||
             (field.editOnly && mode !== "edit") ||
@@ -3001,7 +2515,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
           className={!usesSingleColumnForm && (field.type === "textarea" || field.type === "multiselect" || field.type === "working-intervals") ? "md:col-span-2" : undefined}
           label={field.label}
           required={field.required}
-          hint={field.helpText}
+          hint={field.policyKey ? policyHint(field, values[field.key] ?? "", () => onChange((current) => ({ ...current, [field.key]: "" }))) : field.helpText}
         >
           <FormField
             field={field}
@@ -3012,6 +2526,12 @@ export function ScheduleManagementView({ section }: { section: string }) {
                 const nextState: Record<string, string> = {
                   ...current,
                   [field.key]: nextValue,
+                }
+
+                if (field.key === "start_time" || field.key === "end_time") {
+                  nextState.crosses_midnight = nextState.start_time && nextState.end_time
+                    ? String(nextState.end_time.slice(0, 5) <= nextState.start_time.slice(0, 5))
+                    : ""
                 }
 
                 if (field.key === "name") {
@@ -3046,13 +2566,22 @@ export function ScheduleManagementView({ section }: { section: string }) {
           />
         </Field>
           )
-        })}
-        {lookupLoading ? (
-          <p className={cn("text-xs text-slate-500", !usesSingleColumnForm && "md:col-span-2")}>
-            Loading available options…
-          </p>
-        ) : null}
-      </div>
+    }
+  }
+
+  /** Says what the policy gives while a rule is blank, and offers the way back to it. */
+  const policyHint = (field: FieldConfig, value: string, clear: () => void) => {
+    const key = field.policyKey ?? ""
+    const raw = policy?.[key] ?? policy?.[key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())]
+    const setting = typeof raw === "boolean" ? (raw ? "yes" : "no") : typeof raw === "number" ? formatMinutes(raw) : ""
+    if (!value.trim()) return `Uses the policy${setting ? `: ${setting}` : ""}`
+    return (
+      <>
+        Different from the policy.{" "}
+        <button type="button" className="font-medium text-primary hover:underline" onClick={clear}>
+          Use the policy{setting ? ` (${setting})` : ""}
+        </button>
+      </>
     )
   }
 
@@ -3061,25 +2590,8 @@ export function ScheduleManagementView({ section }: { section: string }) {
     setDetailsOpen(true)
   }
 
-  const enhancedListMeta: Partial<Record<ScheduleSectionKey, { title: string }>> = {
-    shifts: {
-      title: "Shift management",
-    },
-    "shift-breaks": {
-      title: "Shift breaks",
-    },
-    "shift-assignments": {
-      title: "Shift assignments",
-    },
-    "shift-rotation-groups": {
-      title: "Rotation groups",
-    },
-    "shift-rotation-rules": {
-      title: "Rotation rules",
-    },
-  }
-  const activeEnhancedListMeta = enhancedListMeta[activeSection]
-
+  const scheduledKind = activeSection === "shifts" ? "SHIFT" : activeSection === "timetables" ? "WORK_SCHEDULE" : null
+  const canScheduleChanges = useCanScheduleChanges(scheduledKind ?? "SHIFT") && scheduledKind !== null
 
   const [scheduleStatusFilter, setScheduleStatusFilter] = React.useState("")
   React.useEffect(() => {
@@ -3099,39 +2611,15 @@ export function ScheduleManagementView({ section }: { section: string }) {
   const headStats: PageStat[] | undefined = enhancedShiftList
     ? [
         { label: "Total", value: rows.length },
-        ...(activeSection === "shifts"
-          ? [
-              { label: "Active", value: activeStatusCount, tone: "success" as const },
-              { label: "Night", value: nightShiftCount, tone: "info" as const },
-            ]
-          : activeSection === "shift-breaks"
-            ? [{ label: "Paid", value: paidBreakCount, tone: "success" as const }]
-            : activeSection === "shift-assignments"
-              ? [{ label: "Primary", value: primaryAssignmentCount, tone: "info" as const }]
-              : activeSection === "shift-rotation-groups"
-                ? [{ label: "Active", value: activeStatusCount, tone: "success" as const }]
-                : [{ label: "Off day", value: offDayRuleCount, tone: "warning" as const }]),
+        { label: "Active", value: activeStatusCount, tone: "success" as const },
+        ...(activeSection === "shifts" ? [{ label: "Night", value: nightShiftCount, tone: "info" as const }] : []),
       ]
     : undefined
-  const managementFilterLabel = activeSection === "shift-breaks" ? "Pay" : activeSection === "shift-rotation-rules" ? "Day type" : "Status"
-  const managementFilterOptions =
-    activeSection === "shift-breaks"
-      ? [
-          { value: "ALL", label: "All breaks" },
-          { value: "PAID", label: "Paid" },
-          { value: "UNPAID", label: "Unpaid" },
-        ]
-      : activeSection === "shift-rotation-rules"
-        ? [
-            { value: "ALL", label: "All day types" },
-            { value: "WORKING", label: "Working days" },
-            { value: "OFF_DAY", label: "Off days" },
-          ]
-        : [
-            { value: "ALL", label: "All statuses" },
-            { value: "ACTIVE", label: "Active" },
-            { value: "INACTIVE", label: "Inactive" },
-          ]
+  const managementFilterOptions = [
+    { value: "ALL", label: "All statuses" },
+    { value: "ACTIVE", label: "Active" },
+    { value: "INACTIVE", label: "Inactive" },
+  ]
 
   const refreshRows = () => {
     setMessage(null)
@@ -3166,13 +2654,13 @@ export function ScheduleManagementView({ section }: { section: string }) {
   return (
     <PageShell spacing="tight-top">
       <AttendancePageHead
-        title={activeEnhancedListMeta?.title ?? config.title}
+        title={config.title}
         description={config.description}
         icon={CalendarClock20Regular}
         stats={headStats}
         actions={
           <>
-            {activeEnhancedListMeta ? <ScheduleSectionGuide section={activeSection} /> : null}
+            <ScheduleSectionGuide section={activeSection} />
             <Button
               appearance="primary"
               size="small"
@@ -3180,14 +2668,14 @@ export function ScheduleManagementView({ section }: { section: string }) {
               type="button"
               icon={<Add16Regular />}
               onClick={() => openCreate()}
-              aria-label={`Create ${config.title}`}
+              aria-label={`Add ${config.noun}`}
             >
-              Create
+              Add
             </Button>
           </>
         }
       />
-      {activeSection !== "shift-schedules" && scheduleCounters.length > 1 ? (
+      {activeSection === "timetable-generated-schedules" && scheduleCounters.length > 1 ? (
         <AttendanceStatusCounters items={scheduleCounters} value={scheduleStatusFilter} onChange={setScheduleStatusFilter} />
       ) : null}
       {activeSection !== "shift-schedules" ? (
@@ -3203,7 +2691,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
             />
           ) : undefined}
           filters={enhancedShiftList ? (
-            <PageShellField label={managementFilterLabel}>
+            <PageShellField label="Status">
               <FluentSelect
                 ariaLabel={`Filter ${config.title.toLowerCase()}`}
                 size="small"
@@ -3216,7 +2704,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
           activeFilters={enhancedShiftList && managementFilter !== "ALL"
             ? [{
                 key: "management",
-                label: `${managementFilterLabel}: ${managementFilterOptions.find((option) => option.value === managementFilter)?.label ?? managementFilter}`,
+                label: `Status: ${managementFilterOptions.find((option) => option.value === managementFilter)?.label ?? managementFilter}`,
                 clear: () => setManagementFilter("ALL"),
               }]
             : []}
@@ -3232,21 +2720,24 @@ export function ScheduleManagementView({ section }: { section: string }) {
             ...(publishedSchedules.length
               ? [{ id: "unpublish", label: `Unpublish published (${publishedSchedules.length})`, icon: <CalendarCancel16Regular />, onClick: unpublishPublished, disabled: loading, showFrom: "wide" as const }]
               : []),
+            ...(canScheduleChanges
+              ? [{ id: "scheduled-changes", label: "Scheduled changes", icon: <CalendarClock16Regular />, onClick: () => setChangesOpen(true), showFrom: "wide" as const }]
+              : []),
           ]}
           onRefresh={refreshRows}
           refreshing={loading}
         />
       ) : null}
+      <AttendanceListError>{error}</AttendanceListError>
       <PageShellBody flush>
       {activeSection === "shift-schedules" ? (
         <ShiftWeeklyScheduler
-          rows={rows}
+          version={rosterVersion}
           employees={lookups.employees}
           departments={lookups.departments}
           shifts={lookups.shifts}
-          shiftAssignments={lookups.shiftAssignments}
           leaveRequests={lookups.leaveRequests}
-          loading={loading || lookupLoading}
+          loading={lookupLoading}
           onCreate={openCreate}
           onEdit={openEdit}
           onRemove={(id) => {
@@ -3255,10 +2746,10 @@ export function ScheduleManagementView({ section }: { section: string }) {
             setDeletingId(id)
             setDeleteOpen(true)
           }}
-          onClearAssigned={(employeeId, date, shiftId) => {
+          onClearAssigned={(employeeId, date) => {
             setFormError(null)
             setDeletingId("")
-            setClearingAssignedShift({ employeeId, date, shiftId })
+            setClearingAssignedShift({ employeeId, date })
             setDeleteOpen(true)
           }}
           onRefresh={refreshRows}
@@ -3284,12 +2775,17 @@ export function ScheduleManagementView({ section }: { section: string }) {
       <RecordDetailsDialog
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
-        title={`${config.title} details`}
-        description="Review the selected schedule record in a readable operational summary."
+        title={`${config.noun.charAt(0).toUpperCase()}${config.noun.slice(1)} details`}
         row={selectedRow}
         content={<ScheduleDetailsContent section={activeSection} row={selectedRow} lookupMaps={lookupMaps}>
-          {detailsOpen && typeof selectedRow?.id === "number" && (activeSection === "shifts" || activeSection === "timetables") &&
-            <ScheduleChildEditor key={`${activeSection}-${selectedRow.id}`} parent={activeSection} parentId={selectedRow.id} lookups={lookups} />}
+          {detailsOpen && typeof selectedRow?.id === "number" && <ScheduleChildren
+            key={`${activeSection}-${selectedRow.id}`}
+            section={activeSection}
+            row={selectedRow}
+            id={selectedRow.id}
+            lookups={lookups}
+            labels={lookupMaps}
+          />}
         </ScheduleDetailsContent>}
         resolveLabel={(key) => prettifyLabel(key)}
         resolveValue={(key, row) => resolveScheduleCellValue(key, row, lookupMaps)}
@@ -3328,19 +2824,14 @@ export function ScheduleManagementView({ section }: { section: string }) {
         onOpenChange={setCreateOpen}
         size={SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm" : "md"}
         icon={<Add20Regular />}
-        title={`Create ${config.title.toLowerCase()}`}
-        description={
-          activeSection === "shift-schedules"
-            ? "Choose single or bulk assignment, then set the shift and schedule date."
-            : undefined
-        }
+        title={`Add ${config.noun}`}
         footer={
           <>
             <Button type="button" appearance="secondary" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
             <Button type="button" appearance="primary" onClick={() => void onCreate()}>
-              Create
+              Save
             </Button>
           </>
         }
@@ -3353,12 +2844,7 @@ export function ScheduleManagementView({ section }: { section: string }) {
         onOpenChange={setEditOpen}
         size={SINGLE_COLUMN_SCHEDULE_FORMS.has(activeSection) ? "sm" : "md"}
         icon={<Edit20Regular />}
-        title={`Edit ${config.title.toLowerCase()}`}
-        description={
-          activeSection === "shift-schedules"
-            ? "Update the selected employee schedule details here. Bulk Employees is only available when creating new schedules."
-            : undefined
-        }
+        title={`Edit ${config.noun}`}
         footer={
           <>
             <Button type="button" appearance="secondary" onClick={() => setEditOpen(false)}>
@@ -3382,13 +2868,13 @@ export function ScheduleManagementView({ section }: { section: string }) {
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>{activeSection === "shift-schedules" ? "Remove future schedule?" : `Delete ${config.title.toLowerCase()}`}</AlertDialogTitle>
+            <AlertDialogTitle>{activeSection === "shift-schedules" ? clearingAssignedShift ? "Mark this day off?" : "Remove this day change?" : `Delete this ${config.noun}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {activeSection === "shift-schedules"
                 ? clearingAssignedShift
-                  ? "This marks the future date as an off day without changing the employee’s ongoing default shift assignment."
-                  : "This removes the selected assignment before it starts. Schedules for today and previous days are locked to preserve attendance history."
-                : "This action removes the selected record from the backend. Continue only if you are sure."}
+                  ? "Only this day changes. The person’s normal schedule stays the same."
+                  : "The person’s normal schedule applies again on this day."
+                : "This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -3404,6 +2890,9 @@ export function ScheduleManagementView({ section }: { section: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {changesOpen && scheduledKind ? (
+        <ScheduledChangesDrawer kind={scheduledKind} onClose={() => { setChangesOpen(false); void fetchRows() }} />
+      ) : null}
     </PageShell>
   )
 }

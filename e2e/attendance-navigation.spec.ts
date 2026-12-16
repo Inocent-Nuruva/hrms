@@ -11,40 +11,41 @@ async function mockAttendanceNavigation(page: Page, scope: "company" | "employee
   })
 }
 
-test("attendance navigation opens overview, schedule configuration and corrections", async ({ page }) => {
+test("attendance menu has five work areas and old links open the merged pages", async ({ page }) => {
   await mockAttendanceNavigation(page, "company", [
     "attendance_summaries:read", "attendance_policies:read", "attendance_processing:read",
     "shifts:read", "shift_schedules:read", "shift_assignments:read", "shift_breaks:read",
     "timetables:read", "employee_timetables:read", "timetable_days:read", "self_service_requests:final_approve",
   ])
   const attendance = "/dashboard/attendance"
-  await page.goto(`${attendance}/daily-summaries`, { waitUntil: "domcontentloaded" })
+  await page.goto(`${attendance}/overview`, { waitUntil: "domcontentloaded" })
   await expect(page).toHaveURL(`${attendance}/daily-summaries`)
-  const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
-  await expect(sidebar.getByRole("button", { name: "Workforce Scheduling", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Daily Attendance" })).toBeVisible()
   await expect(page.getByRole("tablist", { name: "Workspace areas" })).toHaveCount(0)
-  await page.getByRole("tab", { name: "Overview", exact: true }).click()
-  await expect(page).toHaveURL(`${attendance}/overview`)
-  await expect(page.getByRole("heading", { name: "Attendance Overview" })).toBeVisible()
+  const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
+  for (const name of ["Daily Attendance", "To Review", "Schedules", "Month Close", "Settings"]) {
+    await expect(sidebar.getByRole("button", { name, exact: true })).toBeVisible()
+  }
 
-  await sidebar.getByRole("button", { name: "Configuration", exact: true }).click()
-  await expect(page).toHaveURL(`${attendance}/shifts`)
-  const config = page.getByRole("tablist", { name: "Configuration pages" })
-  await expect(config.getByRole("tab", { name: "Shifts", exact: true })).toHaveAttribute("aria-selected", "true")
-  await page.getByRole("button", { name: "More pages", exact: true }).click()
-  const more = page.getByRole("menu")
-  await more.getByRole("menuitem", { name: "Shift Breaks" }).click()
-  await expect(page).toHaveURL(`${attendance}/shift-breaks`)
-
-  await config.getByRole("tab", { name: "Work Schedules", exact: true }).click()
-  await expect(page).toHaveURL(`${attendance}/timetables`)
-  await page.getByRole("button", { name: "More pages", exact: true }).click()
-  await more.getByRole("menuitem", { name: "Work Schedule Days" }).click()
-  await expect(page).toHaveURL(`${attendance}/timetable-days`)
-
-  await page.goto(`${attendance}/daily-summaries`)
-  await page.getByRole("tab", { name: "Attendance Corrections", exact: true }).click()
+  await sidebar.getByRole("button", { name: "To Review", exact: true }).click()
   await expect(page).toHaveURL(`${attendance}/correction-requests`)
+  await page.getByRole("tab", { name: "Unlinked People" }).click()
+  await expect(page).toHaveURL(`${attendance}/unmatched-logs`)
+
+  await sidebar.getByRole("button", { name: "Schedules", exact: true }).click()
+  await expect(page).toHaveURL(`${attendance}/shift-schedules`)
+  await page.getByRole("navigation", { name: "Calendar views" }).getByRole("link", { name: "Rosters" }).click()
+  await expect(page).toHaveURL(`${attendance}/timetable-generated-schedules`)
+  await page.getByRole("tab", { name: "Assignments", exact: true }).click()
+  await expect(page).toHaveURL(`${attendance}/scope-assignments`)
+
+  for (const [old, current] of [
+    ["shift-breaks", "shifts"], ["timetable-days", "timetables"], ["timetable-rotations", "timetables"],
+    ["employee-timetables", "scope-assignments"], ["shift-assignments", "scope-assignments"], ["configuration-versions", "shifts"],
+  ]) {
+    await page.goto(`${attendance}/${old}`, { waitUntil: "domcontentloaded" })
+    await expect(page).toHaveURL(`${attendance}/${current}`, { timeout: 60_000 })
+  }
 })
 
 test("employee attendance opens personal tabs on mobile", async ({ page }) => {
@@ -58,14 +59,17 @@ test("employee attendance opens personal tabs on mobile", async ({ page }) => {
       - /children: equal
       - tab "My Attendance History" [selected]
       - tab "My Schedule"
-      - tab "My Schedule Requests"
-      - tab "My Attendance Correction Requests"
+      - tab "My Requests"
   `)
+  await tabs.getByRole("tab", { name: "My Requests" }).click()
+  await expect(page).toHaveURL("/dashboard/attendance/corrections")
+  await page.getByRole("navigation", { name: "My Requests views" }).getByRole("link", { name: "My Schedule Requests" }).click()
+  await expect(page).toHaveURL("/dashboard/attendance/my-schedule-requests")
   await page.getByRole("button", { name: "Open navigation" }).click()
   const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
   await expect(sidebar.getByText("Attendance", { exact: true })).toBeVisible()
-  await expect(sidebar.getByRole("button", { name: "Workforce Scheduling", exact: true })).toHaveCount(0)
-  await expect(sidebar.getByRole("button", { name: "Configuration", exact: true })).toHaveCount(0)
+  await expect(sidebar.getByRole("button", { name: "Schedules", exact: true })).toHaveCount(0)
+  await expect(sidebar.getByRole("button", { name: "To Review", exact: true })).toHaveCount(0)
 })
 
 test("mobile punch review displays the employee name from the punch record", async ({ page }) => {
@@ -156,7 +160,7 @@ for (const [layout, width, height] of [["desktop", 1366, 900], ["mobile", 390, 8
     await page.goto("/dashboard/attendance/processing-exceptions")
     await page.getByText("Example employee", { exact: true }).first().click()
     const detail = page.getByRole("dialog")
-    await expect(detail.getByText("Processing exception details", { exact: true })).toBeVisible()
+    await expect(detail.getByText("Punch problem details", { exact: true })).toBeVisible()
     await detail.getByRole("textbox", { name: "Resolution note", exact: true }).fill("Reviewed test record")
     const saved = page.waitForRequest(r => r.method() === "PATCH" && r.url().endsWith("/processing/exceptions/71"))
     await detail.getByRole("button", { name: "Save exception status" }).click()

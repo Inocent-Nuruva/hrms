@@ -13,6 +13,7 @@ import { ProfileErrorState, ProfileInfoCard, ProfileLoadingState } from "@/compo
 import { Button } from "@/components/ui/button"
 import { DateInput } from "@/components/ui/date-input"
 import { FormField } from "@/components/ui/form-field"
+import { PAYE_SETUP_PATH, PAYROLL_SETUP_PATH, PENSION_SETUP_PATH } from "@/lib/dashboard-nav"
 import { payrollSetupApi, type PayrollSetupStatus, type SetupStepKey } from "@/lib/payroll-setup-api"
 
 import { AccountingStep } from "./accounting-step"
@@ -27,7 +28,7 @@ import { SetupEmptyState, usePayrollSetupPermissions, useSetupData, type StepPro
 import { StatutoryStep } from "./statutory-step"
 import { StructuresStep } from "./structures-step"
 
-export type SetupTabId = "overview" | "arrears" | SetupStepKey
+export type SetupTabId = "overview" | "arrears" | "paye" | "pension" | SetupStepKey
 
 type StepDefinition = {
   id: SetupTabId
@@ -35,12 +36,14 @@ type StepDefinition = {
   render: (props: StepProps & { status: PayrollSetupStatus | null; openStep: (id: SetupTabId) => void }) => React.ReactNode
 }
 
-/** The eight configuration steps, in the order HR completes them. */
+/** Configuration steps and shortcuts into their settings. */
 export const SETUP_STEPS: StepDefinition[] = [
   { id: "overview", label: "Overview", render: (props) => <OverviewStep {...props} /> },
   { id: "general", label: "1. General", render: (props) => <GeneralStep {...props} /> },
   { id: "calendars", label: "2. Calendars", render: (props) => <CalendarsStep {...props} /> },
   { id: "statutory", label: "3. Statutory", render: (props) => <StatutoryStep {...props} /> },
+  { id: "paye", label: "PAYE", render: (props) => <StatutoryStep {...props} schemeType="INCOME_TAX" /> },
+  { id: "pension", label: "Pension", render: (props) => <StatutoryStep {...props} schemeType="PENSION" /> },
   { id: "components", label: "4. Components", render: (props) => <ComponentsStep {...props} /> },
   { id: "grades", label: "5. Grades", render: (props) => <GradesStep {...props} /> },
   { id: "structures", label: "6. Structures", render: (props) => <StructuresStep {...props} /> },
@@ -66,7 +69,11 @@ export function PayrollSetupView() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const requested = searchParams?.get("step") ?? null
-  const active: SetupTabId = isTabId(requested) && (requested !== "arrears" || permissions.canWrite) ? requested : "overview"
+  const active: SetupTabId = pathname === PAYE_SETUP_PATH
+    ? "paye"
+    : pathname === PENSION_SETUP_PATH
+      ? "pension"
+      : isTabId(requested) && (requested !== "arrears" || permissions.canWrite) ? requested : "overview"
 
   const [targetDate, setTargetDate] = React.useState("")
   const statusQuery = useSetupData(
@@ -78,12 +85,13 @@ export function PayrollSetupView() {
   const openStep = React.useCallback(
     (id: SetupTabId) => {
       const params = new URLSearchParams(searchParams?.toString() ?? "")
-      if (id === "overview") params.delete("step")
+      if (id === "overview" || id === "paye" || id === "pension") params.delete("step")
       else params.set("step", id)
       const query = params.toString()
-      router.replace(`${pathname ?? "/dashboard/payroll/setup"}${query ? `?${query}` : ""}`, { scroll: false })
+      const destination = id === "paye" ? PAYE_SETUP_PATH : id === "pension" ? PENSION_SETUP_PATH : PAYROLL_SETUP_PATH
+      router.replace(`${destination}${query ? `?${query}` : ""}`, { scroll: false })
     },
-    [pathname, router, searchParams],
+    [router, searchParams],
   )
 
   const status = targetDate && statusQuery.data?.target_date !== targetDate ? null : statusQuery.data
@@ -91,7 +99,9 @@ export function PayrollSetupView() {
   const tabs: PageShellTab<SetupTabId>[] = SETUP_STEPS.filter((step) => step.id !== "arrears" || permissions.canWrite).map((step) => ({
     id: step.id,
     label: step.label,
-    icon: step.id === "overview" || step.id === "arrears" ? ClipboardTaskListLtr20Regular : SETUP_STEP_DETAILS[step.id].icon,
+    icon: step.id === "overview" || step.id === "arrears"
+      ? ClipboardTaskListLtr20Regular
+      : SETUP_STEP_DETAILS[step.id === "paye" || step.id === "pension" ? "statutory" : step.id].icon,
     count: step.id !== "overview" && incomplete.get(step.id as SetupStepKey)
       ? (status?.steps.find((item) => item.key === step.id)?.issues.length ?? 0)
       : undefined,
@@ -121,7 +131,7 @@ export function PayrollSetupView() {
     )
   }
 
-  const total = SETUP_STEPS.length - 2
+  const total = Object.keys(SETUP_STEP_DETAILS).length
   const completed = status?.completed_steps ?? 0
   const step = SETUP_STEPS.find((item) => item.id === active) ?? SETUP_STEPS[0]
 

@@ -26,7 +26,7 @@ import {
   FINANCE_EARNING_CATEGORIES,
   formatFinanceDate,
   formatFinanceMoney,
-  formatFinancePeriod,
+  formatPayslipPeriod,
   myFinanceApi,
   type FinancePaymentStatus,
   type FinancePayslip,
@@ -116,7 +116,7 @@ export function MyFinancePayslips({ token }: { token: string }) {
   const rows = result?.data?.items ?? []
   const columns: SetupColumn<FinancePayslip>[] = [
     { key: "period", header: "Payroll period", cell: (row) => <div>
-      <div className="font-semibold text-foreground">{formatFinancePeriod(row.period)}</div>
+      <div className="font-semibold text-foreground">{formatPayslipPeriod(row)}</div>
       <div className="text-xs text-muted-foreground">{row.reference}</div>
     </div> },
     { key: "gross", header: "Gross salary", numeric: true, cell: (row) => formatFinanceMoney(row.grossSalary, row.currency) },
@@ -125,7 +125,7 @@ export function MyFinancePayslips({ token }: { token: string }) {
     { key: "status", header: "Payment", cell: (row) => <FinancePaymentTag status={row.paymentStatus} /> },
     { key: "date", header: "Payment date", cell: (row) => formatFinanceDate(row.paymentDate) },
     { key: "open", header: "Actions", cell: (row) => <Button appearance="subtle" size="sm" icon={<Eye20Regular aria-hidden="true" />}
-      aria-label={`View payslip for ${formatFinancePeriod(row.period)}`} onClick={() => setSelected({ token, row })}>
+      aria-label={`View payslip for ${formatPayslipPeriod(row)}`} onClick={() => setSelected({ token, row })}>
       Details
     </Button> },
   ]
@@ -242,7 +242,7 @@ function PayslipDrawer({ token, row, close }: {
   }
 
   return (
-    <AppDrawer open onOpenChange={(open) => { if (!open) close() }} size="lg" busy={busy} title={`Payslip · ${formatFinancePeriod(row.period)}`}
+    <AppDrawer open onOpenChange={(open) => { if (!open) close() }} size="lg" busy={busy} title={`Payslip · ${formatPayslipPeriod(row)}`}
       description={row.reference} icon={<DocumentText20Regular aria-hidden="true" />}
       headerAside={<FinancePaymentTag status={details?.paymentStatus ?? row.paymentStatus} />}
       footer={<>
@@ -272,6 +272,12 @@ function PayslipDrawer({ token, row, close }: {
               { label: "Published", value: formatFinanceDate(details.publishedAt) },
             ]} />
           </ProfileInfoCard>
+          {details.gradeVersions?.length ? <ProfileInfoCard title="Salary grade and step">
+            <RecordFieldGrid fields={details.gradeVersions.map(({ code, versionNumber, step, from, to }) => ({
+              label: `${formatFinanceDate(from)} – ${formatFinanceDate(to)}`,
+              value: `${code} · Version ${versionNumber} · ${step === null ? "Salary band" : `Step ${step}`}`,
+            }))} />
+          </ProfileInfoCard> : null}
           {details.wagePayment ? <ProfileInfoCard title="Wage payment reconciliation">
             <RecordFieldGrid fields={[
               { label: "Confirmed payroll payments", value: formatFinanceMoney(details.wagePayment.confirmedPayroll, details.currency) },

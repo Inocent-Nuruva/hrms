@@ -13,8 +13,15 @@ import { EMPLOYMENT_TAX_CATEGORIES, TAX_RESIDENCY_CODES } from "./payroll-enroll
 
 type DatedRecord = { id: number; effectiveFrom: string; effectiveTo: string | null; version: number }
 type TaxDetails = DatedRecord & { taxResidencyCode: string; employmentTaxCategory: string }
-type Membership = DatedRecord & { schemeCode: string; membershipNumber: string | null; verificationReference: string | null; exceptionReference: string | null; verifiedAt: string | null }
-type SourceData = { taxDetails: TaxDetails[]; memberships: Membership[]; schemes: { code: string; name: string }[]; maskedTin: string | null; payrollNumber: string; externalPayrollNumber: string | null }
+type Membership = DatedRecord & {
+  schemeCode: string
+  membershipNumber: string | null
+  verificationReference: string | null
+  exceptionReference: string | null
+  verifiedAt: string | null
+  loanStatement?: { balance_as_of: string; outstanding_amount: string; authority_reference: string } | null
+}
+type SourceData = { taxDetails: TaxDetails[]; memberships: Membership[]; schemes: { code: string; name: string; schemeType: string }[]; maskedTin: string | null; payrollNumber: string; externalPayrollNumber: string | null }
 type Editor =
   | { kind: "tax"; record?: TaxDetails }
   | { kind: "membership"; record?: Membership }
@@ -64,9 +71,10 @@ export function EmployeePayrollSourcePanel({ employeeId, employeeNumber, sourceS
           <ul className="divide-y divide-border">
             {data.memberships.map((record) => <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div><p>{record.schemeCode} · {record.membershipNumber ?? "No membership number"} · {record.verifiedAt ? "Verified" : "Awaiting verification"}</p><p className="text-muted-foreground">{dates(record)}</p></div>
+              {record.loanStatement && <p className="text-muted-foreground">Authority balance {record.loanStatement.outstanding_amount} as of {formatDate(record.loanStatement.balance_as_of)} ({record.loanStatement.authority_reference})</p>}
               {canEdit ? <div className="flex gap-2">
                 <Button appearance="secondary" onClick={() => setEditor({ kind: "membership", record })}>Edit membership</Button>
-                <Button appearance="secondary" onClick={() => setEditor({ kind: "verify", record })}>{record.verifiedAt ? "Review verification" : "Verify membership"}</Button>
+                <Button appearance="secondary" onClick={() => setEditor({ kind: "verify", record })}>{record.verifiedAt && data.schemes.some(({ code, schemeType }) => code === record.schemeCode && schemeType === "STUDENT_LOAN") ? "Record loan statement" : record.verifiedAt ? "Review verification" : "Verify membership"}</Button>
               </div> : null}
             </li>)}
           </ul>
@@ -85,8 +93,11 @@ function SourceEditor({ editor, path, schemes, onClose, onSaved }: { editor: Edi
   const [category, setCategory] = React.useState(kind === "tax" ? editor.record?.employmentTaxCategory ?? "" : "")
   const [scheme, setScheme] = React.useState(kind === "membership" ? editor.record?.schemeCode ?? "" : "")
   const [number, setNumber] = React.useState(kind === "number" ? editor.externalPayrollNumber ?? "" : "")
-  const [reference, setReference] = React.useState(kind === "verify" ? editor.record.verificationReference ?? "" : "")
+  const studentLoan = kind === "verify" && schemes.some(({ code, schemeType }) => code === editor.record.schemeCode && schemeType === "STUDENT_LOAN")
+  const [reference, setReference] = React.useState(kind === "verify" && !studentLoan ? editor.record.verificationReference ?? "" : "")
   const [exception, setException] = React.useState(kind === "verify" ? editor.record.exceptionReference ?? "" : "")
+  const [loanOutstanding, setLoanOutstanding] = React.useState("")
+  const [loanAsOf, setLoanAsOf] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState("")
   const dated = { effective_from: start, effective_to: end || null, expected_version: record?.version }
@@ -104,7 +115,9 @@ function SourceEditor({ editor, path, schemes, onClose, onSaved }: { editor: Edi
         await adminRequest(`${path}/identifier`, { token, method: "PUT", body: { external_payroll_number: number.trim() || null, expected_external_payroll_number: editor.externalPayrollNumber } })
       } else if (kind === "verify") {
         await adminRequest(`${path}/memberships/${editor.record.id}/verify`, {
-          token, method: "POST", body: { expected_version: editor.record.version, verification_reference: reference.trim(), exception_reference: exception.trim() || null },
+          token, method: "POST", body: { expected_version: editor.record.version, verification_reference: reference.trim(), exception_reference: exception.trim() || null,
+            ...(studentLoan && loanOutstanding && loanAsOf ? { loan_outstanding: loanOutstanding, loan_balance_as_of: loanAsOf } : {}),
+          },
         })
       } else {
         const target = kind === "tax" ? "tax-details" : "memberships"
@@ -121,15 +134,21 @@ function SourceEditor({ editor, path, schemes, onClose, onSaved }: { editor: Edi
     }
   }
 
-  const incomplete = kind === "number" ? false : kind === "verify" ? !reference.trim() : !start || (!!end && end < start) || (kind === "tax" ? !residency || !category : !scheme)
+  const recordingStatement = kind === "verify" && studentLoan && !!editor.record.verifiedAt
+  const missingStatementField = studentLoan && (recordingStatement || loanOutstanding !== "" || !!loanAsOf) && (loanOutstanding === "" || !loanAsOf)
+  const incomplete = kind === "number" ? false : kind === "verify" ? !reference.trim() || missingStatementField : !start || (!!end && end < start) || (kind === "tax" ? !residency || !category : !scheme)
   return (
-    <ProfileInfoCard title={kind === "number" ? "External payroll identifier" : kind === "verify" ? `Verify ${editor.record.schemeCode} membership` : kind === "tax" ? "Dated tax details" : "Statutory membership"}>
+    <ProfileInfoCard title={kind === "number" ? "External payroll identifier" : kind === "verify" ? recordingStatement ? `Record ${editor.record.schemeCode} loan statement` : `Verify ${editor.record.schemeCode} membership` : kind === "tax" ? "Dated tax details" : "Statutory membership"}>
       <form className="space-y-3" onSubmit={save}>
         {error ? <ProfileNotice tone="danger">{error}</ProfileNotice> : null}
         <FormGrid>
           {kind === "number" ? <FormField label="External payroll identifier" hint="Leave blank to use the employee number."><Input value={number} maxLength={60} onChange={(event) => setNumber(event.target.value)} /></FormField> : kind === "verify" ? <>
-            <FormField label="Verification reference" required><Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} /></FormField>
-            <FormField label="Approved exception reference"><Input value={exception} onChange={(event) => setException(event.target.value)} maxLength={160} /></FormField>
+            <FormField label={studentLoan ? "Authority reference" : "Verification reference"} required><Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} /></FormField>
+            {!recordingStatement && <FormField label="Approved exception reference"><Input value={exception} onChange={(event) => setException(event.target.value)} maxLength={160} /></FormField>}
+            {studentLoan && <>
+              <FormField label="Outstanding balance" required={recordingStatement} hint="Enter zero when the authority confirms clearance or issues a stop order."><Input type="number" min="0" step="0.01" value={loanOutstanding} onChange={(event) => setLoanOutstanding(event.target.value)} /></FormField>
+              <FormField label="Balance as of" required={recordingStatement} hint="Use the date through which the authority statement includes payments."><DateInput value={loanAsOf} onValueChange={setLoanAsOf} /></FormField>
+            </>}
           </> : <>
             {kind === "tax" ? <>
               <SelectField label="Tax residency" required value={residency} onChange={setResidency} options={TAX_RESIDENCY_CODES.map((value) => ({ value, label: humanize(value) }))} />
@@ -145,7 +164,7 @@ function SourceEditor({ editor, path, schemes, onClose, onSaved }: { editor: Edi
           </>}
         </FormGrid>
         <div className="flex gap-2">
-          <Button type="submit" appearance="primary" disabled={busy || incomplete}>{kind === "verify" ? "Confirm verification" : "Save"}</Button>
+          <Button type="submit" appearance="primary" disabled={busy || incomplete}>{recordingStatement ? "Save verified statement" : kind === "verify" ? "Confirm verification" : "Save"}</Button>
           <Button type="button" appearance="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
         </div>
       </form>

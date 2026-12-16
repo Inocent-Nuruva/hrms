@@ -4,6 +4,8 @@ export type DashboardSectionTab = {
   title: string;
   url: string;
   overflow?: boolean;
+  /** Pages of one group that name the same tab share it, and show as views under it. */
+  tab?: string;
 };
 
 export type DashboardSectionTabGroup = {
@@ -90,60 +92,54 @@ export const toDoQueues: DashboardSectionTab[] = [
 
 export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "Attendance",
+    title: "Daily Attendance",
     items: [
       { title: "Daily Attendance", url: "/dashboard/attendance/daily-summaries" },
-      { title: "Overview", url: "/dashboard/attendance/overview" },
-      { title: "Attendance Logs", url: "/dashboard/attendance/mobile-punches" },
-      { title: "Attendance Corrections", url: "/dashboard/attendance/correction-requests" },
-      { title: "Processing Exceptions", url: "/dashboard/attendance/processing-exceptions" },
-      { title: "Import Punches", url: "/dashboard/attendance/punch-imports", overflow: true },
-      { title: "Recalculation Jobs", url: "/dashboard/attendance/recalculation-jobs", overflow: true },
-      { title: "Exemptions", url: "/dashboard/attendance/exemptions", overflow: true },
-      { title: "Unmatched Logs", url: "/dashboard/attendance/unmatched-logs", overflow: true },
-      { title: "Device Sync Logs", url: "/dashboard/attendance/device-sync-logs", overflow: true },
-      { title: "Overtime requests", url: "/dashboard/attendance/overtime", overflow: true },
     ],
   },
   {
-    title: "Workforce Scheduling",
+    title: "To Review",
     items: [
-      { title: "Employee Schedules", url: "/dashboard/attendance/shift-schedules" },
-      { title: "Schedule Assignments", url: "/dashboard/attendance/scope-assignments" },
-      { title: "Rest Day Rotation", url: "/dashboard/attendance/rest-day-rotations" },
+      { title: "Corrections", url: "/dashboard/attendance/correction-requests" },
       { title: "Schedule Requests", url: "/dashboard/attendance/schedule-change-requests" },
-      { title: "Working Time", url: "/dashboard/attendance/working-time", overflow: true },
-      { title: "Rosters", url: "/dashboard/attendance/timetable-generated-schedules", overflow: true },
-      { title: "Direct Shift Assignments", url: "/dashboard/attendance/shift-assignments", overflow: true },
-      { title: "Employee Work Schedule Assignments", url: "/dashboard/attendance/employee-timetables", overflow: true },
+      { title: "Overtime Requests", url: "/dashboard/attendance/overtime" },
+      { title: "Mobile Punches", url: "/dashboard/attendance/mobile-punches" },
+      { title: "Punch Problems", url: "/dashboard/attendance/processing-exceptions" },
+      { title: "Unlinked People", url: "/dashboard/attendance/unmatched-logs" },
     ],
   },
   {
-    title: "Attendance Periods",
+    title: "Schedules",
+    items: [
+      { title: "Week Calendar", url: "/dashboard/attendance/shift-schedules", tab: "Calendar" },
+      { title: "Rosters", url: "/dashboard/attendance/timetable-generated-schedules", tab: "Calendar" },
+      { title: "Rest Days", url: "/dashboard/attendance/rest-day-rotations", tab: "Calendar" },
+      { title: "Extra Shifts & On-call", url: "/dashboard/attendance/extra-shifts", tab: "Calendar" },
+      { title: "Assignments", url: "/dashboard/attendance/scope-assignments" },
+    ],
+  },
+  {
+    title: "Month Close",
     items: [
       { title: "Review and Transfer", url: "/dashboard/attendance/periods" },
+      { title: "Attendance Reports", url: "/dashboard/operations/reports?tab=attendance" },
     ],
   },
   {
-    title: "Configuration",
+    title: "Settings",
     items: [
       { title: "Shifts", url: "/dashboard/attendance/shifts" },
       { title: "Work Schedules", url: "/dashboard/attendance/timetables" },
-      { title: "Attendance Policies", url: "/dashboard/attendance/policies" },
-      { title: "Scheduled Changes", url: "/dashboard/attendance/configuration-versions", overflow: true },
-      { title: "Holiday Calendars", url: "/dashboard/attendance/holiday-groups" },
-      { title: "Attendance Checkpoints", url: "/dashboard/attendance/checkpoints" },
-      { title: "Holidays", url: "/dashboard/attendance/holidays", overflow: true },
-      { title: "Shift Breaks", url: "/dashboard/attendance/shift-breaks", overflow: true },
-      { title: "Work Schedule Days", url: "/dashboard/attendance/timetable-days", overflow: true },
-      { title: "Work Schedule Shift Options", url: "/dashboard/attendance/timetable-shift-rules", overflow: true },
-      { title: "Work Schedule Holiday Rules", url: "/dashboard/attendance/timetable-holiday-rules", overflow: true },
-      { title: "Work Schedule Rotations", url: "/dashboard/attendance/timetable-rotations", overflow: true },
-      { title: "Work Schedule Rotation Rules", url: "/dashboard/attendance/timetable-rotation-rules", overflow: true },
-      { title: "Shift Rotation Groups", url: "/dashboard/attendance/shift-rotation-groups", overflow: true },
-      { title: "Shift Rotation Rules", url: "/dashboard/attendance/shift-rotation-rules", overflow: true },
-      { title: "Geofences", url: "/dashboard/attendance/geofences", overflow: true },
-      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks", overflow: true },
+      { title: "Attendance Policies", url: "/dashboard/attendance/policies", tab: "Rules" },
+      { title: "Exemptions", url: "/dashboard/attendance/exemptions", tab: "Rules" },
+      { title: "Working-time Limits", url: "/dashboard/attendance/working-time", tab: "Rules" },
+      { title: "Holidays", url: "/dashboard/attendance/holidays", tab: "Holidays" },
+      { title: "Holiday Calendars", url: "/dashboard/attendance/holiday-groups", tab: "Holidays" },
+      { title: "Checkpoints", url: "/dashboard/attendance/checkpoints", tab: "Punch Locations" },
+      { title: "Geofences", url: "/dashboard/attendance/geofences", tab: "Punch Locations" },
+      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks", tab: "Punch Locations" },
+      { title: "Recalculation Jobs", url: "/dashboard/attendance/recalculation-jobs", tab: "System Logs" },
+      { title: "Device Sync Logs", url: "/dashboard/attendance/device-sync-logs", tab: "System Logs" },
     ],
   },
 ];
@@ -154,8 +150,8 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "My Attendance History", url: "/dashboard/attendance/attendance-history" },
       { title: "My Schedule", url: "/dashboard/attendance/schedule-preview" },
-      { title: "My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests" },
-      { title: "My Attendance Correction Requests", url: "/dashboard/attendance/corrections" },
+      { title: "My Attendance Correction Requests", url: "/dashboard/attendance/corrections", tab: "My Requests" },
+      { title: "My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests", tab: "My Requests" },
     ],
   },
 ];
@@ -163,11 +159,39 @@ export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
 export const attendanceWorkspaceSectionTabGroups: DashboardSectionTabGroup[] = [
   ...employeeAttendanceSectionTabGroups,
   ...attendanceSectionTabGroups,
-  {
-    title: "Reports",
-    items: [{ title: "Attendance Reports", url: "/dashboard/operations/reports?tab=attendance" }],
-  },
 ];
+
+/**
+ * Where /dashboard/attendance can open. The shared reports page belongs to
+ * another module, so it is never the landing page.
+ */
+export const attendanceLandingTabGroups: DashboardSectionTabGroup[] = [
+  ...attendanceSectionTabGroups,
+  ...employeeAttendanceSectionTabGroups,
+].map((group) => ({
+  ...group,
+  items: group.items.filter(({ url }) => url.startsWith("/dashboard/attendance/")),
+}));
+
+/**
+ * Attendance pages that were merged into another page. Old bookmarks and
+ * notification links are sent to the page that now does the job.
+ */
+export const mergedAttendanceViews: Readonly<Record<string, string>> = {
+  overview: "daily-summaries",
+  "punch-imports": "daily-summaries?action=import",
+  "shift-assignments": "scope-assignments",
+  "employee-timetables": "scope-assignments",
+  "shift-breaks": "shifts",
+  "shift-rotation-groups": "timetables",
+  "shift-rotation-rules": "timetables",
+  "timetable-days": "timetables",
+  "timetable-shift-rules": "timetables",
+  "timetable-holiday-rules": "timetables",
+  "timetable-rotations": "timetables",
+  "timetable-rotation-rules": "timetables",
+  "configuration-versions": "shifts",
+};
 
 export const selfRequestSectionTabGroups: DashboardSectionTabGroup[] = [
   {

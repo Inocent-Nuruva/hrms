@@ -1,6 +1,10 @@
 import { kpiEnabled } from "@/lib/kpi-session"
 import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 
+export const PAYROLL_SETUP_PATH = "/dashboard/payroll/setup"
+export const PAYE_SETUP_PATH = `${PAYROLL_SETUP_PATH}/paye`
+export const PENSION_SETUP_PATH = `${PAYROLL_SETUP_PATH}/pension`
+
 export function mergeUniqueNavItems<T extends { url?: string; title: string }>(
   ...groups: T[][]
 ): T[] {

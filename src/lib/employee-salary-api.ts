@@ -9,6 +9,8 @@ export type SalaryVersion = {
   baseSalary: string
   currency: string
   salaryStructureCode: string | null
+  salaryStepNumber?: number | null
+  salaryStepSince?: string | null
   salarySnapshot?: {
     structure: { id: number; code: string; version: number; name: string }
     breakdown: PayrollSalaryBreakdown
@@ -45,10 +47,22 @@ export type SalaryProposal = {
   salary_structure_code: string
   base_salary: string
   effective_from: string
+  salary_step_number?: number | null
+  position_id?: number
+  employment_grade_id?: number
   component_overrides?: Array<{ component_code: string; amount?: string; rate?: string; excluded?: boolean }> | null
 }
 
 export const employeeSalaryApi = {
+  gradeOptions: (token: string, employeeId: number | string, body: Omit<SalaryProposal, "base_salary" | "component_overrides" | "salary_step_number">) => {
+    const query = new URLSearchParams({ salary_structure_code: body.salary_structure_code, effective_from: body.effective_from })
+    if (body.position_id) query.set("position_id", String(body.position_id))
+    if (body.employment_grade_id) query.set("employment_grade_id", String(body.employment_grade_id))
+    return adminRequest<{
+      grade: { id: number; code: string; name: string; versionNumber: number; currency: string; steps: string[] } | null
+      conflict: boolean
+    }>(`/api/payroll/employees/${employeeId}/salary/grade-options?${query}`, { token })
+  },
   get: (token: string, employeeId: number, page: number) =>
     adminRequest<EmployeeSalary>(`/api/payroll/employees/${employeeId}/salary?history_page=${page}`, { token }),
   preview: (token: string, employeeId: number, body: SalaryProposal) =>

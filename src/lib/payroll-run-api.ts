@@ -5,6 +5,7 @@ export type PeriodInput = {
   id: number
   periodId: number
   componentCode: string
+  earnedOn?: string | null
   amount: string
   /** Days and daily rate, for components paid per day. */
   quantity?: string | null
@@ -80,6 +81,7 @@ export type PayrollRun = {
     employerContributions?: string
     journal: { componentCode: string; debitAccountId: number; creditAccountId: number; amount: string }[]
     recoveries: { accountId: number; amount: string }[]
+    deferredDeductions?: { source: "STAFF_FINANCE" | "APPROVED_RECOVERIES"; sourceId: number; code: string; label: string; requested: string; collected: string; deferred: string }[]
   }[]
 }
 
@@ -111,6 +113,34 @@ export type SettlementBalance = {
   legalReference?: string | null
   reportedPayment?: { date: string | null; reference: string | null }
   history: SettlementEntry[]
+  paymentMonthReview?: {
+    scheduledMonth: string
+    actualMonths: string[]
+    settlementIds: number[]
+    verified?: boolean
+    reviewOutdated?: boolean
+    statutory: { schemeCode: string; schemeName: string; actualPaymentOnly: boolean; eligibleBase: string; employeeAmount: string; employerAmount: string; separatePaye?: { taxable_base: string; withholding: string }; filingEarnings?: { basicPay: string; grossPay: string; nonStatutoryPreTax?: string; nonCashBenefits?: string } }[]
+    review: {
+      id: number
+      evidence_reference: string
+      later_payroll_reference: string | null
+      allocations: { date: string; basic_pay?: string; gross_pay?: string; non_statutory_pre_tax?: string; non_cash_benefits?: string; line: { scheme_code: string; base_amount: string; employee_amount: string; employer_amount: string; paye_special?: { taxable_base: string; withholding: string }; pay_cycle?: { contribution_month: string; eligible_base: string } } }[]
+    } | null
+  }
+}
+
+export type PaymentMonthAllocation = {
+  scheme_code: string
+  month: string
+  eligible_base: string
+  employee_amount: string
+  employer_amount: string
+  basic_pay?: string
+  gross_pay?: string
+  non_statutory_pre_tax?: string
+  non_cash_benefits?: string
+  separate_taxable_base?: string
+  separate_paye_withheld?: string
 }
 
 export type PayrollReconciliation = {
@@ -159,6 +189,12 @@ export type WageAdjustment = {
 
 export const payrollRunApi = {
   get: (token: string, periodId: number) => adminRequest<PayrollRun | null>(periodPath(periodId), { token }),
+  importEarnings: (token: string, periodId: number, body: {
+    source: string
+    entries: { employee_id: number; component_code: string; amount: string; source_reference: string; earned_on?: string }[]
+  }) => adminRequest<{ created: number[]; existing: number[] }>(
+    `${periodPath(periodId)}/import-earnings`, { token, method: "POST", body },
+  ),
   wageAdjustments: (token: string, periodId: number) =>
     adminRequest<WageAdjustment[]>(`${periodPath(periodId)}/wage-adjustments`, { token }),
   downloadWageAdjustments: (token: string, periodId: number) =>
@@ -176,7 +212,12 @@ export const payrollRunApi = {
   recordSettlement: (token: string, periodId: number, body: {
     target: string; currency: string; kind: SettlementEntry["kind"]; date?: string; amount?: string;
     reference?: string; evidence?: string; reverses_id?: number; statement_id?: number; line_number?: number
-  }) => adminRequest<{ recorded: boolean }>(`${periodPath(periodId)}/settlements`, { token, method: "POST", body }),
+  }) => adminRequest<{ recorded: boolean; reviewRequired?: boolean }>(`${periodPath(periodId)}/settlements`, { token, method: "POST", body }),
+  reviewPaymentMonths: (token: string, periodId: number, body: {
+    employee_id: number; settlement_ids: number[]; evidence_reference: string; later_payroll_reference?: string; allocations: PaymentMonthAllocation[]
+  }) => adminRequest<{ id: number }>(`${periodPath(periodId)}/payment-month-review`, { token, method: "POST", body }),
+  withdrawPaymentMonthReview: (token: string, periodId: number, body: { review_id: number; reason: string }) =>
+    adminRequest<{ withdrawn: boolean }>(`${periodPath(periodId)}/payment-month-review/withdraw`, { token, method: "POST", body }),
   movements: (token: string, periodId: number) =>
     adminRequest<PayrollMovement[]>(`${periodPath(periodId)}/movements`, { token }),
   recordMovement: (token: string, periodId: number, movement: Omit<PayrollMovement, "employeeId"> & {
@@ -201,7 +242,7 @@ export const payrollRunApi = {
     ),
   addInput: (token: string, employeeId: number, body: {
     period_id: number; component_code: string; amount?: string; days?: string; daily_rate?: string; reason: string
-    source_period_id?: number; reference?: string
+    source_period_id?: number; reference?: string; earned_on?: string
   }) => adminRequest<PeriodInput>(inputPath(employeeId), { token, method: "POST", body }),
   decideInput: (token: string, employeeId: number, input: PeriodInput, action: "approve" | "cancel") =>
     adminRequest<PeriodInput>(`${inputPath(employeeId)}/${input.id}/${action}`, {

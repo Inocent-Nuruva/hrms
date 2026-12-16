@@ -574,6 +574,7 @@ const emptyTemplateRunForm = () => ({
   dateFrom: "",
   dateTo: "",
   outputFormat: "PDF",
+  isPayrollRegister: false,
 })
 
 const emptyScheduleForm = () => ({
@@ -1320,10 +1321,13 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
   const openRunTemplate = React.useCallback((row: AdminRecord) => {
     const id = getRowId(row)
     if (!id) return
+    const reportId = readRelatedId(row, ["reportDefinitionId", "report_definition_id"], ["reportDefinition", "report_definition"])
+    const report = definitions.find((definition) => definitionId(definition) === reportId)
     setRunTemplateId(id)
     setRunTemplateForm({
       dateFrom: "",
       dateTo: "",
+      isPayrollRegister: readString(report, ["reportCode", "report_code"]) === "PAYROLL_REGISTER",
       outputFormat: enumValue(
         readString(row, ["outputFormat", "output_format"], "PDF"),
         OUTPUT_FORMATS,
@@ -1331,7 +1335,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
       ),
     })
     setRunTemplateOpen(true)
-  }, [])
+  }, [definitions])
 
   const onRunTemplate = React.useCallback(async () => {
     const token = readStoredToken()
@@ -1989,6 +1993,13 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
     tab !== "definitions" &&
     tab !== "executions"
 
+  const editingReport = definitions.find((definition) => definitionId(definition) === Number(templateForm.reportDefinitionId))
+  const financialLabels: Record<string, string> = readString(editingReport, ["reportCode", "report_code"]) === "PAYROLL_REGISTER" ? {
+    CURRENT_YEAR: "Current financial year",
+    PREVIOUS_YEAR: "Previous financial year",
+    CURRENT_QUARTER: "Current financial quarter",
+    PREVIOUS_QUARTER: "Previous financial quarter",
+  } : {}
   const renderTemplateFields = (form: ReturnType<typeof emptyTemplateForm>, setForm: typeof setTemplateForm) => (
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Name *">
@@ -2070,7 +2081,7 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
           className="w-full"
           value={form.dateRangeStrategy}
           onChange={(value) => setForm((c) => ({ ...c, dateRangeStrategy: value }))}
-          options={DATE_RANGE_STRATEGIES.map((value) => ({ value, label: prettify(value) }))}
+          options={DATE_RANGE_STRATEGIES.map((value) => ({ value, label: financialLabels[value] ?? prettify(value) }))}
         />
       </Field>
       <Field label="Filename pattern">
@@ -2968,7 +2979,9 @@ export function ScheduledReportingView({ smtpOnly = false }: { smtpOnly?: boolea
         busy={Boolean(runningTemplateId) && runningTemplateId === runTemplateId}
         icon={<PlayIcon />}
         title="Run template now"
-        description={`Start a one-off execution for template #${runTemplateId || "—"}. Dates are optional and only needed when you want a custom range.`}
+        description={runTemplateForm.isPayrollRegister
+          ? "Run the Payroll Register for the company financial year or enter a custom date range."
+          : `Start a one-off execution for template #${runTemplateId || "—"}. Dates are optional and only needed when you want a custom range.`}
         footer={
           <>
             <button

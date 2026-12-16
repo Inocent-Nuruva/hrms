@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import {
   payrollSetupApi,
   type EmployerSector,
+  type PayrollCarryForwardSource,
   type PayrollSettingsResponse,
   type SavePayrollSettingsInput,
 } from "@/lib/payroll-setup-api"
@@ -71,17 +72,36 @@ type FormState = {
   run_reference_format: string
   payment_day: string
   cutoff_day: string
+  weekly_payment_day: string
+  weekly_cutoff_day: string
+  fortnightly_payment_day: string
+  fortnightly_cutoff_day: string
   proration_method: string
   decimal_precision: string
   rounding_mode: NonNullable<SavePayrollSettingsInput["rounding_mode"]>
   payment_method: string
   negative_net_salary_policy: string
+  carry_forward_priority: PayrollCarryForwardSource[]
+  carry_forward_protected_net: string
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
   automatic_enrollment_preparer_id: string
   allow_self_approval: boolean
 }
+
+const CARRY_FORWARD_SOURCES: Record<PayrollCarryForwardSource, { label: string; description: string }> = {
+  STAFF_FINANCE: { label: "Staff loans and salary advances", description: "Uncollected installments stay on their Staff Finance schedules." },
+  APPROVED_RECOVERIES: { label: "Approved payroll recoveries", description: "Use approved cases in deduction categories that allow carry-forward, including eligible overpayments and office recoveries." },
+}
+
+const CALENDAR_DAY_FIELDS = [
+  { label: "Monthly", payment: "payment_day", cutoff: "cutoff_day", limit: 31, hint: "Shorter months use their last day." },
+  { label: "Weekly", payment: "weekly_payment_day", cutoff: "weekly_cutoff_day", limit: 7, hint: "Count from day 1 of each 7-day period." },
+  { label: "Fortnightly", payment: "fortnightly_payment_day", cutoff: "fortnightly_cutoff_day", limit: 14, hint: "Count from day 1 of each 14-day period." },
+] as const
+
+type CalendarDayField = (typeof CALENDAR_DAY_FIELDS)[number]["payment" | "cutoff"]
 
 function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
   return {
@@ -97,11 +117,17 @@ function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
     run_reference_format: settings.runReferenceFormat ?? "RUN-{run}",
     payment_day: String(settings.paymentDay),
     cutoff_day: String(settings.cutoffDay),
+    weekly_payment_day: String(settings.weeklyPaymentDay),
+    weekly_cutoff_day: String(settings.weeklyCutoffDay),
+    fortnightly_payment_day: String(settings.fortnightlyPaymentDay),
+    fortnightly_cutoff_day: String(settings.fortnightlyCutoffDay),
     proration_method: settings.prorationMethod,
     decimal_precision: String(settings.decimalPrecision),
     rounding_mode: settings.roundingMode ?? "HALF_UP",
     payment_method: settings.paymentMethod,
     negative_net_salary_policy: settings.negativeNetSalaryPolicy,
+    carry_forward_priority: settings.carryForwardRules?.priority ?? ["STAFF_FINANCE"],
+    carry_forward_protected_net: settings.carryForwardRules?.protected_net ?? "0.00",
     payroll_approval_required: settings.payrollApprovalRequired,
     salary_structure_approval_required: settings.salaryStructureApprovalRequired,
     automatic_employee_enrollment: settings.automaticEmployeeEnrollment,
@@ -115,25 +141,29 @@ function dayNumber(value: string) {
   return Number.isInteger(day) ? day : NaN
 }
 
-function validate(form: FormState): FieldErrors {
-  const payment = dayNumber(form.payment_day)
-  const cutoff = dayNumber(form.cutoff_day)
+function validate(form: FormState, existingOpeningDate: string | null): FieldErrors {
   const precision = Number(form.decimal_precision)
-  return {
+  const errors: FieldErrors = {
     currency: /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase()) ? undefined : "Use the 3-letter currency code, e.g. TZS.",
     automatic_enrollment_preparer_id: form.automatic_employee_enrollment && !form.automatic_enrollment_preparer_id ? "Select a preparer for automatic enrollment drafts." : undefined,
-    opening_period_start: !form.opening_period_start || /^\d{4}-\d{2}-01$/.test(form.opening_period_start) ? undefined : "Select the first day of a month.",
+    opening_period_start: !form.opening_period_start || form.opening_period_start === existingOpeningDate || form.payroll_frequency !== "MONTHLY" || /^\d{4}-\d{2}-01$/.test(form.opening_period_start) ? undefined : "Select the first day of a month.",
+    proration_method: form.payroll_frequency !== "MONTHLY" && form.proration_method !== "CALENDAR_DAYS" ? "Weekly and fortnightly payroll require calendar-day proration." : undefined,
     processing_lead_days: form.processing_lead_days !== "" && Number.isInteger(Number(form.processing_lead_days)) && Number(form.processing_lead_days) >= 0 && Number(form.processing_lead_days) <= 31 ? undefined : "Enter 0 to 31 days.",
     run_reference_format: form.run_reference_format.includes("{run}") && /^[A-Za-z0-9_-]+$/.test(form.run_reference_format.replace(/\{(?:run|period|company)\}/g, "1")) ? undefined : "Include {run}. Use letters, digits, hyphens, underscores, and the supported placeholders.",
-    payment_day: payment >= 1 && payment <= 31 ? undefined : "Enter a day from 1 to 31.",
-    cutoff_day:
-      !(cutoff >= 1 && cutoff <= 31)
-        ? "Enter a day from 1 to 31."
-        : payment >= 1 && cutoff > payment
-          ? "The cutoff must be on or before the payment day."
-          : undefined,
     decimal_precision: form.decimal_precision !== "" && Number.isInteger(precision) && precision >= 0 && precision <= 2 ? undefined : "Use 0 to 2 decimal places.",
   }
+  for (const { payment, cutoff, limit } of CALENDAR_DAY_FIELDS) {
+    const paymentDay = dayNumber(form[payment])
+    const cutoffDay = dayNumber(form[cutoff])
+    if (!(paymentDay >= 1 && paymentDay <= limit)) errors[payment] = `Enter a day from 1 to ${limit}.`
+    if (!(cutoffDay >= 1 && cutoffDay <= limit)) errors[cutoff] = `Enter a day from 1 to ${limit}.`
+    else if (!errors[payment] && cutoffDay > paymentDay) errors[cutoff] = "The cutoff must be on or before the payment day."
+  }
+  if (form.negative_net_salary_policy === "CARRY_FORWARD") {
+    if (!form.carry_forward_priority.length) errors.carry_forward_priority = "Select at least one source eligible for carry-forward."
+    if (!/^\d{1,16}(\.\d{1,2})?$/.test(form.carry_forward_protected_net)) errors.carry_forward_protected_net = "Enter a non-negative amount with up to two decimal places."
+  }
+  return errors
 }
 
 function toInput(form: FormState, version: number): SavePayrollSettingsInput {
@@ -150,12 +180,20 @@ function toInput(form: FormState, version: number): SavePayrollSettingsInput {
     run_reference_format: form.run_reference_format,
     payment_day: dayNumber(form.payment_day),
     cutoff_day: dayNumber(form.cutoff_day),
+    weekly_payment_day: dayNumber(form.weekly_payment_day),
+    weekly_cutoff_day: dayNumber(form.weekly_cutoff_day),
+    fortnightly_payment_day: dayNumber(form.fortnightly_payment_day),
+    fortnightly_cutoff_day: dayNumber(form.fortnightly_cutoff_day),
     proration_method: form.proration_method,
     employer_sector: form.employer_sector ? (form.employer_sector as EmployerSector) : null,
     decimal_precision: Number(form.decimal_precision),
     rounding_mode: form.rounding_mode,
     payment_method: form.payment_method,
     negative_net_salary_policy: form.negative_net_salary_policy,
+    ...(form.negative_net_salary_policy === "CARRY_FORWARD" && { carry_forward_rules: {
+      priority: form.carry_forward_priority,
+      protected_net: form.carry_forward_protected_net,
+    } }),
     payroll_approval_required: form.payroll_approval_required,
     salary_structure_approval_required: form.salary_structure_approval_required,
     automatic_employee_enrollment: form.automatic_employee_enrollment,
@@ -182,7 +220,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
 
   const { configured, settings, options } = response
   const readOnly = !permissions.canWrite
-  const errors = validate(form)
+  const errors = validate(form, settings.openingPeriodStart ?? null)
   const shown = (key: keyof FormState) => (showErrors ? errors[key] : undefined)
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(settings))
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
@@ -211,7 +249,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
     }
   }
 
-  const numberInput = (key: "payment_day" | "cutoff_day" | "decimal_precision" | "processing_lead_days", min: number, max: number) => (
+  const numberInput = (key: CalendarDayField | "decimal_precision" | "processing_lead_days", min: number, max: number) => (
     <Input
       type="number"
       inputMode="numeric"
@@ -266,6 +304,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             onChange={(value) => set("payroll_frequency", value)}
             options={toOptions(options.frequencies)}
             disabled={readOnly}
+            hint="Default for new calendars. Each employee is paid using their assigned calendar."
           />
           <SelectField
             label="Financial year starts"
@@ -274,6 +313,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             onChange={(value) => set("financial_year_start_month", value)}
             options={MONTHS.map((month, index) => ({ value: String(index + 1), label: month }))}
             disabled={readOnly}
+            hint="Sets the default date range for company payroll reports and analytics."
           />
           {response.taxYear ? <FormField label="Current statutory tax year">
             <p className="text-sm">{formatDate(response.taxYear.from)} – {formatDate(response.taxYear.to)}</p>
@@ -281,14 +321,23 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
         </FormGrid>
       </StepSection>
 
-      <StepSection title="Pay dates and calculation" description="Defaults for new payroll calendars and salary calculation.">
+      <StepSection title="Calendar schedule defaults" description="Calendars that follow General Settings update their scheduled periods when you save these days.">
         <FormGrid>
-          <FormField label="Payment day" required error={shown("payment_day")} hint="Day of the month salaries are paid. Shorter months use their last day.">
-            {numberInput("payment_day", 1, 31)}
-          </FormField>
-          <FormField label="Cutoff day" required error={shown("cutoff_day")} hint="Last day for attendance, overtime and other inputs.">
-            {numberInput("cutoff_day", 1, 31)}
-          </FormField>
+          {CALENDAR_DAY_FIELDS.map(({ label, payment, cutoff, limit, hint }) => (
+            <React.Fragment key={payment}>
+              <FormField label={`${label} payment day`} required error={shown(payment)} hint={hint}>
+                {numberInput(payment, 1, limit)}
+              </FormField>
+              <FormField label={`${label} cutoff day`} required error={shown(cutoff)}>
+                {numberInput(cutoff, 1, limit)}
+              </FormField>
+            </React.Fragment>
+          ))}
+        </FormGrid>
+      </StepSection>
+
+      <StepSection title="Payroll processing and calculation">
+        <FormGrid>
           <FormField label="First live payroll period" hint="Periods before this date are skipped when opening payroll." error={shown("opening_period_start")}>
             <Input type="date" value={form.opening_period_start} disabled={readOnly} onChange={(event) => set("opening_period_start", event.target.value)} />
           </FormField>
@@ -317,6 +366,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             options={toOptions(options.proration_methods)}
             disabled={readOnly}
             hint={PRORATION_HINTS[form.proration_method]}
+            error={shown("proration_method")}
           />
           <FormField label="Earnings decimal places" required error={shown("decimal_precision")} hint="Rounds calculated and prorated earnings. Approved fixed amounts, payments and deductions retain their stated precision.">
             {numberInput("decimal_precision", 0, 2)}
@@ -345,11 +395,35 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
                 ? "Stop calculation when net pay is below zero."
                 : form.negative_net_salary_policy === "REVIEW"
                   ? "Show negative net pay in a draft for review. Approval stays blocked until it is corrected."
-                  : "Leave unpaid Staff Finance installments on their schedules when available net pay is insufficient."
+                : "Limit eligible deductions to available pay and keep uncollected balances on their approved schedules."
             }
           />
         </FormGrid>
       </StepSection>
+
+      {form.negative_net_salary_policy === "CARRY_FORWARD" ? <StepSection title="Deduction carry-forward" description="Choose the recovery sources that can defer when take-home pay is insufficient.">
+        <FormGrid>
+          <FormField label={`Minimum take-home pay (${form.currency})`} required error={shown("carry_forward_protected_net")}
+            hint="Limits the selected recoveries in each pay run. Other deductions follow their approved terms.">
+            <Input inputMode="decimal" value={form.carry_forward_protected_net} disabled={readOnly}
+              onChange={(event) => set("carry_forward_protected_net", event.target.value)} />
+          </FormField>
+          {form.carry_forward_priority.length > 1 ? <SelectField label="Collect first" required value={form.carry_forward_priority[0]} disabled={readOnly}
+            options={form.carry_forward_priority.map((source) => ({ value: source, label: CARRY_FORWARD_SOURCES[source].label }))}
+            onChange={(value) => {
+              const selected = form.carry_forward_priority.find((source) => source === value)
+              if (selected) set("carry_forward_priority", [selected, ...form.carry_forward_priority.filter((source) => source !== selected)])
+            }} /> : null}
+        </FormGrid>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {(options.carry_forward_sources ?? ["STAFF_FINANCE", "APPROVED_RECOVERIES"]).map((source) => <ToggleRow key={source}
+            label={CARRY_FORWARD_SOURCES[source].label} description={CARRY_FORWARD_SOURCES[source].description} disabled={readOnly}
+            checked={form.carry_forward_priority.includes(source)} onChange={(enabled) => set("carry_forward_priority", enabled
+              ? [...form.carry_forward_priority, source]
+              : form.carry_forward_priority.filter((item) => item !== source))} />)}
+        </div>
+        {shown("carry_forward_priority") ? <p role="alert" className="text-sm text-destructive">{shown("carry_forward_priority")}</p> : null}
+      </StepSection> : null}
 
       <StepSection title="Controls" description="Approvals and enrollment.">
         <div className="grid gap-3 lg:grid-cols-3">

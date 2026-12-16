@@ -207,6 +207,8 @@ export type EnrollmentHistoryEntry = {
 
 export type EnrollmentDetail = EnrollmentSummary & {
   gradeCode: string | null
+  gradeBand?: { minimumAmount: string; maximumAmount: string; currency: string; versionNumber: number } | null
+  salaryStepNumber?: number | null
   paymentMethod: string
   costCenter: string | null
   costCenterOverride?: boolean

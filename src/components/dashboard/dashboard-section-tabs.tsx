@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
@@ -9,7 +10,7 @@ import { Tabs2 } from "@/components/ui/tabs-2"
 import { canSeeDashboardPage } from "@/lib/forbidden-routes"
 import { canShowKpiNavigationRoute } from "@/lib/dashboard-nav"
 import { cn } from "@/lib/utils"
-import type { DashboardSectionTabGroup } from "@/lib/dashboard-sections"
+import type { DashboardSectionTab, DashboardSectionTabGroup } from "@/lib/dashboard-sections"
 
 type DashboardSectionTabsProps = {
   groups: DashboardSectionTabGroup[]
@@ -18,6 +19,37 @@ type DashboardSectionTabsProps = {
   hideOnPaths?: string[]
   activePath?: string
   ariaLabel?: string
+  hideSingleTab?: boolean
+  /** Items waiting on each page, by URL. */
+  counts?: Record<string, number>
+}
+
+function isActivePath(path: string, url: string) {
+  return path === url || path.startsWith(`${url}/`)
+}
+
+/**
+ * Pages that share a `tab` show as one tab with views under it. The tab opens
+ * the view being read, or the first one this person can open.
+ */
+export function mergeSharedTabs(items: DashboardSectionTab[], path: string) {
+  const active = items
+    .filter((item) => isActivePath(path, item.url))
+    .sort((left, right) => right.url.length - left.url.length)[0]
+  const tabs: DashboardSectionTab[] = []
+  for (const item of items) {
+    if (!item.tab) {
+      tabs.push(item)
+      continue
+    }
+    if (tabs.some(({ tab }) => tab === item.tab)) continue
+    const views = items.filter(({ tab }) => tab === item.tab)
+    const shown = active?.tab === item.tab ? active : views[0]
+    // A single remaining page keeps its own name, which says more than the tab.
+    tabs.push({ ...shown, title: views.length > 1 ? item.tab : shown.title })
+  }
+  const views = active?.tab ? items.filter(({ tab }) => tab === active.tab) : []
+  return { tabs, views }
 }
 
 export function DashboardSectionTabs({
@@ -27,6 +59,8 @@ export function DashboardSectionTabs({
   hideOnPaths = [],
   activePath,
   ariaLabel,
+  hideSingleTab = false,
+  counts,
 }: DashboardSectionTabsProps) {
   const pathname = usePathname()
   const currentPath = pathname ?? ""
@@ -77,6 +111,12 @@ export function DashboardSectionTabs({
   const hasGroupedTabs =
     filteredGroups.length > 1 && filteredGroups.every((group) => Boolean(group.title))
 
+  const path = activePath ?? currentPath
+  const { tabs, views } = React.useMemo(
+    () => mergeSharedTabs(filteredGroups.flatMap((group) => group.items), path),
+    [filteredGroups, path],
+  )
+
   if (hideOnPaths.includes(currentPath.replace(/\/$/, ""))) {
     return null
   }
@@ -97,17 +137,46 @@ export function DashboardSectionTabs({
     return null
   }
 
-  const tabGroups = hasGroupedTabs
-    ? filteredGroups
-    : [{ items: filteredGroups.flatMap((group) => group.items) }]
+  const tabGroups = hasGroupedTabs ? filteredGroups : [{ items: tabs }]
 
-  return (
+  // The page header already names the only page, so a rail would repeat it.
+  if (hideSingleTab && !hasGroupedTabs && tabs.length === 1 && views.length < 2) {
+    return null
+  }
+
+  const rail = (
     <Tabs2
       groups={tabGroups}
-      currentPath={activePath ?? currentPath}
+      currentPath={path}
       ariaLabel={ariaLabel}
       showGroupNavigation={showGroupNavigation}
-      className={cn(stickyClassName, className)}
+      counts={counts}
+      className={cn(views.length > 1 ? undefined : stickyClassName, className)}
     />
+  )
+  if (hasGroupedTabs || views.length < 2) return rail
+
+  return (
+    <div className={stickyClassName}>
+      {rail}
+      <nav aria-label={`${views[0]?.tab} views`} className="flex min-w-0 gap-1 overflow-x-auto py-1.5">
+        {views.map((view) => {
+          const active = isActivePath(path, view.url)
+          return (
+            <Link
+              key={view.url}
+              href={view.url}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] leading-4 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+                active && "border-primary bg-primary/10 font-semibold text-primary hover:bg-primary/10 hover:text-primary",
+              )}
+            >
+              {view.title}
+            </Link>
+          )
+        })}
+      </nav>
+    </div>
   )
 }

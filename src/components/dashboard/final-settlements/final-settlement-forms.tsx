@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
+import Decimal from "decimal.js"
 import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
-import { componentKinds, defaultReason, earningKinds, formatStatus, settlementReasons, type Payment, type PensionReferral, type Workspace } from "./final-settlement-model"
+import { componentKinds, defaultReason, earningKinds, formatStatus, settlementReasons, type Payment, type PensionReferral, type Version, type Workspace } from "./final-settlement-model"
 
 const select = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
 const grid = "grid gap-4 sm:grid-cols-2"
@@ -172,6 +173,61 @@ export function PensionReferralForm({ referral, submit }: { referral: PensionRef
     </>}
     <p className="text-sm">{formatStatus(status)}</p>
     <Field name="note" label="Handoff or follow-up evidence" required />
+  </form>
+}
+
+export function SettlementWithholdingReview({ version, payments, submit }: { version: Version; payments: Payment[]; submit: Submit }) {
+  const reversed = new Set(payments.map(({ reverses_id }) => reverses_id))
+  const active = payments.filter(({ id, kind }) => kind === "PAYMENT" && !reversed.has(id))
+  const months = [...new Set(active.map(({ paid_on }) => paid_on.slice(0, 7)))].sort()
+  const report = version.calculation.report
+  const schemes = (report?.statutory ?? []).filter(({ scheme_type, generates_liability }) => generates_liability !== false && ["INCOME_TAX", "PENSION"].includes(scheme_type))
+  const rows = schemes.flatMap((scheme) => months.map((month) => ({ scheme, month })))
+  const nonCash = version.calculation.lines
+    .filter(({ category }) => category === "NON_CASH_BENEFIT")
+    .reduce((total, item) => total.plus(item.amount), new Decimal(0)).toFixed(2)
+  return <form id="final-settlement-form" className="space-y-4" onSubmit={(event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const get = (key: string) => String(data.get(key) ?? "").trim()
+    void submit({
+      settlement_ids: active.map(({ id }) => id), evidence_reference: get("evidence_reference"),
+      later_payroll_reference: get("later_payroll_reference") || undefined,
+      allocations: rows.map(({ scheme, month }, index) => ({
+        scheme_code: scheme.scheme_code, month, eligible_base: get(`base-${index}`),
+        employee_amount: get(`employee-${index}`), employer_amount: get(`employer-${index}`),
+        ...(scheme.paye_special && {
+          separate_taxable_base: get(`special-base-${index}`), separate_paye_withheld: get(`special-withheld-${index}`),
+        }),
+        ...(scheme.scheme_type === "INCOME_TAX" && {
+          basic_pay: get(`basic-${index}`), gross_pay: get(`gross-${index}`), non_cash_benefits: get(`benefits-${index}`),
+          non_statutory_pre_tax: get(`pretax-${index}`),
+        }),
+      })),
+    })
+  }}>
+    <p className="text-sm text-muted-foreground">Allocate the approved withholding and earnings across the verified payment months. The allocations must add up to the settlement totals.</p>
+    {rows.map(({ scheme, month }, index) => {
+      const single = months.length === 1
+      return <fieldset key={`${scheme.scheme_code}:${month}`} className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-medium">{scheme.scheme_code} · {month}</legend>
+        <FormField label="Eligible base" required><Input name={`base-${index}`} inputMode="decimal" required defaultValue={single ? scheme.pay_cycle?.eligible_base ?? scheme.base_amount : undefined} /></FormField>
+        <FormField label="Employee withholding" required><Input name={`employee-${index}`} inputMode="decimal" required defaultValue={single ? scheme.employee_amount : undefined} /></FormField>
+        <FormField label="Employer contribution" required><Input name={`employer-${index}`} inputMode="decimal" required defaultValue={single || scheme.employer_amount === "0.00" ? scheme.employer_amount : undefined} /></FormField>
+        {scheme.paye_special && <>
+          <FormField label="Separately assessed taxable base" required><Input name={`special-base-${index}`} inputMode="decimal" required defaultValue={single ? scheme.paye_special.taxable_base : undefined} /></FormField>
+          <FormField label="Separately assessed withholding" required><Input name={`special-withheld-${index}`} inputMode="decimal" required defaultValue={single ? scheme.paye_special.withholding : undefined} /></FormField>
+        </>}
+        {scheme.scheme_type === "INCOME_TAX" && <>
+          <FormField label="Basic pay" required><Input name={`basic-${index}`} inputMode="decimal" required defaultValue={single ? version.calculation.basicSalary : undefined} /></FormField>
+          <FormField label="Gross pay" required><Input name={`gross-${index}`} inputMode="decimal" required defaultValue={single ? version.calculation.grossSalary : undefined} /></FormField>
+          <FormField label="Non-cash benefits" required><Input name={`benefits-${index}`} inputMode="decimal" required defaultValue={single || nonCash === "0.00" ? nonCash : undefined} /></FormField>
+          <FormField label="Other pre-tax deductions" required><Input name={`pretax-${index}`} inputMode="decimal" required defaultValue={single || !Number(report?.nonStatutoryPreTax) ? report?.nonStatutoryPreTax ?? "0" : undefined} /></FormField>
+        </>}
+      </fieldset>
+    })}
+    <FormField label="Review evidence reference" required><Input name="evidence_reference" maxLength={300} required /></FormField>
+    <FormField label="Later payroll reconciliation reference"><Input name="later_payroll_reference" maxLength={300} /></FormField>
   </form>
 }
 

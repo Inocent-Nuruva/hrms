@@ -41,6 +41,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { HistoricalSourcePayrollCorrection } from "./historical-source-payroll-correction";
 import { useDashboardIdentity } from "@/components/dashboard/dashboard-identity";
 import {
   LeaveWorkflowEditorSheet,
@@ -132,6 +133,7 @@ import {
   listLeaveEncashmentRequests,
   recordLeaveEncashmentPayment,
   recordLeaveEncashmentPayrollHandoff,
+  listLeaveEncashmentPayrollPeriods,
   listAllLeaveBalanceReconciliation,
   listLeaveOpeningPreviewReviews,
   recordLeaveOpeningPreviewReview,
@@ -3767,14 +3769,24 @@ export function LeaveManagementView({
     const token = readStoredToken();
     const id = readNumber(row, ["id"]);
     if (!token || id === null) return;
+    const periods = await listLeaveEncashmentPayrollPeriods(token, id).catch((error: unknown) => {
+      showErrorAlert(error instanceof Error ? error.message : "Could not load eligible payroll periods.");
+      return null;
+    });
+    if (!periods) return;
+    if (!periods.length) {
+      showErrorAlert("The employee has no payroll period that accepts encashments.");
+      return;
+    }
     const form = await fluentForm(
       [
         {
-          name: "periodCode",
-          label: "Payroll period code",
-          defaultValue: new Date().toISOString().slice(0, 7),
+          name: "periodId",
+          label: "Payroll period",
+          type: "select",
+          defaultValue: periods.length === 1 ? String(periods[0].id) : "",
+          options: periods.map((period) => ({ value: String(period.id), label: `${period.name} · ${period.calendar} · ${period.payDate}` })),
           required: true,
-          hint: "An open payroll period, e.g. 2026-11.",
         },
         {
           name: "amount",
@@ -3811,7 +3823,6 @@ export function LeaveManagementView({
       { title: "Send encashment to payroll", confirmLabel: "Send to payroll" },
     );
     if (!form) return;
-    const periodCode = form.periodCode;
     const amount = Number(form.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       showErrorAlert("Enter an amount greater than zero.");
@@ -3834,7 +3845,7 @@ export function LeaveManagementView({
     }
     try {
       await recordLeaveEncashmentPayrollHandoff(token, id, {
-        payroll_period_code: periodCode.trim(),
+        payroll_period_id: Number(form.periodId),
         currency,
         ...(isOverride
           ? {
@@ -3844,7 +3855,7 @@ export function LeaveManagementView({
           : {}),
       });
       showSuccessAlert(
-        "Sent to payroll as a draft input. Payroll must approve it before the run.",
+        "The approved encashment is linked to the selected payroll period.",
       );
       await loadEncashmentRows();
     } catch (errorObject) {
@@ -6633,6 +6644,8 @@ export function LeaveManagementView({
                   const totalDays = readNumber(row, ["total_days", "days"]);
                   const durationType = readString(row, ["duration_type"]);
                   const reasonText = readString(row, ["reason"]);
+                  const sourceEmployeeId = readNumber(row, ["employee_id"]);
+                  const sourceRequestId = readNumber(row, ["id"]);
                   const applied = readString(row, ["submitted_at", "applied_at", "created_at"]);
                   const docCount = leaveRequestDocuments.length;
                   const tabs: Array<{ key: typeof requestDetailTab; label: string; badge?: number }> = [
@@ -6653,6 +6666,9 @@ export function LeaveManagementView({
                   return (
                     <>
                       <div className="space-y-3 border-b border-border px-4 pb-3 pt-4 sm:px-6">
+                        {sourceEmployeeId && sourceRequestId && ["approved", "cancelled"].includes(readString(row, ["status"]).toLowerCase()) ? (
+                          <HistoricalSourcePayrollCorrection source={{ kind: "LEAVE", employeeId: sourceEmployeeId, requestId: sourceRequestId }} />
+                        ) : null}
                         <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 px-3 py-2.5 sm:grid-cols-4">
                           {fact(
                             "Period",

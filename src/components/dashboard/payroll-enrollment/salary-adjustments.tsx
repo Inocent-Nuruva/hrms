@@ -107,6 +107,7 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
   const [reason, setReason] = React.useState(text(existing?.reason))
   const [structure, setStructure] = React.useState(text(saved.salary_structure_code) || current.salaryStructureCode || "")
   const [amount, setAmount] = React.useState(text(saved.amount) || current.baseSalary)
+  const [salaryStep, setSalaryStep] = React.useState(text(saved.salary_step_number))
   const [effectiveFrom, setEffectiveFrom] = React.useState(text(existing?.effectiveDate) ||
     new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dar_es_Salaam" }).format(new Date()))
   const [effectiveTo, setEffectiveTo] = React.useState(text(saved.effective_to))
@@ -124,12 +125,21 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
   const activeStructures = (structures.data ?? []).filter((item) => item.status === "ACTIVE" &&
     item.effectiveFrom <= effectiveFrom && (!item.effectiveTo || item.effectiveTo >= effectiveFrom))
   const selected = activeStructures.find((item) => item.code === structure)
+  const gradeOptions = useSetupData((token) => employeeSalaryApi.gradeOptions(token, employeeId, {
+    salary_structure_code: structure, effective_from: effectiveFrom,
+    ...(position && type !== "GRADE_CHANGE" ? { position_id: Number(position) } : {}),
+    ...(grade ? { employment_grade_id: Number(grade) } : {}),
+  }), !!selected && !!effectiveFrom, `${employeeId}:${structure}:${effectiveFrom}:${position}:${grade}:${type}`)
+  const scale = !gradeOptions.loading && !gradeOptions.error ? gradeOptions.data?.grade : null
   const enteredAmount = amount.trim()
   const basic = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(enteredAmount) ? enteredAmount.replaceAll(",", "") : enteredAmount
   const payload: SalaryProposal = {
     salary_structure_code: selected?.code ?? "",
     base_salary: basic,
     effective_from: effectiveFrom,
+    salary_step_number: salaryStep ? Number(salaryStep) : null,
+    ...(position && type !== "GRADE_CHANGE" ? { position_id: Number(position) } : {}),
+    ...(grade ? { employment_grade_id: Number(grade) } : {}),
     ...(overrides?.overrides !== null && overrides?.overrides !== undefined
       ? { component_overrides: overrides.overrides } : {}),
   }
@@ -183,6 +193,7 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
         salary_revision: {
           salary_structure_code: payload.salary_structure_code,
           base_salary: payload.base_salary,
+          salary_step_number: payload.salary_step_number,
           currency: estimate.currency,
           justification: reason.trim(),
           effective_to: effectiveTo || null,
@@ -236,8 +247,19 @@ function AdjustmentForm({ employeeId, current, existing, onClose, onSaved }: {
         {structures.error ? <div className="sm:col-span-2">
           <ProfileErrorState message={structures.error} onRetry={() => void structures.reload()} />
         </div> : null}
+        {gradeOptions.data?.conflict ? (
+          <p className="text-sm text-destructive sm:col-span-2">Choose a position, employment grade and salary structure with compatible payroll grades.</p>
+        ) : scale && !scale.steps.length ? <p className="text-sm text-muted-foreground">Payroll grade {scale.code} · {scale.name}</p> : null}
+        {scale?.steps.length ? <FormField label={`Salary step for ${scale.code}`}>
+          <FluentSelect value={salaryStep} ariaLabel="Salary step" options={[{ value: "", label: "Individual salary" },
+            ...scale.steps.map((salary, index) => ({ value: String(index + 1), label: `Step ${index + 1} · ${formatMoney(salary, scale.currency)}` })),
+          ]} onChange={(value) => {
+            setSalaryStep(value)
+            if (value) setAmount(scale.steps[Number(value) - 1])
+          }} />
+        </FormField> : null}
         <FormField label="Proposed basic salary" required error={amountIssue}>
-          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} readOnly={!!salaryStep && !!scale?.steps.length} />
         </FormField>
         <FormField className="sm:col-span-2" label="Reason" required>
           <Textarea formatting={false} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} />

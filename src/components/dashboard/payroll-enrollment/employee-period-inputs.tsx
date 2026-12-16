@@ -3,6 +3,7 @@
 import * as React from "react"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
+import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
@@ -62,7 +63,8 @@ export function EmployeePeriodInputs({ employeeId, currency, category = "EARNING
           <li key={input.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <div>
               <span className="font-medium">{workspace.components.find((item) => item.code === input.componentCode)?.name ?? input.componentCode} · {formatMoney(input.amount, currency)}</span>
-              <p className="text-muted-foreground">{daysPaid(input, currency)}{input.reason}{input.reference ? ` · ${input.reference}` : ""}</p>
+              <p className="text-muted-foreground">{daysPaid(input, currency)}{input.reason}{input.reference ? ` · ${input.reference}` : ""}
+                {input.earnedOn ? ` · Earned ${formatDate(input.earnedOn)}` : ""}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <RecordStatusTag status={input.status} />
@@ -119,6 +121,7 @@ function PeriodInputForm({ workspace, employeeId, category, currency, onClose, o
   const [dailyRate, setDailyRate] = React.useState("")
   const [error, setError] = React.useState("")
   const [reason, setReason] = React.useState("")
+  const [earnedOn, setEarnedOn] = React.useState("")
   const { busy, run } = useSetupAction()
   const arrears = component === "ARREARS"
   const selected = workspace.components.find((item) => item.code === component)
@@ -143,6 +146,7 @@ function PeriodInputForm({ workspace, employeeId, category, currency, onClose, o
       ...(perDay ? { days, daily_rate: dailyRate } : { amount }),
       ...(sourcePeriod && (arrears || category === "DEDUCTION") ? { source_period_id: Number(sourcePeriod) } : {}),
       ...(reference.trim() ? { reference: reference.trim() } : {}),
+      ...(category === "EARNING" && !arrears && earnedOn ? { earned_on: earnedOn } : {}),
     }), { success: "Payroll input drafted", onError: setError })) onSaved()
   }
   return (
@@ -156,6 +160,9 @@ function PeriodInputForm({ workspace, employeeId, category, currency, onClose, o
         <FormField label={category === "EARNING" ? "Earning" : category === "DEDUCTION" ? "Deduction" : "Contribution"} required
           hint={selected?.oncePerYear ? "Paid once per calendar year." : undefined}><FluentSelect value={component} onChange={choose}
           options={workspace.components.map((item) => ({ value: item.code, label: item.name }))} /></FormField>
+        {category === "EARNING" && !arrears ? <FormField label="Date earned" hint="Use the earning date when a rule changes during the period.">
+          <DateInput value={earnedOn} onValueChange={setEarnedOn} />
+        </FormField> : null}
         {arrears || category === "DEDUCTION" ? <FormField label="Original finalized period" required={arrears}>
           <FluentSelect value={sourcePeriod} onChange={setSourcePeriod}
             options={[...(arrears ? [] : [{ value: "", label: "No correction" }]),

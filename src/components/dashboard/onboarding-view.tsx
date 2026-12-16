@@ -7620,6 +7620,9 @@ export function OnboardingView() {
                                       }
                                     />
                                   </label>
+                                  {requestRotationGroupOptions.length > 0 ||
+                                  requestProvisioning.shiftAssignment
+                                    .rotationGroupId ? (
                                   <label className="grid gap-1.5 text-sm font-medium text-slate-700">
                                     Rotation group (optional)
                                     <Select
@@ -7676,6 +7679,7 @@ export function OnboardingView() {
                                       </SelectContent>
                                     </Select>
                                   </label>
+                                  ) : null}
                                 </>
                               ) : null}
 

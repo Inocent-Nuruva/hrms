@@ -202,8 +202,8 @@ describe("insights, readiness, and payroll setup API helpers", () => {
 
   it("reads salary structures from Payroll → Setup", async () => {
     const structures = [
-      { id: 1, code: "STD", versionNumber: 1, status: "ACTIVE" },
-      { id: 2, code: "STD", versionNumber: 2, status: "ACTIVE" },
+      { id: 1, code: "STD", versionNumber: 1, status: "ACTIVE", effectiveFrom: "2026-01-01", effectiveTo: "2026-06-30" },
+      { id: 2, code: "STD", versionNumber: 2, status: "ACTIVE", effectiveFrom: "2026-07-01" },
       { id: 3, code: "STD", versionNumber: 3, status: "DRAFT" },
       { id: 4, code: "MGR", versionNumber: 1, status: "PENDING_APPROVAL" },
     ]
@@ -216,6 +216,8 @@ describe("insights, readiness, and payroll setup API helpers", () => {
 
     const rows = await fetchPayrollSalaryStructures("token", { versions: "all" })
     expect(assignablePayrollSalaryStructures(rows).map((row) => row.id)).toEqual([2])
+    expect(assignablePayrollSalaryStructures(rows, "2026-06-15").map((row) => row.id)).toEqual([1])
+    expect(assignablePayrollSalaryStructures(rows, "2026-07-01").map((row) => row.id)).toEqual([2])
     await expect(fetchPayrollSalaryStructure("token", 2)).resolves.toMatchObject({ code: "STD" })
     await expect(previewPayrollSalaryStructure("token", 2, "900000")).resolves.toMatchObject({
       basic_salary: "900000.00",

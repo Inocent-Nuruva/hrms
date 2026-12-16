@@ -96,6 +96,7 @@ type Tabs2Props = {
   className?: string
   showGroupNavigation?: boolean
   ariaLabel?: string
+  counts?: Record<string, number>
 }
 
 function isActivePath(currentPath: string, url: string) {
@@ -125,7 +126,7 @@ const useStyles = makeStyles({
   },
 })
 
-export function Tabs2({ groups, currentPath, className, showGroupNavigation = false, ariaLabel = "Section pages" }: Tabs2Props) {
+export function Tabs2({ groups, currentPath, className, showGroupNavigation = false, ariaLabel = "Section pages", counts }: Tabs2Props) {
   const router = useRouter()
   const styles = useStyles()
   const attentionUrls = useNotificationAttentionRoutes()
@@ -180,6 +181,15 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
                   return <Icon className={cn("size-3.5 shrink-0", color)} aria-hidden="true" />
                 })() : null}
                 <span>{item.title}</span>
+                {counts?.[item.url] ? (
+                  <CounterBadge
+                    count={counts[item.url]}
+                    overflowCount={999}
+                    size="small"
+                    color="informative"
+                    aria-label={`${counts[item.url]} waiting`}
+                  />
+                ) : null}
                 {routesNeedAttention([item.url], attentionUrls) ? (
                   <CounterBadge
                     dot

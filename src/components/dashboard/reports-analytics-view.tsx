@@ -41,8 +41,18 @@ import { cn } from "@/lib/utils"
 import { hasPermission } from "@/lib/dashboard-permissions"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { reportBelongsToDomain, type OperationalReportDomain } from "@/lib/report-domain"
+import { StatutoryFilingView } from "@/components/dashboard/statutory-filing-view"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
+
+const reportWorkspaces = [
+  ["overview", "Overview", LayoutDashboardIcon],
+  ["run", "Run report", PlayIcon],
+  ["statutory", "Statutory reports", FileSpreadsheetIcon],
+  ["build", "Build report", BarChart3Icon],
+  ["saved", "Saved reports", BookmarkIcon],
+] as const
+type ReportWorkspace = (typeof reportWorkspaces)[number][0]
 
 type CatalogReport = {
   code: string
@@ -69,8 +79,8 @@ const REPORT_UI: Record<string, ReportUiConfig> = {
     cards: [{ label: "Rows", count: true }, { label: "Remaining days", field: "remaining_balance" }, { label: "Used days", field: "used" }],
   },
   PAYROLL_REGISTER: {
-    columns: ["run_no", "employee_number", "employee_name", "department", "gross_pay", "deductions", "net_pay", "status"],
-    cards: [{ label: "Rows", count: true }, { label: "Gross pay", field: "gross_pay" }, { label: "Net pay", field: "net_pay" }],
+    columns: ["run_no", "employee_number", "employee_name", "department", "period_start", "period_end", "scheduled_payment_date", "financial_year", "scheduled_tax_year", "currency", "gross_pay", "deductions", "net_pay", "employer_cost"],
+    cards: [{ label: "Rows in preview", count: true }],
   },
   BANK_TRANSFER: {
     columns: ["run_no", "employee_number", "employee_name", "bank", "account_number", "payment_amount", "status"],
@@ -246,11 +256,22 @@ function Surface({
 
 export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { embedded?: boolean; domain?: OperationalReportDomain }) {
   const actor = useDashboardActor()
-  const canExportOperational = actor.ready && hasPermission(actor.permissionLabels, {
-    permissions: ["analytics:reports", "analytics:exports"],
-    mode: "all",
+  const companyPermissions = actor.companyWidePermissionLabels ?? []
+  const preferManagementDashboard = hasPermission(companyPermissions, "analytics:dashboards-management") &&
+    !hasPermission(companyPermissions, "analytics:dashboards-hr")
+  const dashboardKind = preferManagementDashboard || (hasPermission(actor.permissionLabels, "analytics:dashboards-management") &&
+    !hasPermission(actor.permissionLabels, "analytics:dashboards-hr")) ? "management" : "hr"
+  const canRunStatutory = actor.ready && domain !== "attendance" && hasPermission(companyPermissions, {
+    permissions: ["analytics:statutory-reports", "payroll:runs-read"], mode: "all",
   })
-  const [workspace, setWorkspace] = React.useState<"overview" | "run" | "build" | "saved">("overview")
+  const canExportStatutory = canRunStatutory && hasPermission(companyPermissions, {
+    permissions: ["analytics:exports", "payroll:runs-export"], mode: "all",
+  })
+  const workspaces = reportWorkspaces.filter(([id]) => {
+    if (id === "statutory") return canRunStatutory
+    return domain !== "attendance" || id === "overview" || id === "run"
+  })
+  const [workspace, setWorkspace] = React.useState<ReportWorkspace>("overview")
   const [token, setToken] = React.useState("")
   const [tokenReady, setTokenReady] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
@@ -270,6 +291,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   const [measures, setMeasures] = React.useState("")
   const [fromDate, setFromDate] = React.useState("")
   const [toDate, setToDate] = React.useState("")
+  const [payrollFinancialYear, setPayrollFinancialYear] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("")
   const [reportName, setReportName] = React.useState("")
   const [visibility, setVisibility] = React.useState<"PRIVATE" | "DEPARTMENT" | "SHARED" | "ADMIN_ONLY">("PRIVATE")
@@ -277,6 +299,15 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   const [editingSavedId, setEditingSavedId] = React.useState("")
   const [outputFormat, setOutputFormat] = React.useState<"CSV" | "XLSX" | "PDF">("XLSX")
   const [selectedOperationalCode, setSelectedOperationalCode] = React.useState("")
+  const isPayrollRegister = selectedOperationalCode === "PAYROLL_REGISTER"
+  const canExportOperational = actor.ready && (isPayrollRegister
+    ? hasPermission(companyPermissions, {
+        permissions: ["analytics:reports", "analytics:exports", "payroll:runs-read", "payroll:runs-export"],
+        mode: "all",
+      })
+    : hasPermission(actor.permissionLabels, { permissions: ["analytics:reports", "analytics:exports"], mode: "all" }))
+  const invalidPayrollYear = isPayrollRegister && !fromDate && !toDate && !!payrollFinancialYear &&
+    (!/^\d{4}$/.test(payrollFinancialYear) || Number(payrollFinancialYear) < 1900 || Number(payrollFinancialYear) > 9998)
   const [previewRows, setPreviewRows] = React.useState<AdminRecord[]>([])
   const [previewMeta, setPreviewMeta] = React.useState<AdminRecord | null>(null)
   const [running, setRunning] = React.useState(false)
@@ -284,7 +315,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   const [exporting, setExporting] = React.useState(false)
   const [deletingSavedId, setDeletingSavedId] = React.useState("")
 
-  function changeWorkspace(next: "overview" | "run" | "build" | "saved") {
+  function changeWorkspace(next: ReportWorkspace) {
     if (next === workspace) return
     setPreviewRows([])
     setPreviewMeta(null)
@@ -296,7 +327,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
     setCatalogQuery("")
     setPreviewRows([])
     setPreviewMeta(null)
-    if (domain === "attendance" && (workspace === "build" || workspace === "saved")) {
+    if (domain === "attendance" && (workspace === "build" || workspace === "saved" || workspace === "statutory")) {
       setWorkspace("overview")
     }
   // The domain switch changes the report set but keeps the loaded API data.
@@ -332,7 +363,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
             listAnalyticsDatasets(token),
             listDepartments(token, { limit: 200 }, { cacheTtlMs: 60_000, dedupe: true }),
             listSavedAnalyticsReports(token),
-            getAnalyticsDashboard(token, "hr"),
+            getAnalyticsDashboard(token, dashboardKind),
           ])
         if (cancelled) return
 
@@ -420,7 +451,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
     return () => {
       cancelled = true
     }
-  }, [reloadKey, token, tokenReady])
+  }, [dashboardKind, reloadKey, token, tokenReady])
 
   const selectedDataset = React.useMemo(
     () => datasets.find((row) => readString(row, ["code", "datasetCode"]) === datasetCode) ?? null,
@@ -515,7 +546,9 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
     return {
       date_from: fromDate || undefined,
       date_to: toDate || undefined,
-      status: statusFilter || undefined,
+      payroll_financial_year: isPayrollRegister && !fromDate && !toDate && payrollFinancialYear
+        ? Number(payrollFinancialYear) : undefined,
+      status: isPayrollRegister ? undefined : statusFilter || undefined,
       output_format: outputFormat,
       limit: 1000,
     }
@@ -692,6 +725,9 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   const attendance = asRecord(dashboard?.attendance)
   const leave = asRecord(dashboard?.leave)
   const payroll = asRecord(dashboard?.payroll)
+  const payrollSummaryPeriod = asRecord(payroll?.period)
+  const payrollTotals = asRecordArray(payroll?.totals_by_currency)
+  const payrollPreviewPeriod = asRecord(previewMeta?.payroll_period)
 
   if (tokenReady && !token) {
     const notice = <p className="border border-border bg-card px-4 py-6 text-sm text-muted-foreground sm:px-6">Your report session is unavailable. Sign in again to load the reports you can access.</p>
@@ -721,12 +757,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="Operational report workspaces">
-          {([
-            ["overview", "Overview", LayoutDashboardIcon],
-            ["run", "Run report", PlayIcon],
-            ["build", "Build report", BarChart3Icon],
-            ["saved", "Saved reports", BookmarkIcon],
-          ] as const).filter(([id]) => domain !== "attendance" || id === "overview" || id === "run").map(([id, label, Icon]) => (
+          {workspaces.map(([id, label, Icon]) => (
             <button
               key={id}
               id={`operational-workspace-tab-${id}`}
@@ -739,7 +770,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
               onKeyDown={(event) => {
                 if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
                 event.preventDefault()
-                const tabIds: Array<"overview" | "run" | "build" | "saved"> = domain === "attendance" ? ["overview", "run"] : ["overview", "run", "build", "saved"]
+                const tabIds = workspaces.map(([tabId]) => tabId)
                 const next = tabIds[(tabIds.indexOf(id) + (event.key === "ArrowRight" ? 1 : tabIds.length - 1)) % tabIds.length]
                 changeWorkspace(next)
                 document.getElementById(`operational-workspace-tab-${next}`)?.focus()
@@ -777,10 +808,6 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
             ["Total employees", workforce?.period_end_headcount ?? workforce?.active_headcount],
             ["New employees", workforce?.joiners],
             ["Approved leave days", leave?.approved_days],
-            ["Locked payroll runs", payroll?.locked_runs],
-            ["Gross pay", payroll?.gross_pay],
-            ["Net pay", payroll?.net_pay],
-            ["Employer cost", payroll?.employer_cost],
           ]).map(([label, value]) => (
             <div key={String(label)} className="min-w-0 border-l-2 border-primary/30 py-1 pl-3">
               <p className="text-xs text-muted-foreground">{String(label)}</p>
@@ -789,6 +816,36 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
           ))}
         </div>
         {!loading && !dashboard ? <p className="mt-4 text-sm text-muted-foreground">The dashboard summary is unavailable. You can still run reports from the available sources.</p> : null}
+      </Surface> : null}
+
+      {workspace === "overview" && domain !== "attendance" && payroll && payrollSummaryPeriod ? <Surface>
+        <h2 className="text-lg font-semibold">Payroll financial year</h2>
+        <p className="text-sm text-muted-foreground">
+          {readString(payrollSummaryPeriod, ["dateFrom"])} to {readString(payrollSummaryPeriod, ["dateTo"])}
+          {` · ${metricValue(payroll.locked_runs)} locked payroll runs`}
+        </p>
+        {payrollTotals.length ? (
+          <div className="mt-4 overflow-x-auto rounded-md border border-border">
+            <StandardTable className="min-w-full text-sm">
+              <StandardTableHeader>
+                <StandardTableRow>
+                  {["Currency", "Gross pay", "Deductions", "Net pay", "Employer cost"].map((heading) => (
+                    <StandardTableHead key={heading}>{heading}</StandardTableHead>
+                  ))}
+                </StandardTableRow>
+              </StandardTableHeader>
+              <StandardTableBody>
+                {payrollTotals.map((total) => (
+                  <StandardTableRow key={readString(total, ["currency"])}>
+                    {["currency", "gross_pay", "deductions", "net_pay", "employer_cost"].map((field) => (
+                      <StandardTableCell key={field} className="tabular-nums">{metricValue(total[field])}</StandardTableCell>
+                    ))}
+                  </StandardTableRow>
+                ))}
+              </StandardTableBody>
+            </StandardTable>
+          </div>
+        ) : <p className="mt-3 text-sm text-muted-foreground">No locked payroll runs in this financial year.</p>}
       </Surface> : null}
 
       {workspace === "overview" ? <Surface>
@@ -884,6 +941,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
                   value={selectedOperationalCode || "none"}
                   onValueChange={(value) => {
                     if (value && value !== "none") {
+                      if (value === "PAYROLL_REGISTER" && !isPayrollRegister) {
+                        setFromDate("")
+                        setToDate("")
+                      }
                       setSelectedOperationalCode(value)
                       setPreviewRows([])
                       setPreviewMeta(null)
@@ -930,10 +991,26 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
               <Field label="To">
                 <DatePickerPresets value={toDate} onChange={setToDate} placeholder="End date" />
               </Field>
-              <Field label="Status">
+              {isPayrollRegister ? <Field label="Financial year start year">
+                <Input
+                  aria-label="Financial year start year"
+                  type="number"
+                  min={1900}
+                  max={9998}
+                  value={payrollFinancialYear}
+                  onChange={(event) => setPayrollFinancialYear(event.target.value)}
+                  disabled={!!fromDate || !!toDate}
+                  aria-invalid={invalidPayrollYear}
+                  placeholder="Current financial year"
+                />
+                {invalidPayrollYear ? <span className="text-xs text-destructive">Enter a year from 1900 to 9998.</span> : null}
+              </Field> : <Field label="Status">
                 <Input value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} placeholder="Optional status" />
-              </Field>
+              </Field>}
             </div>
+            {isPayrollRegister ? <p className="mt-3 text-xs text-muted-foreground">
+              The register uses the company financial year by default and includes locked runs by payroll period start. Scheduled tax year uses the calendar year of the scheduled payment date.
+            </p> : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
               <button
@@ -943,13 +1020,23 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
               >
                 This month
               </button>
-              <button
+              {isPayrollRegister ? <button
+                type="button"
+                className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+                onClick={() => {
+                  setFromDate("")
+                  setToDate("")
+                  setPayrollFinancialYear("")
+                }}
+              >
+                This financial year
+              </button> : <button
                 type="button"
                 className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
                 onClick={() => setQuarterRange(setFromDate, setToDate)}
               >
                 This quarter
-              </button>
+              </button>}
               <button
                 type="button"
                 className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
@@ -957,6 +1044,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
                   setFromDate("")
                   setToDate("")
                   setStatusFilter("")
+                  setPayrollFinancialYear("")
                 }}
               >
                 Clear filters
@@ -964,11 +1052,11 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" onClick={() => void runOperational()} disabled={running || loading || !selectedOperationalCode}>
+              <Button type="button" onClick={() => void runOperational()} disabled={running || loading || !selectedOperationalCode || invalidPayrollYear}>
                 {running ? <FluentLoadingIndicator data-icon="inline-start" className="animate-spin" /> : <PlayIcon data-icon="inline-start" />}
                 Run report
               </Button>
-              {canExportOperational ? <Button type="button" variant="outline" onClick={() => void exportOperational()} disabled={exporting || loading || !selectedOperationalCode}>
+              {canExportOperational ? <Button type="button" variant="outline" onClick={() => void exportOperational()} disabled={exporting || loading || !selectedOperationalCode || invalidPayrollYear}>
                 {exporting ? <FluentLoadingIndicator data-icon="inline-start" className="animate-spin" /> : <DownloadIcon data-icon="inline-start" />}
                 Export {outputFormat}
               </Button> : null}
@@ -995,6 +1083,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
             ) : <p className="mt-3 text-sm text-muted-foreground">Choose a report to see its details and run it with your filters.</p>}
           </div>
         </div>
+      </Surface> : null}
+
+      {workspace === "statutory" && canRunStatutory ? <Surface>
+        <StatutoryFilingView key={token} token={token} canExport={canExportStatutory} canConfigure={hasPermission(companyPermissions, "payroll:config")} canRecordReceipt={hasPermission(companyPermissions, "payroll:payments-confirm")} />
       </Surface> : null}
 
       {workspace === "build" ? <Surface>
@@ -1225,7 +1317,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
         )}
       </Surface> : null}
 
-      {workspace !== "overview" ? <Surface>
+      {workspace !== "overview" && workspace !== "statutory" ? <Surface>
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Preview</h2>
@@ -1236,6 +1328,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
             </p>
           </div>
         </div>
+        {payrollPreviewPeriod ? <p className="mt-2 text-sm text-muted-foreground">
+          {payrollPreviewPeriod.basis === "FINANCIAL_YEAR" ? "Financial year" : "Selected period"}{" "}
+          {readString(payrollPreviewPeriod, ["dateFrom"])} to {readString(payrollPreviewPeriod, ["dateTo"])}
+        </p> : null}
         {previewMeta ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {summaryCards.map((card) => (

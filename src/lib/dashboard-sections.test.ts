@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest"
 
+import { resolveRequiredPermissions } from "@/lib/dashboard-permissions"
 import {
   activitySectionTabGroups,
-  attendanceSectionTabGroups,
+  attendanceLandingTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
-  employeeAttendanceSectionTabGroups,
   findFirstAccessibleSectionUrl,
   notificationSectionTabGroups,
   managementKpiSectionTabGroups,
+  mergedAttendanceViews,
   officialDutySectionTabGroups,
   operationsReportSectionTabGroups,
   toDoQueues,
 } from "@/lib/dashboard-sections"
 
 describe("attendance section selection", () => {
-  const landingGroups = [...attendanceSectionTabGroups, ...employeeAttendanceSectionTabGroups]
+  const landingGroups = attendanceLandingTabGroups
 
   it("opens attendance operations for HR staff using the employee shell", () => {
     expect(
@@ -33,19 +34,25 @@ describe("attendance section selection", () => {
     )
   })
 
-  it("groups schedule operations and configuration into separate workspaces", () => {
+  it("keeps attendance to five workspaces besides My Attendance", () => {
     expect(attendanceWorkspaceSectionTabGroups.map(({ title }) => title)).toEqual([
-      "My Attendance", "Attendance", "Workforce Scheduling", "Attendance Periods", "Configuration", "Reports",
+      "My Attendance", "Daily Attendance", "To Review", "Schedules", "Month Close", "Settings",
     ])
-    const schedules = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Workforce Scheduling")!
-    const config = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Configuration")!
-    expect(schedules.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
-      "Employee Schedules", "Schedule Assignments", "Rest Day Rotation", "Schedule Requests",
+    const settings = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Settings")!
+    expect([...new Set(settings.items.map(({ tab, title }) => tab ?? title))]).toEqual([
+      "Shifts", "Work Schedules", "Rules", "Holidays", "Punch Locations", "System Logs",
     ])
-    expect(config.items.filter(({ overflow }) => !overflow).map(({ title }) => title)).toEqual([
-      "Shifts", "Work Schedules", "Attendance Policies", "Holiday Calendars", "Attendance Checkpoints",
-    ])
-    expect(findFirstAccessibleSectionUrl([config], ["shift_breaks:read"], "admin")).toBe("/dashboard/attendance/shift-breaks")
+  })
+
+  it("sends every merged page to a page that is still in the menu", () => {
+    const urls = attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url))
+    for (const [merged, target] of Object.entries(mergedAttendanceViews)) {
+      expect(urls, merged).toContain(`/dashboard/attendance/${target.split("?")[0]}`)
+      expect(urls, merged).not.toContain(`/dashboard/attendance/${merged}`)
+      expect(resolveRequiredPermissions(`/dashboard/attendance/${merged}`), merged).toEqual(
+        resolveRequiredPermissions(`/dashboard/attendance/${target.split("?")[0]}`),
+      )
+    }
   })
 
   it("links correction approvals from To do and Attendance and keeps personal requests in My Attendance", () => {
@@ -58,6 +65,7 @@ describe("attendance section selection", () => {
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
       title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",
+      tab: "My Requests",
     })
   })
 })

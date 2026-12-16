@@ -28,6 +28,8 @@ import {
   COMPONENT_CALCULATION_METHODS,
   COMPONENT_CATEGORIES,
   COMPONENT_FREQUENCIES,
+  BENEFIT_VALUATION_OPTIONS,
+  EARNING_ATTENDANCE_METRICS,
   payrollSetupApi,
   type SalaryComponent,
   type SaveSalaryComponentInput,
@@ -72,9 +74,10 @@ const METHOD_HINTS: Partial<Record<Method, string>> = {
   EMPLOYEE_SPECIFIC: "Amount set per employee (e.g. basic salary).",
   FIXED_AMOUNT: "Same amount for everyone unless a structure sets its own.",
   PERCENTAGE: "A percentage of basic (or gross, for deductions and employer contributions).",
-  HOURLY_FORMULA: "Hourly rate × multiplier × hours entered for the period (e.g. overtime).",
+  HOURLY_FORMULA: "Hourly rate × multiplier × approved hours.",
   DAILY_RATE: "Daily rate × days entered for the period (e.g. per diem).",
   VARIABLE: "Amount entered each period (e.g. bonus, commission).",
+  FORMULA: "Calculate from payroll components in the period.",
   CALCULATED: "Calculated by payroll (e.g. arrears).",
   STATUTORY: "Calculated from an approved statutory scheme version.",
   INSTALMENT: "Recovered in instalments (loans, advances).",
@@ -114,6 +117,8 @@ function describeCalculation(component: SalaryComponent) {
       return config.daily_rate ? `Daily · ${formatAmount(config.daily_rate)}` : "Daily rate"
     case "POLICY_BASED":
       return config.policy_key ? `Policy · ${config.policy_key}` : "Policy based"
+    case "FORMULA":
+      return config.formula || "Formula"
     case "STATUTORY":
       return `Statutory · ${component.statutorySchemeCode ?? "—"}`
     default:
@@ -165,12 +170,18 @@ type ComponentForm = {
   monthlyHoursDivisor: string
   dailyRate: string
   policyKey: string
+  formula: string
+  attendanceMetric: string
+  leaveType: string
+  annualAmount: string
+  benefitValuation: string
   frequency: string
   schemeCode: string
   includeInPaye: boolean
   includeInPension: boolean
   includeInSdl: boolean
   includeInWcf: boolean
+  includeInConsolidatedSalary: boolean
   allowOverride: boolean
   includeInGross: boolean
   prorate: boolean
@@ -189,19 +200,25 @@ function toForm(component: SalaryComponent | null, category: Category): Componen
     category: component?.category ?? category,
     reportGroup: component?.reportGroup ?? "",
     method: component?.calculationMethod ?? "FIXED_AMOUNT",
-    base: component?.calculationBase ?? "",
+    base: component?.calculationMethod === "HOURLY_FORMULA" ? "BASIC" : component?.calculationBase ?? "",
     defaultAmount: editableDecimal(component?.defaultAmount),
     defaultPercentage: editableDecimal(component?.defaultPercentage),
     hourlyMultiplier: editableDecimal(config.hourly_multiplier),
     monthlyHoursDivisor: editableDecimal(config.monthly_hours_divisor),
     dailyRate: editableDecimal(config.daily_rate),
     policyKey: config.policy_key ?? "",
+    formula: config.formula ?? "",
+    attendanceMetric: config.attendance_metric ?? "",
+    leaveType: config.leave_type_code ?? "",
+    annualAmount: editableDecimal(config.annual_amount),
+    benefitValuation: config.benefit_valuation ?? "",
     frequency: component?.frequency ?? "MONTHLY",
     schemeCode: component?.statutorySchemeCode ?? "",
     includeInPaye: component ? component.includeInPaye : earning,
     includeInPension: component ? component.includeInPension : earning,
     includeInSdl: component ? component.includeInSdl : earning,
     includeInWcf: component ? component.includeInWcf : earning,
+    includeInConsolidatedSalary: component?.includeInConsolidatedSalary ?? false,
     allowOverride: component?.allowEmployeeOverride ?? false,
     includeInGross: component?.includeInGross ?? earning,
     prorate: component?.prorate ?? earning,
@@ -216,6 +233,7 @@ function methodsFor(category: Category): Method[] {
   return COMPONENT_CALCULATION_METHODS.filter((method) => {
     if (method === "STATUTORY") return category !== "EARNING"
     if (method === "EMPLOYEE_SPECIFIC") return category === "EARNING"
+    if (method === "FORMULA") return true
     return true
   })
 }
@@ -231,7 +249,18 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     config.monthly_hours_divisor = decimalOrNull(form.monthlyHoursDivisor)
   }
   if (method === "DAILY_RATE") config.daily_rate = decimalOrNull(form.dailyRate)
+  if (earning && (method === "DAILY_RATE" || method === "HOURLY_FORMULA")) {
+    config.attendance_metric = EARNING_ATTENDANCE_METRICS.find(({ value }) => value === form.attendanceMetric)?.value
+  }
   if (method === "POLICY_BASED") config.policy_key = form.policyKey.trim() || null
+  if (method === "POLICY_BASED" && form.frequency === "ANNUAL" && form.leaveType) {
+    config.leave_type_code = form.leaveType
+    config.annual_amount = decimalOrNull(form.annualAmount)
+  }
+  if (method === "POLICY_BASED" && form.frequency === "MONTHLY" && earning && !form.includeInGross) {
+    config.benefit_valuation = BENEFIT_VALUATION_OPTIONS.find(({ value }) => value === form.benefitValuation)?.value
+  }
+  if (method === "FORMULA") config.formula = form.formula.trim() || null
   const hasConfig = Object.values(config).some((value) => value !== null && value !== undefined && value !== "")
   return {
     expected_version: component?.version,
@@ -245,16 +274,17 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     default_amount: method === "FIXED_AMOUNT" ? decimalOrNull(form.defaultAmount) : null,
     default_percentage: method === "PERCENTAGE" ? decimalOrNull(form.defaultPercentage) : null,
     calculation_config: hasConfig ? config : null,
-    frequency: form.frequency,
+    frequency: method === "FORMULA" ? "MONTHLY" : form.frequency,
     statutory_scheme_code: method === "STATUTORY" ? form.schemeCode || null : null,
     include_in_gross: earning && form.includeInGross,
     include_in_paye: earning && form.includeInPaye,
     include_in_pension: earning && form.includeInPension,
     include_in_sdl: earning && form.includeInSdl,
     include_in_wcf: earning && form.includeInWcf,
-    allow_employee_override: method === "STATUTORY" ? false : form.allowOverride,
-    prorate: form.prorate,
-    show_on_payslip: form.showOnPayslip,
+    include_in_consolidated_salary: earning && form.includeInConsolidatedSalary,
+    allow_employee_override: method === "STATUTORY" || method === "FORMULA" ? false : form.allowOverride,
+    prorate: method === "FORMULA" ? false : form.prorate,
+    show_on_payslip: form.code.trim().toUpperCase() === "BASIC" || form.category === "DEDUCTION" || method === "STATUTORY" || form.showOnPayslip,
     statutory_treatment_note: earning ? form.treatmentNote.trim() || null : null,
     display_order: form.displayOrder.trim() ? Number(form.displayOrder.trim()) : undefined,
     description: form.description.trim() || null,
@@ -267,6 +297,10 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
  */
 function validate(form: ComponentForm, isNew: boolean): FieldErrors {
   const errors: FieldErrors = {}
+  if (form.method === "FORMULA" && !form.formula.trim()) errors.formula = "Enter an earning formula."
+  if (form.method === "POLICY_BASED" && form.frequency === "ANNUAL" && form.leaveType && !(Number(form.annualAmount) > 0)) {
+    errors.annualAmount = "Enter a positive allowance."
+  }
   const earning = form.category === "EARNING"
   const method = form.method
   const code = form.code.trim().toUpperCase()
@@ -360,7 +394,12 @@ export function ComponentsStep({ permissions, onChanged }: StepProps) {
     { key: "override", header: "Override", cell: (row) => yesNo(row.allowEmployeeOverride) },
     { key: "prorate", header: "Prorate", cell: (row) => yesNo(row.prorate) },
     { key: "payslip", header: "Payslip", cell: (row) => yesNo(row.showOnPayslip) },
-    { key: "status", header: "Status", cell: (row) => <SetupStatusTag status={row.status} /> },
+    { key: "status", header: "Status", cell: (row) => <div className="flex flex-wrap items-center gap-1">
+      <SetupStatusTag status={row.pendingRule ? "PENDING_APPROVAL" : row.approvedEarningIsFuture ? "SCHEDULED" : row.status} />
+      {row.category === "EARNING" && (row.status === "ACTIVE" || row.approvedEarningIsFuture) && row.hasActiveGlMapping === false ? (
+        <a className="text-xs underline" href="?step=accounting" onClick={(event) => event.stopPropagation()}>Map GL</a>
+      ) : null}
+    </div> },
   ]
 
   const addButton = permissions.canWrite ? (
@@ -372,7 +411,7 @@ export function ComponentsStep({ permissions, onChanged }: StepProps) {
   return (
     <StepSection
       title="Salary components"
-      description="The building blocks of pay. Statutory inclusion follows the law: earnings are part of gross and every statutory base unless a legal basis for excluding them is recorded."
+      description="Set how pay components are calculated, which statutory bases they affect, and what employees see on their payslips."
       actions={addButton}
     >
       {query.loading && !query.data ? (
@@ -412,6 +451,7 @@ export function ComponentsStep({ permissions, onChanged }: StepProps) {
           defaultCategory={category}
           schemes={schemes}
           canWrite={permissions.canWrite}
+          canReview={permissions.canWrite || permissions.canApproveStructures}
           onClose={() => setEditing(null)}
           onSaved={(saved, close) => {
             query.setData((current) => {
@@ -445,6 +485,7 @@ function ComponentDrawer({
   defaultCategory,
   schemes,
   canWrite,
+  canReview,
   onClose,
   onSaved,
 }: {
@@ -452,22 +493,36 @@ function ComponentDrawer({
   defaultCategory: Category
   schemes: StatutoryScheme[]
   canWrite: boolean
+  canReview: boolean
   onClose: () => void
   onSaved: (component: SalaryComponent, close: boolean) => void
 }) {
-  const initial = React.useMemo(() => toForm(component, defaultCategory), [component, defaultCategory])
+  const initial = React.useMemo(() => toForm(
+    component?.pendingRule ? { ...component, ...component.pendingRule.settings } : component,
+    defaultCategory,
+  ), [component, defaultCategory])
   const [form, setForm] = React.useState<ComponentForm>(initial)
   const [showErrors, setShowErrors] = React.useState(false)
+  const [effectiveFrom, setEffectiveFrom] = React.useState("")
+  const [showHistory, setShowHistory] = React.useState(false)
   const { busy, run } = useSetupAction()
 
   const isNew = !component
   const locked = Boolean(component?.isSystem)
-  const readOnly = !canWrite
+  const pendingRule = component?.pendingRule
+  const readOnly = !canWrite || Boolean(pendingRule)
   const earning = form.category === "EARNING"
   const errors = validate(form, isNew)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const fieldError = (key: string) => (showErrors ? errors[key] ?? null : null)
   const excluded = earning && (!form.includeInPaye || !form.includeInPension || !form.includeInSdl || !form.includeInWcf)
+  const requiredOnPayslip = form.code.trim().toUpperCase() === "BASIC" || form.category === "DEDUCTION" || form.method === "STATUTORY"
+  const history = useSetupData(
+    (token) => component ? payrollSetupApi.earningRules(token, component.id) : Promise.resolve([]),
+    showHistory && Boolean(component) && earning,
+  )
+  const leaveAllowance = earning && form.method === "POLICY_BASED" && form.frequency === "ANNUAL"
+  const leaveTypes = useSetupData(payrollSetupApi.earningLeaveTypes, leaveAllowance)
 
   const set = <K extends keyof ComponentForm>(key: K, value: ComponentForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -495,8 +550,11 @@ function ComponentDrawer({
     setForm((current) => ({
       ...current,
       method: next,
-      base: next === "PERCENTAGE" || next === "HOURLY_FORMULA" ? current.base || "BASIC" : current.base,
-      allowOverride: next === "STATUTORY" ? false : current.allowOverride,
+      attendanceMetric: next === current.method ? current.attendanceMetric : "",
+      base: next === "HOURLY_FORMULA" ? "BASIC" : next === "PERCENTAGE" ? current.base || "BASIC" : current.base,
+      allowOverride: next === "STATUTORY" || next === "FORMULA" ? false : current.allowOverride,
+      prorate: next === "FORMULA" ? false : current.prorate,
+      frequency: next === "FORMULA" ? "MONTHLY" : current.frequency,
     }))
   }
 
@@ -504,11 +562,25 @@ function ComponentDrawer({
     setShowErrors(true)
     if (hasErrors(errors)) return
     const body = toInput(form, component)
+    if (earning && effectiveFrom) body.effective_from = effectiveFrom
     const saved = await run(
       "save",
       (token) =>
         component ? payrollSetupApi.updateComponent(token, component.id, body) : payrollSetupApi.createComponent(token, body),
-      { success: component ? "Salary component saved" : "Salary component added", failure: "The component could not be saved" },
+      { success: earning ? "Earning rule sent for approval" : component ? "Salary component saved" : "Salary component added", failure: "The component could not be saved" },
+    )
+    if (saved) onSaved(saved, true)
+  }
+
+  async function reviewRule(decision: "approve" | "reject") {
+    if (!component || !pendingRule) return
+    const saved = await run(
+      decision,
+      async (token) => {
+        await payrollSetupApi.reviewEarningRule(token, component.id, pendingRule.id, decision)
+        return (await payrollSetupApi.listComponents(token)).find(({ id }) => id === component.id)
+      },
+      { success: decision === "approve" ? "Earning rule approved" : "Earning rule rejected" },
     )
     if (saved) onSaved(saved, true)
   }
@@ -547,7 +619,7 @@ function ComponentDrawer({
   const methodOptions = toOptions(methodsFor(form.category))
   if (!methodOptions.some((option) => option.value === form.method))
     methodOptions.unshift({ value: form.method, label: humanize(form.method) })
-  const baseOptions = toOptions(earning && form.method === "PERCENTAGE" ? ["BASIC"] : COMPONENT_BASES)
+  const baseOptions = toOptions(form.method === "HOURLY_FORMULA" || (earning && form.method === "PERCENTAGE") ? ["BASIC"] : COMPONENT_BASES)
 
   const lockedField = readOnly || locked
 
@@ -569,7 +641,7 @@ function ComponentDrawer({
           <Button appearance="secondary" onClick={onClose} disabled={busy !== null}>
             {canWrite ? "Cancel" : "Close"}
           </Button>
-          {canWrite && component ? (
+          {canWrite && component && !pendingRule && !(component.initialEarningReviewRequired && !component.earningRuleId) ? (
             <Button
               appearance="secondary"
               icon={component.status === "ACTIVE" ? <DismissCircle20Regular /> : <CheckmarkCircle20Regular />}
@@ -580,16 +652,37 @@ function ComponentDrawer({
               {busy === "status" ? "Updating…" : component.status === "ACTIVE" ? "Deactivate" : "Activate"}
             </Button>
           ) : null}
-          {canWrite ? (
+          {canReview && pendingRule ? (
+            <>
+              <Button disabled={busy !== null} onClick={() => void reviewRule("reject")}>Reject change</Button>
+              <Button appearance="primary" disabled={busy !== null} onClick={() => void reviewRule("approve")}>Approve change</Button>
+            </>
+          ) : canWrite && !pendingRule ? (
             <Button appearance="primary" disabled={busy !== null || (!isNew && !dirty)} onClick={() => void save()}>
-              {busy === "save" ? "Saving…" : isNew ? "Add component" : "Save changes"}
+              {busy === "save" ? "Saving…" : earning ? "Send for approval" : isNew ? "Add component" : "Save changes"}
             </Button>
           ) : null}
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        {readOnly ? <ProfileReadOnlyNote>You can view salary components but not change them.</ProfileReadOnlyNote> : null}
+        {pendingRule && component ? (
+          <ProfileNotice tone="info">
+            Pending change effective {pendingRule.effectiveFrom}. {pendingRule.settings.name} · {describeCalculation({ ...component, ...pendingRule.settings })}.
+          </ProfileNotice>
+        ) : !canWrite ? <ProfileReadOnlyNote>You can view salary components but not change them.</ProfileReadOnlyNote> : null}
+        {component && earning ? (
+          <details onToggle={(event) => setShowHistory(event.currentTarget.open)}>
+            <summary className="cursor-pointer text-sm font-medium">Earning rule history</summary>
+            {history.loading ? <p className="mt-2 text-sm">Loading history…</p> : history.error ? <p className="mt-2 text-sm">{history.error}</p> : (
+              <ul className="mt-2 space-y-2 text-sm">
+                {history.data?.length ? history.data.map((rule) => (
+                  <li key={rule.id}>{rule.effectiveFrom === "0001-01-01" ? "Original rule" : rule.effectiveFrom} · {humanize(rule.status)} · {describeCalculation({ ...component, ...rule.settings })}</li>
+                )) : <li>Original rule</li>}
+              </ul>
+            )}
+          </details>
+        ) : null}
         {locked && !readOnly ? (
           <ProfileReadOnlyNote>
             System component: its category, calculation method, statutory scheme and inclusion flags are fixed by law and cannot be
@@ -603,6 +696,11 @@ function ComponentDrawer({
         <section className="flex flex-col gap-3" aria-labelledby="component-basics">
           <h3 id="component-basics" className="text-sm font-semibold text-foreground">Basics</h3>
           <FormGrid>
+            {earning && !pendingRule && canWrite ? (
+              <FormField label="Effective from" hint="Leave blank to use today. Recurring earnings use the approved rate for each payable date.">
+                <Input type="date" value={effectiveFrom} onChange={(_event, data) => setEffectiveFrom(data.value)} />
+              </FormField>
+            ) : null}
             <FormField
               label="Code"
               required
@@ -651,6 +749,16 @@ function ComponentDrawer({
               error={fieldError("method")}
               hint={METHOD_HINTS[form.method]}
             />
+            {earning && (form.method === "DAILY_RATE" || form.method === "HOURLY_FORMULA") ? (
+              <SelectField
+                label="Attendance source"
+                value={form.attendanceMetric}
+                onChange={(value) => set("attendanceMetric", value)}
+                options={[{ value: "", label: "No attendance source" }, ...EARNING_ATTENDANCE_METRICS.filter(({ value }) => (value === "qualifying_shift_work") === (form.method === "DAILY_RATE"))]}
+                placeholder={form.method === "DAILY_RATE" ? "Enter days through period inputs" : "Choose an approved attendance source"}
+                disabled={readOnly}
+              />
+            ) : null}
             {form.method === "PERCENTAGE" || form.method === "HOURLY_FORMULA" ? (
               <SelectField
                 label="Calculated from"
@@ -708,13 +816,33 @@ function ComponentDrawer({
               </>
             ) : null}
             {form.method === "DAILY_RATE" ? (
-              <FormField label="Daily rate" error={fieldError("dailyRate")} hint="Amount paid per day entered for the period.">
+              <FormField label="Daily rate" error={fieldError("dailyRate")} hint={form.attendanceMetric ? "Amount paid for each qualifying shift." : "Amount paid per day entered for the period."}>
                 <Input value={form.dailyRate} disabled={readOnly} inputMode="decimal" onChange={(_event, data) => set("dailyRate", data.value)} />
               </FormField>
             ) : null}
-            {form.method === "POLICY_BASED" ? (
+            {leaveAllowance ? (
+              <>
+                <SelectField label="Approved leave trigger" value={form.leaveType} onChange={(value) => set("leaveType", value)}
+                  options={[{ value: "", label: "Enter the allowance through period inputs" }, ...(leaveTypes.data ?? []).map(({ code, name }) => ({ value: code, label: name }))]}
+                  disabled={readOnly || leaveTypes.loading} error={leaveTypes.error} />
+                {form.leaveType ? (
+                  <FormField label="Annual allowance amount" required error={fieldError("annualAmount")}>
+                    <Input value={form.annualAmount} inputMode="decimal" disabled={readOnly} onChange={(_event, data) => set("annualAmount", data.value)} />
+                  </FormField>
+                ) : null}
+              </>
+            ) : form.method === "POLICY_BASED" && earning && !form.includeInGross && form.frequency === "MONTHLY" ? (
+              <SelectField label="Benefit valuation" value={form.benefitValuation} onChange={(value) => {
+                setForm((current) => ({ ...current, benefitValuation: value, allowOverride: Boolean(value) || current.allowOverride }))
+              }} options={[{ value: "", label: "Enter an approved amount for each employee" }, ...BENEFIT_VALUATION_OPTIONS]} disabled={readOnly} />
+            ) : form.method === "POLICY_BASED" ? (
               <FormField label="Policy key" hint="The payroll policy that calculates this component.">
                 <Input value={form.policyKey} disabled={readOnly} maxLength={60} onChange={(_event, data) => set("policyKey", data.value)} />
+              </FormField>
+            ) : null}
+            {form.method === "FORMULA" ? (
+              <FormField label="Formula" required error={fieldError("formula")} hint="Use earning codes in brackets, for example [BASIC] * 0.05. The amounts already reflect period proration.">
+                <Input value={form.formula} disabled={readOnly} maxLength={300} onChange={(_event, data) => set("formula", data.value)} />
               </FormField>
             ) : null}
             {form.method === "STATUTORY" ? (
@@ -753,13 +881,14 @@ function ComponentDrawer({
                   onChange={(checked) => set("includeInPaye", checked)}
                 />
                 <ToggleRow
-                  label="Pension (NSSF / PSSSF)"
+                  label="Pension base"
                   checked={form.includeInPension}
                   disabled={lockedField}
                   onChange={(checked) => set("includeInPension", checked)}
                 />
                 <ToggleRow label="SDL base" checked={form.includeInSdl} disabled={lockedField} onChange={(checked) => set("includeInSdl", checked)} />
                 <ToggleRow label="WCF base" checked={form.includeInWcf} disabled={lockedField} onChange={(checked) => set("includeInWcf", checked)} />
+                <ToggleRow label="Consolidated salary" description="Include this contractual earning in the consolidated salary base used by schemes such as ZHSF." checked={form.includeInConsolidatedSalary} disabled={lockedField} onChange={(checked) => set("includeInConsolidatedSalary", checked)} />
               </div>
               {excluded || form.treatmentNote.trim() ? (
                 <FormField
@@ -797,20 +926,20 @@ function ComponentDrawer({
               label="Allow employee override"
               description={form.method === "STATUTORY" ? "Statutory amounts cannot be overridden." : "HR can set a different amount for one employee."}
               checked={form.method === "STATUTORY" ? false : form.allowOverride}
-              disabled={readOnly || form.method === "STATUTORY"}
+              disabled={readOnly || form.method === "STATUTORY" || form.method === "FORMULA" || Boolean(form.benefitValuation && !form.includeInGross && form.method === "POLICY_BASED" && form.frequency === "MONTHLY")}
               onChange={(checked) => set("allowOverride", checked)}
             />
             <ToggleRow
               label="Prorate"
               description="Reduce for partial periods (joiners, leavers, unpaid days)."
               checked={form.prorate}
-              disabled={readOnly}
+              disabled={readOnly || form.method === "FORMULA"}
               onChange={(checked) => set("prorate", checked)}
             />
             <ToggleRow
               label="Show on payslip"
-              checked={form.showOnPayslip}
-              disabled={readOnly}
+              checked={requiredOnPayslip || form.showOnPayslip}
+              disabled={readOnly || requiredOnPayslip}
               onChange={(checked) => set("showOnPayslip", checked)}
             />
           </div>

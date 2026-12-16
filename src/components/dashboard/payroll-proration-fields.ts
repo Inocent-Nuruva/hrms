@@ -15,7 +15,11 @@ export function payrollProrationFields(proration: FinancePayrollProration, curre
     { label: "Eligible dates", value: dateRange(proration.payableFrom, proration.payableTo) },
     { label: "Total payroll period days", value: String(proration.periodDays) },
     { label: "Eligible payable days", value: String(proration.eligibleDays) },
-    { label: "Proration", value: `${proration.percentage}%` },
-    { label: "Proration method", value: `${methods[proration.method]} · Divisor ${proration.divisor}` },
+    ...(proration.frequency === "WEEKLY" || proration.frequency === "FORTNIGHTLY"
+      ? [{ label: "Proration method", value: "Calendar days in each wage month" }]
+      : [
+          { label: "Proration", value: `${proration.percentage}%` },
+          { label: "Proration method", value: `${methods[proration.method]} · Divisor ${proration.divisor}` },
+        ]),
   ]
 }

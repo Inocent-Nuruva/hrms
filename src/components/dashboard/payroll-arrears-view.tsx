@@ -17,6 +17,7 @@ import { PayrollAdjustmentScheduleEditor } from "./payroll-adjustment-schedule-e
 import { PayrollDocumentField, type PayrollDocument } from "./payroll-document-field"
 import { PayrollStatutoryCorrections } from "./payroll-statutory-corrections"
 import { readToken, usePayrollSetupPermissions, useSetupData } from "./payroll-setup/payroll-setup-kit"
+import { HistoricalSourcePayrollCorrection } from "./historical-source-payroll-correction"
 
 type Arrears = {
   id: number
@@ -63,6 +64,7 @@ type Options = {
 
 type AuditEvent = { id: number; action: string; createdAt: string; summary?: { reason?: string } }
 type Decision = "SUBMIT" | "APPROVE" | "REJECT" | "CANCEL"
+type ArrearsFormMode = "manual" | "generate" | "batch" | "correction" | "verify-source"
 
 const path = "/api/payroll/arrears"
 const moneyPattern = "\\d{1,16}(\\.\\d{1,2})?"
@@ -104,12 +106,14 @@ function Choice({ name, label, items, onChange, value }: {
   </FormField>
 }
 
-export function PayrollArrearsView({ own = false }: { own?: boolean }) {
+export function PayrollArrearsView({ own = false, initialStatutory = false }: { own?: boolean; initialStatutory?: boolean }) {
   const actor = useDashboardActor()
-  return <ArrearsWorkspace key={actor.version} own={own} actor={actor} />
+  return <ArrearsWorkspace key={`${actor.version}:${initialStatutory}`} own={own} actor={actor} initialStatutory={initialStatutory} />
 }
 
-function ArrearsWorkspace({ own, actor }: { own: boolean; actor: ReturnType<typeof useDashboardActor> }) {
+function ArrearsWorkspace({ own, actor, initialStatutory }: {
+  own: boolean; actor: ReturnType<typeof useDashboardActor>; initialStatutory: boolean;
+}) {
   const allow = (permission: string) => !own && canPerformPermission(actor.permissionLabels, permission)
   const { membershipId } = usePayrollSetupPermissions()
   const [search, setSearch] = React.useState("")
@@ -117,8 +121,9 @@ function ArrearsWorkspace({ own, actor }: { own: boolean; actor: ReturnType<type
   const [sourceModule, setSourceModule] = React.useState("")
   const [approvalStatus, setApprovalStatus] = React.useState("")
   const [focused, setFocused] = React.useState<number | null>(null)
-  const [form, setForm] = React.useState<"manual" | "generate" | "batch" | null>(null)
-  const [showStatutory, setShowStatutory] = React.useState(false)
+  const [form, setForm] = React.useState<ArrearsFormMode | null>(null)
+  const [statutorySelected, setShowStatutory] = React.useState(initialStatutory)
+  const showStatutory = statutorySelected && allow("payroll:arrears-read")
   const [showOverview, setShowOverview] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState("")
@@ -200,6 +205,8 @@ function ArrearsWorkspace({ own, actor }: { own: boolean; actor: ReturnType<type
         {!showStatutory && allow("payroll:arrears-generate") && <Button variant="outline" onClick={() => setForm("generate")}>Generate salary arrears</Button>}
         {!showStatutory && allow("payroll:arrears-generate") && <Button variant="outline" onClick={() => setForm("batch")}>Queue generation</Button>}
         {!showStatutory && allow("payroll:arrears-prepare") && <Button onClick={() => setForm("manual")}>New arrears</Button>}
+        {!showStatutory && allow("payroll:arrears-prepare") && <Button variant="outline" onClick={() => setForm("correction")}>Correct a locked earning</Button>}
+        {!showStatutory && allow("payroll:arrears-approve") && <Button variant="outline" onClick={() => setForm("verify-source")}>Verify source evidence</Button>}
       </div>
     } />
     <PageShellBody>
@@ -233,6 +240,7 @@ function ArrearsWorkspace({ own, actor }: { own: boolean; actor: ReturnType<type
       </div>
       {register.error || error ? <p role="alert" className="pb-3 text-sm text-destructive">{register.error || error}</p> : null}
       {notice && <p role="status" className="pb-3 text-sm">{notice}</p>}
+      {!own && allow("payroll:arrears-prepare") && <HistoricalPayrollReview />}
       {allow("payroll:arrears-generate") && <PayrollAdjustmentJobs />}
       {register.loading ? <p role="status">Loading arrears…</p> : null}
       {!register.loading && !register.error && !visible.length ? <p className="py-8 text-sm text-muted-foreground">No arrears match your filters.</p> : null}
@@ -322,7 +330,7 @@ function ArrearsWorkspace({ own, actor }: { own: boolean; actor: ReturnType<type
 }
 
 function ArrearsForm({ mode, close, saved }: {
-  mode: "manual" | "generate" | "batch"; close: () => void; saved: (message: string) => void;
+  mode: ArrearsFormMode; close: () => void; saved: (message: string) => void;
 }) {
   const [employeeId, setEmployeeId] = React.useState("")
   const [uploaded, setUploaded] = React.useState<PayrollDocument[]>([])
@@ -333,7 +341,22 @@ function ArrearsForm({ mode, close, saved }: {
   if (employeeId) params.set("employee_id", employeeId)
   const options = useSetupData((token) => adminRequest<Options>(`${path}/options?${params}`, { token }), true, String(params))
   const data = options.data
-  const manual = mode === "manual"
+  const [reviewDocument, setReviewDocument] = React.useState("")
+  const correction = mode === "correction"
+  const verifySource = mode === "verify-source"
+  const manual = mode === "manual" || correction
+  const evidencePath = `${path}/source-evidence/${employeeId}/${reviewDocument}`
+
+  async function downloadSource() {
+    setError("")
+    try {
+      const file = await downloadAdminBlob(evidencePath, readToken(), "earning-source-evidence")
+      saveBlob(file.blob, file.filename)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not download source evidence.")
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
@@ -342,14 +365,22 @@ function ArrearsForm({ mode, close, saved }: {
     setBusy(true)
     setError("")
     try {
-      if (manual) {
-        await adminRequest(path, { token: readToken(), method: "POST", body: {
+      if (verifySource) {
+        await adminRequest(`${evidencePath}/verify`, { token: readToken(), method: "POST" })
+        saved("Source evidence verified.")
+      } else if (manual) {
+        const category = value("recovery_category_id")
+        const result = await adminRequest<{ id: number; arrears_id?: number; recovery_id?: number }>(correction ? `${path}/source-corrections` : path,
+          { token: readToken(), method: "POST", body: {
           ...common, employee_id: Number(employeeId), source_period_id: Number(value("source_period_id")),
           source_module: value("source_module"), source_reference: value("source_reference"),
           earning_code: value("earning_code"), corrected: value("corrected"), reason: value("reason"),
           evidence_id: Number(value("evidence_id")), ...(value("installment") && { installment: value("installment") }),
+          ...(correction && category && { recovery_category_id: Number(category) }),
         } })
-        saved("Arrears draft created.")
+        saved(correction ? result.arrears_id ? `Arrears #${result.arrears_id} submitted for review.`
+          : result.recovery_id ? `Recovery proposal #${result.recovery_id} is in Employee Deductions.`
+          : `Source correction #${result.id} recorded. The entitlement matches the payroll record.` : "Arrears draft created.")
       } else if (mode === "batch") {
         const category = value("recovery_category_id")
         const jobs = values.getAll("compensation_id").map((compensationId) => ({
@@ -374,13 +405,18 @@ function ArrearsForm({ mode, close, saved }: {
     }
   }
   return <AppDrawer open onOpenChange={(open) => { if (!open) close() }} busy={busy}
-    title={manual ? "New arrears" : mode === "batch" ? "Queue salary adjustment generation" : "Generate salary arrears"}>
+    title={verifySource ? "Verify source evidence" : correction ? "Correct a locked earning" :
+      manual ? "New arrears" : mode === "batch" ? "Queue salary adjustment generation" : "Generate salary arrears"}>
     <form className="space-y-4" onSubmit={submit}>
       {(error || options.error) && <p role="alert" className="text-sm text-destructive">{error || options.error}</p>}
       <FormField label="Find employee"><Input value={search} onChange={(event) => setSearch(event.target.value)} /></FormField>
       <Choice label="Employee" name="employee_id" items={data?.employees ?? []} value={employeeId}
-        onChange={(value) => { setUploaded([]); setEmployeeId(value) }} />
-      <div key={employeeId} className="space-y-4">
+        onChange={(value) => { setUploaded([]); setReviewDocument(""); setEmployeeId(value) }} />
+      {verifySource ? <div className="space-y-3">
+        <Choice label="Source evidence" name="review_document" value={reviewDocument} onChange={setReviewDocument}
+          items={(data?.documents ?? []).filter((document) => !document.is_verified).map((document) => ({ id: document.id, label: document.title }))} />
+        <Button type="button" variant="outline" disabled={!reviewDocument} onClick={() => void downloadSource()}>Download for review</Button>
+      </div> : <div key={employeeId} className="space-y-4">
         {manual ? <>
           <Choice label="Original period" name="source_period_id" items={data?.periods.filter((period) => period.historical) ?? []} />
           <Choice label="Source module" name="source_module" items={sources.map((source) => ({ id: source, label: source.replaceAll("_", " ") }))} />
@@ -392,6 +428,15 @@ function ArrearsForm({ mode, close, saved }: {
             documents={[...uploaded, ...(data?.documents ?? []).filter(({ id }) => !uploaded.some((item) => item.id === id))]}
             employeeId={employeeId} onError={setError} onUploaded={(document) => setUploaded((current) => [document, ...current])} />
           <FormField label="Reason" required><Input name="reason" maxLength={1000} required /></FormField>
+          {correction ? <>
+            <p className="text-sm text-muted-foreground">Any newly uploaded evidence needs verification by a different payroll reviewer before you submit this correction.</p>
+            {data?.recovery_categories.length ? <FormField label="Recovery policy for an overpayment">
+              <select name="recovery_category_id" aria-label="Recovery policy for an overpayment" className={selectClass}>
+                <option value="">Choose if the correction is an overpayment</option>
+                {data.recovery_categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </FormField> : null}
+          </> : null}
         </> : <>
           {mode === "batch" ? <FormField label="Approved compensation versions" required>
             <select aria-label="Approved compensation versions" name="compensation_id" className="w-full rounded-md border p-2 text-sm"
@@ -406,8 +451,10 @@ function ArrearsForm({ mode, close, saved }: {
         </>}
         <Choice label="Starting payroll period" name="start_period_id" items={data?.periods.filter((period) => !period.historical) ?? []} />
         <Choice label="Arrears component" name="component_code" items={data?.components.map(({ code, name }) => ({ id: code, label: name })) ?? []} />
-      </div>
-      <Button type="submit" disabled={busy || !employeeId || options.loading}>{manual ? "Create draft" : mode === "batch" ? "Queue jobs" : "Generate for review"}</Button>
+      </div>}
+      <Button type="submit" disabled={busy || !employeeId || options.loading || (verifySource && !reviewDocument)}>
+        {verifySource ? "Verify evidence" : correction ? "Reconcile correction" : manual ? "Create draft" : mode === "batch" ? "Queue jobs" : "Generate for review"}
+      </Button>
     </form>
   </AppDrawer>
 }
@@ -452,6 +499,25 @@ function AdjustmentOverview({ canExport }: { canExport: boolean }) {
       </table>
     </div>}
   </section>
+}
+
+function HistoricalPayrollReview() {
+  const [open, setOpen] = React.useState(false)
+  const queue = useSetupData((token) => adminRequest<{
+    source: "ATTENDANCE" | "LEAVE"; requestId: number; employeeId: number; employeeNumber: string; sourceDate: string; periodCode: string
+  }[]>(`${path}/historical-review`, { token }), open)
+  return <details className="rounded-lg border border-border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer font-medium">Closed payroll corrections from Attendance and Leave</summary>
+    {queue.loading && <p className="py-2 text-sm">Loading corrections…</p>}
+    {queue.error && <p role="alert" className="py-2 text-sm text-destructive">{queue.error}</p>}
+    {queue.data?.length === 0 && <p className="py-2 text-sm text-muted-foreground">No source corrections are waiting for payroll review.</p>}
+    {queue.data?.map((item) => <div key={`${item.source}-${item.requestId}-${item.periodCode}`} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm">
+      <span>{item.employeeNumber} · {item.source === "LEAVE" ? "Leave" : "Attendance"} · {item.sourceDate} · {item.periodCode}</span>
+      <HistoricalSourcePayrollCorrection source={item.source === "LEAVE"
+        ? { kind: "LEAVE", employeeId: item.employeeId, requestId: item.requestId }
+        : { kind: "ATTENDANCE", employeeId: item.employeeId, workDate: item.sourceDate }} onSaved={() => void queue.reload()} />
+    </div>)}
+  </details>
 }
 
 function PayrollAdjustmentJobs() {

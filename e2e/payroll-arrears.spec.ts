@@ -68,6 +68,42 @@ test("the payroll register shows source dates, approval history and a downloadab
   await expect(details.getByText("May 2026 · TZS 200,000.00 · Settled")).toBeVisible()
 })
 
+test("Attendance sends a verified closed-period earning correction directly to payroll", async ({ page }) => {
+  test.setTimeout(240_000)
+  const user = await installDashboardFixture(page, "company", [
+    "self_service_requests:final_approve", "payroll:arrears-prepare", "payroll:arrears-read",
+  ])
+  const correction = {
+    id: 42, employee_id: 125, employee_name: "Amina Salim",
+    attendance_date: "2026-01-15", request_type: "CHECK_IN", status: "pending_hr_approval",
+  }
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) return route.fulfill({ json: { ...user, data: user } })
+    if (path.endsWith("/approvals/attendance-corrections")) return route.fulfill({ json: [correction] })
+    if (path.endsWith("/approvals/attendance-corrections/42")) return route.fulfill({ json: correction })
+    if (path === "/api/payroll/arrears/options") return route.fulfill({
+      json: { documents: [{ id: 18, title: "Verified overtime", file_name: "overtime.pdf", is_verified: true }], recovery_categories: [] },
+    })
+    if (path === "/api/payroll/arrears/source-records") return route.fulfill({ status: 201, json: { id: 5, arrears_id: 20, recovery_id: null } })
+    return route.fulfill({ json: { data: [], items: [], total: 0 } })
+  })
+  await page.goto("/dashboard/attendance/correction-requests?highlight=42", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Correct closed payroll" }).click({ timeout: 60000 })
+  const drawer = page.getByRole("dialog", { name: "Correct closed payroll" })
+  await drawer.getByLabel("Original earning code").fill("OVERTIME")
+  await drawer.getByLabel("Corrected earning total for the original payroll period").fill("7500.00")
+  await drawer.getByRole("combobox", { name: "Verified correction evidence" }).selectOption("18")
+  await drawer.getByLabel("Reason").fill("Verified approved overtime.")
+  const submitted = page.waitForRequest("**/api/payroll/arrears/source-records")
+  await drawer.getByRole("button", { name: "Send correction to Payroll" }).click()
+  expect((await submitted).postDataJSON()).toEqual({
+    source: "ATTENDANCE", employee_id: 125, work_date: "2026-01-15", earning_code: "OVERTIME",
+    corrected: "7500.00", reason: "Verified approved overtime.", evidence_id: 18,
+  })
+  await expect(page.getByText("Arrears #20 is ready for payroll review.", { exact: true })).toBeVisible()
+})
+
 test("the employee sees their arrears and payment history on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockArrears(page, true)

@@ -1,6 +1,6 @@
 "use client"
 
-import { FluentSelect } from "@/components/ui/fluent-select"
+import { FluentSelect, type FluentSelectOption } from "@/components/ui/fluent-select"
 
 /**
  * Payroll → Setup → Step 3: statutory configuration.
@@ -12,6 +12,8 @@ import { FluentSelect } from "@/components/ui/fluent-select"
  * authoritative for every rule; the hints here only mirror it.
  */
 import * as React from "react"
+import Link from "next/link"
+import Decimal from "decimal.js"
 import { Checkbox } from "@fluentui/react-components"
 import {
   Add20Regular,
@@ -46,15 +48,22 @@ import { toast } from "@/components/ui/fluent-toast-store"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
 import {
   CONTRIBUTION_FREQUENCIES,
+  PAYE_EARNING_SOURCES,
   STATUTORY_APPLICABILITY,
   STATUTORY_CALCULATION_BASES,
   STATUTORY_CALCULATION_METHODS,
   STATUTORY_SCHEME_TYPES,
   payrollSetupApi,
+  type PayeEarningTreatment,
+  type PayePreviewEarlierPayment,
   type SalaryComponent,
   type SaveStatutoryVersionInput,
+  SUBMONTHLY_FREQUENCIES,
+  type StatutoryPayCycleRule,
   type StatutoryEligibilityRules,
   type StatutoryPreview,
   type StatutoryPreviewInput,
@@ -75,6 +84,7 @@ import {
   StepSection,
   ToggleRow,
   decimalOrNull,
+  preparedByMe,
   errorMessage,
   formatAmount,
   formatDate,
@@ -101,6 +111,9 @@ type Base = (typeof STATUTORY_CALCULATION_BASES)[number]
 type Applicability = (typeof STATUTORY_APPLICABILITY)[number]
 type SchemeType = (typeof STATUTORY_SCHEME_TYPES)[number]
 type Sector = "" | "PUBLIC" | "PRIVATE"
+const TAX_RESIDENCIES = ["RESIDENT", "NON_RESIDENT"] as const
+const EMPLOYMENT_TAX_CATEGORIES = ["PRIMARY_EMPLOYMENT", "SECONDARY_EMPLOYMENT"] as const
+const JURISDICTION_NAMES: Record<string, string> = { TZ_MAINLAND: "Tanzania Mainland", TZ_ZANZIBAR: "Zanzibar" }
 
 function pick<T extends string>(list: readonly T[], value: string, fallback: T): T {
   return (list as readonly string[]).includes(value) ? (value as T) : fallback
@@ -159,6 +172,7 @@ function eligibilitySummary(rules: StatutoryEligibilityRules | null) {
   if (rules.minimum_employer_headcount) parts.push(`Employers with ${rules.minimum_employer_headcount}+ employees`)
   if (rules.sector) parts.push(`${humanize(rules.sector)} sector only`)
   if (rules.tax_residency_codes?.length) parts.push(`Tax residency: ${rules.tax_residency_codes.join(", ")}`)
+  if (rules.employment_tax_categories?.length) parts.push(rules.employment_tax_categories.map(humanize).join(", "))
   if (rules.employment_types?.length) parts.push(`Employment types: ${rules.employment_types.join(", ")}`)
   return parts.length ? parts.join(" · ") : "No extra rules"
 }
@@ -207,12 +221,23 @@ function useDrawerSubmit() {
 
 type BandDraft = { key: string; lower: string; upper: string; fixed: string; rate: string }
 
-type BandHints = { general: string[]; errors: Record<number, string[]>; warnings: Record<number, string[]> }
+type BandHints = {
+  general: string[]
+  errors: Record<number, string[]>
+  warnings: Record<number, string[]>
+  expectedFixedAmounts: Record<number, { amount: string; mismatch: boolean }>
+}
 
 const num = (value: string) => Number(value.replace(/,/g, "").trim() || "0")
 
-function bandHints(bands: BandDraft[]): BandHints {
-  const hints: BandHints = { general: [], errors: {}, warnings: {} }
+function bandAmount(value: string) {
+  return isDecimal(value)
+    ? new Decimal(decimalOrNull(value)!).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    : null
+}
+
+function bandHints(bands: BandDraft[], paye: boolean, perRun = false): BandHints {
+  const hints: BandHints = { general: [], errors: {}, warnings: {}, expectedFixedAmounts: {} }
   const add = (target: Record<number, string[]>, index: number, message: string) => {
     target[index] = [...(target[index] ?? []), message]
   }
@@ -238,20 +263,31 @@ function bandHints(bands: BandDraft[]): BandHints {
     if (!upperBlank && num(band.upper) <= num(band.lower)) add(hints.errors, index, "Upper bound must be above the lower bound.")
     if (index > 0) {
       const previous = bands[index - 1]
-      if (previous.upper.trim() === "" || num(previous.upper) !== num(band.lower)) {
+      const upper = bandAmount(previous.upper)
+      const nextLower = bandAmount(band.lower)
+      if (!previous.upper.trim() || (upper && nextLower && !upper.eq(nextLower))) {
         add(
           hints.errors,
           index,
           `Should start where band ${index} ends (${previous.upper.trim() ? formatAmount(decimalOrNull(previous.upper)) : "open"}).`,
         )
-      } else {
-        const expected = num(previous.fixed) + ((num(previous.upper) - num(previous.lower)) * num(previous.rate)) / 100
-        if (Math.abs(Math.round(expected * 100) / 100 - num(band.fixed)) > 0.005)
-          add(
-            hints.warnings,
-            index,
-            `Fixed amount differs from the tax due at ${formatAmount(decimalOrNull(band.lower))} (${formatAmount(expected.toFixed(2))}).`,
-          )
+      } else if (upper && nextLower && isDecimal(previous.rate)) {
+        const lower = bandAmount(previous.lower)
+        const fixed = bandAmount(previous.fixed)
+        if (lower && fixed) {
+          const rate = new Decimal(decimalOrNull(previous.rate)!)
+          // Monthly band rates are stored at four decimal places. Per-run rules store the entered rate.
+          const storedRate = perRun ? rate : rate.toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
+          const expected = fixed.plus(upper.minus(lower).times(storedRate).div(100))
+            .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+          const entered = bandAmount(band.fixed)
+          const mismatch = entered !== null && !expected.eq(entered)
+          if (paye) {
+            hints.expectedFixedAmounts[index] = { amount: expected.toFixed(2), mismatch }
+          } else if (mismatch) {
+            add(hints.warnings, index, `Fixed amount differs from the tax due at ${formatAmount(band.lower)} (${formatAmount(expected.toFixed(2))}).`)
+          }
+        }
       }
     }
   })
@@ -259,6 +295,13 @@ function bandHints(bands: BandDraft[]): BandHints {
 }
 
 /* ---------- Version form ---------- */
+
+type PayCycleDraft = {
+  frequency: StatutoryPayCycleRule["frequency"]
+  method: "" | StatutoryPayCycleRule["method"]
+  ceiling: string
+  bands: BandDraft[]
+}
 
 type VersionForm = {
   effectiveFrom: string
@@ -273,20 +316,48 @@ type VersionForm = {
   minHeadcount: string
   sector: Sector
   residency: string
+  taxCategories: string[]
   employmentTypes: string
   deductBeforePaye: boolean
   membershipRequired: boolean
   generatesLiability: boolean
   remittanceBasis: "PERIOD_END" | "PAYMENT_DATE"
-  remittanceType: "" | "DAYS_AFTER" | "NEXT_MONTH_END"
+  remittanceType: "" | "DAYS_AFTER" | "NEXT_MONTH_END" | "NEXT_MONTH_DAY"
   remittanceDays: string
   legalReference: string
   changeReason: string
   bands: BandDraft[]
+  payCycles: PayCycleDraft[]
+  payeTreatments: Array<PayeEarningTreatment & { key: string }>
 }
 
 let bandKeySeed = 0
 const newBandKey = () => `band-${++bandKeySeed}`
+const firstBand = () => ({ key: newBandKey(), lower: "0", upper: "", fixed: "0", rate: "0" })
+
+function payCyclesFrom(rules: NonNullable<StatutorySchemeVersion["payCycleRules"]> = []): PayCycleDraft[] {
+  return SUBMONTHLY_FREQUENCIES.map((frequency) => {
+    const rule = rules.find((item) => item.frequency === frequency)
+    return {
+      frequency,
+      method: rule?.method ?? "",
+      ceiling: trimDecimal(rule?.baseCeiling ?? null),
+      bands: rule?.bands?.map((band) => ({
+        key: newBandKey(), lower: trimDecimal(band.lowerBound), upper: trimDecimal(band.upperBound),
+        fixed: trimDecimal(band.fixedAmount), rate: trimDecimal(band.rate),
+      })) ?? [],
+    }
+  })
+}
+
+function bandPayload(bands: BandDraft[]) {
+  return bands.map((band) => ({
+    lower_bound: decimalOrNull(band.lower) ?? "0",
+    upper_bound: decimalOrNull(band.upper),
+    fixed_amount: decimalOrNull(band.fixed) ?? "0",
+    rate: decimalOrNull(band.rate) ?? "0",
+  }))
+}
 
 function bandsFrom(bands: StatutoryTaxBand[]): BandDraft[] {
   return [...bands]
@@ -315,6 +386,7 @@ function formFromVersion(version: StatutorySchemeVersion, copy: boolean): Versio
     minHeadcount: rules.minimum_employer_headcount ? String(rules.minimum_employer_headcount) : "",
     sector: rules.sector ?? "",
     residency: (rules.tax_residency_codes ?? []).join(", "),
+    taxCategories: rules.employment_tax_categories ?? [],
     employmentTypes: (rules.employment_types ?? []).join(", "),
     deductBeforePaye: version.deductBeforePaye,
     membershipRequired: version.membershipNumberRequired,
@@ -325,6 +397,8 @@ function formFromVersion(version: StatutorySchemeVersion, copy: boolean): Versio
     legalReference: version.legalReference ?? "",
     changeReason: copy ? "" : (version.changeReason ?? ""),
     bands: bandsFrom(version.taxBands),
+    payCycles: payCyclesFrom(version.payCycleRules),
+    payeTreatments: (version.payeEarningTreatments ?? []).map((rule, index) => ({ ...rule, key: `saved-${index}` })),
   }
 }
 
@@ -343,6 +417,7 @@ function blankForm(type: SchemeType): VersionForm {
     minHeadcount: "",
     sector: "",
     residency: "",
+    taxCategories: [],
     employmentTypes: "",
     deductBeforePaye: false,
     membershipRequired: false,
@@ -353,6 +428,8 @@ function blankForm(type: SchemeType): VersionForm {
     legalReference: "",
     changeReason: "",
     bands: [],
+    payCycles: payCyclesFrom(),
+    payeTreatments: [],
   }
   switch (type) {
     case "INCOME_TAX":
@@ -361,7 +438,7 @@ function blankForm(type: SchemeType): VersionForm {
         method: "PROGRESSIVE",
         base: "TAXABLE_INCOME",
         residency: "RESIDENT",
-        bands: [{ key: newBandKey(), lower: "0", upper: "", fixed: "0", rate: "0" }],
+        bands: [firstBand()],
       }
     case "PENSION":
       return { ...base, base: "PENSIONABLE", applicability: "ENROLLED_MEMBERS", deductBeforePaye: true, membershipRequired: true }
@@ -380,7 +457,8 @@ function blankForm(type: SchemeType): VersionForm {
 
 /** Comparable form content (band row keys are ignored). */
 function formSignature(form: VersionForm) {
-  return JSON.stringify({ ...form, bands: form.bands.map((band) => [band.lower, band.upper, band.fixed, band.rate]) })
+  const bandValues = (bands: BandDraft[]) => bands.map(({ lower, upper, fixed, rate }) => [lower, upper, fixed, rate])
+  return JSON.stringify({ ...form, bands: bandValues(form.bands), payCycles: form.payCycles.map((rule) => ({ ...rule, bands: bandValues(rule.bands) })) })
 }
 
 function codeList(value: string) {
@@ -422,6 +500,32 @@ function validateVersion(form: VersionForm): FieldErrors {
   if (form.generatesLiability && form.remittanceType === "DAYS_AFTER" &&
       (!/^\d+$/.test(form.remittanceDays) || Number(form.remittanceDays) > 366))
     errors.remittanceDays = "Enter a whole number of days from 0 to 366."
+  if (form.generatesLiability && form.remittanceType === "NEXT_MONTH_DAY" &&
+      (!/^\d+$/.test(form.remittanceDays) || Number(form.remittanceDays) < 1 || Number(form.remittanceDays) > 31))
+    errors.remittanceDays = "Enter a day from 1 to 31."
+  if (form.payCycles.some((rule) => rule.method) && !form.legalReference.trim())
+    errors.legalReference = "Enter the approved withholding policy or legal reference."
+  if (form.payeTreatments.length) {
+    const keys = new Set(form.payeTreatments.map(({ source, componentCode }) => `${source}:${componentCode ?? ""}`))
+    if (form.method !== "PROGRESSIVE" || form.base !== "TAXABLE_INCOME") {
+      errors.payeTreatments = "Select tax bands with taxable income as the calculation base."
+    } else if (form.payeTreatments.some(({ source, componentCode }) => source === "BONUS" && !componentCode)) {
+      errors.payeTreatments = "Choose an earning component for each bonus treatment."
+    } else if (keys.size !== form.payeTreatments.length) {
+      errors.payeTreatments = "Enter one treatment for each source and earning component."
+    } else if (form.payeTreatments.some(({ taxablePercent }) => !/^\d{1,3}(\.\d{1,4})?$/.test(taxablePercent.trim()) || Number(taxablePercent) > 100)) {
+      errors.payeTreatments = "Enter a taxable share between 0 and 100 with up to four decimal places."
+    } else if (form.payeTreatments.some(({ authorityReference }) => !authorityReference.trim())) {
+      errors.payeTreatments = "Enter an authority reference for each treatment."
+    }
+  }
+  for (const rule of form.payCycles) {
+    if (rule.method !== "PER_PAY_RUN") continue
+    if (rule.ceiling.trim() && !isDecimal(rule.ceiling)) errors[`${rule.frequency}Ceiling`] = "Enter an amount, or leave it blank for no ceiling."
+    if (form.method === "PROGRESSIVE" && (!rule.bands.length || rule.bands.some((band) =>
+      [band.lower, band.fixed, band.rate].some((value) => !isDecimal(value)) || (band.upper.trim() && !isDecimal(band.upper))
+    ))) errors[rule.frequency] = "Enter at least one tax band with numeric bounds, fixed amount and rate."
+  }
   return errors
 }
 
@@ -432,6 +536,7 @@ function payloadFrom(form: VersionForm, expectedVersion?: number): SaveStatutory
   if (form.sector) rules.sector = form.sector
   const residency = codeList(form.residency)
   if (residency.length) rules.tax_residency_codes = residency
+  if (form.taxCategories.length) rules.employment_tax_categories = form.taxCategories
   const types = codeList(form.employmentTypes)
   if (types.length) rules.employment_types = types
   return {
@@ -451,17 +556,23 @@ function payloadFrom(form: VersionForm, expectedVersion?: number): SaveStatutory
     generates_liability: form.generatesLiability,
     remittance_basis: form.generatesLiability && form.remittanceType ? form.remittanceBasis : undefined,
     remittance_due_type: form.generatesLiability && form.remittanceType ? form.remittanceType : undefined,
-    remittance_due_days: form.generatesLiability && form.remittanceType === "DAYS_AFTER" ? Number(form.remittanceDays) : undefined,
+    remittance_due_days: form.generatesLiability && (form.remittanceType === "DAYS_AFTER" || form.remittanceType === "NEXT_MONTH_DAY")
+      ? Number(form.remittanceDays) : undefined,
     legal_reference: form.legalReference.trim() || null,
     change_reason: form.changeReason.trim() || null,
-    tax_bands: progressive
-      ? form.bands.map((band) => ({
-          lower_bound: decimalOrNull(band.lower) ?? "0",
-          upper_bound: decimalOrNull(band.upper),
-          fixed_amount: decimalOrNull(band.fixed) ?? "0",
-          rate: decimalOrNull(band.rate) ?? "0",
-        }))
-      : [],
+    tax_bands: progressive ? bandPayload(form.bands) : [],
+    paye_earning_treatments: form.payeTreatments.map(({ source, componentCode, taxablePercent, authorityReference, method, withholdingRate }) => ({
+      source,
+      component_code: componentCode || null,
+      taxable_percent: taxablePercent.trim(),
+      authority_reference: authorityReference.trim(),
+      method,
+      ...(method === "SEPARATE_RATE" && { withholding_rate: withholdingRate?.trim() ?? "" }),
+    })),
+    pay_cycle_rules: form.payCycles.flatMap(({ frequency, method, ceiling, bands }) => method ? [{
+      frequency, method,
+      ...(method === "PER_PAY_RUN" && { base_ceiling: decimalOrNull(ceiling), tax_bands: progressive ? bandPayload(bands) : [] }),
+    }] : []),
   }
 }
 
@@ -471,13 +582,27 @@ type EditorState =
   | { mode: "create"; scheme: StatutoryScheme | Pick<StatutoryScheme, "id" | "code" | "name" | "schemeType">; source: StatutorySchemeVersion | null }
   | { mode: "edit"; scheme: StatutoryScheme; version: StatutorySchemeVersion }
 
-type PreviewState = { open: boolean; draft: { version: StatutorySchemeVersion; scheme: StatutoryScheme } | null }
+type PreviewState = {
+  open: boolean
+  jurisdiction?: string
+  paye?: boolean
+  draft: { version: StatutorySchemeVersion; scheme: StatutoryScheme } | null
+}
 
-export function StatutoryStep({ permissions, onChanged }: StepProps) {
+export function StatutoryStep({ permissions, onChanged, schemeType }: StepProps & { schemeType?: "INCOME_TAX" | "PENSION" }) {
+  const { permissionLabels } = useDashboardActor()
+  const payeOnly = schemeType === "INCOME_TAX"
+  const pensionOnly = schemeType === "PENSION"
   const enabled = permissions.ready && permissions.canRead
   const { data, error, loading, reload } = useSetupData((token) => payrollSetupApi.listSchemes(token), enabled)
+  const { data: settings } = useSetupData((token) => payrollSetupApi.getSettings(token), enabled && (Boolean(schemeType) || permissions.canWrite))
+  const payrollJurisdiction = settings?.settings.jurisdictionCode ?? ""
+  const jurisdictionOptions = toOptions(settings?.options.jurisdictions ?? Object.keys(JURISDICTION_NAMES), (code) => JURISDICTION_NAMES[code] ?? code)
   const { run, busy } = useSetupAction()
   const schemes = React.useMemo(() => data ?? [], [data])
+  const visibleSchemes = schemeType ? schemes.filter((scheme) => scheme.schemeType === schemeType) : schemes
+  const title = payeOnly ? "PAYE tax configuration" : pensionOnly ? "Pension schemes" : "Statutory schemes"
+  const createLabel = payeOnly ? "Create PAYE scheme" : pensionOnly ? "Create pension scheme" : "Create scheme"
 
   const [selectedId, setSelectedId] = React.useState<number | null>(null)
   const [editor, setEditor] = React.useState<EditorState | null>(null)
@@ -485,14 +610,14 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
   const [schemeForm, setSchemeForm] = React.useState<{ mode: "create" } | { mode: "edit"; scheme: StatutoryScheme } | null>(null)
   const [preview, setPreview] = React.useState<PreviewState>({ open: false, draft: null })
 
-  const selected = schemes.find((scheme) => scheme.id === selectedId) ?? null
+  const selected = visibleSchemes.find((scheme) => scheme.id === selectedId) ?? null
 
   const changed = React.useCallback(async () => {
     await reload()
     onChanged()
   }, [onChanged, reload])
 
-  const unverified = schemes.filter(
+  const unverified = visibleSchemes.filter(
     (scheme) =>
       !scheme.current_version_id ||
       scheme.versions.some((version) => version.requiresVerification && version.status !== "APPROVED"),
@@ -596,7 +721,23 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
         </div>
       ),
     },
-    { key: "type", header: "Type", className: "min-w-32", cell: (scheme) => humanize(scheme.schemeType) },
+    schemeType
+      ? { key: "jurisdiction", header: "Jurisdiction", className: "min-w-32", cell: (scheme) => JURISDICTION_NAMES[scheme.jurisdictionCode] ?? scheme.jurisdictionCode }
+      : { key: "type", header: "Type", className: "min-w-32", cell: (scheme) => humanize(scheme.schemeType) },
+    ...(payeOnly ? [{
+      key: "coverage",
+      header: "PAYE coverage",
+      className: "min-w-40",
+      cell: (scheme: StatutoryScheme) => {
+        const version = displayVersion(scheme)
+        if (!version) return "Add a version"
+        const rules = version.eligibilityRules
+        return <div className="text-xs">
+          <div>{rules?.tax_residency_codes?.length ? rules.tax_residency_codes.map(humanize).join(", ") : "All tax residencies"}</div>
+          <div className="text-muted-foreground">{rules?.employment_tax_categories?.length ? rules.employment_tax_categories.map(humanize).join(", ") : "Primary employment"}</div>
+        </div>
+      },
+    }] : []),
     { key: "rate", header: "Rate", className: "min-w-40", cell: (scheme) => rateSummary(displayVersion(scheme)) },
     {
       key: "from",
@@ -643,15 +784,15 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
 
   if (!permissions.ready || (enabled && loading && !data)) {
     return (
-      <StepSection title="Statutory schemes">
-        <ProfileLoadingState label="Loading statutory schemes…" />
+      <StepSection title={title}>
+        <ProfileLoadingState label={payeOnly ? "Loading PAYE schemes…" : pensionOnly ? "Loading pension schemes…" : "Loading statutory schemes…"} />
       </StepSection>
     )
   }
 
   if (!permissions.canRead) {
     return (
-      <StepSection title="Statutory schemes">
+      <StepSection title={title}>
         <ProfileNotice tone="info">You do not have access to view payroll configuration.</ProfileNotice>
       </StepSection>
     )
@@ -659,22 +800,41 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
 
   return (
     <StepSection
-      title="Statutory schemes"
-      description="Taxes, pension, health insurance, student loan and employer levies. Each scheme has dated versions; payroll uses only approved versions."
+      title={title}
+      description={payeOnly
+        ? payrollJurisdiction
+          ? `Payroll uses the employee’s effective branch jurisdiction for PAYE. The company fallback is ${JURISDICTION_NAMES[payrollJurisdiction] ?? payrollJurisdiction} from General Settings.`
+          : "Payroll uses the employee’s effective branch jurisdiction for PAYE, with General Settings as the company fallback."
+        : pensionOnly
+          ? "Manage pension schemes, contribution rates, eligibility and remittance rules."
+          : "Taxes, pension, health insurance, student loan and employer levies. Each scheme has dated versions; payroll uses only approved versions."}
       actions={
         <>
           <Button
             variant="outline"
             icon={<Calculator20Regular />}
             onClick={() => setPreview({ open: true, draft: null })}
-            disabled={!schemes.length}
+            disabled={!payeOnly && !visibleSchemes.length}
           >
             Test calculation
           </Button>
+          {payeOnly && canPerformPermission(permissionLabels, "payroll:arrears-read") &&
+            <Link className="inline-flex items-center px-2 text-sm font-medium hover:underline" href="/dashboard/payroll/arrears?view=statutory">
+              PAYE corrections and approvals
+            </Link>}
           {permissions.canWrite ? (
             <Button icon={<Add20Regular />} onClick={() => setSchemeForm({ mode: "create" })}>
-              Create scheme
+              {createLabel}
             </Button>
+          ) : null}
+          {!schemeType && permissions.canWrite && settings?.settings?.jurisdictionCode === "TZ_ZANZIBAR" &&
+            ["ZSSF", "ZHSF", "SDL_ZNZ"].some((code) => !schemes.some((scheme) => scheme.code === code)) ? (
+            <Button variant="outline" disabled={busy !== null} onClick={() => void (async () => {
+              const result = await run("zanzibar", (token) => payrollSetupApi.addZanzibarDrafts(token), {
+                success: "Zanzibar contribution drafts are ready for review",
+              })
+              if (result) await changed()
+            })()}>Add Zanzibar drafts</Button>
           ) : null}
         </>
       }
@@ -694,20 +854,24 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
           ) : null}
           {error ? <ProfileErrorState message={error} onRetry={() => void reload()} /> : null}
           <SetupTable
-            rows={schemes}
+            rows={visibleSchemes}
             columns={columns}
             rowKey={(scheme) => scheme.id}
             onRowClick={(scheme) => setSelectedId(scheme.id)}
-            ariaLabel="Statutory schemes"
+            ariaLabel={title}
             empty={
               <SetupEmptyState
                 icon={<Scales20Regular />}
-                title="No statutory schemes"
-                description="Create the statutory schemes your payroll must calculate, then add and approve their rates."
+                title={payeOnly ? "No PAYE schemes" : pensionOnly ? "No pension schemes" : "No statutory schemes"}
+                description={payeOnly
+                  ? "Create a PAYE scheme, then add a tax table for approval."
+                  : pensionOnly
+                    ? "Create a pension scheme, then add its contribution rates for approval."
+                    : "Create the statutory schemes your payroll must calculate, then add and approve their rates."}
                 action={
                   permissions.canWrite ? (
                     <Button icon={<Add20Regular />} onClick={() => setSchemeForm({ mode: "create" })}>
-                      Create scheme
+                      {createLabel}
                     </Button>
                   ) : undefined
                 }
@@ -732,7 +896,7 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
         onDeleteScheme={(scheme) => void deleteScheme(scheme)}
         onApproveVersion={(scheme, version) => setApproving({ scheme, version })}
         onRejectVersion={(scheme, version) => void rejectVersion(scheme, version)}
-        onTest={(scheme, version) => setPreview({ open: true, draft: version ? { scheme, version } : null })}
+        onTest={(scheme, version) => setPreview({ open: true, jurisdiction: scheme.jurisdictionCode, paye: scheme.schemeType === "INCOME_TAX", draft: version ? { scheme, version } : null })}
       />
 
       {editor ? (
@@ -765,6 +929,9 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
         <SchemeFormDrawer
           key={schemeForm.mode === "edit" ? `scheme-${schemeForm.scheme.id}` : "scheme-new"}
           scheme={schemeForm.mode === "edit" ? schemeForm.scheme : null}
+          fixedType={schemeType}
+          payrollJurisdiction={payrollJurisdiction}
+          jurisdictionOptions={jurisdictionOptions}
           onClose={() => setSchemeForm(null)}
           onSaved={async (saved, created) => {
             setSchemeForm(null)
@@ -782,6 +949,10 @@ export function StatutoryStep({ permissions, onChanged }: StepProps) {
           key={preview.draft ? `preview-${preview.draft.version.id}` : "preview"}
           schemes={schemes}
           draft={preview.draft}
+          paye={payeOnly || Boolean(preview.paye)}
+          defaultFrequency={settings?.settings.payrollFrequency ?? "MONTHLY"}
+          defaultJurisdiction={preview.jurisdiction ?? payrollJurisdiction}
+          jurisdictionOptions={jurisdictionOptions}
           onClose={() => setPreview({ open: false, draft: null })}
         />
       ) : null}
@@ -1106,7 +1277,9 @@ function VersionCard({
           ) : null}
           {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" ? (
             <>
-              <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy} onClick={() => onApproveVersion(scheme, version)}>
+              <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy || preparedByMe(permissions.membershipId, version)}
+                title={preparedByMe(permissions.membershipId, version) ? "A separate reviewer must approve this version" : undefined}
+                onClick={() => onApproveVersion(scheme, version)}>
                 Approve
               </Button>
               <Button size="small" variant="outline" icon={<Dismiss20Regular />} disabled={actionBusy} onClick={() => onRejectVersion(scheme, version)}>
@@ -1159,6 +1332,7 @@ function VersionCard({
 
 function VersionDetails({ version }: { version: StatutorySchemeVersion }) {
   const progressive = version.calculationMethod === "PROGRESSIVE"
+  const approvalErrors = version.paye_band_approval_errors ?? []
   const bandColumns: SetupColumn<StatutoryTaxBand>[] = [
     { key: "seq", header: "Band", cell: (band) => band.sequence },
     { key: "lower", header: "From", numeric: true, cell: (band) => formatAmount(band.lowerBound) },
@@ -1168,6 +1342,12 @@ function VersionDetails({ version }: { version: StatutorySchemeVersion }) {
   ]
   return (
     <div className="flex flex-col gap-4">
+      {approvalErrors.length ? <ProfileNotice tone="danger">
+        <div>
+          <p className="font-medium">Correct these PAYE settings before approval.</p>
+          <ul className="mt-1 list-disc pl-5">{approvalErrors.map((message) => <li key={message}>{message}</li>)}</ul>
+        </div>
+      </ProfileNotice> : null}
       <DetailGrid
         columns={3}
         items={[
@@ -1182,13 +1362,17 @@ function VersionDetails({ version }: { version: StatutorySchemeVersion }) {
               ]),
           { label: "Base ceiling", value: version.baseCeiling ? formatAmount(version.baseCeiling) : "No ceiling" },
           { label: "Frequency", value: humanize(version.contributionFrequency) },
+          ...SUBMONTHLY_FREQUENCIES.map((frequency) => {
+            const rule = version.payCycleRules?.find((item) => item.frequency === frequency)
+            return { label: `${humanize(frequency)} method`, value: rule ? humanize(rule.method) : "Unconfigured" }
+          }),
           { label: "Applies to", value: humanize(version.applicability) },
           { label: "Eligibility", value: eligibilitySummary(version.eligibilityRules) },
           { label: "Deduct before PAYE", value: yesNo(version.deductBeforePaye) },
           { label: "Membership number required", value: yesNo(version.membershipNumberRequired) },
           { label: "Generates liability", value: yesNo(version.generatesLiability) },
           { label: "Remittance deadline", value: version.remittanceDueRule
-            ? `${version.remittanceDueRule.type === "DAYS_AFTER" ? `${version.remittanceDueRule.days} days after` : "End of month after"} ${version.remittanceDueRule.basis === "PERIOD_END" ? "period end" : "payment date"}`
+            ? `${version.remittanceDueRule.type === "DAYS_AFTER" ? `${version.remittanceDueRule.days} days after` : version.remittanceDueRule.type === "NEXT_MONTH_DAY" ? `Day ${version.remittanceDueRule.days} of the month after` : "End of month after"} ${version.remittanceDueRule.basis === "PERIOD_END" ? "period end" : "payment date"}`
             : "—" },
           { label: "Legal reference", value: version.legalReference ?? "—" },
         ]}
@@ -1202,6 +1386,35 @@ function VersionDetails({ version }: { version: StatutorySchemeVersion }) {
           empty={<p className="text-sm text-muted-foreground">No tax bands.</p>}
         />
       ) : null}
+      {version.payeEarningTreatments?.length ? (
+        <section className="space-y-2">
+          <h4 className="text-sm font-semibold">PAYE treatment for special earnings</h4>
+          <SetupTable
+            columns={[
+              { key: "source", header: "Earning source", cell: (rule) => humanize(rule.source) },
+              { key: "component", header: "Earning component", cell: (rule) => rule.componentCode ?? "All in source" },
+              { key: "share", header: "Taxable share", numeric: true, cell: (rule) => formatRate(rule.taxablePercent) },
+              { key: "method", header: "Method", cell: (rule) => rule.method === "SEPARATE_RATE" ? `Separate rate ${formatRate(rule.withholdingRate)}` : humanize(rule.method ?? "ORDINARY") },
+              { key: "reference", header: "Authority reference", cell: (rule) => rule.authorityReference },
+            ]}
+            rows={version.payeEarningTreatments}
+            rowKey={(rule) => `${rule.source}:${rule.componentCode ?? ""}`}
+            ariaLabel="PAYE treatment for bonuses, arrears and final settlements"
+          />
+        </section>
+      ) : null}
+      {version.payCycleRules?.filter((rule) => rule.method === "PER_PAY_RUN").map((rule) => (
+        <section className="space-y-2" key={rule.frequency}>
+          <h4 className="text-sm font-semibold">{humanize(rule.frequency)} per-run calculation</h4>
+          <p className="text-sm text-muted-foreground">Base ceiling {rule.baseCeiling ? formatAmount(rule.baseCeiling) : "unlimited"}</p>
+          {rule.bands.length ? <SetupTable
+            rows={rule.bands.map((band, index) => ({ ...band, sequence: index + 1 }))}
+            columns={bandColumns}
+            rowKey={(band) => band.sequence}
+            ariaLabel={`${humanize(rule.frequency)} per-run tax bands`}
+          /> : null}
+        </section>
+      ))}
     </div>
   )
 }
@@ -1239,7 +1452,11 @@ function VersionEditorDrawer({
   }
 
   const progressive = form.method === "PROGRESSIVE"
-  const hints = progressive ? bandHints(form.bands) : null
+  const paye = scheme.schemeType === "INCOME_TAX"
+  const earningComponents = useSetupData((token) => payrollSetupApi.listComponents(token), paye)
+  const nextTreatmentKey = React.useRef(0)
+  const earningOptions = (earningComponents.data ?? []).filter(({ category }) => category === "EARNING").map(({ code, name }) => ({ value: code, label: `${code} · ${name}` }))
+  const hints = progressive ? bandHints(form.bands, paye) : null
 
   const setBand = (index: number, patch: Partial<BandDraft>) =>
     setForm((previous) => ({
@@ -1380,7 +1597,7 @@ function VersionEditorDrawer({
               required
               value={form.method}
               options={toOptions(STATUTORY_CALCULATION_METHODS)}
-              hint={progressive ? "Tax due from progressive bands (e.g. PAYE)." : "A percentage of the base (e.g. NSSF, SDL)."}
+              hint={progressive && paye ? "For a flat rate, use one band starting at zero with no upper limit." : progressive ? "Tax due from progressive bands." : "A percentage of the selected base."}
               onChange={(value) => {
                 const method = pick(STATUTORY_CALCULATION_METHODS, value, "PERCENTAGE")
                 setForm((previous) => ({
@@ -1447,6 +1664,82 @@ function VersionEditorDrawer({
           ) : null}
         </EditorSection>
 
+        <EditorSection title="Weekly and fortnightly calculation">
+          <p className="text-sm text-muted-foreground">Choose how withholding is calculated for each cycle. Month to date uses the scheduled payment month and deducts amounts already booked in locked runs.</p>
+          {form.payCycles.map((rule) => {
+            const label = rule.frequency === "WEEKLY" ? "Weekly" : "Fortnightly"
+            const change = (patch: Partial<PayCycleDraft>) => setForm((previous) => ({
+              ...previous,
+              payCycles: previous.payCycles.map((item) => item.frequency === rule.frequency ? { ...item, ...patch } : item),
+            }))
+            return (
+              <div key={rule.frequency} className="space-y-3 rounded-lg border border-border p-3">
+                <FormGrid>
+                  <SelectField label={`${label} method`} value={rule.method} options={[
+                    { value: "", label: "Unconfigured" },
+                    { value: "MONTH_TO_DATE", label: "Month to date" },
+                    { value: "PER_PAY_RUN", label: "Per pay run" },
+                  ]} onChange={(value) => change({
+                    method: value as PayCycleDraft["method"],
+                    bands: value === "PER_PAY_RUN" && !rule.bands.length ? [firstBand()] : rule.bands,
+                  })} />
+                  {rule.method === "PER_PAY_RUN" ? <FormField label={`${label} base ceiling`} error={errors[`${rule.frequency}Ceiling`]} hint="Leave blank for no ceiling.">
+                    <Input inputMode="decimal" value={rule.ceiling} onChange={(event) => change({ ceiling: event.target.value })} />
+                  </FormField> : null}
+                </FormGrid>
+                {rule.method === "PER_PAY_RUN" && progressive ? <TaxBandEditor
+                  bands={rule.bands}
+                  hints={bandHints(rule.bands, paye, true)}
+                  error={errors[rule.frequency]}
+                  onChange={(index, patch) => change({ bands: rule.bands.map((band, position) => index === position ? { ...band, ...patch } : band) })}
+                  onAdd={() => change({ bands: [...rule.bands, { ...firstBand(), lower: rule.bands.at(-1)?.upper ?? "0", fixed: "", rate: "" }] })}
+                  onRemove={(index) => change({ bands: rule.bands.filter((_, position) => position !== index) })}
+                /> : null}
+              </div>
+            )
+          })}
+        </EditorSection>
+
+        {paye ? <EditorSection title="PAYE treatment for special earnings">
+          <p className="text-sm text-muted-foreground">Set the share that enters taxable income for bonuses, arrears and final settlements. Enter 100 for fully taxable or 0 for exempt. A component-specific rule takes precedence over a rule for the whole source. Other earnings use their component settings.</p>
+          {errors.payeTreatments ? <ProfileNotice tone="danger">{errors.payeTreatments}</ProfileNotice> : null}
+          {earningComponents.error ? <ProfileNotice tone="danger">{earningComponents.error}</ProfileNotice> : null}
+          {form.payeTreatments.map((rule) => {
+            const change = (patch: Partial<PayeEarningTreatment>) => set("payeTreatments", form.payeTreatments.map((item) => item.key === rule.key ? { ...item, ...patch } : item))
+            const componentOptions = [...earningOptions]
+            if (rule.componentCode && !componentOptions.some(({ value }) => value === rule.componentCode)) {
+              componentOptions.push({ value: rule.componentCode, label: rule.componentCode })
+            }
+            return <div key={rule.key} className="space-y-3 rounded-lg border border-border p-3">
+              <FormGrid>
+                <SelectField label="Earning source" value={rule.source} options={toOptions(PAYE_EARNING_SOURCES)} onChange={(value) => change({ source: pick(PAYE_EARNING_SOURCES, value, "BONUS"), ...(value !== "ARREARS" && rule.method === "ORIGINAL_PERIOD" && { method: "ORDINARY" }) })} />
+                <SelectField label="Earning component" required={rule.source === "BONUS"} value={rule.componentCode ?? ""} options={[
+                  { value: "", label: rule.source === "BONUS" ? "Choose a bonus component" : "All earnings from this source" },
+                  ...componentOptions,
+                ]} onChange={(value) => change({ componentCode: value || null })} />
+                <FormField label="Taxable share" required>
+                  <Input inputMode="decimal" value={rule.taxablePercent} contentAfter={<span aria-hidden="true">%</span>} onChange={(_, data) => change({ taxablePercent: data.value })} />
+                </FormField>
+                <SelectField label="Withholding method" value={rule.method ?? "ORDINARY"} options={[
+                  { value: "ORDINARY", label: "Include in normal PAYE bands" },
+                  { value: "SEPARATE_RATE", label: "Withhold using a separate approved rate" },
+                  ...(rule.source === "ARREARS" ? [{ value: "ORIGINAL_PERIOD", label: "Reassess the original payroll period" }] : []),
+                ]} onChange={(value) => change({ method: value as PayeEarningTreatment["method"], withholdingRate: null })} />
+                {rule.method === "SEPARATE_RATE" && <FormField label="Separate withholding rate (%)" required>
+                  <Input value={rule.withholdingRate ?? ""} inputMode="decimal" onChange={(_, data) => change({ withholdingRate: data.value })} />
+                </FormField>}
+                <FormField label="Authority reference" required>
+                  <Input value={rule.authorityReference} maxLength={255} onChange={(_, data) => change({ authorityReference: data.value })} />
+                </FormField>
+              </FormGrid>
+              <Button type="button" variant="ghost" icon={<Delete20Regular />} onClick={() => set("payeTreatments", form.payeTreatments.filter(({ key }) => key !== rule.key))}>Remove treatment</Button>
+            </div>
+          })}
+          <Button type="button" variant="secondary" icon={<Add20Regular />} disabled={form.payeTreatments.length >= 50} onClick={() => set("payeTreatments", [...form.payeTreatments, {
+            key: `new-${++nextTreatmentKey.current}`, source: "BONUS", componentCode: null, taxablePercent: "", authorityReference: "",
+          }])}>Add treatment</Button>
+        </EditorSection> : null}
+
         <EditorSection title="Who it applies to">
           <FormGrid>
             <SelectField
@@ -1478,9 +1771,23 @@ function VersionEditorDrawer({
               ]}
               onChange={(value) => set("sector", value === "PUBLIC" || value === "PRIVATE" ? value : "")}
             />
-            <FormField label="Tax residency codes" hint="Comma separated, e.g. RESIDENT. Blank applies to all.">
+            {paye ? <>
+              <SelectField
+                label="Tax residency"
+                value={codeList(form.residency).length === 1 ? codeList(form.residency)[0] : "ALL"}
+                options={[...toOptions(TAX_RESIDENCIES), { value: "ALL", label: "Residents and non-residents" }]}
+                onChange={(value) => set("residency", value === "ALL" ? TAX_RESIDENCIES.join(", ") : value)}
+              />
+              <SelectField
+                label="Employment tax category"
+                value={form.taxCategories.length === 2 ? "ALL" : form.taxCategories[0] ?? "PRIMARY_EMPLOYMENT"}
+                options={[...toOptions(EMPLOYMENT_TAX_CATEGORIES), { value: "ALL", label: "Primary and secondary employment" }]}
+                onChange={(value) => set("taxCategories", value === "ALL" ? [...EMPLOYMENT_TAX_CATEGORIES] : [value])}
+                hint="Payroll matches this to the employee’s effective tax details."
+              />
+            </> : <FormField label="Tax residency codes" hint="Selectivity uses employee tax details. Enter comma-separated codes or leave blank for all.">
               <Input value={form.residency} onChange={(_, data) => set("residency", data.value)} />
-            </FormField>
+            </FormField>}
             <FormField label="Employment types" hint="Comma separated codes, e.g. PERMANENT, CONTRACT. Blank applies to all." className="sm:col-span-2">
               <Input value={form.employmentTypes} onChange={(_, data) => set("employmentTypes", data.value)} />
             </FormField>
@@ -1515,20 +1822,22 @@ function VersionEditorDrawer({
             <FormField label="Deadline rule">
               <FluentSelect value={form.remittanceType} onChange={(value) => set("remittanceType", value as VersionForm["remittanceType"])}
                 options={[{ value: "", label: "No deadline configured" }, { value: "DAYS_AFTER", label: "Days after date" },
-                  { value: "NEXT_MONTH_END", label: "End of following month" }]} />
+                  { value: "NEXT_MONTH_END", label: "End of following month" },
+                  { value: "NEXT_MONTH_DAY", label: "Day of following month" }]} />
             </FormField>
             {form.remittanceType ? <FormField label="Deadline starts from">
               <FluentSelect value={form.remittanceBasis} onChange={(value) => set("remittanceBasis", value as VersionForm["remittanceBasis"])}
                 options={[{ value: "PERIOD_END", label: "Period end date" }, { value: "PAYMENT_DATE", label: "Scheduled payment date" }]} />
             </FormField> : null}
-            {form.remittanceType === "DAYS_AFTER" ? <FormField label="Number of days" required error={errors.remittanceDays}>
+            {form.remittanceType === "DAYS_AFTER" || form.remittanceType === "NEXT_MONTH_DAY" ? <FormField
+              label={form.remittanceType === "NEXT_MONTH_DAY" ? "Day" : "Number of days"} required error={errors.remittanceDays}>
               <Input inputMode="numeric" value={form.remittanceDays} onChange={(_, data) => set("remittanceDays", data.value)} />
             </FormField> : null}
           </div>
         </EditorSection> : null}
         <EditorSection title="Reference">
           <div className="grid gap-4">
-            <FormField label="Legal reference" hint="Act, schedule or authority notice these rates come from.">
+            <FormField label="Legal reference" hint="Act, schedule, authority notice or approved withholding policy." error={errors.legalReference}>
               <Input value={form.legalReference} maxLength={255} onChange={(_, data) => set("legalReference", data.value)} />
             </FormField>
             <FormField label="Change reason" hint="Why this version is needed; shown in the version history.">
@@ -1599,6 +1908,7 @@ function TaxBandEditor({
           const isLast = index === bands.length - 1
           const bandErrors = hints.errors[index] ?? []
           const bandWarnings = hints.warnings[index] ?? []
+          const expected = hints.expectedFixedAmounts[index]
           const label = `Band ${index + 1}`
           return (
             <li key={band.key} className={cn("rounded-md border border-border p-3", bandErrors.length && "border-amber-300 dark:border-amber-800")}>
@@ -1626,7 +1936,11 @@ function TaxBandEditor({
                     onChange={(_, data) => onChange(index, { upper: data.value })}
                   />
                 </FormField>
-                <FormField label="Fixed amount">
+                <FormField
+                  label="Fixed amount"
+                  hint={expected && !expected.mismatch ? `Expected accumulated tax ${expected.amount}` : undefined}
+                  error={expected?.mismatch ? `Approval requires accumulated tax of ${expected.amount} from the previous band.` : undefined}
+                >
                   <Input aria-label={`${label} fixed amount`} inputMode="decimal" value={band.fixed} onChange={(_, data) => onChange(index, { fixed: data.value })} />
                 </FormField>
                 <FormField label="Rate">
@@ -1678,9 +1992,10 @@ function ApproveDrawer({
   const [note, setNote] = React.useState("")
   const { busy, error, submit } = useDrawerSubmit()
   const checkboxId = React.useId()
+  const approvalBlocked = Boolean(version.paye_band_approval_errors?.length)
 
   async function approve() {
-    if (!verified) return
+    if (!verified || approvalBlocked) return
     const result = await submit(
       (token) => payrollSetupApi.approveVersion(token, version.id, { rates_verified: true, note: note.trim() || undefined }),
       `${scheme.code} version ${version.versionNumber} approved`,
@@ -1706,7 +2021,7 @@ function ApproveDrawer({
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button icon={<ShieldCheckmark20Regular />} onClick={() => void approve()} disabled={!verified || busy}>
+          <Button icon={<ShieldCheckmark20Regular />} onClick={() => void approve()} disabled={!verified || busy || approvalBlocked}>
             {busy ? "Approving…" : "Approve version"}
           </Button>
         </>
@@ -1731,10 +2046,10 @@ function ApproveDrawer({
             />
             <div className="min-w-0 pt-1.5">
               <label htmlFor={checkboxId} className="text-sm font-medium text-foreground">
-                I have verified these rates against the current law/authority notice
+                I have verified this version against the applicable authority
               </label>
               <p id={`${checkboxId}-hint`} className="text-xs text-muted-foreground">
-                Required. Confirms the rates, calculation base and applicability match the relevant authority.
+                Verify the rates, calculation base, eligibility and any special earning treatments before approval.
               </p>
             </div>
           </div>
@@ -1751,10 +2066,16 @@ function ApproveDrawer({
 
 function SchemeFormDrawer({
   scheme,
+  fixedType,
+  payrollJurisdiction,
+  jurisdictionOptions,
   onClose,
   onSaved,
 }: {
   scheme: StatutoryScheme | null
+  fixedType?: SchemeType
+  payrollJurisdiction: string
+  jurisdictionOptions: FluentSelectOption[]
   onClose: () => void
   onSaved: (scheme: StatutoryScheme, created: boolean) => Promise<void>
 }) {
@@ -1763,13 +2084,13 @@ function SchemeFormDrawer({
     () => ({
       code: scheme?.code ?? "",
       name: scheme?.name ?? "",
-      type: (scheme?.schemeType ?? "PENSION") as SchemeType,
-      jurisdiction: scheme?.jurisdictionCode ?? "TZ_MAINLAND",
+      type: scheme?.schemeType ?? fixedType ?? "PENSION",
+      jurisdiction: scheme?.jurisdictionCode ?? (fixedType ? payrollJurisdiction : "TZ_MAINLAND"),
       employeeComponent: scheme?.employeeComponentCode ?? "",
       employerComponent: scheme?.employerComponentCode ?? "",
       description: scheme?.description ?? "",
     }),
-    [scheme],
+    [scheme, fixedType, payrollJurisdiction],
   )
   const [form, setForm] = React.useState(initial)
   const [errors, setErrors] = React.useState<FieldErrors>({})
@@ -1797,6 +2118,7 @@ function SchemeFormDrawer({
       else if (!/^[A-Z0-9][A-Z0-9_-]*$/.test(code)) found.code = 'Use capital letters, digits, "_" or "-", starting with a letter or digit.'
     }
     if (form.name.trim().length < 2) found.name = "Enter a name of at least 2 characters."
+    if (!editing && form.type === "INCOME_TAX" && !jurisdictionOptions.some((option) => option.value === form.jurisdiction)) found.jurisdiction = "Choose a payroll jurisdiction."
     setErrors(found)
     if (Object.values(found).some(Boolean)) return
     const result = await submit<StatutoryScheme>(
@@ -1832,7 +2154,7 @@ function SchemeFormDrawer({
       }}
       size="md"
       icon={<Scales20Regular />}
-      title={scheme ? `Edit ${scheme.code}` : "Create statutory scheme"}
+      title={scheme ? `Edit ${scheme.code}` : fixedType === "INCOME_TAX" ? "Create PAYE scheme" : fixedType === "PENSION" ? "Create pension scheme" : "Create statutory scheme"}
       description={scheme ? "Code, type and jurisdiction cannot be changed." : "New schemes start inactive. Add a version and have it approved to activate it."}
       busy={busy}
       dirty={dirty}
@@ -1858,7 +2180,7 @@ function SchemeFormDrawer({
         {error ? <ProfileNotice tone="danger">{error}</ProfileNotice> : null}
         {components.error ? <ProfileNotice tone="warning">Salary components could not be loaded: {components.error}</ProfileNotice> : null}
         <FormGrid>
-          <FormField label="Code" required={!editing} error={errors.code} hint={editing ? undefined : "e.g. NSSF. Capital letters, digits, _ or -."}>
+          <FormField label="Code" required={!editing} error={errors.code} hint={editing ? undefined : fixedType === "INCOME_TAX" ? "e.g. PAYE. Capital letters, digits, _ or -." : "e.g. NSSF. Capital letters, digits, _ or -."}>
             <Input
               value={form.code}
               disabled={editing}
@@ -1872,24 +2194,32 @@ function SchemeFormDrawer({
           <SelectField
             label="Scheme type"
             required
-            disabled={editing}
+            disabled={editing || Boolean(fixedType)}
             value={form.type}
             options={toOptions(STATUTORY_SCHEME_TYPES)}
             onChange={(value) => set("type", pick(STATUTORY_SCHEME_TYPES, value, "PENSION"))}
           />
-          <FormField label="Jurisdiction" hint="Defaults to TZ_MAINLAND.">
+          {form.type === "INCOME_TAX" ? <SelectField
+            label="Jurisdiction"
+            required
+            disabled={editing}
+            options={jurisdictionOptions}
+            value={form.jurisdiction}
+            error={errors.jurisdiction}
+            onChange={(value) => set("jurisdiction", value)}
+          /> : <FormField label="Jurisdiction" hint="Defaults to Tanzania Mainland.">
             <Input
               value={form.jurisdiction}
               disabled={editing}
               maxLength={40}
               onChange={(_, data) => set("jurisdiction", data.value.toUpperCase())}
             />
-          </FormField>
+          </FormField>}
           <SelectField
             label="Employee component"
             value={form.employeeComponent}
             options={componentOptions("DEDUCTION", form.employeeComponent)}
-            hint="Deduction component that carries the employee amount on the payslip."
+            hint={form.type === "INCOME_TAX" ? "Multiple PAYE rules can share the same PAYE deduction component." : "Deduction component that carries the employee amount on the payslip."}
             disabled={components.loading && !components.data}
             onChange={(value) => set("employeeComponent", value)}
           />
@@ -1912,56 +2242,123 @@ function SchemeFormDrawer({
 
 /* ---------- Test calculation ---------- */
 
+const PAYE_PREVIEW_FREQUENCIES = ["MONTHLY", ...SUBMONTHLY_FREQUENCIES] as const
+const MAX_PREVIEW_PAYMENTS = 12
+type EarlierPayePaymentDraft = PayePreviewEarlierPayment & { key: number }
+
 function PreviewDrawer({
   schemes,
   draft,
+  paye,
+  defaultFrequency,
+  defaultJurisdiction,
+  jurisdictionOptions,
   onClose,
 }: {
   schemes: StatutoryScheme[]
   draft: { version: StatutorySchemeVersion; scheme: StatutoryScheme } | null
+  paye: boolean
+  defaultFrequency: string
+  defaultJurisdiction: string
+  jurisdictionOptions: FluentSelectOption[]
   onClose: () => void
 }) {
   const [gross, setGross] = React.useState("")
+  const [taxableEarnings, setTaxableEarnings] = React.useState("")
   const [basic, setBasic] = React.useState("")
   const [pensionable, setPensionable] = React.useState("")
+  const [consolidated, setConsolidated] = React.useState("")
   const [memberships, setMemberships] = React.useState<string[]>(() =>
     draft && draft.version.applicability === "ENROLLED_MEMBERS" ? [draft.scheme.code] : [],
   )
   const [loanBeneficiary, setLoanBeneficiary] = React.useState(draft?.version.applicability === "LOAN_BENEFICIARIES")
   const [headcount, setHeadcount] = React.useState("")
+  const [taxResidency, setTaxResidency] = React.useState(draft?.version.eligibilityRules?.tax_residency_codes?.[0] ?? "RESIDENT")
+  const [taxCategory, setTaxCategory] = React.useState(draft?.version.eligibilityRules?.employment_tax_categories?.[0] ?? "PRIMARY_EMPLOYMENT")
   const [asOf, setAsOf] = React.useState(() => {
     const today = todayIso()
     return draft && draft.version.effectiveFrom > today ? draft.version.effectiveFrom : today
   })
+  const [frequency, setFrequency] = React.useState(() => pick(PAYE_PREVIEW_FREQUENCIES, paye ? defaultFrequency : "MONTHLY", "MONTHLY"))
+  const [actualDate, setActualDate] = React.useState("")
+  const [preTaxDeductions, setPreTaxDeductions] = React.useState("")
+  const [earlierPayments, setEarlierPayments] = React.useState<EarlierPayePaymentDraft[]>([])
+  const nextPaymentKey = React.useRef(0)
   const [includeDraft, setIncludeDraft] = React.useState(Boolean(draft))
+  const [jurisdiction, setJurisdiction] = React.useState(defaultJurisdiction)
   const [errors, setErrors] = React.useState<FieldErrors>({})
   const [result, setResult] = React.useState<StatutoryPreview | null>(null)
-  const { busy, error, submit } = useDrawerSubmit()
+  const { busy, error, setError, submit } = useDrawerSubmit()
 
-  const codes = schemes.map((scheme) => scheme.code)
+  const submonthly = frequency !== "MONTHLY"
+  const previewJurisdiction = includeDraft && draft ? draft.scheme.jurisdictionCode : jurisdiction
+  const codes = schemes.filter((scheme) => !paye || scheme.jurisdictionCode === previewJurisdiction).map((scheme) => scheme.code)
   const nameOf = (code: string) => schemes.find((scheme) => scheme.code === code)?.name ?? code
+
+  function updateEarlierPayment(key: number, field: keyof PayePreviewEarlierPayment, value: string) {
+    setEarlierPayments((payments) => payments.map((payment) => payment.key === key ? { ...payment, [field]: value } : payment))
+  }
 
   async function calculate() {
     const found: FieldErrors = {}
-    if (!gross.trim() || !isDecimal(gross)) found.gross = "Enter the gross pay."
-    if (basic.trim() && !isDecimal(basic)) found.basic = "Enter an amount or leave blank."
-    if (pensionable.trim() && !isDecimal(pensionable)) found.pensionable = "Enter an amount or leave blank."
+    if (submonthly) {
+      if (!isDecimal(taxableEarnings)) found.taxableEarnings = "Enter taxable earnings for this payment."
+      if (!asOf) found.asOf = "Choose a scheduled payment date."
+      if (preTaxDeductions.trim() && !isDecimal(preTaxDeductions)) found.preTaxDeductions = "Enter an amount or leave blank."
+      for (const payment of earlierPayments) {
+        if (!payment.payment_date || ((actualDate || asOf) && payment.payment_date > (actualDate || asOf))) {
+          found[`date-${payment.key}`] = "Choose a date on or before the payment being tested."
+        }
+        if (!isDecimal(payment.taxable_income)) found[`income-${payment.key}`] = "Enter taxable income."
+        if (!isDecimal(payment.paye_withheld)) found[`withheld-${payment.key}`] = "Enter PAYE already withheld, including 0."
+      }
+    } else {
+      if (!isDecimal(gross)) found.gross = "Enter the gross pay."
+      if (paye && taxableEarnings.trim() && !isDecimal(taxableEarnings)) found.taxableEarnings = "Enter an amount or leave blank."
+      if (basic.trim() && !isDecimal(basic)) found.basic = "Enter an amount or leave blank."
+      if (pensionable.trim() && !isDecimal(pensionable)) found.pensionable = "Enter an amount or leave blank."
+      if (consolidated.trim() && !isDecimal(consolidated)) found.consolidated = "Enter an amount or leave blank."
+    }
     if (headcount.trim() && !/^[1-9]\d*$/.test(headcount.trim())) found.headcount = "Enter a whole number of at least 1."
+    if (paye && !previewJurisdiction) found.jurisdiction = "Choose a payroll jurisdiction."
     setErrors(found)
+    setError(null)
+    setResult(null)
     if (Object.values(found).some(Boolean)) return
     const body: StatutoryPreviewInput = {
-      gross: decimalOrNull(gross) ?? "0",
-      basic: decimalOrNull(basic) ?? undefined,
-      pensionable: decimalOrNull(pensionable) ?? undefined,
-      memberships,
-      loan_beneficiary: loanBeneficiary,
+      paye_earnings: paye ? decimalOrNull(taxableEarnings) ?? undefined : undefined,
+      ...(submonthly ? {
+        paye_pay_cycle: {
+          frequency,
+          scheduled_payment_date: asOf,
+          actual_payment_date: actualDate || undefined,
+          pre_tax_deductions: decimalOrNull(preTaxDeductions) ?? undefined,
+          earlier_payments: earlierPayments.map(({ payment_date, taxable_income, paye_withheld }) => ({
+            payment_date,
+            taxable_income: decimalOrNull(taxable_income) ?? "0",
+            paye_withheld: decimalOrNull(paye_withheld) ?? "0",
+          })),
+        },
+      } : {
+        gross: decimalOrNull(gross) ?? "0",
+        as_of: asOf || undefined,
+        basic: decimalOrNull(basic) ?? undefined,
+        pensionable: decimalOrNull(pensionable) ?? undefined,
+        consolidated_salary: decimalOrNull(consolidated) ?? undefined,
+        memberships,
+        loan_beneficiary: loanBeneficiary,
+      }),
       employer_headcount: headcount.trim() ? Number(headcount.trim()) : undefined,
-      as_of: asOf || undefined,
+      tax_residency_code: taxResidency,
+      employment_tax_category: taxCategory,
+      jurisdiction_code: paye ? previewJurisdiction : undefined,
       draft_version_id: draft && includeDraft ? draft.version.id : undefined,
     }
     const preview = await submit((token) => payrollSetupApi.previewStatutory(token, body), "Calculation updated", "The calculation could not be run")
     if (preview) setResult(preview)
   }
+
+  const resultCycle = result?.paye_pay_cycle
 
   const lineColumns: SetupColumn<StatutoryPreviewLine>[] = [
     {
@@ -2001,8 +2398,8 @@ function PreviewDrawer({
       }}
       size="lg"
       icon={<Calculator20Regular />}
-      title="Test statutory calculation"
-      description="A what-if for one employee-month. Nothing is saved."
+      title={paye ? "Test PAYE calculation" : "Test statutory calculation"}
+      description="Preview withholding for a sample employee. This calculation is temporary."
       busy={busy}
       footer={
         <>
@@ -2031,29 +2428,72 @@ function PreviewDrawer({
             onChange={setIncludeDraft}
           />
         ) : null}
+        {paye ? <SelectField label="Payroll frequency" value={frequency} onChange={(value) => {
+          setFrequency(pick(PAYE_PREVIEW_FREQUENCIES, value, "MONTHLY"))
+          setResult(null)
+        }} options={toOptions(PAYE_PREVIEW_FREQUENCIES)} /> : null}
         <FormGrid className="@2xl/drawer:grid-cols-3">
-          <FormField label="Gross pay" required error={errors.gross} hint="e.g. 2,300,000">
+          {!submonthly ? <FormField label="Gross pay" required error={errors.gross} hint="e.g. 2,300,000">
             <Input inputMode="decimal" value={gross} onChange={(_, data) => setGross(data.value)} />
-          </FormField>
+          </FormField> : null}
+          {paye ? <FormField label="Taxable earnings" required={submonthly} error={errors.taxableEarnings} hint={submonthly ? "For this payment, before pre-tax deductions." : "Blank uses gross pay."}>
+            <Input inputMode="decimal" value={taxableEarnings} onChange={(_, data) => setTaxableEarnings(data.value)} />
+          </FormField> : null}
+          {submonthly ? <FormField label="Pre-tax deductions" error={errors.preTaxDeductions} hint="Enter the total allowed before PAYE, including eligible pension. Blank uses zero.">
+            <Input inputMode="decimal" value={preTaxDeductions} onChange={(_, data) => setPreTaxDeductions(data.value)} />
+          </FormField> : <>
           <FormField label="Basic pay" error={errors.basic} hint="Blank uses gross.">
             <Input inputMode="decimal" value={basic} onChange={(_, data) => setBasic(data.value)} />
           </FormField>
           <FormField label="Pensionable pay" error={errors.pensionable} hint="Blank uses gross.">
             <Input inputMode="decimal" value={pensionable} onChange={(_, data) => setPensionable(data.value)} />
           </FormField>
+          {schemes.some((scheme) => scheme.schemeType === "HEALTH_INSURANCE") && <FormField label="Consolidated salary" error={errors.consolidated} hint="Blank uses basic pay or gross if basic is blank.">
+            <Input inputMode="decimal" value={consolidated} onChange={(_, data) => setConsolidated(data.value)} />
+          </FormField>}
+          </>}
           <FormField label="Employer headcount" error={errors.headcount} hint="For schemes with a minimum headcount.">
             <Input inputMode="numeric" value={headcount} onChange={(_, data) => setHeadcount(data.value)} />
           </FormField>
-          <FormField label="As of" hint="Versions in force on this date are used.">
-            <DateInput className="max-w-none" value={asOf} onValueChange={setAsOf} aria-label="As of" />
+          <FormField label={submonthly ? "Scheduled payment date" : "As of"} error={errors.asOf} required={submonthly} hint={submonthly ? undefined : "Versions in force on this date are used."}>
+            <DateInput className="max-w-none" value={asOf} onValueChange={setAsOf} aria-label={submonthly ? "Scheduled payment date" : "As of"} />
           </FormField>
-          <div className="flex items-end">
+          {submonthly ? <FormField label="Actual payment date" hint="Leave blank to use the scheduled date. If the month changes, the preview uses the actual month.">
+            <DateInput className="max-w-none" value={actualDate} onValueChange={setActualDate} aria-label="Actual payment date" />
+          </FormField> : null}
+          {paye ? <SelectField label="Jurisdiction" required value={previewJurisdiction} onChange={setJurisdiction} options={jurisdictionOptions} error={errors.jurisdiction} disabled={Boolean(draft && includeDraft)} /> : null}
+          <SelectField label="Tax residency" value={taxResidency} onChange={setTaxResidency} options={toOptions(TAX_RESIDENCIES)} />
+          <SelectField label="Employment tax category" value={taxCategory} onChange={setTaxCategory} options={toOptions(EMPLOYMENT_TAX_CATEGORIES)} />
+          {!submonthly ? <div className="flex items-end">
             <div className="w-full">
               <ToggleRow label="Loan beneficiary" description="Has a student loan (HESLB)." checked={loanBeneficiary} onChange={setLoanBeneficiary} />
             </div>
-          </div>
+          </div> : null}
         </FormGrid>
-        <fieldset className="flex flex-col gap-2">
+        {submonthly ? <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-sm font-medium text-foreground">Earlier payments</legend>
+          <p className="text-xs text-muted-foreground">Enter actual payment dates, taxable income after pre-tax deductions, and PAYE already withheld for the same employee. Only payments in the withholding month can affect this calculation.</p>
+          {earlierPayments.map((payment, index) => (
+            <div key={payment.key} role="group" aria-label={`Earlier payment ${index + 1}`} className="flex flex-col gap-2 rounded-md border p-3">
+              <FormGrid className="@2xl/drawer:grid-cols-3">
+                <FormField label="Payment date" required error={errors[`date-${payment.key}`]}>
+                  <DateInput className="max-w-none" value={payment.payment_date} max={actualDate || asOf || undefined} onValueChange={(value) => updateEarlierPayment(payment.key, "payment_date", value)} aria-label={`Payment date ${index + 1}`} />
+                </FormField>
+                <FormField label="Taxable income" required error={errors[`income-${payment.key}`]}>
+                  <Input inputMode="decimal" value={payment.taxable_income} onChange={(_, data) => updateEarlierPayment(payment.key, "taxable_income", data.value)} />
+                </FormField>
+                <FormField label="PAYE withheld" required error={errors[`withheld-${payment.key}`]}>
+                  <Input inputMode="decimal" value={payment.paye_withheld} onChange={(_, data) => updateEarlierPayment(payment.key, "paye_withheld", data.value)} />
+                </FormField>
+              </FormGrid>
+              <Button type="button" variant="ghost" className="self-end" icon={<Delete20Regular />} aria-label={`Remove earlier payment ${index + 1}`} onClick={() => setEarlierPayments((payments) => payments.filter(({ key }) => key !== payment.key))}>Remove</Button>
+            </div>
+          ))}
+          <Button type="button" variant="secondary" className="self-start" icon={<Add20Regular />} disabled={earlierPayments.length >= MAX_PREVIEW_PAYMENTS} onClick={() => {
+            const key = nextPaymentKey.current++
+            setEarlierPayments((payments) => [...payments, { key, payment_date: "", taxable_income: "", paye_withheld: "" }])
+          }}>Add earlier payment</Button>
+        </fieldset> : <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium text-foreground">Scheme memberships</legend>
           <p className="text-xs text-muted-foreground">Schemes for enrolled members (e.g. NSSF, PSSSF, NHIF) apply only when ticked.</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -2071,22 +2511,42 @@ function PreviewDrawer({
               />
             ))}
           </div>
-        </fieldset>
+        </fieldset>}
       </form>
 
       <div className="mt-6 flex flex-col gap-4 border-t border-border pt-5" aria-live="polite">
         {error ? <ProfileNotice tone="danger">{error}</ProfileNotice> : null}
         {result ? (
           <>
-            <h3 className="text-sm font-semibold text-foreground">Result as of {formatDate(result.as_of)}</h3>
+            <h3 className="text-sm font-semibold text-foreground">{resultCycle ? `PAYE for ${formatDate(resultCycle.payment_date)}` : `Result as of ${formatDate(result.as_of)}`}</h3>
+            {result.problems?.length ? <ProfileNotice tone="danger">
+              <ul className="list-disc pl-5">{result.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+            </ProfileNotice> : null}
+            {resultCycle?.requires_payment_month_review ? <ProfileNotice tone="warning">
+              The payment moved from the scheduled month to {resultCycle.withholding_month}. For a live locked run, record verified payment evidence and complete the payment-month review in Payroll Reconciliation.
+            </ProfileNotice> : null}
+            {resultCycle ? <>
+              <DetailGrid columns={3} items={[
+                { label: "Withholding month", value: resultCycle.withholding_month },
+                { label: "Rule in force on", value: formatDate(result.as_of) },
+                { label: "Calculation method", value: resultCycle.method ? humanize(resultCycle.method) : "—" },
+                { label: "Current taxable income", value: formatMoney(result.taxable_income) },
+                { label: "Current pre-tax deductions", value: formatMoney(result.pre_tax_deductions) },
+                { label: "PAYE for this payment", value: <span className="font-semibold">{resultCycle.paye_due === null ? "—" : formatMoney(resultCycle.paye_due)}</span> },
+                { label: "Earlier taxable income this month", value: formatMoney(resultCycle.prior_taxable_income) },
+                { label: "Earlier PAYE withheld this month", value: formatMoney(resultCycle.prior_paye_withheld) },
+              ]} />
+              {resultCycle.method === "PER_PAY_RUN" ? <p className="text-xs text-muted-foreground">This rule calculates PAYE separately for each payment. Earlier amounts do not affect the current tax.</p> : null}
+              {resultCycle.other_month_payments ? <p className="text-xs text-muted-foreground">Earlier payments outside this withholding month were excluded ({resultCycle.other_month_payments}).</p> : null}
+            </> : null}
             <SetupTable
-              rows={result.lines}
-              columns={lineColumns}
+              rows={resultCycle && result.problems?.length ? [] : result.lines}
+              columns={resultCycle ? lineColumns.filter(({ key }) => key !== "employer") : lineColumns}
               rowKey={(line) => line.scheme_code}
               ariaLabel="Statutory calculation lines"
               empty={<p className="text-sm text-muted-foreground">No scheme applied to this example.</p>}
             />
-            <DetailGrid
+            {!resultCycle ? <DetailGrid
               columns={4}
               items={[
                 { label: "Pre-tax deductions", value: formatMoney(result.pre_tax_deductions) },
@@ -2094,7 +2554,7 @@ function PreviewDrawer({
                 { label: "Total employee deductions", value: <span className="font-semibold">{formatMoney(result.total_employee_deductions)}</span> },
                 { label: "Total employer contributions", value: <span className="font-semibold">{formatMoney(result.total_employer_contributions)}</span> },
               ]}
-            />
+            /> : null}
             {result.skipped.length ? (
               <div className="flex flex-col gap-1">
                 <h4 className="text-xs font-semibold text-foreground">Not applied</h4>

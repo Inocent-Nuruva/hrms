@@ -28,6 +28,7 @@ import {
   type PayrollMonthRule,
   type PayrollNonWorkingDayRule,
   type PayrollPeriod,
+  type PayrollSettingsResponse,
 } from "@/lib/payroll-setup-api"
 
 import {
@@ -120,9 +121,19 @@ function formatDay(value: string) {
   return match ? WEEKDAY_DATE.format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : formatDate(value)
 }
 
-type CompanyCalendarDefaults = { paymentDay: number; cutoffDay: number; financialYearStartMonth: number; openingPeriodStart?: string | null }
+type CompanyCalendarDefaults = Pick<PayrollSettingsResponse["settings"],
+  "paymentDay" | "cutoffDay" | "weeklyPaymentDay" | "weeklyCutoffDay" | "fortnightlyPaymentDay" | "fortnightlyCutoffDay" |
+  "financialYearStartMonth" | "payrollFrequency" | "openingPeriodStart"
+>
 
-function nextYearForm(settings: CompanyCalendarDefaults | null): CalendarForm {
+function companyDayInputs(settings: CompanyCalendarDefaults | null, frequency: string) {
+  if (!settings) return { payment_day: "", cutoff_day: "" }
+  if (frequency === "WEEKLY") return { payment_day: String(settings.weeklyPaymentDay), cutoff_day: String(settings.weeklyCutoffDay) }
+  if (frequency === "FORTNIGHTLY") return { payment_day: String(settings.fortnightlyPaymentDay), cutoff_day: String(settings.fortnightlyCutoffDay) }
+  return { payment_day: String(settings.paymentDay), cutoff_day: String(settings.cutoffDay) }
+}
+
+function nextYearForm(settings: CompanyCalendarDefaults | null, frequency = settings?.payrollFrequency ?? "MONTHLY"): CalendarForm {
   const now = new Date()
   const month = (settings?.financialYearStartMonth ?? 1) - 1
   const fiscalYear = now.getUTCFullYear() - (now.getUTCMonth() < month ? 1 : 0)
@@ -131,15 +142,27 @@ function nextYearForm(settings: CompanyCalendarDefaults | null): CalendarForm {
   const start = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
   const end = new Date(Date.UTC(year + 1, month, 0)).toISOString().slice(0, 10)
   const opening = settings?.openingPeriodStart
+  const days = payCycleLength(frequency)
+  const firstDay = opening && opening > start && opening <= end ? opening : start
+  const payDays = companyDayInputs(settings, frequency)
+  if (days) {
+    const lastDay = new Date(`${firstDay}T00:00:00Z`)
+    lastDay.setUTCDate(lastDay.getUTCDate() + 363)
+    return {
+      code: frequency, name: frequency === "WEEKLY" ? "Weekly Payroll" : "Fortnightly Payroll", frequency,
+      start_date: firstDay, end_date: lastDay.toISOString().slice(0, 10),
+      ...payDays, inherit_company_days: Boolean(settings),
+      non_working_day_rule: "PREVIOUS_WORKING_DAY", month_rules: [], is_default: false,
+    }
+  }
   return {
     code: "MONTHLY",
     name: "Standard Monthly Payroll",
     frequency: "MONTHLY",
-    start_date: opening && opening > start && opening <= end ? opening : start,
+    start_date: /-01$/.test(firstDay) ? firstDay : `${firstDay.slice(0, 7)}-01`,
     end_date: end,
-    payment_day: String(settings?.paymentDay ?? 25),
-    cutoff_day: String(settings?.cutoffDay ?? 20),
-    inherit_company_days: !!settings,
+    ...payDays,
+    inherit_company_days: Boolean(settings),
     non_working_day_rule: "PREVIOUS_WORKING_DAY",
     month_rules: [],
     is_default: false,
@@ -167,6 +190,10 @@ function extensionForm(calendar: PayrollCalendar): CalendarForm {
   const nextDay = new Date(lastDay)
   nextDay.setUTCDate(nextDay.getUTCDate() + 1)
   const end = new Date(Date.UTC(lastDay.getUTCFullYear() + 1, lastDay.getUTCMonth() + 1, 0))
+  if (payCycleLength(calendar.frequency)) {
+    end.setTime(nextDay.getTime())
+    end.setUTCDate(end.getUTCDate() + 363)
+  }
   return {
     ...fromCalendar(calendar),
     start_date: nextDay.toISOString().slice(0, 10),
@@ -261,19 +288,12 @@ function CalendarEditor({
   const length = payCycleLength(form.frequency)
   const cycles = length ? (Date.parse(form.end_date) - Date.parse(form.start_date) + 86400000) / (length * 86400000) : months
   const maxDay = length ?? 31
-  const changeFrequency = (frequency: string) => {
-    const days = payCycleLength(frequency)
-    const standard = nextYearForm(defaults)
-    if (!days) { setForm({ ...standard, frequency }); return }
-    const end = new Date(`${standard.start_date}T00:00:00Z`)
-    end.setUTCDate(end.getUTCDate() + 363)
-    setForm({ ...standard, frequency, code: frequency, name: frequency === "WEEKLY" ? "Weekly Payroll" : "Fortnightly Payroll",
-      end_date: end.toISOString().slice(0, 10), inherit_company_days: false, payment_day: String(days), cutoff_day: String(days - 1) })
-  }
+  const changeFrequency = (frequency: string) => setForm(nextYearForm(defaults, frequency))
 
   const save = async () => {
     setShowErrors(true)
     if (hasErrors(errors)) return
+    const dayOverrides = form.inherit_company_days ? {} : { payment_day: Number(form.payment_day), cutoff_day: Number(form.cutoff_day) }
     const saved = await action.run(
       "save",
       (token) =>
@@ -285,8 +305,7 @@ function CalendarEditor({
               start_date: form.start_date,
               end_date: form.end_date,
               number_of_periods: cycles ?? undefined,
-              payment_day: Number(form.payment_day),
-              cutoff_day: Number(form.cutoff_day),
+              ...dayOverrides,
               inherit_company_days: form.inherit_company_days,
               non_working_day_rule: form.non_working_day_rule,
               month_rules: toMonthRules(form.month_rules),
@@ -296,8 +315,7 @@ function CalendarEditor({
           ? payrollSetupApi.extendCalendar(token, calendar.id, {
               expected_version: calendar.version,
               end_date: form.end_date,
-              payment_day: Number(form.payment_day),
-              cutoff_day: Number(form.cutoff_day),
+              ...dayOverrides,
             })
           : payrollSetupApi.updateCalendar(token, calendar.id, {
               expected_version: calendar.version,
@@ -305,8 +323,7 @@ function CalendarEditor({
               non_working_day_rule: form.non_working_day_rule,
               month_rules: toMonthRules(form.month_rules),
               inherit_company_days: form.inherit_company_days,
-              payment_day: Number(form.payment_day),
-              cutoff_day: Number(form.cutoff_day),
+              ...dayOverrides,
               ...(datesLocked ? {} : {
                 start_date: form.start_date,
                 end_date: form.end_date,
@@ -340,7 +357,7 @@ function CalendarEditor({
       <div className="flex flex-col gap-4">
         <FormGrid>
           {creating ? <SelectField label="Frequency" value={form.frequency} onChange={changeFrequency}
-            options={frequencies.map((value) => ({ value, label: `${value[0]}${value.slice(1).toLowerCase()}${value === "MONTHLY" ? "" : " (planning only)"}` }))} /> : null}
+            options={frequencies.map((value) => ({ value, label: `${value[0]}${value.slice(1).toLowerCase()}` }))} /> : null}
           {!extending ? <FormField label="Code" required error={shown("code")} hint={creating ? "For example MONTHLY." : "The code cannot change."}>
             <Input value={form.code} disabled={!creating} maxLength={40} onChange={(event) => set("code", event.target.value)} />
           </FormField> : null}
@@ -353,11 +370,11 @@ function CalendarEditor({
           <FormField label="End date" required error={shown("end_date")}>
             <DateInput value={form.end_date} disabled={datesLocked} onValueChange={(value) => set("end_date", value)} />
           </FormField>
-          {!length && !extending && defaults ? <FormField label="Calendar pay and cutoff defaults">
+          {!extending && defaults ? <FormField label="Calendar pay and cutoff defaults">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={form.inherit_company_days} onChange={({ target }) => {
                 const inherit = target.checked
-                setForm((current) => ({ ...current, inherit_company_days: inherit, ...(inherit ? { payment_day: String(defaults.paymentDay), cutoff_day: String(defaults.cutoffDay) } : {}) }))
+                setForm((current) => ({ ...current, inherit_company_days: inherit, ...(inherit ? companyDayInputs(defaults, current.frequency) : {}) }))
               }} />
               Follow General Settings for scheduled periods
             </label>
@@ -365,13 +382,13 @@ function CalendarEditor({
           <FormField label="Payment day" required error={shown("payment_day")} hint={length ? `Count from day 1 of each ${length}-day period.` : "Shorter months use their last day."}>
             <Input type="number" inputMode="numeric" min={1} max={maxDay} value={form.payment_day} disabled={form.inherit_company_days} onChange={(event) => set("payment_day", event.target.value)} />
           </FormField>
-          <FormField label="Cutoff day" required error={shown("cutoff_day")}>
+          <FormField label="Cutoff day" required error={shown("cutoff_day")} hint={length ? `Count from day 1 of each ${length}-day period.` : undefined}>
             <Input type="number" inputMode="numeric" min={1} max={maxDay} value={form.cutoff_day} disabled={form.inherit_company_days} onChange={(event) => set("cutoff_day", event.target.value)} />
           </FormField>
         </FormGrid>
         {extending ? (
           <ProfileNotice tone="info">
-            New periods follow the calendar&apos;s weekend and holiday rule and its month rules. Change those with Edit.
+            {form.inherit_company_days ? "New periods use the payment and cutoff defaults in General Settings for this frequency." : "New periods use these calendar payment and cutoff days."} Weekend, holiday and month rules follow the calendar.
           </ProfileNotice>
         ) : (
           <>
@@ -745,7 +762,7 @@ function CalendarDetail({
                 Edit
               </Button>
             ) : null}
-            {calendar.status === "DRAFT" && calendar.frequency === "MONTHLY" ? (
+            {calendar.status === "DRAFT" ? (
               <Button onClick={() => void act("activate", (token) => payrollSetupApi.activateCalendar(token, calendar.id), "Calendar activated")}>
                 <CheckmarkCircle20Regular aria-hidden="true" />
                 Activate
@@ -759,9 +776,10 @@ function CalendarDetail({
         <DetailGrid
           columns={4}
           items={[
-            { label: "Frequency", value: calendar.frequency === "MONTHLY" ? "Monthly" : `${calendar.frequency.toLowerCase()} (planning only)` },
+            { label: "Frequency", value: `${calendar.frequency[0]}${calendar.frequency.slice(1).toLowerCase()}` },
             { label: "Payment day", value: calendar.paymentDay },
             { label: "Cutoff day", value: calendar.cutoffDay },
+            { label: "Pay and cutoff source", value: calendar.inheritCompanyDays ? "General Settings" : "Calendar" },
             { label: "Default", value: calendar.isDefault ? "Yes" : "No" },
             {
               label: "Weekend or holiday",
@@ -853,7 +871,7 @@ export function CalendarsStep({ permissions, onChanged }: StepProps) {
   return (
     <StepSection
       title="Payroll calendars"
-      description="Payroll uses an active monthly calendar. Weekly and fortnightly calendars can be prepared as drafts."
+      description="Assign employees to an active monthly, weekly or fortnightly calendar. Configure approved statutory rules before opening weekly or fortnightly payroll."
       actions={
         permissions.canWrite ? (
           <Button onClick={() => setEditing("new")}>

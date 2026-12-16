@@ -41,6 +41,7 @@ import {
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 import { employeeSalaryApi } from "@/lib/employee-salary-api";
+import { useSetupData } from "./payroll-setup/payroll-setup-kit";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { canPerformPermission } from "@/lib/dashboard-permissions";
 
@@ -159,6 +160,7 @@ export function PayrollEmployeeSalaryDialog({
     React.useState<PayrollSalaryStructurePreview | null>(null);
   const [previewing, setPreviewing] = React.useState(false);
   const [baseSalary, setBaseSalary] = React.useState("");
+  const [salaryStep, setSalaryStep] = React.useState("");
   const [effectiveFrom, setEffectiveFrom] = React.useState(today());
   const [justification, setJustification] = React.useState("");
   const [overrides, setOverrides] = React.useState<
@@ -177,6 +179,7 @@ export function PayrollEmployeeSalaryDialog({
   const previewInput = {
     salary_structure_code: structureCode,
     base_salary: baseSalary.trim(),
+    ...(salaryStep ? { salary_step_number: Number(salaryStep) } : {}),
     effective_from: effectiveFrom,
     component_overrides: componentOverrides,
   };
@@ -206,10 +209,9 @@ export function PayrollEmployeeSalaryDialog({
     return () => window.removeEventListener("beforeunload", warn);
   }, [open, dirty]);
 
-  // One entry per code: the newest approved (ACTIVE) version.
   const activeStructures = React.useMemo(
-    () => assignablePayrollSalaryStructures(structures),
-    [structures],
+    () => assignablePayrollSalaryStructures(structures, effectiveFrom),
+    [structures, effectiveFrom],
   );
   const overridableLines = React.useMemo(
     () => (structureDetail?.lines ?? []).filter(isOverridableStructureLine),
@@ -246,6 +248,7 @@ export function PayrollEmployeeSalaryDialog({
     setStructureDetail(null);
     setPreview(null);
     setBaseSalary("");
+    setSalaryStep("");
     setEffectiveFrom(today());
     setJustification("");
     setOverrides({});
@@ -255,6 +258,10 @@ export function PayrollEmployeeSalaryDialog({
 
   const selectedStructure =
     activeStructures.find((item) => item.code === structureCode) ?? null;
+  const gradeOptions = useSetupData((token) => employeeSalaryApi.gradeOptions(token, employeeId, {
+    salary_structure_code: structureCode, effective_from: effectiveFrom,
+  }), open && !!selectedStructure && !!effectiveFrom, `${employeeId}:${structureCode}:${effectiveFrom}`);
+  const effectiveGrade = !gradeOptions.loading && !gradeOptions.error ? gradeOptions.data?.grade : null;
   const basicRangeError = React.useMemo(() => {
     const value = Number(baseSalary);
     if (!selectedStructure || !baseSalary.trim() || !Number.isFinite(value)) {
@@ -352,6 +359,7 @@ export function PayrollEmployeeSalaryDialog({
       await assignEmployeePayrollSalary(token, employeeId, {
         salary_structure_code: structureCode,
         base_salary: baseSalary.trim(),
+        ...(salaryStep ? { salary_step_number: Number(salaryStep) } : {}),
         effective_from: effectiveFrom,
         ...(assignedApproverId && { assigned_approver_company_user_id: Number(assignedApproverId) }),
         justification: justification.trim() || undefined,
@@ -529,6 +537,9 @@ export function PayrollEmployeeSalaryDialog({
                 label="Effective from"
                 value={formatAdminValue(compensation.effectiveFrom)}
               />
+              {compensation.salaryStepNumber ? (
+                <SummaryField label="Salary step" value={`Step ${compensation.salaryStepNumber}`} />
+              ) : null}
               <SummaryField
                 label="Status"
                 value={prettify(str(compensation, "status"))}
@@ -631,7 +642,7 @@ export function PayrollEmployeeSalaryDialog({
                     ariaLabel="Structure"
                     className="w-full"
                     value={structureCode}
-                    onChange={(value) => void onSelectStructure(value)}
+                    onChange={(value) => { setSalaryStep(""); void onSelectStructure(value); }}
                     placeholder="Select structure"
                     options={[
                       { value: "", label: "Select structure" },
@@ -642,6 +653,19 @@ export function PayrollEmployeeSalaryDialog({
                     ]}
                   />
                 </Field>
+                {effectiveGrade?.steps.length ? (
+                  <Field label={`Salary step for ${effectiveGrade.code}`}>
+                    <FluentSelect ariaLabel="Salary step" value={salaryStep}
+                      options={[{ value: "", label: "Individual salary" }, ...effectiveGrade.steps.map((amount, index) => ({
+                        value: String(index + 1), label: `Step ${index + 1} · ${effectiveGrade.currency} ${amount}`,
+                      }))]}
+                      onChange={(value) => {
+                        setSalaryStep(value);
+                        if (value) setBaseSalary(effectiveGrade.steps[Number(value) - 1]);
+                        setPreview(null);
+                      }} />
+                  </Field>
+                ) : null}
                 <Field
                   label="Base salary"
                   hint={
@@ -655,6 +679,7 @@ export function PayrollEmployeeSalaryDialog({
                   <Input
                     inputMode="decimal"
                     value={baseSalary}
+                    readOnly={!!salaryStep}
                     onChange={(_, data) => {
                       setBaseSalary(data.value);
                       setPreview(null);
@@ -665,7 +690,7 @@ export function PayrollEmployeeSalaryDialog({
                   <DateInput
                     className="max-w-none"
                     value={effectiveFrom}
-                    onValueChange={setEffectiveFrom}
+                    onValueChange={(value) => { setSalaryStep(""); setEffectiveFrom(value); }}
                   />
                 </Field>
               </div>

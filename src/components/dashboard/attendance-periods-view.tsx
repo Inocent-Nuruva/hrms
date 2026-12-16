@@ -44,7 +44,7 @@ const blockerLabels: Record<string, string> = {
   MISSING_SCHEDULE: "Missing schedules",
   ABSENCE_TO_CONFIRM: "Absences awaiting confirmation",
   INCOMPLETE_PUNCHES: "Incomplete punches",
-  OPEN_PROCESSING_EXCEPTION: "Open processing exceptions",
+  OPEN_PROCESSING_EXCEPTION: "Open punch problems",
   PENDING_CORRECTION: "Pending corrections",
   PENDING_LEAVE: "Pending leave requests",
   PENDING_OVERTIME: "Pending overtime requests",

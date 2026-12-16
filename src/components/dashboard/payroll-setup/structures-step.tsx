@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { Switch } from "@fluentui/react-components"
 import {
   Add20Regular,
@@ -34,6 +35,7 @@ import {
   type SalaryBreakdownItem,
   type SalaryComponent,
   type SalaryGrade,
+  type PositionGradeAssignment,
   type SalaryStructureDetail,
   type SalaryStructureLine,
   type SalaryStructurePreview,
@@ -74,6 +76,7 @@ import {
   lineFromStructure,
   toLineInputs,
   type LineDraft,
+  STRUCTURE_EMPLOYMENT_TYPE_OPTIONS,
 } from "./structure-lines-editor"
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]*$/
@@ -84,16 +87,18 @@ type ReferenceData = {
   components: SalaryComponent[]
   grades: SalaryGrade[]
   schemes: StatutoryScheme[]
+  positions: PositionGradeAssignment[]
 }
 
 async function loadStructures(token: string): Promise<ReferenceData> {
-  const [structures, components, grades, schemes] = await Promise.all([
+  const [structures, components, grades, schemes, positions] = await Promise.all([
     payrollSetupApi.listStructures(token, "all"),
     payrollSetupApi.listComponents(token),
     payrollSetupApi.listGrades(token),
     payrollSetupApi.listSchemes(token).catch(() => [] as StatutoryScheme[]),
+    payrollSetupApi.listPositionGrades(token),
   ])
-  return { structures, components, grades, schemes }
+  return { structures, components, grades, schemes, positions }
 }
 
 function basicRange(min: string | null, max: string | null, currency: string) {
@@ -131,7 +136,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
   const rows = showAll
     ? [...all].sort((a, b) => a.code.localeCompare(b.code) || b.versionNumber - a.versionNumber)
     : latest
-  const hasActive = all.some((row) => row.status === "ACTIVE")
+  const hasActive = all.some((row) => row.is_current || row.status === "ACTIVE")
   const pending = all.filter((row) => row.status === "PENDING_APPROVAL").length
 
   const { reload } = query
@@ -231,6 +236,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
           key={detailId}
           id={detailId}
           schemes={data.schemes}
+          positions={data.positions}
           permissions={permissions}
           onClose={() => setDetailId(null)}
           onOpenVersion={(id) => setDetailId(id)}
@@ -249,6 +255,7 @@ export function StructuresStep({ permissions, onChanged }: StepProps) {
           components={data.components}
           grades={data.grades}
           schemes={data.schemes}
+          positions={data.positions}
           onClose={() => setEditor(null)}
           onSaved={(id) => {
             setEditor(null)
@@ -281,6 +288,7 @@ function lineValue(line: SalaryStructureLine, currency: string) {
 function StructureDetailDrawer({
   id,
   schemes,
+  positions,
   permissions,
   onClose,
   onOpenVersion,
@@ -289,6 +297,7 @@ function StructureDetailDrawer({
 }: {
   id: number
   schemes: StatutoryScheme[]
+  positions: PositionGradeAssignment[]
   permissions: StepProps["permissions"]
   onClose: () => void
   onOpenVersion: (id: number) => void
@@ -364,15 +373,36 @@ function StructureDetailDrawer({
   async function retire() {
     if (!detail) return
     const values = await fluentForm(
-      [{ name: "reason", label: "Reason (optional)", type: "textarea" }],
+      [
+        { name: "last_active_date", label: "Last active date", type: "date", required: true,
+          defaultValue: detail.effectiveTo && detail.effectiveTo < todayIso()
+            ? detail.effectiveTo : [todayIso(), detail.effectiveFrom].sort()[1] },
+        { name: "reason", label: "Reason (optional)", type: "textarea" },
+      ],
       {
         title: "Retire structure",
-        confirmLabel: "Retire",
-        message: `Retire ${detail.code} version ${detail.versionNumber}? It ends today (or on its start date if that is later); employees on it need a new structure or a new version.`,
+        confirmLabel: "Check impact",
+        message: `Review who would be affected by retiring ${detail.code} version ${detail.versionNumber}.`,
       },
     )
     if (!values) return
-    await act("retire", (token) => payrollSetupApi.retireStructure(token, detail.id, values.reason || undefined), "Structure retired")
+    const result = await run("retire-impact", (token) =>
+      payrollSetupApi.structureRetirementImpact(token, detail.id, values.last_active_date), {
+        failure: "The retirement impact could not be checked",
+      })
+    if (!result) return
+    const blocked = result.employees_requiring_reassignment
+    if (blocked.length) {
+      toast.error(`Reassign these employees or approve a successor first: ${blocked.map((id) => `#${id}`).join(", ")}.`)
+      return
+    }
+    const confirmed = await fluentConfirm(
+      `This version can be used through ${formatDate(result.last_active_date)}. ${result.affected_employee_ids.length} employee assignments have approved coverage after that date.`,
+      { title: "Confirm retirement", confirmLabel: "Retire structure" },
+    )
+    if (confirmed) await act("retire", (token) => payrollSetupApi.retireStructure(token, detail.id, {
+      last_active_date: result.last_active_date, reason: values.reason || undefined,
+    }), "Structure retired")
   }
 
   async function newVersion() {
@@ -484,11 +514,11 @@ function StructureDetailDrawer({
           </Button>
         </>
       ) : null}
-      {detail && permissions.canWrite && status === "ACTIVE" ? (
+      {detail && permissions.canWrite && (status === "ACTIVE" || status === "RETIRED") ? (
         <>
-          <Button appearance="secondary" icon={<ArchiveArrowBack20Regular />} disabled={isBusy} onClick={() => void retire()}>
+          {status === "ACTIVE" ? <Button appearance="secondary" icon={<ArchiveArrowBack20Regular />} disabled={isBusy} onClick={() => void retire()}>
             {busy === "retire" ? "Retiring…" : "Retire"}
-          </Button>
+          </Button> : null}
           <Button appearance="primary" icon={<DocumentCopy20Regular />} disabled={isBusy} onClick={() => void newVersion()}>
             {busy === "version" ? "Creating…" : "New version"}
           </Button>
@@ -524,7 +554,7 @@ function StructureDetailDrawer({
       ) : query.error && !detail ? (
         <ProfileErrorState message={query.error} onRetry={() => void query.reload()} />
       ) : detail ? (
-        <StructureDetailBody detail={detail} schemes={schemes} permissions={permissions} onOpenVersion={onOpenVersion} />
+        <StructureDetailBody detail={detail} schemes={schemes} positions={positions} permissions={permissions} onOpenVersion={onOpenVersion} />
       ) : null}
     </AppDrawer>
   )
@@ -533,11 +563,13 @@ function StructureDetailDrawer({
 function StructureDetailBody({
   detail,
   schemes,
+  positions,
   permissions,
   onOpenVersion,
 }: {
   detail: SalaryStructureDetail
   schemes: StatutoryScheme[]
+  positions: PositionGradeAssignment[]
   permissions: StepProps["permissions"]
   onOpenVersion: (id: number) => void
 }) {
@@ -568,7 +600,8 @@ function StructureDetailBody({
     {
       key: "applies",
       header: "Applies",
-      cell: (line) => (line.applicability === "ALWAYS" ? "Always" : <span className="text-muted-foreground">If applicable</span>),
+      cell: (line) => line.applicability === "ALWAYS" ? "Always" :
+        STRUCTURE_EMPLOYMENT_TYPE_OPTIONS.find((item) => item.value === line.applicableEmploymentType)?.label ?? "If applicable",
     },
   ]
 
@@ -602,12 +635,14 @@ function StructureDetailBody({
             { label: "Grade", value: detail.salaryGrade ? `${detail.salaryGrade.code} · ${detail.salaryGrade.name}` : "—" },
             { label: "Target employees", value: detail.targetEmployees || "—" },
             { label: "Frequency", value: humanize(detail.frequency) },
+            { label: "Eligible employment type", value: STRUCTURE_EMPLOYMENT_TYPE_OPTIONS.find((item) => item.value === detail.eligibleEmploymentType)?.label ?? "Any" },
+            { label: "Eligible position", value: positions.find((item) => item.id === detail.eligiblePositionId)?.name ?? (detail.eligiblePositionId ? `#${detail.eligiblePositionId}` : "Any") },
             { label: "Basic salary range", value: basicRange(detail.minimumBasic, detail.maximumBasic, detail.currency) },
             {
               label: "Effective",
               value: `${formatDate(detail.effectiveFrom)}${detail.effectiveTo ? ` – ${formatDate(detail.effectiveTo)}` : " onwards"}`,
             },
-            { label: "Employees on this structure", value: detail.employee_count },
+            { label: "Employees with this structure in salary history", value: detail.employee_count },
             { label: "Submitted", value: formatDateTime(detail.submittedAt) },
             { label: "Approved", value: formatDateTime(detail.approvedAt) },
             { label: "Change reason", value: detail.changeReason || "—" },
@@ -718,6 +753,12 @@ function BreakdownList({
 
 function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
   const [basic, setBasic] = React.useState(() => defaultBasic(detail))
+  const [asOf, setAsOf] = React.useState(() => {
+    const today = todayIso()
+    return detail.effectiveFrom > today ? detail.effectiveFrom :
+      detail.effectiveTo && detail.effectiveTo < today ? detail.effectiveTo : today
+  })
+  const [employmentType, setEmploymentType] = React.useState(detail.eligibleEmploymentType ?? "")
   const [preview, setPreview] = React.useState<SalaryStructurePreview | null>(null)
   const { busy, run } = useSetupAction()
   const cleaned = decimalOrNull(basic)
@@ -729,8 +770,8 @@ function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
       (detail.maximumBasic && Number(cleaned) > Number(detail.maximumBasic)))
 
   const calculate = React.useCallback(
-    async (value: string) => {
-      const result = await run("preview", (token) => payrollSetupApi.previewStructure(token, detail.id, value), {
+    async (value: string, date: string, type: string) => {
+      const result = await run("preview", (token) => payrollSetupApi.previewStructure(token, detail.id, value, date, type), {
         failure: "The preview could not be calculated",
       })
       if (result) setPreview(result)
@@ -738,10 +779,11 @@ function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
     [detail.id, run],
   )
 
-  const initialBasic = React.useRef(defaultBasic(detail))
+  const initial = React.useRef({ basic: defaultBasic(detail), date: asOf, type: employmentType })
   React.useEffect(() => {
-    const value = decimalOrNull(initialBasic.current)
-    if (value && isDecimal(value)) void calculate(value)
+    const { basic: initialBasic, date, type } = initial.current
+    const value = decimalOrNull(initialBasic)
+    if (value && isDecimal(value)) void calculate(value, date, type)
   }, [calculate])
 
   const periodItems = preview?.period_items ?? []
@@ -751,13 +793,13 @@ function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
   return (
     <StepSection
       title="Preview"
-      description="Monthly breakdown for a sample basic salary, using statutory versions approved for the structure's start date."
+      description="Sample monthly pay using the salary structure and statutory rates effective on the selected date."
     >
       <form
         className="flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(event) => {
           event.preventDefault()
-          if (valid && cleaned) void calculate(cleaned)
+          if (valid && cleaned && asOf) void calculate(cleaned, asOf, employmentType)
         }}
       >
         <FormField
@@ -777,10 +819,19 @@ function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
             onChange={(_event, data) => setBasic(data.value)}
           />
         </FormField>
-        <Button type="submit" appearance="secondary" icon={<Calculator20Regular />} disabled={!valid || busy !== null} className="sm:mb-5">
+        <FormField label="As of" required>
+          <DateInput value={asOf} onValueChange={setAsOf} />
+        </FormField>
+        <SelectField label="Employment type" value={employmentType} onChange={setEmploymentType}
+          options={[{ value: "", label: "Unspecified" }, ...STRUCTURE_EMPLOYMENT_TYPE_OPTIONS]} />
+        <Button type="submit" appearance="secondary" icon={<Calculator20Regular />} disabled={!valid || !asOf || busy !== null} className="sm:mb-5">
           {busy ? "Calculating…" : "Calculate"}
         </Button>
       </form>
+      <p className="text-sm text-muted-foreground">
+        For employee-specific memberships and pay periods, use the simulation in{" "}
+        <Link href="/dashboard/payroll/enrollment" className="font-medium text-primary underline">Payroll Enrollment</Link>.
+      </p>
 
       {busy && !preview ? <ProfileLoadingState label="Calculating preview…" rows={2} /> : null}
 
@@ -826,6 +877,7 @@ function StructurePreview({ detail }: { detail: SalaryStructureDetail }) {
                 },
                 { label: "Employer cost", value: <span className="font-semibold tabular-nums">{formatMoney(preview.employer_cost, currency)}</span> },
                 { label: "Calculated as of", value: formatDate(preview.as_of) },
+                { label: "Structure version", value: preview.structure_version_number },
               ]}
             />
           </div>
@@ -854,6 +906,8 @@ type StructureForm = {
   name: string
   gradeCode: string
   targetEmployees: string
+  eligibleEmploymentType: string
+  eligiblePositionId: string
   frequency: string
   currency: string
   minimumBasic: string
@@ -871,6 +925,8 @@ function initialForm(detail: SalaryStructureDetail | null, components: SalaryCom
       name: detail.name,
       gradeCode: detail.salaryGrade?.code ?? NO_GRADE,
       targetEmployees: detail.targetEmployees ?? "",
+      eligibleEmploymentType: detail.eligibleEmploymentType ?? "",
+      eligiblePositionId: detail.eligiblePositionId?.toString() ?? "",
       frequency: detail.frequency,
       currency: detail.currency,
       minimumBasic: editableDecimal(detail.minimumBasic),
@@ -886,6 +942,8 @@ function initialForm(detail: SalaryStructureDetail | null, components: SalaryCom
     name: "",
     gradeCode: NO_GRADE,
     targetEmployees: "",
+    eligibleEmploymentType: "",
+    eligiblePositionId: "",
     frequency: "MONTHLY",
     currency: "TZS",
     minimumBasic: "",
@@ -902,6 +960,7 @@ function StructureEditorDrawer({
   components,
   grades,
   schemes,
+  positions,
   onClose,
   onSaved,
 }: {
@@ -909,6 +968,7 @@ function StructureEditorDrawer({
   components: SalaryComponent[]
   grades: SalaryGrade[]
   schemes: StatutoryScheme[]
+  positions: PositionGradeAssignment[]
   onClose: () => void
   onSaved: (id: number) => void
 }) {
@@ -919,7 +979,10 @@ function StructureEditorDrawer({
   const isNew = !detail
 
   const componentsByCode = React.useMemo(() => new Map(components.map((component) => [component.code, component])), [components])
-  const grade = grades.find((item) => item.code === form.gradeCode) ?? null
+  const datedGrades = useSetupData((token) => payrollSetupApi.listGrades(token, form.effectiveFrom),
+    !!form.effectiveFrom, form.effectiveFrom)
+  const effectiveGrades = datedGrades.data ?? grades
+  const grade = effectiveGrades.find((item) => item.code === form.gradeCode) ?? null
   const lineCheck = checkLines(form.lines, componentsByCode, schemes)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
 
@@ -953,7 +1016,7 @@ function StructureEditorDrawer({
     setForm((current) => ({ ...current, [key]: value }))
 
   function changeGrade(value: string) {
-    const next = grades.find((item) => item.code === value)
+    const next = effectiveGrades.find((item) => item.code === value)
     setForm((current) => ({
       ...current,
       gradeCode: value,
@@ -965,7 +1028,7 @@ function StructureEditorDrawer({
 
   const gradeOptions = [
     { value: NO_GRADE, label: "No grade" },
-    ...grades
+    ...effectiveGrades
       .filter((item) => item.status === "ACTIVE" || item.code === initial.gradeCode)
       .map((item) => ({
         value: item.code,
@@ -985,6 +1048,8 @@ function StructureEditorDrawer({
       name: form.name.trim(),
       salary_grade_code: form.gradeCode === NO_GRADE ? null : form.gradeCode,
       target_employees: form.targetEmployees.trim() || null,
+      eligible_employment_type: form.eligibleEmploymentType || null,
+      eligible_position_id: form.eligiblePositionId ? Number(form.eligiblePositionId) : null,
       frequency: form.frequency,
       currency: form.currency.trim().toUpperCase(),
       minimum_basic: min,
@@ -1073,6 +1138,14 @@ function StructureEditorDrawer({
             <FormField label="Target employees" hint="Who this structure is for, e.g. Senior officers.">
               <Input value={form.targetEmployees} maxLength={255} onChange={(_event, data) => set("targetEmployees", data.value)} />
             </FormField>
+            <SelectField label="Eligible employment type" value={form.eligibleEmploymentType}
+              onChange={(value) => set("eligibleEmploymentType", value)}
+              options={[{ value: "", label: "Any employment type" }, ...STRUCTURE_EMPLOYMENT_TYPE_OPTIONS]} />
+            <SelectField label="Eligible position" value={form.eligiblePositionId}
+              onChange={(value) => set("eligiblePositionId", value)}
+              options={[{ value: "", label: "Any position" }, ...positions.map((position) => ({
+                value: String(position.id), label: position.name,
+              }))]} />
             <SelectField
               label="Frequency"
               required

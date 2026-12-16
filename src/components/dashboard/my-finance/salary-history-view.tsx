@@ -9,7 +9,7 @@ import { SetupTable, type SetupColumn } from "@/components/dashboard/payroll-set
 import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
-import { formatFinanceDate, formatFinanceMoney, formatFinancePeriod, myFinanceApi, type FinancePayrollHistory, type FinancePayslip, type FinanceSalaryLineCategory } from "@/lib/my-finance-api"
+import { formatFinanceDate, formatFinanceMoney, formatPayslipPeriod, myFinanceApi, type FinancePayrollHistory, type FinancePayslip, type FinanceSalaryLineCategory } from "@/lib/my-finance-api"
 
 import { FinancePaymentTag } from "./payslips-view"
 
@@ -103,7 +103,7 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
   }
 
   const columns: SetupColumn<FinancePayslip>[] = [
-    { key: "period", header: "Period", cell: (row) => formatFinancePeriod(row.period) },
+    { key: "period", header: "Period", cell: (row) => formatPayslipPeriod(row) },
     { key: "basic", header: "Basic salary", numeric: true, cell: (row) => formatFinanceMoney(row.basicSalary, row.currency) },
     { key: "allowances", header: "Allowances", numeric: true, cell: (row) => lineTotal(row, ["ALLOWANCE"]) },
     { key: "bonuses", header: "Bonuses & incentives", numeric: true, cell: (row) => lineTotal(row, ["BONUS"]) },
@@ -196,7 +196,7 @@ function SalaryTrend({ rows, currency, label }: { rows: FinancePayslip[]; curren
       <ul className="space-y-3">
         {rows.map((row) => (
           <li key={row.id} className="grid gap-1 text-xs sm:grid-cols-[8rem_minmax(0,1fr)]">
-            <span className="font-medium">{formatFinancePeriod(row.period)}</span>
+            <span className="font-medium">{formatPayslipPeriod(row)}</span>
             <div className="flex flex-col gap-1.5">
               {([
                 { name: "Gross salary", amount: row.grossSalary, color: "bg-primary" },

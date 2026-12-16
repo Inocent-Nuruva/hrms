@@ -59,6 +59,8 @@ type Versioned = { version: number; createdAt: Timestamp; updatedAt: Timestamp }
 /* ---------- Step 1: General settings ---------- */
 
 export type EmployerSector = "PUBLIC" | "PRIVATE"
+export type PayrollCarryForwardSource = "STAFF_FINANCE" | "APPROVED_RECOVERIES"
+export type PayrollCarryForwardRules = { priority: PayrollCarryForwardSource[]; protected_net: Decimal }
 
 type PayrollSettingsValues = {
   countryCode: string
@@ -72,12 +74,17 @@ type PayrollSettingsValues = {
   runReferenceFormat?: string
   paymentDay: number
   cutoffDay: number
+  weeklyPaymentDay: number
+  weeklyCutoffDay: number
+  fortnightlyPaymentDay: number
+  fortnightlyCutoffDay: number
   prorationMethod: string
   employerSector: EmployerSector | null
   decimalPrecision: number
   roundingMode?: "HALF_UP" | "HALF_EVEN" | "DOWN"
   paymentMethod: string
   negativeNetSalaryPolicy: string
+  carryForwardRules?: PayrollCarryForwardRules
   payrollApprovalRequired: boolean
   salaryStructureApprovalRequired: boolean
   automaticEmployeeEnrollment: boolean
@@ -101,6 +108,7 @@ export type PayrollSettingsResponse = (
     proration_methods: string[]
     payment_methods: string[]
     negative_net_salary_policies: string[]
+    carry_forward_sources?: PayrollCarryForwardSource[]
     frequencies: string[]
     calendar_frequencies?: string[]
   }
@@ -119,12 +127,17 @@ export type SavePayrollSettingsInput = {
   run_reference_format?: string
   payment_day: number
   cutoff_day: number
+  weekly_payment_day?: number
+  weekly_cutoff_day?: number
+  fortnightly_payment_day?: number
+  fortnightly_cutoff_day?: number
   proration_method: string
   employer_sector: EmployerSector | null
   decimal_precision: number
   rounding_mode?: "HALF_UP" | "HALF_EVEN" | "DOWN"
   payment_method: string
   negative_net_salary_policy: string
+  carry_forward_rules?: PayrollCarryForwardRules
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
@@ -200,8 +213,8 @@ export type CreatePayrollCalendarInput = {
   start_date: IsoDate
   end_date: IsoDate
   number_of_periods?: number
-  payment_day: number
-  cutoff_day: number
+  payment_day?: number
+  cutoff_day?: number
   inherit_company_days?: boolean
   non_working_day_rule?: PayrollNonWorkingDayRule
   month_rules?: PayrollMonthRule[]
@@ -239,6 +252,7 @@ export const STATUTORY_CALCULATION_BASES = [
   "TAXABLE_INCOME",
   "SDL_BASE",
   "WCF_BASE",
+  "CONSOLIDATED_SALARY",
 ] as const
 export const STATUTORY_APPLICABILITY = [
   "ALL_EMPLOYEES",
@@ -262,9 +276,29 @@ export type StatutoryEligibilityRules = {
   employment_types?: string[] | null
   sector?: "PUBLIC" | "PRIVATE" | null
   tax_residency_codes?: string[] | null
+  employment_tax_categories?: string[] | null
 }
 
 export type StatutoryVersionStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED"
+
+export const SUBMONTHLY_FREQUENCIES = ["WEEKLY", "FORTNIGHTLY"] as const
+export type StatutoryPayCycleRule = {
+  frequency: (typeof SUBMONTHLY_FREQUENCIES)[number]
+  method: "MONTH_TO_DATE" | "PER_PAY_RUN"
+  base_ceiling?: Decimal | null
+  tax_bands?: Array<{ lower_bound: Decimal; upper_bound?: Decimal | null; fixed_amount: Decimal; rate: Decimal }>
+}
+
+export const PAYE_EARNING_SOURCES = ["BONUS", "ARREARS", "FINAL_SETTLEMENT"] as const
+
+export type PayeEarningTreatment = {
+  source: (typeof PAYE_EARNING_SOURCES)[number]
+  componentCode: string | null
+  taxablePercent: Decimal
+  authorityReference: string
+  method?: "ORDINARY" | "SEPARATE_RATE" | "ORIGINAL_PERIOD"
+  withholdingRate?: Decimal | null
+}
 
 export type StatutorySchemeVersion = Versioned & {
   id: Id
@@ -284,7 +318,7 @@ export type StatutorySchemeVersion = Versioned & {
   deductBeforePaye: boolean
   membershipNumberRequired: boolean
   generatesLiability: boolean
-  remittanceDueRule?: { basis: "PERIOD_END" | "PAYMENT_DATE"; type: "DAYS_AFTER" | "NEXT_MONTH_END"; days?: number } | null
+  remittanceDueRule?: { basis: "PERIOD_END" | "PAYMENT_DATE"; type: "DAYS_AFTER" | "NEXT_MONTH_END" | "NEXT_MONTH_DAY"; days?: number } | null
   legalReference: string | null
   changeReason: string | null
   requiresVerification: boolean
@@ -295,6 +329,14 @@ export type StatutorySchemeVersion = Versioned & {
   approvedAt: Timestamp | null
   rejectionReason: string | null
   taxBands: StatutoryTaxBand[]
+  paye_band_approval_errors?: string[]
+  payeEarningTreatments?: PayeEarningTreatment[]
+  payCycleRules?: Array<{
+    frequency: StatutoryPayCycleRule["frequency"]
+    method: StatutoryPayCycleRule["method"]
+    baseCeiling: Decimal | null
+    bands: Array<Pick<StatutoryTaxBand, "lowerBound" | "upperBound" | "fixedAmount" | "rate">>
+  }>
 }
 
 export type StatutoryScheme = Versioned & {
@@ -313,6 +355,15 @@ export type StatutoryScheme = Versioned & {
 }
 
 export type SaveStatutoryVersionInput = {
+  pay_cycle_rules?: StatutoryPayCycleRule[]
+  paye_earning_treatments?: Array<{
+    source: PayeEarningTreatment["source"]
+    component_code: string | null
+    taxable_percent: Decimal
+    authority_reference: string
+    method?: PayeEarningTreatment["method"]
+    withholding_rate?: Decimal
+  }>
   expected_version?: number
   effective_from: IsoDate
   effective_to?: IsoDate | null
@@ -328,7 +379,7 @@ export type SaveStatutoryVersionInput = {
   membership_number_required: boolean
   generates_liability: boolean
   remittance_basis?: "PERIOD_END" | "PAYMENT_DATE"
-  remittance_due_type?: "DAYS_AFTER" | "NEXT_MONTH_END"
+  remittance_due_type?: "DAYS_AFTER" | "NEXT_MONTH_END" | "NEXT_MONTH_DAY"
   remittance_due_days?: number
   legal_reference?: string | null
   change_reason?: string | null
@@ -359,16 +410,33 @@ export type UpdateStatutorySchemeInput = {
   is_active?: boolean
 }
 
+export type PayePreviewEarlierPayment = {
+  payment_date: IsoDate
+  taxable_income: Decimal
+  paye_withheld: Decimal
+}
+
 export type StatutoryPreviewInput = {
-  gross: Decimal
+  jurisdiction_code?: string
+  tax_residency_code?: string
+  employment_tax_category?: string
+  gross?: Decimal
   basic?: Decimal
   pensionable?: Decimal
   paye_earnings?: Decimal
+  consolidated_salary?: Decimal
   memberships?: string[]
   loan_beneficiary?: boolean
   employer_headcount?: number
   as_of?: IsoDate
   draft_version_id?: Id
+  paye_pay_cycle?: {
+    frequency: StatutoryPayCycleRule["frequency"]
+    scheduled_payment_date: IsoDate
+    actual_payment_date?: IsoDate
+    pre_tax_deductions?: Decimal
+    earlier_payments: PayePreviewEarlierPayment[]
+  }
 }
 
 export type StatutoryPreviewLine = {
@@ -389,13 +457,27 @@ export type StatutoryPreviewLine = {
 
 export type StatutoryPreview = {
   as_of: IsoDate
+  jurisdiction_code: string
   taxable_income: Decimal
   pre_tax_deductions: Decimal
   lines: StatutoryPreviewLine[]
   skipped: Array<{ scheme_code: string; reason: string }>
+  problems?: string[]
   total_employee_deductions: Decimal
   total_employer_contributions: Decimal
   schemes_without_effective_version?: string[]
+  paye_pay_cycle?: {
+    frequency: StatutoryPayCycleRule["frequency"]
+    scheduled_payment_date: IsoDate
+    payment_date: IsoDate
+    withholding_month: string
+    requires_payment_month_review: boolean
+    other_month_payments: number
+    prior_taxable_income: Decimal
+    prior_paye_withheld: Decimal
+    method: StatutoryPayCycleRule["method"] | null
+    paye_due: Decimal | null
+  }
 }
 
 /* ---------- Step 4: Components ---------- */
@@ -408,6 +490,7 @@ export const COMPONENT_CALCULATION_METHODS = [
   "HOURLY_FORMULA",
   "DAILY_RATE",
   "VARIABLE",
+  "FORMULA",
   "CALCULATED",
   "STATUTORY",
   "INSTALMENT",
@@ -415,6 +498,24 @@ export const COMPONENT_CALCULATION_METHODS = [
 ] as const
 export const COMPONENT_BASES = ["BASIC", "GROSS"] as const
 export const COMPONENT_FREQUENCIES = ["MONTHLY", "ONE_OFF", "ANNUAL"] as const
+export const EARNING_ATTENDANCE_METRICS = [
+  { value: "approved_overtime_minutes", label: "Approved overtime" },
+  { value: "qualifying_shift_work", label: "Qualifying shifts" },
+  { value: "night_work_minutes", label: "Night work" },
+  { value: "holiday_work_minutes", label: "Public holiday work" },
+  { value: "rest_day_work_minutes", label: "Rest-day work" },
+  { value: "on_call_minutes", label: "On-call assignments" },
+  { value: "standby_minutes", label: "Standby assignments" },
+  { value: "approved_call_out_minutes", label: "Approved call-out overtime" },
+] as const
+export const BENEFIT_VALUATION_OPTIONS = [
+  { value: "HOUSING", label: "Employer-provided housing" },
+  { value: "VEHICLE", label: "Employer-provided vehicle" },
+  { value: "CONCESSIONAL_LOAN", label: "Concessional loan" },
+  { value: "EMPLOYER_COST", label: "Verified employer cost less employee payment" },
+  { value: "MARKET_VALUE", label: "Verified market value less employee payment" },
+] as const
+export type BenefitValuationKind = (typeof BENEFIT_VALUATION_OPTIONS)[number]["value"]
 
 export type SalaryComponent = Versioned & {
   id: Id
@@ -431,6 +532,11 @@ export type SalaryComponent = Versioned & {
     monthly_hours_divisor?: Decimal | null
     daily_rate?: Decimal | null
     policy_key?: string | null
+    formula?: string | null
+    attendance_metric?: (typeof EARNING_ATTENDANCE_METRICS)[number]["value"] | null
+    leave_type_code?: string | null
+    annual_amount?: Decimal | null
+    benefit_valuation?: BenefitValuationKind | null
   } | null
   frequency: (typeof COMPONENT_FREQUENCIES)[number]
   statutorySchemeCode: string | null
@@ -439,6 +545,7 @@ export type SalaryComponent = Versioned & {
   includeInPension: boolean
   includeInSdl: boolean
   includeInWcf: boolean
+  includeInConsolidatedSalary?: boolean
   allowEmployeeOverride: boolean
   prorate: boolean
   showOnPayslip: boolean
@@ -447,10 +554,23 @@ export type SalaryComponent = Versioned & {
   status: "ACTIVE" | "INACTIVE"
   displayOrder: number
   description: string | null
+  earningRuleId?: number
+  pendingRule?: EarningRule
+  hasActiveGlMapping?: boolean
+  approvedEarningIsFuture?: true
+  initialEarningReviewRequired?: boolean
+}
+
+export type EarningRule = {
+  id: number
+  effectiveFrom: string
+  status: "PENDING" | "APPROVED" | "REJECTED"
+  settings: Omit<SalaryComponent, "id" | "version" | "code" | "category" | "status" | "isSystem" | "earningRuleId" | "pendingRule">
 }
 
 export type SaveSalaryComponentInput = {
   expected_version?: number
+  effective_from?: string
   code: string
   name: string
   category: string
@@ -467,6 +587,7 @@ export type SaveSalaryComponentInput = {
   include_in_pension: boolean
   include_in_sdl: boolean
   include_in_wcf: boolean
+  include_in_consolidated_salary?: boolean
   allow_employee_override: boolean
   prorate: boolean
   show_on_payslip: boolean
@@ -488,6 +609,10 @@ export type SalaryGrade = Versioned & {
   sortOrder: number
   status: "ACTIVE" | "INACTIVE"
   description: string | null
+  steps?: Decimal[]
+  progressionMonths?: number | null
+  versionNumber?: number
+  effectiveFrom?: IsoDate
 }
 
 export type SaveSalaryGradeInput = {
@@ -500,6 +625,45 @@ export type SaveSalaryGradeInput = {
   maximum_amount: Decimal
   sort_order?: number
   description?: string | null
+  steps?: Decimal[]
+  progression_months?: number | null
+  effective_from?: IsoDate
+  reason?: string
+}
+
+export type GradeChange = {
+  id: Id | null
+  effectiveFrom: IsoDate
+  state: "PENDING" | "APPROVED" | "REJECTED"
+  reason: string | null
+  reviewerNote: string | null
+}
+export type GradeRevision = GradeChange & {
+  versionNumber: number
+  band: Pick<SalaryGrade, "name" | "currency" | "minimumAmount" | "midpointAmount" | "maximumAmount" | "sortOrder" |
+    "description" | "status" | "steps" | "progressionMonths">
+}
+export type GradeMapping = GradeChange & { gradeId: Id | null }
+export type GradeTarget = "positions" | "employment-grades"
+export type GradeImpact = {
+  affectedCount: number
+  structures: string[]
+  requiresReview: boolean
+  employees: {
+    employeeId: Id; employeeNumber: string; date: IsoDate; problem: string | null
+    issues?: { date: IsoDate; problem: string }[]
+  }[]
+}
+export type GradeMappingInput = {
+  salary_grade_id: Id | null
+  effective_from: IsoDate
+  reason?: string
+}
+export type GradeReviewInput = { approve: boolean; acknowledge_impact?: boolean; reason?: string }
+export type SalaryProgression = {
+  employeeId: Id; employeeNumber: string; gradeCode: string; currentStep: number; nextStep: number
+  amount: Decimal; currency: string; dueDate: IsoDate; effectiveFrom: IsoDate
+  movementId: Id | null; movementStatus: string | null; canRetry: boolean; problem: string | null
 }
 
 /* ---------- Step 6: Structures ---------- */
@@ -514,6 +678,7 @@ export type SalaryStructureLine = {
   amount: Decimal | null
   percentage: Decimal | null
   applicability: "ALWAYS" | "IF_APPLICABLE"
+  applicableEmploymentType: string | null
   displayOrder: number
   component: SalaryComponent
 }
@@ -527,6 +692,8 @@ export type SalaryStructure = Versioned & {
   salaryGradeId: Id | null
   salaryGrade: SalaryGrade | null
   targetEmployees: string | null
+  eligibleEmploymentType: string | null
+  eligiblePositionId: Id | null
   frequency: string
   currency: string
   minimumBasic: Decimal | null
@@ -576,6 +743,7 @@ export type SalaryBreakdownItem = {
 export type SalaryStructurePreview = {
   basic_salary: Decimal
   as_of: IsoDate
+  structure_version_number?: number
   note?: string
   earnings: SalaryBreakdownItem[]
   deductions: SalaryBreakdownItem[]
@@ -601,6 +769,7 @@ export type SalaryStructureLineInput = {
   amount?: Decimal | null
   percentage?: Decimal | null
   applicability?: "ALWAYS" | "IF_APPLICABLE"
+  applicable_employment_type?: string | null
   display_order?: number
 }
 
@@ -610,6 +779,8 @@ export type SaveSalaryStructureInput = {
   name: string
   salary_grade_code?: string | null
   target_employees?: string | null
+  eligible_employment_type?: string | null
+  eligible_position_id?: Id | null
   frequency: string
   currency?: string
   minimum_basic?: Decimal | null
@@ -770,7 +941,7 @@ export const payrollSetupApi = {
     send<PayrollCalendar>(token, "PATCH", `/calendars/${id}`, body),
   deleteCalendar: (token: string, id: Id) => send<unknown>(token, "DELETE", `/calendars/${id}`),
   activateCalendar: (token: string, id: Id) => send<PayrollCalendar>(token, "POST", `/calendars/${id}/activate`),
-  extendCalendar: (token: string, id: Id, body: { end_date: IsoDate; expected_version: number; payment_day: number; cutoff_day: number }) =>
+  extendCalendar: (token: string, id: Id, body: { end_date: IsoDate; expected_version: number; payment_day?: number; cutoff_day?: number }) =>
     send<PayrollCalendar>(token, "POST", `/calendars/${id}/extend`, body),
   closeCalendar: (token: string, id: Id) => send<PayrollCalendar>(token, "POST", `/calendars/${id}/close`),
   listPeriods: (token: string, calendarId: Id) => get<PayrollPeriod[]>(token, `/calendars/${calendarId}/periods`),
@@ -782,6 +953,7 @@ export const payrollSetupApi = {
   listSchemes: (token: string, asOf?: IsoDate) =>
     get<StatutoryScheme[]>(token, `/statutory/schemes${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`),
   createScheme: (token: string, body: CreateStatutorySchemeInput) => send<StatutoryScheme>(token, "POST", "/statutory/schemes", body),
+  addZanzibarDrafts: (token: string) => send<{ created: string[] }>(token, "POST", "/statutory/presets/zanzibar", {}),
   updateScheme: (token: string, id: Id, body: UpdateStatutorySchemeInput) =>
     send<StatutoryScheme>(token, "PATCH", `/statutory/schemes/${id}`, body),
   deleteScheme: (token: string, id: Id) => send<unknown>(token, "DELETE", `/statutory/schemes/${id}`),
@@ -806,26 +978,51 @@ export const payrollSetupApi = {
     send<StatutoryPreview>(token, "POST", "/statutory/preview", body),
 
   listComponents: (token: string) => get<SalaryComponent[]>(token, "/components"),
+  earningLeaveTypes: (token: string) => get<Array<{ code: string; name: string }>>(token, "/components/leave-types"),
   createComponent: (token: string, body: SaveSalaryComponentInput) => send<SalaryComponent>(token, "POST", "/components", body),
   updateComponent: (token: string, id: Id, body: SaveSalaryComponentInput) =>
     send<SalaryComponent>(token, "PUT", `/components/${id}`, body),
+  earningRules: (token: string, id: Id) => get<EarningRule[]>(token, `/components/${id}/rules`),
+  reviewEarningRule: (token: string, id: Id, ruleId: number, decision: "approve" | "reject") =>
+    send<EarningRule>(token, "POST", `/components/${id}/rules/${ruleId}/${decision}`),
   activateComponent: (token: string, id: Id) => send<SalaryComponent>(token, "POST", `/components/${id}/activate`),
   deactivateComponent: (token: string, id: Id) => send<SalaryComponent>(token, "POST", `/components/${id}/deactivate`),
 
-  listGrades: (token: string) => get<SalaryGrade[]>(token, "/grades"),
+  listGrades: (token: string, asOf?: IsoDate) =>
+    get<SalaryGrade[]>(token, `/grades${asOf ? `?target_date=${encodeURIComponent(asOf)}` : ""}`),
   listPositionGrades: (token: string) => get<PositionGradeAssignment[]>(token, "/grades/positions"),
-  mapPositionGrade: (token: string, id: Id, body: { salary_grade_id: Id | null; expected_updated_at: string }) =>
-    send<PositionGradeAssignment>(token, "PUT", `/grades/positions/${id}`, body),
+  gradeTargets: (token: string, type: GradeTarget) => get<PositionGradeAssignment[]>(token, `/grades/${type}`),
+  mapGrade: (token: string, type: GradeTarget, id: Id, body: GradeMappingInput & { expected_updated_at?: string }) =>
+    send<GradeMapping>(token, "PUT", `/grades/${type}/${id}`, body),
+  gradeMappingImpact: (token: string, type: GradeTarget, id: Id, body: GradeMappingInput) =>
+    send<GradeImpact>(token, "POST", `/grades/${type}/${id}/impact`, body),
+  gradeVersions: (token: string, id: Id) => get<GradeRevision[]>(token, `/grades/${id}/versions`),
+  gradeImpact: (token: string, id: Id, body: SaveSalaryGradeInput) =>
+    send<GradeImpact>(token, "POST", `/grades/${id}/impact`, body),
+  reviewGrade: (token: string, id: Id, body: GradeReviewInput) =>
+    send<GradeRevision>(token, "POST", `/grades/versions/${id}/review`, body),
+  reviewGradeMapping: (token: string, id: Id, body: GradeReviewInput) =>
+    send<GradeMapping>(token, "POST", `/grades/mappings/${id}/review`, body),
+  salaryProgressions: (token: string, date: IsoDate) =>
+    adminRequest<SalaryProgression[]>(`/api/employee-movements/salary-progressions?target_date=${encodeURIComponent(date)}`, { token }),
+  prepareSalaryProgression: (token: string, employeeId: Id, date: IsoDate, retry = false) =>
+    adminRequest<{ id: Id }>(`/api/employee-movements/salary-progressions/${employeeId}`, {
+      token, method: "POST", body: { target_date: date, ...(retry && { retry: true }) },
+    }),
   createGrade: (token: string, body: SaveSalaryGradeInput) => send<SalaryGrade>(token, "POST", "/grades", body),
-  updateGrade: (token: string, id: Id, body: SaveSalaryGradeInput) => send<SalaryGrade>(token, "PUT", `/grades/${id}`, body),
+  updateGrade: (token: string, id: Id, body: SaveSalaryGradeInput) => send<GradeRevision>(token, "PUT", `/grades/${id}`, body),
   activateGrade: (token: string, id: Id) => send<SalaryGrade>(token, "POST", `/grades/${id}/activate`),
   deactivateGrade: (token: string, id: Id) => send<SalaryGrade>(token, "POST", `/grades/${id}/deactivate`),
 
   listStructures: (token: string, versions: "latest" | "all" = "latest") =>
     get<SalaryStructureSummary[]>(token, `/salary-structures?versions=${versions}`),
   getStructure: (token: string, id: Id) => get<SalaryStructureDetail>(token, `/salary-structures/${id}`),
-  previewStructure: (token: string, id: Id, basic: Decimal) =>
-    get<SalaryStructurePreview>(token, `/salary-structures/${id}/preview?basic=${encodeURIComponent(basic)}`),
+  previewStructure: (token: string, id: Id, basic: Decimal, asOf?: IsoDate, employmentType?: string) => {
+    const parameters = new URLSearchParams({ basic })
+    if (asOf) parameters.set("as_of", asOf)
+    if (employmentType) parameters.set("employment_type", employmentType)
+    return get<SalaryStructurePreview>(token, `/salary-structures/${id}/preview?${parameters}`)
+  },
   createStructure: (token: string, body: SaveSalaryStructureInput) =>
     send<SalaryStructure>(token, "POST", "/salary-structures", body),
   updateStructure: (token: string, id: Id, body: SaveSalaryStructureInput) =>
@@ -838,8 +1035,12 @@ export const payrollSetupApi = {
   approveStructure: (token: string, id: Id) => send<SalaryStructure>(token, "POST", `/salary-structures/${id}/approve`),
   rejectStructure: (token: string, id: Id, reason: string) =>
     send<SalaryStructure>(token, "POST", `/salary-structures/${id}/reject`, { reason }),
-  retireStructure: (token: string, id: Id, reason?: string) =>
-    send<SalaryStructure>(token, "POST", `/salary-structures/${id}/retire`, reason ? { reason } : {}),
+  structureRetirementImpact: (token: string, id: Id, date: IsoDate) =>
+    get<{ last_active_date: IsoDate; affected_employee_ids: Id[]; employees_requiring_reassignment: Id[] }>(
+      token, `/salary-structures/${id}/retirement-impact?last_active_date=${encodeURIComponent(date)}`,
+    ),
+  retireStructure: (token: string, id: Id, body: { last_active_date: IsoDate; reason?: string }) =>
+    send<SalaryStructure>(token, "POST", `/salary-structures/${id}/retire`, body),
 
   listPolicies: (token: string) => get<PayrollPolicyEntry[]>(token, "/policies"),
   savePolicy: (token: string, key: string, body: SavePayrollPolicyInput) =>
@@ -865,4 +1066,6 @@ export type PositionGradeAssignment = {
   name: string
   salaryGradeId: Id | null
   updatedAt: string
+  pending?: GradeMapping | null
+  history?: GradeMapping[]
 }

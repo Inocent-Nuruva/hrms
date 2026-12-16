@@ -11,12 +11,12 @@ import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { downloadAdminBlob } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { readToken } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
-import { PensionReferralForm, SettlementDraftForm, SettlementPaymentForm, SettlementPolicyForm } from "./final-settlement-forms"
+import { PensionReferralForm, SettlementDraftForm, SettlementPaymentForm, SettlementPolicyForm, SettlementWithholdingReview } from "./final-settlement-forms"
 import { casePath, formatAmount, formatStatus, getSettlementData, payrollPath, policyPath, postSettlementData, settlementReasons, type Case, type Policy, type ReportRow, type Version, type Workspace } from "./final-settlement-model"
 
 const panel = "space-y-3 rounded-lg border bg-card p-4"
 const select = "h-9 rounded-md border border-input bg-background px-3 text-sm"
-type Drawer = "draft" | "policy" | "pay" | "pension" | null
+type Drawer = "draft" | "policy" | "pay" | "pension" | "withholding" | null
 type FilterOptions = Record<"branches" | "departments" | "periods", { id: number; label: string }[]>
 
 export function FinalSettlementsView() {
@@ -253,6 +253,7 @@ function FinalSettlementsContent({ actor, requestedCase }: {
             </> : null}
             {canApprove && !current.run_id && ["DRAFT","SUBMITTED","APPROVED"].includes(current.status) ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide("void", current)}>Void</Button> : null}
             {canPay && current.route !== "REGULAR" && ["APPROVED","IN_PAYMENT","PAID"].includes(current.status) ? <Button size="sm" onClick={() => openDrawer("pay")}>Record payment evidence</Button> : null}
+            {canApprove && current.route !== "REGULAR" && current.status === "PAID" && active.payments.some(({ kind }) => kind === "PAYMENT") ? <Button size="sm" variant="outline" onClick={() => openDrawer("withholding")}>Review withholding months</Button> : null}
           </div>
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
             {[
@@ -293,12 +294,13 @@ function FinalSettlementsContent({ actor, requestedCase }: {
       </section> : null}
     </> : null}
     <AppDrawer open={drawer !== null} onOpenChange={(open) => { if (!open) setDrawer(null) }} busy={busy}
-      title={drawer === "policy" ? "New settlement policy" : drawer === "pay" ? "Payment evidence" : drawer === "pension" ? "External pension referral" : "Prepare final settlement"}
-      footer={<Button type="submit" form="final-settlement-form" disabled={busy}>{drawer === "pay" ? "Record evidence" : drawer === "pension" ? "Save referral" : "Save draft"}</Button>}>
+      title={drawer === "policy" ? "New settlement policy" : drawer === "pay" ? "Payment evidence" : drawer === "pension" ? "External pension referral" : drawer === "withholding" ? "Review withholding months" : "Prepare final settlement"}
+      footer={<Button type="submit" form="final-settlement-form" disabled={busy}>{drawer === "pay" ? "Record evidence" : drawer === "pension" ? "Save referral" : drawer === "withholding" ? "Approve allocation" : "Save draft"}</Button>}>
       {drawerError ? <p className="mb-3 text-sm text-destructive" role="alert">{drawerError}</p> : null}
       {drawer === "policy" ? <SettlementPolicyForm submit={(body) => save(policyPath, body)} /> : null}
       {drawer === "draft" && active && caseId ? <SettlementDraftForm workspace={active} caseType={active.case_type ?? currentCase?.type} submit={(body) => save(casePath(caseId), body)} /> : null}
       {drawer === "pay" && active && current && caseId ? <SettlementPaymentForm payments={active.payments} submit={(body) => save(`${casePath(caseId)}/${current.id}/payments`, body)} /> : null}
+      {drawer === "withholding" && active && current && caseId ? <SettlementWithholdingReview version={current} payments={active.payments} submit={(body) => save(`${casePath(caseId)}/${current.id}/payment-month-review`, body)} /> : null}
       {drawer === "pension" && active && caseId ? <PensionReferralForm referral={active.pension_referral} submit={(body) => save(`${casePath(caseId)}/pension-referral`, body)} /> : null}
     </AppDrawer>
   </main>

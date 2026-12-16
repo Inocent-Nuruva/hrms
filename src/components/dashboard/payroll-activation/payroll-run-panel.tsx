@@ -36,6 +36,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   if (!visible) return null
   const batch = query.data
   const totals = batch ? summarizePeriodResults(batch.results) : []
+  const deferredCount = batch?.results.reduce((count, result) => count + (result.deferredDeductions?.length ?? 0), 0) ?? 0
   const requiresEvidence = batch?.reportContext?.source === "CALCULATION"
   const unpaidCount = batch?.results.filter((row) => row.settlementStatus !== "NOT_DUE" && row.settlementStatus !== "TRANSFERRED" &&
     (requiresEvidence ? row.settlementStatus !== "PAID" : row.paymentStatus !== "PAID")).length ?? 0
@@ -117,6 +118,17 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
               </div>
             </div>
           )) : <p className="text-sm text-muted-foreground">No employees have been calculated for this period.</p>}
+          {deferredCount > 0 ? <details className="rounded-lg border border-border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Deferred deductions ({deferredCount})</summary>
+            <ul className="mt-2 max-h-56 space-y-2 overflow-auto">
+              {batch.results.flatMap((result) => (result.deferredDeductions ?? []).map((item) => (
+                <li key={`${result.employeeId}:${item.source}:${item.sourceId}`}>
+                  <span>{result.report?.identity.name ?? `Employee #${result.employeeId}`} · {item.label}</span>
+                  <span className="block text-muted-foreground">{formatMoney(item.collected, result.currency)} in this run · {formatMoney(item.deferred, result.currency)} deferred</span>
+                </li>
+              )))}
+            </ul>
+          </details> : null}
           {batch.status !== "LOCKED" && workflow?.levels.length ? (
             <ul className="space-y-1 text-sm" aria-label="Payroll workflow stages">
               {workflow.levels.map(({ name, decision }) => (

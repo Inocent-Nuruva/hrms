@@ -9,6 +9,7 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest } from "@/lib/admin-api"
 import { hasPermission } from "@/lib/dashboard-permissions"
@@ -16,7 +17,10 @@ import { readStoredSessionTokens } from "@/lib/session-client"
 
 type Scope = "COMPANY" | "BRANCH" | "DEPARTMENT" | "GROUP" | "EMPLOYEE"
 type Option = { id: number; name: string }
-type Options = Record<Exclude<Scope, "COMPANY"> | "shifts" | "policies" | "timetables", Option[]>
+type Options = Record<Exclude<Scope, "COMPANY"> | "shifts" | "policies" | "timetables", Option[]> & {
+  /** False when this person may assign only the employees they manage. */
+  company_wide?: boolean
+}
 type Origin = "SCOPED" | "SHIFT_ASSIGNMENT" | "EMPLOYEE_TIMETABLE"
 type Assignment = { id: number; origin: Origin; scope_type: Scope; scope_name: string; shift_name: string | null; timetable_name: string | null; policy_name: string | null; effective_from: string; effective_to: string | null; reason: string }
 type Conflict = { origin: Origin; preferred_id: number; overlapping_id: number; employee_name: string; shared_dates: string }
@@ -26,13 +30,20 @@ type OverrideConflict = {
 }
 type Membership = { id: string; employee_id: number; name: string; effective_from: string; effective_to: string | null }
 
-const scopes: Scope[] = ["COMPANY", "BRANCH", "DEPARTMENT", "GROUP", "EMPLOYEE"]
+const scopes: Record<Scope, string> = {
+  EMPLOYEE: "One employee",
+  GROUP: "A group",
+  DEPARTMENT: "A department",
+  BRANCH: "A branch",
+  COMPANY: "The whole company",
+}
+const picks = (options: Option[]) => options.map(({ id, name }) => ({ value: String(id), label: name }))
 const path = "/api/attendance/assignments"
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const control = "h-9 rounded-md border bg-background px-3 text-sm"
 
 const columns: Column<Assignment>[] = [
-  { key: "scope_name", label: "Scope", defaultWidth: 180, render: (row) => row.scope_name || row.scope_type },
+  { key: "scope_name", label: "Who", defaultWidth: 200, render: (row) => <div className="min-w-0"><p className="truncate">{row.scope_name || scopes[row.scope_type]}</p>{row.scope_type !== "COMPANY" && <p className="text-xs text-muted-foreground">{scopes[row.scope_type].replace(/^(One|A) /, "").replace(/^./, (letter) => letter.toUpperCase())}</p>}</div> },
   { key: "shift_name", label: "Schedule", defaultWidth: 180, render: (row) => row.shift_name ?? row.timetable_name ?? "—" },
   { key: "policy_name", label: "Policy", defaultWidth: 180, render: (row) => row.policy_name ?? "—" },
   { key: "effective_from", label: "Effective dates", defaultWidth: 200, render: (row) => `${row.effective_from} to ${row.effective_to ?? "open-ended"}` },
@@ -52,16 +63,16 @@ export function AttendanceScopeAssignmentsView() {
   const [conflicts, setConflicts] = useState<Conflict[]>([])
   const [overrideConflicts, setOverrideConflicts] = useState<OverrideConflict[]>([])
   const [loadingOverrides, setLoadingOverrides] = useState(false)
-  const [scope, setScope] = useState<Scope>("COMPANY")
+  const [scope, setScope] = useState<Scope>("EMPLOYEE")
   const [scopeId, setScopeId] = useState("")
-  const [shift, setShift] = useState("")
-  const [timetable, setTimetable] = useState("")
+  /** "timetable:4" or "shift:7"; one picker covers both. */
+  const [schedule, setSchedule] = useState("")
   const [policy, setPolicy] = useState("")
   const [workingDays, setWorkingDays] = useState([1, 2, 3, 4, 5])
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [reason, setReason] = useState("")
-  const [supersede, setSupersede] = useState(false)
+  const [supersede, setSupersede] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
@@ -83,6 +94,8 @@ export function AttendanceScopeAssignmentsView() {
   const [memberships, setMemberships] = useState<Membership[]>([])
   const [endMembership, setEndMembership] = useState<Membership>()
   const [endOn, setEndOn] = useState("")
+  const [scheduleKind, scheduleId] = schedule.split(":")
+  const companyWide = options?.company_wide !== false
 
   function openDrawer(next: "assign" | "copy" | "groups" | "conflicts" | "reconcile") {
     setError("")
@@ -212,13 +225,13 @@ export function AttendanceScopeAssignmentsView() {
       const token = readStoredSessionTokens().accessToken ?? undefined
       await adminRequest(path, { token, method: "POST", body: {
         scope_type: scope, scope_id: scopeId ? Number(scopeId) : undefined,
-        shift_id: shift ? Number(shift) : undefined, policy_id: policy ? Number(policy) : undefined,
-        timetable_id: timetable ? Number(timetable) : undefined,
+        shift_id: scheduleKind === "shift" ? Number(scheduleId) : undefined, policy_id: policy ? Number(policy) : undefined,
+        timetable_id: scheduleKind === "timetable" ? Number(scheduleId) : undefined,
         effective_from: from, effective_to: to || undefined, working_days: workingDays, reason, supersede_open_assignment: supersede,
       } })
-      setAssignments(await adminRequest<Assignment[]>(path, { token, cacheTtlMs: 0 }))
-      setMessage("Attendance assignment saved.")
       setDrawer(null)
+      await refresh()
+      setMessage("Assignment saved.")
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not save this attendance assignment.")
     } finally {
@@ -237,11 +250,11 @@ export function AttendanceScopeAssignmentsView() {
     try {
       const record = await adminRequest<Option>(`/api/attendance/${resource}/${copySource}/duplicate`, { token, method: "POST", body: { name: copyName, ...(kind === "timetable" ? { code: copyCode } : {}) } })
       setOptions(await adminRequest<Options>(`${path}/options`, { token, cacheTtlMs: 0 }))
-      if (kind === "timetable") { setTimetable(String(record.id)); setShift("") } else { setPolicy(String(record.id)) }
+      if (kind === "timetable") setSchedule(`timetable:${record.id}`); else setPolicy(String(record.id))
       setCopySource("")
       setCopyName("")
       setCopyCode("")
-      setMessage(`Created ${record.name}. Assign it with the effective date for the new version.`)
+      setMessage(`Created ${record.name}. It is selected in the next new assignment.`)
       setDrawer(null)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not duplicate the attendance configuration.")
@@ -257,12 +270,15 @@ export function AttendanceScopeAssignmentsView() {
       dense
       icon={PeopleTeam20Regular}
       title="Schedule assignments"
-      actions={canCreate && options ? <Button size="sm" onClick={() => openDrawer("assign")}><Add16Regular />New assignment</Button> : undefined}
+      description="Who follows which work schedule or shift, and from when."
+      actions={canCreate && options ? <Button size="sm" onClick={() => {
+        setScope("EMPLOYEE"); setScopeId(""); setFrom(""); setTo(""); setReason(""); setSupersede(true); openDrawer("assign")
+      }}><Add16Regular />New assignment</Button> : undefined}
     />
     <PageShellToolbar
       summary={options ? `${assignments.length} ${assignments.length === 1 ? "assignment" : "assignments"}` : error ? null : "Loading…"}
       actions={options ? [
-        { id: "groups", label: "Workforce groups", icon: <PeopleTeam20Regular />, onClick: () => openDrawer("groups") },
+        ...(companyWide ? [{ id: "groups", label: "Groups", icon: <PeopleTeam20Regular />, onClick: () => openDrawer("groups") }] : []),
         ...(conflicts.length > 0 || canReadOverrides ? [{ id: "conflicts", label: "Review overlaps", icon: <PeopleTeam20Regular />, onClick: () => openDrawer("conflicts") }] : []),
         ...((canCopyTimetable || canCopyPolicy) ? [{ id: "copy", label: "Copy a work schedule or policy", icon: <Copy16Regular />, onClick: () => openDrawer("copy"), showFrom: "medium" as const }] : []),
       ] : []}
@@ -336,7 +352,7 @@ export function AttendanceScopeAssignmentsView() {
     </AppDrawer>}
 
     {options && <AppDrawer open={drawer === "groups"} onOpenChange={(open) => setDrawer(open ? "groups" : null)}
-      size="sm" busy={busy} title="Workforce groups" icon={<PeopleTeam20Regular />}>
+      size="sm" busy={busy} title="Groups" icon={<PeopleTeam20Regular />}>
       <div className="grid gap-4">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {canCreate && <form className="flex items-end gap-2" onSubmit={(event) => void saveGroup(event, "create")}>
@@ -376,7 +392,7 @@ export function AttendanceScopeAssignmentsView() {
     >
         <form id="attendance-copy-form" className="grid gap-4" onSubmit={(event) => void duplicate(event)}>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {canCopyTimetable && canCopyPolicy && <label className="grid gap-1 text-sm">Type<select className={control} value={copyKind} onChange={(event) => { setCopyKind(event.target.value as "timetable" | "policy"); setCopySource("") }}><option value="timetable">Timetable</option><option value="policy">Policy</option></select></label>}
+          {canCopyTimetable && canCopyPolicy && <label className="grid gap-1 text-sm">Type<select className={control} value={copyKind} onChange={(event) => { setCopyKind(event.target.value as "timetable" | "policy"); setCopySource("") }}><option value="timetable">Work schedule</option><option value="policy">Policy</option></select></label>}
           <label className="grid gap-1 text-sm">Source<select required className={control} value={copySource} onChange={(event) => setCopySource(event.target.value)}><option value="">Choose source</option>{options[duplicateKind === "timetable" ? "timetables" : "policies"].map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}</select></label>
           <label className="grid gap-1 text-sm">New name<Input required maxLength={100} value={copyName} onChange={(event) => setCopyName(event.target.value)} /></label>
           {duplicateKind === "timetable" && <label className="grid gap-1 text-sm">New code<Input required maxLength={40} value={copyCode} onChange={(event) => setCopyCode(event.target.value)} /></label>}
@@ -390,37 +406,38 @@ export function AttendanceScopeAssignmentsView() {
       busy={busy}
       icon={<PeopleTeam20Regular />}
       title="New assignment"
-      footer={<Button type="submit" form="attendance-scope-form" disabled={busy || (!shift && !policy && !timetable)}>Save assignment</Button>}
+      footer={<Button type="submit" form="attendance-scope-form" disabled={busy || (!schedule && !policy) || (scope !== "COMPANY" && !scopeId)}>Save assignment</Button>}
     >
       <form id="attendance-scope-form" className="grid gap-4" onSubmit={(event) => void submit(event)}>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <label className="grid gap-1 text-sm">Scope<select className={control} value={scope} onChange={(event) => { setScope(event.target.value as Scope); setScopeId("") }}>
-          {scopes.map((value) => <option key={value} value={value}>{value[0] + value.slice(1).toLowerCase()}</option>)}
-        </select></label>
-        {scope !== "COMPANY" && <label className="grid gap-1 text-sm">Assign to<select className={control} value={scopeId} required onChange={(event) => setScopeId(event.target.value)}>
-          <option value="">Select a {scope.toLowerCase()}</option>
-          {options[scope].map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+        {companyWide && <label className="grid gap-1 text-sm">Who<select className={control} value={scope} onChange={(event) => { setScope(event.target.value as Scope); setScopeId("") }}>
+          {Object.entries(scopes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
-        <label className="grid gap-1 text-sm">Shift<select className={control} value={shift} onChange={(event) => { setShift(event.target.value); if (event.target.value) setTimetable("") }}>
-          <option value="">Keep the existing shift</option>
-          {options.shifts.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select></label>
-        <label className="grid gap-1 text-sm">Work schedule<select className={control} value={timetable} onChange={(event) => { setTimetable(event.target.value); if (event.target.value) setShift("") }}>
-          <option value="">Keep the existing work schedule</option>
-          {options.timetables.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select></label>
-        <label className="grid gap-1 text-sm">Attendance policy<select className={control} value={policy} onChange={(event) => setPolicy(event.target.value)}>
-          <option value="">Keep the existing policy</option>
-          {options.policies.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-        </select></label>
-        <label className="grid gap-1 text-sm">Effective from<Input type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-        <label className="grid gap-1 text-sm">Effective to<Input type="date" min={from} value={to} onChange={(event) => setTo(event.target.value)} /></label>
-        {shift && <fieldset>
+        {scope !== "COMPANY" && <div className="grid gap-1 text-sm"><span>{scopes[scope].replace(/^(One|A) /, "").replace(/^./, (letter) => letter.toUpperCase())}</span>
+          <SearchableSelect ariaLabel={scopes[scope]} value={scopeId} onChange={setScopeId} options={picks(options[scope])} inlineList />
+        </div>}
+        <div className="grid gap-1 text-sm"><span>Work schedule or shift</span>
+          <SearchableSelect ariaLabel="Work schedule or shift" value={schedule} onChange={setSchedule} inlineList options={[
+            ...options.timetables.map(({ id, name }) => ({ value: `timetable:${id}`, label: `${name} (work schedule)` })),
+            ...options.shifts.map(({ id, name }) => ({ value: `shift:${id}`, label: `${name} (shift)` })),
+          ]} />
+        </div>
+        {scheduleKind === "shift" && <fieldset>
           <legend className="mb-1 text-sm">Working days</legend>
           <div className="flex flex-wrap gap-3">{days.map((day, index) => <label key={day} className="flex gap-1 text-sm"><input type="checkbox" checked={workingDays.includes(index)} onChange={(event) => setWorkingDays((current) => event.target.checked ? [...current, index] : current.filter((value) => value !== index))} />{day}</label>)}</div>
         </fieldset>}
+        <label className="grid gap-1 text-sm">Effective from<Input type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label className="grid gap-1 text-sm">Effective to (optional)<Input type="date" min={from} value={to} onChange={(event) => setTo(event.target.value)} /></label>
         <label className="grid gap-1 text-sm">Reason<Input required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={supersede} onChange={(event) => setSupersede(event.target.checked)} />End the previous open assignment before this start date</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={supersede} onChange={(event) => setSupersede(event.target.checked)} />End the current assignment the day before</label>
+        <details className="rounded-md border text-sm">
+          <summary className="cursor-pointer px-3 py-2 font-medium">Different attendance policy</summary>
+          <label className="grid gap-1 border-t p-3">Attendance policy<select className={control} value={policy} onChange={(event) => setPolicy(event.target.value)}>
+            <option value="">Keep the current policy</option>
+            {options.policies.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select></label>
+        </details>
+        <p className="text-sm text-muted-foreground">The most specific assignment applies: employee, then group, department, branch and company. A change to a single day in the calendar comes first.</p>
       </form>
     </AppDrawer>}
   </PageShell>

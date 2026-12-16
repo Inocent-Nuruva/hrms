@@ -27,6 +27,9 @@ import {
 } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
+import { FormField } from "@/components/ui/form-field"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { IconBadge } from "@/components/ui/icon-badge"
 import {
@@ -34,6 +37,9 @@ import {
   type PeriodReadinessSummary,
 } from "@/lib/payroll-activation-api"
 import { cn } from "@/lib/utils"
+import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { canPerformPermission } from "@/lib/dashboard-permissions"
+import { payrollRunApi } from "@/lib/payroll-run-api"
 
 import {
   MetricTile,
@@ -58,6 +64,8 @@ export function PeriodReadinessDrawer({
 }) {
   const query = useKeyedData((token) => payrollActivationApi.periodReadiness(token, period.id), String(period.id))
   const { busy, run } = useSetupAction()
+  const actor = useDashboardActor()
+  const canImport = canPerformPermission(actor.permissionLabels, "payroll:inputs")
   const [refreshVersion, setRefreshVersion] = React.useState(0)
   const [tab, setTab] = React.useState<"overview" | "reconciliation">("overview")
   const tabId = React.useId()
@@ -203,6 +211,9 @@ export function PeriodReadinessDrawer({
               </>
             ) : null}
 
+            {canImport && (status === "SCHEDULED" || status === "OPEN") ? (
+              <ApprovedEarningsImport periodId={period.id} onChanged={() => { refreshDetails(); onChanged() }} />
+            ) : null}
             <PayrollRunPanel
               key={`${period.id}:${refreshVersion}`}
               periodId={period.id}
@@ -229,6 +240,60 @@ export function PeriodReadinessDrawer({
       ) : null}
     </AppDrawer>
   )
+}
+
+function ApprovedEarningsImport({ periodId, onChanged }: { periodId: number; onChanged: () => void }) {
+  const { busy, run } = useSetupAction()
+  const [source, setSource] = React.useState("")
+  const [rows, setRows] = React.useState("")
+  const [error, setError] = React.useState("")
+  const [notice, setNotice] = React.useState("")
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setNotice("")
+    const fields = rows.trim().split(/\r?\n/).filter((line) => line.trim()).map((line) => line.split(/[,\t]/).map((value) => value.trim()))
+    const invalid = fields.findIndex(([employee, code, amount, reference, earnedOn, ...extra]) =>
+      !/^\d+$/.test(employee) || !Number.isSafeInteger(Number(employee)) || Number(employee) <= 0 ||
+      !/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(code ?? "") || !/^\d{1,16}(\.\d{1,2})?$/.test(amount ?? "") ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(reference ?? "") ||
+      (Boolean(earnedOn) && !/^\d{4}-\d{2}-\d{2}$/.test(earnedOn)) || extra.length > 0)
+    if (invalid >= 0 || !fields.length || fields.length > 250) {
+      setError(invalid >= 0 ? `Check the fields on row ${invalid + 1}.` : "Paste between 1 and 250 rows.")
+      return
+    }
+    setError("")
+    const entries = fields.map(([employee, component_code, amount, source_reference, earned_on]) => ({
+      employee_id: Number(employee), component_code, amount, source_reference,
+      ...(earned_on && { earned_on }),
+    }))
+    const result = await run("import", (token) => payrollRunApi.importEarnings(token, periodId, { source: source.trim(), entries }), {
+      onError: setError,
+    })
+    if (result) {
+      setRows("")
+      setNotice(`${result.created.length} payroll drafts created. ${result.existing.length} already imported.`)
+      onChanged()
+    }
+  }
+
+  return <details className="rounded-lg border p-3">
+    <summary className="cursor-pointer text-sm font-medium">Import approved earnings</summary>
+    <form onSubmit={(event) => void submit(event)} className="mt-3 space-y-3">
+      <FormField label="Source code" required>
+        <Input required value={source} onChange={(event) => setSource(event.target.value)}
+          maxLength={20} pattern={"[A-Za-z0-9][A-Za-z0-9_\\-]{0,19}"} placeholder="SALES" />
+      </FormField>
+      <FormField label="Approved earnings rows" required>
+        <Textarea formatting={false} required value={rows} onChange={(event) => setRows(event.target.value)}
+          placeholder="125,COMMISSION,85000,SALES-125" />
+      </FormField>
+      <p className="text-xs text-muted-foreground">Paste the employee ID, earning code, amount and source reference. Add the earning date as an optional fifth column in YYYY-MM-DD format.</p>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {notice ? <p role="status" className="text-sm">{notice}</p> : null}
+      <Button type="submit" disabled={busy !== null}>Import as drafts</Button>
+    </form>
+  </details>
 }
 
 function ReadinessBanner({

@@ -31,6 +31,7 @@ import {
   type AdminRecord,
 } from "@/lib/admin-api"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
+import { notifyAttendanceReviewChanged } from "@/lib/attendance-review"
 import { hasPermission } from "@/lib/dashboard-permissions"
 import { getServerSessionSnapshot, getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store"
 
@@ -77,10 +78,12 @@ export function OvertimeRequestsPanel() {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [workDate, setWorkDate] = React.useState("")
+  const [callOut, setCallOut] = React.useState(false)
   const [requestedMinutes, setRequestedMinutes] = React.useState("")
   const [reason, setReason] = React.useState("")
   const [reviewing, setReviewing] = React.useState<AdminRecord | null>(null)
   const [comments, setComments] = React.useState("")
+  const [nightMinutes, setNightMinutes] = React.useState("")
   const [requestOpen, setRequestOpen] = React.useState(false)
 
   const load = React.useCallback(async () => {
@@ -118,8 +121,10 @@ export function OvertimeRequestsPanel() {
     setSaving(true)
     setError(null)
     try {
-      await createMyOvertimeRequest(token, { work_date: workDate, requested_minutes: count, reason: reason.trim() })
+      await createMyOvertimeRequest(token, { work_date: workDate, requested_minutes: count, reason: reason.trim(),
+        ...(callOut && { pay_kind: "CALL_OUT" as const }) })
       setWorkDate("")
+      setCallOut(false)
       setRequestedMinutes("")
       setReason("")
       setRequestOpen(false)
@@ -141,8 +146,10 @@ export function OvertimeRequestsPanel() {
     setSaving(true)
     setError(null)
     try {
-      await decideOvertimeRequest(token, queue, Number(reviewing.id), decision, comments.trim())
+      await decideOvertimeRequest(token, queue, Number(reviewing.id), decision, comments.trim(),
+        queue === "hr" && decision === "approve" && nightMinutes ? Number(nightMinutes) : undefined)
       toast.success(decision === "approve" ? (queue === "manager" ? "Sent to HR." : "Approved for payroll.") : "Overtime request rejected.")
+      notifyAttendanceReviewChanged()
       setReviewing(null)
       setComments("")
       await load()
@@ -172,7 +179,8 @@ export function OvertimeRequestsPanel() {
   const columns: Column<AdminRecord>[] = [
     ...(queue !== "mine" ? [{ key: "employee_name", label: "Employee", defaultWidth: 200, render: (row: AdminRecord) => <span className="font-medium">{label(row)}</span> }] : []),
     { key: "work_date", label: "Work date", defaultWidth: 120, render: (row) => String(value(row, "workDate", "work_date") ?? "") },
-    { key: "requested_minutes", label: "Requested", defaultWidth: 110, render: (row) => `${minutes(row, "requestedMinutes", "requested_minutes")} min` },
+    { key: "requested_minutes", label: "Requested", defaultWidth: 140, render: (row) =>
+      `${minutes(row, "requestedMinutes", "requested_minutes")} min${value(row, "payKind", "pay_kind") === "CALL_OUT" ? " · Call-out" : ""}` },
     { key: "actual_minutes", label: "Recorded", defaultWidth: 110, render: (row) => `${minutes(row, "actualMinutes", "actual_minutes")} min` },
     { key: "reason", label: "Reason", defaultWidth: 260, render: (row) => <span className="truncate" title={String(row.reason ?? "")}>{String(row.reason ?? "")}</span> },
     { key: "status", label: "Status", defaultWidth: 150, render: (row) => <Badge appearance="tint" color={String(row.status ?? "").includes("APPROVED") ? "success" : String(row.status ?? "").includes("REJECTED") ? "danger" : "warning"}>{statusLabel(row.status)}</Badge> },
@@ -183,7 +191,7 @@ export function OvertimeRequestsPanel() {
       defaultWidth: 200,
       render: (row: AdminRecord) => queue === "hr" && typeof row.hrReviewBlockedReason === "string"
         ? <span className="text-xs whitespace-normal text-muted-foreground">{row.hrReviewBlockedReason}</span>
-        : <Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setError(null) }}>Review</Button>,
+        : <Button appearance="subtle" size="small" onClick={() => { setReviewing(row); setComments(""); setNightMinutes(""); setError(null) }}>Review</Button>,
     }] : []),
   ]
   const tabs: PageShellTab<Queue>[] = [
@@ -251,6 +259,7 @@ export function OvertimeRequestsPanel() {
         <form id="overtime-request-form" onSubmit={(event) => void submit(event)} className="grid gap-4">
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <label className="grid gap-1 text-sm"><span>Work date</span><DateInput required value={workDate} onChange={(event) => setWorkDate(event.target.value)} className="min-w-0" /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={callOut} onChange={(event) => setCallOut(event.target.checked)} />Work performed during an on-call or standby assignment</label>
           <label className="grid gap-1 text-sm"><span>Minutes</span><Input appearance="outline" type="number" required min={1} max={1440} step={1} value={requestedMinutes} onChange={(event) => setRequestedMinutes(event.target.value)} className="min-w-0" /></label>
           <label className="grid gap-1 text-sm"><span>Reason</span><Input appearance="outline" type="text" required maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} className="min-w-0" /></label>
         </form>
@@ -263,18 +272,25 @@ export function OvertimeRequestsPanel() {
         busy={saving}
         icon={<ClockToolbox20Regular />}
         title="Review overtime request"
-        description={reviewing ? `${label(reviewing)} · ${String(value(reviewing, "workDate", "work_date") ?? "")} · ${minutes(reviewing, "requestedMinutes", "requested_minutes")} min` : undefined}
+        description={reviewing ? `${label(reviewing)} · ${String(value(reviewing, "workDate", "work_date") ?? "")} · ${minutes(reviewing, "requestedMinutes", "requested_minutes")} min${value(reviewing, "payKind", "pay_kind") === "CALL_OUT" ? " · Call-out" : ""}` : undefined}
         footer={
           <>
             <Button type="button" appearance="subtle" onClick={() => { setReviewing(null); setComments("") }} disabled={saving}>Cancel</Button>
             <Button type="button" appearance="outline" icon={<DismissRegular />} onClick={() => void decide("reject")} disabled={saving || !comments.trim()}>Reject</Button>
-            <Button type="button" appearance="primary" icon={<CheckmarkRegular />} onClick={() => void decide("approve")} disabled={saving}>Approve</Button>
+            <Button type="button" appearance="primary" icon={<CheckmarkRegular />} onClick={() => void decide("approve")}
+              disabled={saving || (queue === "hr" && Boolean(nightMinutes) && !/^\d+$/.test(nightMinutes))}>Approve</Button>
           </>
         }
       >
         <div className="grid gap-4">
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           {reviewing?.reason ? <p className="text-sm">{String(reviewing.reason)}</p> : null}
+          {queue === "hr" ? <label className="grid gap-1 text-sm">
+            <span>Verified overtime minutes worked at night</span>
+            <Input type="number" min={0} max={reviewing ? minutes(reviewing, "requestedMinutes", "requested_minutes") : undefined}
+              step={1} value={nightMinutes} onChange={(event) => setNightMinutes(event.target.value)} />
+            <span className="text-xs text-muted-foreground">Use attendance evidence when the night and overtime totals overlap.</span>
+          </label> : null}
           <label className="grid gap-1 text-sm"><span>Review comments</span><Textarea rows={4} maxLength={2000} value={comments} onChange={(event) => setComments(event.target.value)} className="min-w-0" /></label>
         </div>
       </AppDrawer>

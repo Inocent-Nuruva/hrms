@@ -323,6 +323,9 @@ function EnrollmentWorkspace({
   const router = useRouter()
   const { busy, run } = useEnrollmentAction(reload)
   const status = detail.status
+  const canPreviewPeriod = status === "ACTIVE" || status === "ENDED"
+  const [previewDate, setPreviewDate] = React.useState("")
+  const [lastPreviewDate, setLastPreviewDate] = React.useState("")
   const editable = isEditableStatus(status) && detail.canEdit && permissions.canWrite
   const [initial] = React.useState(() => initialForm(detail))
   const [form, setForm] = React.useState<EnrollmentForm>(initial)
@@ -363,7 +366,7 @@ function EnrollmentWorkspace({
   const issues = editable ? completenessIssues(form) : []
   const options = employeeOptions?.date === form.effectiveFrom ? employeeOptions.data : null
   const hasOptionsFailure = employeeOptions?.date === form.effectiveFrom && !employeeOptions.data
-  const currentPreview = dirty ? null : preview
+  const currentPreview = dirty || previewDate !== lastPreviewDate ? null : preview
   const isBusy = busy !== null
   const mine = preparedByMe(permissions.membershipId, detail)
   // The server decides: canApprove already accounts for self-approval.
@@ -442,10 +445,14 @@ function EnrollmentWorkspace({
     const saved = dirty ? await save({ quiet: true }) : detail
     if (!saved) return
     if (dirty) setDetail(saved)
-    const result = await run("preview", (token) => payrollEnrollmentApi.preview(token, saved.id), {
+    const asOf = canPreviewPeriod ? previewDate || undefined : undefined
+    const result = await run("preview", (token) => payrollEnrollmentApi.preview(token, saved.id, asOf), {
       failure: "The salary simulation could not be generated",
     })
-    if (result) setPreview(result, saved.version)
+    if (result) {
+      setLastPreviewDate(asOf ?? "")
+      setPreview(result, saved.version)
+    }
   }
 
   async function nextStep() {
@@ -683,6 +690,11 @@ function EnrollmentWorkspace({
       case "validation":
         return (
           <div className="flex flex-col gap-6">
+            {canPreview && canPreviewPeriod ? (
+              <FormField label="Pay period date" hint="Choose any day in the pay period to preview its calculated amounts.">
+                <DateInput value={previewDate} onValueChange={setPreviewDate} />
+              </FormField>
+            ) : null}
             <SimulationSection result={currentPreview} currency={detail.currency} action={
               canPreview ? <Button appearance="primary" onClick={() => void runPreview()} disabled={isBusy}>
                 {busy === "preview" ? "Calculating…" : dirty ? "Save and calculate" : "Calculate preview"}
@@ -975,7 +987,7 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
   optionsFailed: boolean
 }) {
   const selectedSalary = options?.compensationOptions.find((row) => String(row.id) === form.compensationVersionId)
-  const grade = refs?.grades?.find((row) => row.code === detail.gradeCode)
+  const grade = detail.gradeBand ?? refs?.grades?.find((row) => row.code === detail.gradeCode)
   const selectedBasic = selectedSalary?.baseSalary ?? (detail.salary.compensationVersionId !== null
     && String(detail.salary.compensationVersionId) === form.compensationVersionId ? detail.salary.baseSalary : null)
   const salaryItems = [
@@ -994,6 +1006,7 @@ function SalarySection({ detail, editable, form, set, refs, options, optionsFail
           items={[
             { label: "Salary structure", value: detail.salaryStructureCode || "—" },
             { label: "Grade", value: detail.gradeCode || "—" },
+            ...(detail.salaryStepNumber ? [{ label: "Salary step", value: `Step ${detail.salaryStepNumber}` }] : []),
             ...salaryItems,
           ]}
         />

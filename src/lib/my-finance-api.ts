@@ -15,6 +15,7 @@ const LineCategory = z.enum([
 ])
 const SalaryLine = z.object({ category: LineCategory, code: z.string(), label: z.string(), amount: Money })
 const PayrollProration = z.object({
+  frequency: z.enum(["MONTHLY", "WEEKLY", "FORTNIGHTLY"]).optional(),
   method: z.enum(["CALENDAR_DAYS", "WORKING_DAYS", "FIXED_30_DAYS"]),
   periodStart: z.iso.date(),
   periodEnd: z.iso.date(),
@@ -34,6 +35,13 @@ const Payslip = z.object({
   currency: Currency,
   basicSalary: Money,
   proration: PayrollProration.optional(),
+  gradeVersions: z.array(z.object({
+    code: z.string(),
+    versionNumber: z.number().int().positive(),
+    step: z.number().int().positive().nullable(),
+    from: z.iso.date(),
+    to: z.iso.date(),
+  })).optional(),
   grossSalary: Money,
   netSalary: Money,
   wageAdjustment: z.object({
@@ -135,6 +143,13 @@ export function formatFinanceMoney(amount: string | number | null | undefined, c
 export function formatFinancePeriod(period: string) {
   const date = new Date(`${period}-01T00:00:00Z`)
   return Number.isNaN(date.getTime()) ? period : periodFormat.format(date)
+}
+
+export function formatPayslipPeriod(payslip: Pick<FinancePayslip, "period" | "proration">) {
+  const proration = payslip.proration
+  return proration?.frequency === "WEEKLY" || proration?.frequency === "FORTNIGHTLY"
+    ? `${formatFinanceDate(proration.periodStart)} – ${formatFinanceDate(proration.periodEnd)}`
+    : formatFinancePeriod(payslip.period)
 }
 
 export function formatFinanceDate(value: string | null) {

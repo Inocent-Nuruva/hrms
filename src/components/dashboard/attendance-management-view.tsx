@@ -39,6 +39,7 @@ import {
   PhoneKey20Regular,
   Map20Regular,
   ShieldLock20Regular,
+  CalendarClock16Regular,
   CalendarLtr20Regular,
   ArrowDownload16Regular,
   Info20Regular,
@@ -65,6 +66,8 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { PendingScheduledChanges, ScheduledChangesDrawer, useCanScheduleChanges } from "@/components/dashboard/scheduled-changes"
+import { dateToday } from "@/lib/company-time"
 import { PageShell, PageShellBody, PageShellField, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
 import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
@@ -2475,6 +2478,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [wifiScanMessage, setWifiScanMessage] = React.useState<string | null>(null)
   const [editOpen, setEditOpen] = React.useState(false)
+  const [policyStartsOn, setPolicyStartsOn] = React.useState("")
+  const [policyChangesOpen, setPolicyChangesOpen] = React.useState(false)
+  const canSchedulePolicyChanges = useCanScheduleChanges("POLICY")
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [selectedRow, setSelectedRow] = React.useState<AdminRecord | null>(null)
@@ -3003,6 +3009,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     }
   }
 
+  const isPoliciesSection = activeSection === "policies" || activeSection === "settings"
   const onEdit = async () => {
     if (!supportsEditDelete || activeSection === "device-sync-logs" || activeSection === "mobile-punches") return
     const token = readStoredToken()
@@ -3017,8 +3024,11 @@ export function AttendanceManagementView({ section }: { section: string }) {
     try {
       const payload = toPayload(fields, editValues, true)
       validateAttendancePayload(activeSection, payload)
-      await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload)
-      setMessage("Updated successfully.")
+      if (isPoliciesSection && policyStartsOn) payload.effective_on = policyStartsOn
+      const saved = await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload) as { scheduled_change?: { effective_on: string } } | null
+      setMessage(saved?.scheduled_change
+        ? `Scheduled. The new values start on ${saved.scheduled_change.effective_on}; the current ones stay until then.`
+        : "Updated successfully.")
       setError(null)
       setFormError(null)
       setEditOpen(false)
@@ -3247,6 +3257,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     }
 
     setEditingId(String(recordId))
+    setPolicyStartsOn("")
     const initialEditState = buildEditState(fields, row)
     const initialDraftKey = buildFormDraftStorageKey(`attendance:${activeSection}:edit:${String(recordId)}`)
     setEditValues(readSafeAttendanceDraft(initialDraftKey, initialEditState, fields))
@@ -3945,6 +3956,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   </div>
         </AppDrawer>
           ) : null}
+          {policyChangesOpen ? (
+            <ScheduledChangesDrawer kind="POLICY" onClose={() => { setPolicyChangesOpen(false); void fetchRows() }} />
+          ) : null}
           <AppDrawer
             open={editOpen}
             onOpenChange={setEditOpen}
@@ -3983,6 +3997,21 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   ? "grid grid-cols-1 content-start items-start gap-3"
                   : "grid grid-cols-1 content-start items-start gap-3 sm:grid-cols-2"}
               >
+                {isPoliciesSection && editingId ? (
+                  <div className="grid gap-3 sm:col-span-2">
+                    <PendingScheduledChanges kind="POLICY" configurationId={Number(editingId)} />
+                    {canSchedulePolicyChanges ? (
+                      <Field
+                        label="Effective from"
+                        hint={policyStartsOn > dateToday()
+                          ? "The current values stay in use until this date. The name and active status can only change today."
+                          : "Today. Choose a later date to schedule the change."}
+                      >
+                        <DatePickerPresets value={policyStartsOn} min={dateToday()} onChange={setPolicyStartsOn} placeholder="Today" />
+                      </Field>
+                    ) : null}
+                  </div>
+                ) : null}
                 {renderMissingPrerequisites(editValues, () => setEditOpen(false))}
                 {activeSection === "geofences" ? (
                   <AttendanceGeofenceMapEditor
@@ -4429,7 +4458,12 @@ export function AttendanceManagementView({ section }: { section: string }) {
           summary={loading
             ? "Loading…"
             : `${tableRows.length} ${isMobilePunchesSection ? (tableRows.length === 1 ? "punch" : "punches") : tableRows.length === 1 ? "record" : "records"}${sectionTotal != null && sectionTotal > rows.length ? ` on this page · ${sectionTotal} total` : ""}`}
-          actions={[attendanceExportAction(exportRows, tableRows.length, loading)]}
+          actions={[
+            attendanceExportAction(exportRows, tableRows.length, loading),
+            ...(isPoliciesSection && canSchedulePolicyChanges
+              ? [{ id: "scheduled-changes", label: "Scheduled changes", icon: <CalendarClock16Regular />, onClick: () => setPolicyChangesOpen(true), showFrom: "wide" as const }]
+              : []),
+          ]}
           onRefresh={() => void fetchRows()}
           refreshing={loading}
         />

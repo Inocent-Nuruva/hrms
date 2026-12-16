@@ -5,8 +5,12 @@ import {
   getAnalyticsDashboard,
   getAnalyticsSalesFieldDetails,
   getAnalyticsFreshness,
+  getStatutoryFilingReceipts,
+  getStatutoryReportHistory,
   listAnalyticsDatasets,
   listAnalyticsMetrics,
+  openStatutoryReport,
+  recordStatutoryFilingReceipt,
   refreshAnalyticsDataset,
   runAnalyticsCustomReport,
   runSavedAnalyticsReport,
@@ -28,6 +32,44 @@ describe("analytics admin API helpers", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("pages and opens statutory history using the saved report's string ID", async () => {
+    const id = "9007199254740993";
+    const summary = { id, runNo: "STAT-9-PAYE-1", status: "GENERATED" };
+    const page = { items: [summary], next_cursor: id };
+    const report = { ...summary, snapshot: { totals: [] } };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: page }))
+      .mockResolvedValueOnce(jsonResponse(report));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getStatutoryReportHistory("token", "9007199254740994")).resolves.toEqual(page);
+    await expect(openStatutoryReport("token", id)).resolves.toEqual(report);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8888/api/analytics/statutory-reports?before_id=9007199254740994",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      `http://localhost:8888/api/analytics/statutory-reports/${id}`,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("records an annual WCF receipt against the selected filing report", async () => {
+    const url = "http://localhost:8888/api/analytics/statutory-reports/9007199254740993/receipts";
+    const request = { kind: "CONTRIBUTION", year: 2025, scheme_code: "WCF", submitted_on: "2026-01-31", authority_reference: "WCF-001" } as const;
+    const receipt = { filing_period: "2025", scheme_code: "WCF", authority: "WCF", submitted_on: request.submitted_on, authority_reference: request.authority_reference };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: receipt }, { status: 201 }))
+      .mockResolvedValueOnce(jsonResponse([receipt]));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(recordStatutoryFilingReceipt("token", "9007199254740993", request)).resolves.toEqual(receipt);
+    await expect(getStatutoryFilingReceipts("token", "9007199254740993")).resolves.toEqual([receipt]);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, url, expect.objectContaining({ method: "POST", body: JSON.stringify(request) }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, url, expect.objectContaining({ method: "GET" }));
   });
 
   it("loads the HR dashboard with the supported filters", async () => {

@@ -9,6 +9,7 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { adminRequest } from "@/lib/admin-api"
+import { notifyAttendanceReviewChanged } from "@/lib/attendance-review"
 import { readStoredSessionTokens } from "@/lib/session-client"
 
 type RequestRow = { id: number; employee_name: string; request_type: string; schedule_date: string; replacement_date: string | null; shift_id: number | null; status: string; reason: string; decision_note: string | null }
@@ -62,6 +63,7 @@ export function AttendanceScheduleRequestsView({ mine }: { mine: boolean }) {
     try {
       await adminRequest(requestId ? `${path}/${requestId}` : path, { token, method: requestId ? "PATCH" : "POST", body })
       setRows(await adminRequest<RequestRow[]>(path, { token, cacheTtlMs: 0 }))
+      if (requestId) notifyAttendanceReviewChanged()
       setMessage(requestId ? "Decision saved." : "Schedule request submitted.")
       setReason("")
       setFormOpen(false)

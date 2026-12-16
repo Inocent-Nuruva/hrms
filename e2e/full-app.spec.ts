@@ -103,7 +103,7 @@ test("admin smoke: every operations page loads", async ({ page }) => {
   ).toHaveLength(0);
 });
 
-test("admin journey: timetable, days, shifts, leave create dialogs", async ({
+test("admin journey: work schedules, rosters, shifts, leave create dialogs", async ({
   page,
 }) => {
   const admin = readTestUser("admin");
@@ -121,7 +121,7 @@ test("admin journey: timetable, days, shifts, leave create dialogs", async ({
         .catch(() => "")) || ""
     ).trim();
     const descriptionOnPage = await page
-      .getByText(/master timetable|day entries that belong/i)
+      .getByText(/work schedule/i)
       .count();
     const dialog = await inspectCreateDialog(page, entry.title);
     journeys.push({
@@ -133,7 +133,7 @@ test("admin journey: timetable, days, shifts, leave create dialogs", async ({
   }
 
   extra.journeys = journeys;
-  await screenshot(page, "admin-timetable-days");
+  await screenshot(page, "admin-work-schedules");
 });
 
 test("admin journey: employees, leave, attendance operations", async ({
@@ -244,11 +244,11 @@ test("hr journey: profile, leave, attendance, timetable", async ({ page }) => {
   await page.waitForTimeout(2000);
   await screenshot(page, "hr-timetables");
 
-  await page.goto("/dashboard/attendance/timetable-days", {
+  await page.goto("/dashboard/attendance/scope-assignments", {
     waitUntil: "domcontentloaded",
   });
   await page.waitForTimeout(2000);
-  await screenshot(page, "hr-timetable-days");
+  await screenshot(page, "hr-schedule-assignments");
 });
 
 test("hr journey: self-service loan workspace", async ({ page }) => {

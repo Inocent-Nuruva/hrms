@@ -9,7 +9,7 @@ import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
 import { ProfileErrorState } from "@/components/dashboard/employee-profile/profile-kit"
 import { formatDate, formatMoney, useSetupAction } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
-import { payrollRunApi, type PayrollReconciliation, type SettlementBalance, type SettlementEntry } from "@/lib/payroll-run-api"
+import { payrollRunApi, type PaymentMonthAllocation, type PayrollReconciliation, type SettlementBalance, type SettlementEntry } from "@/lib/payroll-run-api"
 import { useKeyedData } from "./activation-kit"
 
 type StatementLine = PayrollReconciliation["statements"][number]["rows"][number]
@@ -66,6 +66,7 @@ export function PayrollReconciliationWorkspace({ periodId, refreshVersion, canRe
   const [source, setSource] = React.useState("")
   const [file, setFile] = React.useState<File | null>(null)
   const [balance, setBalance] = React.useState<SettlementBalance | null>(null)
+  const [monthReview, setMonthReview] = React.useState<SettlementBalance | null>(null)
   const [match, setMatch] = React.useState<{ statementId: number; line: StatementLine } | null>(null)
   const [target, setTarget] = React.useState("")
   const all = query.data?.balances ?? []
@@ -158,9 +159,15 @@ export function PayrollReconciliationWorkspace({ periodId, refreshVersion, canRe
                   <td className={cell}>{formatMoney(item.outstanding, item.currency)}</td>
                   {view === "statutory" ? <td className={cell}>{item.dueDate ? formatDate(item.dueDate) : "Not configured"}</td> : null}
                   <td className={cell}>{item.reportedPayment ? "Reported paid • verify evidence" : item.overdue ? "Overdue" : labels[item.status]}
+                    {item.paymentMonthReview ? <p className="text-xs text-muted-foreground">{item.paymentMonthReview.reviewOutdated ? "Withholding months need a fresh review" : item.paymentMonthReview.review ? "Withholding months reviewed" : "Withholding month review pending"}</p> : null}
                     {item.transferred && item.correctionReference ? <p className="text-xs text-muted-foreground">{formatMoney(item.transferred, item.currency)} · {item.correctionReference}</p> : null}</td>
                   <td className={cell}>{canReconcile ? (
-                    <Button size="small" appearance="secondary" onClick={() => setBalance(item)}>{item.history.length ? "View evidence" : "Review"}</Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="small" appearance="secondary" onClick={() => setBalance(item)}>{item.history.length ? "View evidence" : "Review"}</Button>
+                      {item.paymentMonthReview && (item.paymentMonthReview.review || (canRemit && item.paymentMonthReview.verified)) ? (
+                        <Button size="small" appearance="secondary" onClick={() => setMonthReview(item)}>{item.paymentMonthReview.review && !item.paymentMonthReview.reviewOutdated ? "View withholding review" : "Review withholding months"}</Button>
+                      ) : null}
+                    </div>
                   ) : (
                     [item.paymentDate ? formatDate(item.paymentDate) : null, item.paymentReference].filter(Boolean).join(" · ") || "—"
                   )}</td>
@@ -177,6 +184,9 @@ export function PayrollReconciliationWorkspace({ periodId, refreshVersion, canRe
       </div>
       {balance ? <SettlementDetail periodId={periodId} item={balance} readOnly={!canRemit && !balance.employeeId}
         onClose={() => setBalance(null)} onSaved={() => { setBalance(null); onChanged() }} /> : null}
+      {monthReview?.paymentMonthReview ? <WithholdingMonthReviewDrawer periodId={periodId} employeeId={monthReview.employeeId!}
+        name={monthReview.label} currency={monthReview.currency} detail={monthReview.paymentMonthReview} canReview={canRemit}
+        onClose={() => setMonthReview(null)} onSaved={() => { setMonthReview(null); onChanged() }} /> : null}
       {match ? (
         <AppDrawer open title="Allocate bank transaction" onOpenChange={(open) => { if (!open) setMatch(null) }}
           footer={<Button disabled={!eligible.some((item) => item.target === target) || busy !== null}
@@ -211,7 +221,7 @@ function SettlementDetail({ item, periodId, readOnly, onClose, onSaved }: {
   const outstanding = new Decimal(item.outstanding).gt(0)
   const modes = [
     ...(outstanding ? [{ value: "SETTLEMENT", label: "Confirm payment" }, { value: "FAILED", label: "Record failed payment" }] : []),
-    ...(reversible.length && !item.correctionReference ? [{ value: "REVERSAL", label: "Reverse settlement" }] : []),
+    ...(reversible.length && !item.correctionReference && !item.paymentMonthReview?.review ? [{ value: "REVERSAL", label: "Reverse settlement" }] : []),
   ]
   const action = modes.some((option) => option.value === kind) ? kind : "REVERSAL"
   const validAmount = /^\d{1,16}(\.\d{1,2})?$/.test(amount) && new Decimal(amount).gt(0) && new Decimal(amount).lte(item.outstanding)
@@ -231,6 +241,7 @@ function SettlementDetail({ item, periodId, readOnly, onClose, onSaved }: {
       <div className="space-y-3">
         <p className="text-sm">{formatMoney(item.outstanding, item.currency)} outstanding of {formatMoney(item.due, item.currency)} due</p>
         {item.legalReference ? <p className="text-sm text-muted-foreground">{item.legalReference}</p> : null}
+        {item.paymentMonthReview && !item.paymentMonthReview.review ? <p className="text-sm">Finance reviews the withholding months after the full salary payment has been verified.</p> : null}
         {item.reportedPayment ? <p className="text-sm text-muted-foreground">
           Previously reported paid{item.reportedPayment.date ? ` on ${formatDate(item.reportedPayment.date)}` : ""}
           {item.reportedPayment.reference ? ` • ${item.reportedPayment.reference}` : ""}. Verify the original payment evidence.
@@ -262,4 +273,108 @@ function SettlementDetail({ item, periodId, readOnly, onClose, onSaved }: {
       </div>
     </AppDrawer>
   )
+}
+
+function WithholdingMonthReviewDrawer({ periodId, employeeId, name, currency, detail, canReview, onClose, onSaved }: {
+  periodId: number; employeeId: number; name: string; currency: string;
+  detail: NonNullable<SettlementBalance["paymentMonthReview"]>; canReview: boolean;
+  onClose: () => void; onSaved: () => void
+}) {
+  const [evidence, setEvidence] = React.useState("")
+  const [laterReference, setLaterReference] = React.useState("")
+  const [allocations, setAllocations] = React.useState<PaymentMonthAllocation[]>(() => detail.statutory.map((scheme) => ({
+    scheme_code: scheme.schemeCode, month: scheme.actualPaymentOnly && detail.actualMonths.length === 1 ? detail.actualMonths[0] : "", eligible_base: scheme.eligibleBase,
+    employee_amount: scheme.employeeAmount, employer_amount: scheme.employerAmount,
+    separate_taxable_base: scheme.separatePaye?.taxable_base, separate_paye_withheld: scheme.separatePaye?.withholding,
+  })))
+  const { busy, run } = useSetupAction()
+  const months = [...new Set([detail.scheduledMonth, ...detail.actualMonths])].sort()
+  const amount = /^\d{1,16}(\.\d{1,2})?$/
+  const signedAmount = /^-?\d{1,16}(\.\d{1,2})?$/
+  const valid = evidence.trim() && allocations.every((row) => row.month && signedAmount.test(row.eligible_base) && amount.test(row.employee_amount) && amount.test(row.employer_amount)) &&
+    allocations.every((row) => {
+      const scheme = detail.statutory.find((item) => item.schemeCode === row.scheme_code)
+      const filing = scheme?.filingEarnings
+      return (!scheme?.separatePaye || (amount.test(row.separate_taxable_base ?? "") && amount.test(row.separate_paye_withheld ?? ""))) &&
+        (!filing || (amount.test(row.basic_pay ?? "") && amount.test(row.gross_pay ?? "") &&
+          (!Number(filing.nonCashBenefits) || amount.test(row.non_cash_benefits ?? "")) &&
+          (!filing.nonStatutoryPreTax || amount.test(row.non_statutory_pre_tax ?? ""))))
+    }) &&
+    new Set(allocations.map((row) => `${row.scheme_code}:${row.month}`)).size === allocations.length
+  const review = detail.reviewOutdated && canReview && detail.verified ? null : detail.review
+  const save = async () => {
+    const result = review
+      ? await run("withdraw", (token) => payrollRunApi.withdrawPaymentMonthReview(token, periodId, { review_id: review.id, reason: evidence.trim() }), { success: "Withholding review withdrawn" })
+      : await run("review", (token) => payrollRunApi.reviewPaymentMonths(token, periodId, {
+        employee_id: employeeId, settlement_ids: detail.settlementIds, evidence_reference: evidence.trim(),
+        later_payroll_reference: laterReference.trim() || undefined, allocations,
+      }), { success: "Withholding months approved" })
+    if (result) onSaved()
+  }
+  return <AppDrawer open size="lg" title={`Withholding months · ${name}`} onOpenChange={(open) => { if (!open) onClose() }}
+    dirty={Boolean(evidence || laterReference)} busy={busy !== null}
+    footer={canReview ? <Button disabled={!(review ? evidence.trim() : valid) || busy !== null} onClick={() => void save()}>
+      {review ? "Withdraw review" : "Approve withholding months"}
+    </Button> : undefined}>
+    <div className="space-y-4">
+      <p className="text-sm">Scheduled month {detail.scheduledMonth}. Verified payment months {detail.actualMonths.join(", ")}.</p>
+      {detail.reviewOutdated && <p className="text-sm">The approved amounts changed. Review the allocations again before filing.</p>}
+      {review ? <>
+        <p className="text-sm">Evidence reference {review.evidence_reference}</p>
+        {review.later_payroll_reference ? <p className="text-sm">Later payroll reconciliation {review.later_payroll_reference}</p> : null}
+        <ul className="space-y-2 text-sm">{review.allocations.map(({ date, line, basic_pay, gross_pay, non_statutory_pre_tax, non_cash_benefits }) => (
+          <li key={`${line.scheme_code}:${date}`} className="rounded border p-3">
+            <div className="font-medium">{line.scheme_code} · {line.pay_cycle?.contribution_month ?? date.slice(0, 7)}</div>
+            <div>Eligible base {formatMoney(line.pay_cycle?.eligible_base ?? line.base_amount, currency)} · Employee {formatMoney(line.employee_amount, currency)} · Employer {formatMoney(line.employer_amount, currency)}</div>
+            {basic_pay != null && gross_pay != null ? <div>Basic pay {formatMoney(basic_pay, currency)} · Gross pay {formatMoney(gross_pay, currency)}</div> : null}
+            {non_statutory_pre_tax != null && <div>Non-statutory pre-tax deductions {formatMoney(non_statutory_pre_tax, currency)}</div>}
+            {non_cash_benefits != null && <div>Non-cash benefits {formatMoney(non_cash_benefits, currency)}</div>}
+            {line.paye_special && <div>Separately assessed base {formatMoney(line.paye_special.taxable_base, currency)} · Withheld {formatMoney(line.paye_special.withholding, currency)}</div>}
+          </li>
+        ))}</ul>
+        {canReview ? <FormField label="Reason for withdrawal" required><Input value={evidence} maxLength={300} onChange={(event) => setEvidence(event.target.value)} /></FormField> : null}
+      </> : <>
+        <p className="text-sm text-muted-foreground">Allocate each scheme’s eligible base and amounts using your approved calculation. If the totals changed, reconcile the statutory correction first.</p>
+        {detail.statutory.map((scheme) => {
+          const schemeMonths = scheme.actualPaymentOnly ? detail.actualMonths : months
+          const rows = allocations.map((row, index) => ({ row, index })).filter(({ row }) => row.scheme_code === scheme.schemeCode)
+          const update = (index: number, patch: Partial<PaymentMonthAllocation>) => setAllocations((current) => current.map((row, position) => position === index ? { ...row, ...patch } : row))
+          return <fieldset key={scheme.schemeCode} className="space-y-3 rounded-lg border p-3">
+            <legend className="px-1 text-sm font-medium">{scheme.schemeName}</legend>
+            {scheme.filingEarnings ? <p className="text-xs text-muted-foreground">For the PAYE filing schedule, allocate the locked basic pay of {formatMoney(scheme.filingEarnings.basicPay, currency)} and gross pay of {formatMoney(scheme.filingEarnings.grossPay, currency)} across these months.</p> : null}
+            {rows.map(({ row, index }) => <div key={index} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="Withholding month" required><FluentSelect value={row.month} onChange={(month) => update(index, { month })}
+                options={schemeMonths.filter((month) => month === row.month || !rows.some(({ row: other }) => other.month === month)).map((month) => ({ value: month, label: month }))} /></FormField>
+              <FormField label="Eligible base" required><Input inputMode="decimal" value={row.eligible_base} onChange={(event) => update(index, { eligible_base: event.target.value })} /></FormField>
+              <FormField label="Employee amount" required><Input inputMode="decimal" value={row.employee_amount} onChange={(event) => update(index, { employee_amount: event.target.value })} /></FormField>
+              <FormField label="Employer amount" required><Input inputMode="decimal" value={row.employer_amount} onChange={(event) => update(index, { employer_amount: event.target.value })} /></FormField>
+              {scheme.separatePaye && <>
+                <FormField label="Separately assessed taxable base" required><Input inputMode="decimal" value={row.separate_taxable_base ?? ""} onChange={(event) => update(index, { separate_taxable_base: event.target.value })} /></FormField>
+                <FormField label="Separately assessed withholding" required><Input inputMode="decimal" value={row.separate_paye_withheld ?? ""} onChange={(event) => update(index, { separate_paye_withheld: event.target.value })} /></FormField>
+              </>}
+              {scheme.filingEarnings ? <>
+                <FormField label="Basic pay" required><Input inputMode="decimal" value={row.basic_pay ?? ""} onChange={(event) => update(index, { basic_pay: event.target.value })} /></FormField>
+                <FormField label="Gross pay" required><Input inputMode="decimal" value={row.gross_pay ?? ""} onChange={(event) => update(index, { gross_pay: event.target.value })} /></FormField>
+                {Boolean(Number(scheme.filingEarnings.nonCashBenefits)) && <FormField label="Non-cash benefits" required hint={`Allocate ${formatMoney(scheme.filingEarnings.nonCashBenefits!, currency)} across the PAYE payment months.`}>
+                  <Input inputMode="decimal" value={row.non_cash_benefits ?? ""} onChange={(event) => update(index, { non_cash_benefits: event.target.value })} />
+                </FormField>}
+                {scheme.filingEarnings.nonStatutoryPreTax && <FormField label="Non-statutory pre-tax deduction" required hint={`Allocate ${formatMoney(scheme.filingEarnings.nonStatutoryPreTax, currency)} across the PAYE payment months.`}>
+                  <Input inputMode="decimal" value={row.non_statutory_pre_tax ?? ""} onChange={(event) => update(index, { non_statutory_pre_tax: event.target.value })} />
+                </FormField>}
+              </> : null}
+              {rows.length > 1 ? <div><Button size="small" appearance="secondary" onClick={() => setAllocations((current) => current.filter((_, position) => position !== index))}>Remove allocation</Button></div> : null}
+            </div>)}
+            {rows.length < schemeMonths.length ? <Button size="small" appearance="secondary" onClick={() => setAllocations((current) => [...current, {
+              scheme_code: scheme.schemeCode, month: "", eligible_base: "0.00", employee_amount: "0.00", employer_amount: "0.00",
+              ...(scheme.separatePaye && { separate_taxable_base: "0.00", separate_paye_withheld: "0.00" }),
+            }])}>Add month</Button> : null}
+          </fieldset>
+        })}
+        <FormField label="Approved calculation or correction reference" required><Input value={evidence} maxLength={300} onChange={(event) => setEvidence(event.target.value)} /></FormField>
+        <FormField label="Later payroll reconciliation reference" hint="Required when a later run for this employee is already locked in an affected month.">
+          <Input value={laterReference} maxLength={300} onChange={(event) => setLaterReference(event.target.value)} />
+        </FormField>
+      </>}
+    </div>
+  </AppDrawer>
 }

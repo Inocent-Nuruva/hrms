@@ -7,6 +7,35 @@ import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatu
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
+
+test("deduction workspace records a beneficiary remittance against a collected amount", async ({ page }) => {
+  await mockPayroll(page, ["payroll:deductions-read", "payroll:payments-confirm"], () => detail("ACTIVE"))
+  const payable = {
+    id: 31, employee_no: "DEDUCTION-01", component_code: "UNION", currency: "TZS", amount: "150.00",
+    payee_name: "Fixture beneficiary", payee_reference: "FIXTURE-01", due_date: "2026-12-15", collected: true,
+    remitted: "0.00", refunded: "0.00", outstanding: "150.00",
+  }
+  await page.route("**/api/payroll/deduction-categories", (route) => route.fulfill({ json: [] }))
+  await page.route(/\/api\/payroll\/employee-deductions(?:\?.*)?$/, (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/payroll/deduction-controls", (route) => route.fulfill({ json: { aggregate_percent: "50", protected_net: "100", currency: "TZS" } }))
+  await page.route("**/api/payroll/deduction-remittances", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 201, json: { id: 81 } })
+    : route.fulfill({ json: { components: [], payees: [], payables: [payable], journal: [] } }))
+  await page.goto("/dashboard/payroll/deductions")
+  await page.getByText("Limits, beneficiaries and remittances", { exact: true }).click()
+  await page.getByText("Record beneficiary payment", { exact: true }).click()
+  await page.getByLabel("Beneficiary", { exact: true }).selectOption({ label: "Fixture beneficiary · FIXTURE-01 · TZS" })
+  await page.getByRole("checkbox", { name: "DEDUCTION-01 · UNION" }).check()
+  await page.getByLabel("Amount for DEDUCTION-01 UNION").fill("125.00")
+  await page.getByLabel("Payment date").fill("2026-12-12")
+  await page.getByLabel("Bank or receipt reference").fill("FIXTURE-REMITTANCE")
+  await page.getByLabel("Payment evidence").fill("Matched bank statement line")
+  const sent = page.waitForRequest((request) => request.url().endsWith("/api/payroll/deduction-remittances") && request.method() === "POST")
+  await page.getByRole("button", { name: "Record remittance", exact: true }).click()
+  expect((await sent).postDataJSON()).toEqual({ paid_on: "2026-12-12", reference: "FIXTURE-REMITTANCE", evidence: "Matched bank statement line", items: [{ payable_id: 31, amount: "125.00" }] })
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+})
+
 const effectiveFrom = "2027-01-01"
 const stamp = "2026-12-04T09:00:00.000Z"
 const employee = {
@@ -427,6 +456,59 @@ test("payroll calendar keeps locked periods read-only and resets scheduled perio
   await expect(editor).not.toBeVisible()
   await expect(scheduledRow).not.toContainText("Dates set by HR")
   expect(resetRequest).toEqual({ expected_version: 3, reset: true })
+})
+
+test("earnings setup sends a dated change for review in the existing component drawer", async ({ page }) => {
+  test.setTimeout(240_000)
+  await mockPayroll(page, ["payroll:config-read", "payroll:config"], () => detail("DRAFT"))
+  const component = {
+    id: 1, code: "TRANSPORT", name: "Transport allowance", category: "EARNING", calculationMethod: "FIXED_AMOUNT",
+    defaultAmount: "50000", frequency: "MONTHLY", includeInGross: true, includeInPaye: true, includeInPension: true,
+    includeInSdl: true, includeInWcf: true, allowEmployeeOverride: true, prorate: true, showOnPayslip: true,
+    status: "ACTIVE", displayOrder: 1, version: 1,
+  }
+  await page.route("**/api/payroll/setup/components", (route) => route.fulfill({ json: [component] }))
+  await page.route("**/api/payroll/setup/statutory/schemes", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/payroll/setup/components/1", (route) => route.fulfill({
+    json: { ...component, pendingRule: { id: 9, status: "PENDING", effectiveFrom, settings: { ...component, defaultAmount: "60000" } } },
+  }))
+  await page.goto("/dashboard/payroll/setup?step=components", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row", { name: /Transport allowance/ }).click({ timeout: 60000 })
+  await page.getByLabel("Effective from").fill(effectiveFrom)
+  await page.getByLabel("Default amount").fill("60000")
+  const saved = page.waitForRequest((request) => request.url().endsWith("/components/1") && request.method() === "PUT")
+  await page.getByRole("button", { name: "Send for approval" }).click()
+  expect((await saved).postDataJSON()).toMatchObject({ code: "TRANSPORT", effective_from: effectiveFrom, default_amount: "60000" })
+  await expect(page.getByRole("row", { name: /Transport allowance.*Pending/i })).toBeVisible()
+})
+
+test("payroll imports approved earnings as drafts from the period drawer", async ({ page }) => {
+  test.setTimeout(240_000)
+  await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:inputs"], () => detail("ACTIVE"))
+  const period: PeriodReadiness = {
+    id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "OPEN", version: 3,
+    startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25",
+    openedAt: stamp, ready: true, blockingIssues: [], setup: { complete: true, incompleteSteps: [] },
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0, onHold: 0, awaitingActivation: 0, activeEmployeesNotEnrolled: 0 },
+    employees: [], notEnrolled: [],
+  }
+  await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
+  await page.route("**/api/payroll/activation/periods/4/readiness", (route) => route.fulfill({ json: period }))
+  await page.route("**/api/payroll/runs/periods/4", (route) => route.fulfill({ json: null }))
+  await page.route("**/api/payroll/runs/periods/4/import-earnings", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      source: "SALES", entries: [{ employee_id: 125, component_code: "COMMISSION", amount: "85000", source_reference: "SALES-125" }],
+    })
+    return route.fulfill({ status: 201, json: { created: [1], existing: [] } })
+  })
+  await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row").filter({ hasText: period.name }).click({ timeout: 60_000 })
+  const dialog = page.getByRole("dialog", { name: period.name })
+  await dialog.getByText("Import approved earnings", { exact: true }).click()
+  await dialog.getByLabel("Source code").fill("SALES")
+  await dialog.getByLabel("Approved earnings rows").fill("125,COMMISSION,85000,SALES-125")
+  await dialog.getByRole("button", { name: "Import as drafts" }).click()
+  await expect(dialog.getByText("1 payroll drafts created. 0 already imported.")).toBeVisible()
 })
 
 test("populated payroll setup tables stay aligned across desktop, laptop, tablet and phone", async ({ page }) => {

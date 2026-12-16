@@ -9,7 +9,7 @@ import { ProfileErrorState, ProfileLoadingState } from "@/components/dashboard/e
 import { ProfileCompletenessBar, ProfileGroupCard, ProfileOverviewGrid, type ProfileGroupCardSection } from "@/components/dashboard/employee-profile/profile-record-views"
 import { SelfServiceStack } from "@/components/dashboard/self-service/self-service-page"
 import { getCurrentEmployee } from "@/lib/admin-api"
-import { formatFinanceDate, formatFinanceMoney, formatFinancePeriod, myFinanceApi, type FinancePayrollOverview, type FinancePayslip, type FinanceSalaryLineCategory } from "@/lib/my-finance-api"
+import { formatFinanceDate, formatFinanceMoney, formatFinancePeriod, formatPayslipPeriod, myFinanceApi, type FinancePayrollOverview, type FinancePayslip, type FinanceSalaryLineCategory } from "@/lib/my-finance-api"
 
 import { getFinanceSetupChecks, getFinanceSetupSummary, type FinanceSetupCheck, type FinanceSetupStatus } from "./finance-overview-model"
 
@@ -164,7 +164,7 @@ export function FinanceOverview({ token }: { token: string }) {
         <ProfileGroupCard label="Loans & advances" description="Salary deductions for staff finance" icon={Payment20Regular} status="summary"
           onOpen={() => router.push(`${FINANCE}/loans`)} footerText="View loans & advances"
           sections={breakdown([value("loans", "Loans", amount("LOAN")), value("advances", "Salary advances", amount("SALARY_ADVANCE"))])} />
-        <ProfileGroupCard label="Latest payslip" description={latest ? formatFinancePeriod(latest.period) : "Published payroll and payment"}
+        <ProfileGroupCard label="Latest payslip" description={latest ? formatPayslipPeriod(latest) : "Published payroll and payment"}
           icon={DocumentText20Regular} status="summary" onOpen={() => router.push(`${FINANCE}/payslips`)} footerText="View payslips"
           sections={latest ? [
             value("status", "Payment", paymentStatus),

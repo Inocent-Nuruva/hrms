@@ -1,4 +1,5 @@
 import { adminRequest } from "@/lib/admin-api"
+import type { BenefitValuationKind } from "@/lib/payroll-setup-api"
 
 export type ComponentSection = "EARNING" | "DEDUCTION" | "BENEFIT" | "EXTERNAL_LOAN"
 
@@ -9,6 +10,7 @@ export type PayrollComponentChange = {
   effectiveFrom: string
   effectiveTo: string | null
   amount: string | null
+  valuationEvidence?: Record<string, string> | null
   rate: string | null
   stopped: boolean
   provider: string | null
@@ -35,6 +37,7 @@ export type PayrollComponentOption = {
   taxable: boolean
   cash: boolean
   prorate: boolean
+  benefitValuation?: BenefitValuationKind | null
 }
 
 export type EmployeeComponentsWorkspace = {
@@ -58,6 +61,7 @@ type ChangeInput = {
   effective_from: string
   effective_to?: string
   amount?: string
+  valuation_evidence?: Record<string, string>
   rate?: string
   stopped: boolean
   provider?: string

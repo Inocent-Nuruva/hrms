@@ -14,6 +14,7 @@ import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { saveBlob } from "@/lib/contracts-api"
 import { PayrollAdjustmentScheduleEditor } from "./payroll-adjustment-schedule-editor"
 import { PayrollDocumentField, type PayrollDocument } from "./payroll-document-field"
+import { CaseDeductionOperations, EmployeeObligationReview, PayrollDeductionOperations } from "./payroll-deduction-operations"
 
 type DeductionCategory = {
   id: number
@@ -27,6 +28,8 @@ type DeductionCategory = {
   authority_reference: string
   requires_document: boolean
   requires_consent: boolean
+  legal_basis?: string
+  pre_tax_authority?: string | null
 }
 
 type DeductionCase = {
@@ -62,6 +65,8 @@ const noOptions: Options = { employees: [], periods: [], currency: null, compone
 type Refund = { id: number; version: number; status: string; amount: string; reason: string; reference: string | null }
 type History = {
   reason: string
+  loss_review?: { actual_loss: string; findings: string; calculation: string } | null
+  transfers?: { id: number; effective_from: string; installment_amount: string; reason: string; category: string; period: string }[]
   evidence_id: number | null
   consent_id: number | null
   documents: (PayrollDocument & { kind: DocumentKind; uploaded_by: number | null })[]
@@ -75,6 +80,14 @@ type History = {
 const categoriesPath = "/api/payroll/deduction-categories"
 const casesPath = "/api/payroll/employee-deductions"
 const selectClass = "h-9 rounded-md border border-input bg-background px-3 text-sm"
+
+function LossReviewFields() {
+  return <>
+    <FormField label="Actual verified loss" required><Input name="actual_loss" type="number" min="0.01" step="0.01" required /></FormField>
+    <FormField label="Findings on employee fault" required><Input name="loss_findings" maxLength={1000} required /></FormField>
+    <FormField label="How the recoverable amount was calculated" required><Input name="loss_calculation" maxLength={1000} required /></FormField>
+  </>
+}
 
 const policyFields = [
   { name: "code", label: "Category code" },
@@ -270,6 +283,7 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
       description: value("description"),
       component_code: value("component_code").toUpperCase(),
       authority_reference: value("authority_reference"),
+      pre_tax_authority: optional("pre_tax_authority"),
       effective_from: value("effective_from"),
       effective_to: optional("effective_to"),
       calculation: percentage ? "PERCENTAGE" : "FIXED",
@@ -295,6 +309,9 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
       installment_amount: optional("installment_amount"),
       evidence_id: optionalId("evidence_id"),
       consent_id: optionalId("consent_id"),
+      ...(selectedCategory?.legal_basis === "LOSS_DAMAGE" && { loss_review: {
+        actual_loss: value("actual_loss"), findings: value("loss_findings"), calculation: value("loss_calculation"),
+      } }),
     }
     setSaving(true)
     setDrawerError("")
@@ -432,6 +449,8 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
           <Link className="text-sm font-medium hover:underline" href="/dashboard/payroll/arrears">Arrears register</Link>}
       </header>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <PayrollDeductionOperations canConfigure={canPerformPermission(actor.permissionLabels, "payroll:config")} canPay={canPay} canExport={canExport} />
+      <EmployeeObligationReview canAdjust={canAdjust} />
       <section className="space-y-3 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Deduction cases</h2>
@@ -535,8 +554,11 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
               <select name="legal_basis" className={selectClass} defaultValue={template?.values.legal_basis}>
                 <option value="WRITTEN_AUTHORITY">Written legal or collective authority</option>
                 <option value="WRITTEN_DEBT">Written debt agreement</option>
-                <option value="LOSS_DAMAGE">Loss or damage under section 29</option>
+                <option value="LOSS_DAMAGE">Loss or damage</option>
               </select>
+            </FormField>
+            <FormField label="Pre-tax authority reference" hint="Enter a specific tax authority or ruling only when this deduction is permitted before PAYE. An independent reviewer approves the policy.">
+              <Input name="pre_tax_authority" maxLength={300} />
             </FormField>
             <label className="flex gap-2 text-sm"><input type="checkbox" name="requires_document" defaultChecked /> Require verified supporting evidence</label>
             <label className="flex gap-2 text-sm"><input type="checkbox" name="requires_consent" defaultChecked /> Require written consent</label>
@@ -555,6 +577,7 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
             <FormField label="Currency" required><Input key={options.currency} name="currency" required maxLength={3} defaultValue={options.currency ?? ""} /></FormField>
             <FormField label="Authorized amount" required><Input name="amount" type="number" step="0.01" min="0.01" required /></FormField>
             <FormField label="Installment amount"><Input name="installment_amount" type="number" step="0.01" min="0.01" /></FormField>
+            {selectedCategory?.legal_basis === "LOSS_DAMAGE" && <LossReviewFields />}
             {([["EVIDENCE", "Supporting evidence", selectedCategory?.requires_document], ["CONSENT", "Signed written consent", false]] as const).map(([kind, label, required]) => (
               <PayrollDocumentField key={`${kind}:${employee?.id ?? ""}`} name={kind === "EVIDENCE" ? "evidence_id" : "consent_id"}
                 uploadPath={`${casesPath}/documents`} uploadFields={{ kind }} label={label} required={required} documents={options.documents}
@@ -571,7 +594,37 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
           <section className="space-y-2">
             <h3 className="font-semibold">{focusedCase?.category_name}</h3>
             <p>{history.reason}</p>
+            {history.loss_review && <div className="text-sm">
+              <p>Actual verified loss {focusedCase?.currency} {history.loss_review.actual_loss}</p>
+              <p>{history.loss_review.findings}</p><p>{history.loss_review.calculation}</p>
+            </div>}
           </section>
+          {focusedCase && <CaseDeductionOperations key={focusedCase.id} record={focusedCase} employeeId={focusedCase.employee_id} categories={categories} canAdjust={canAdjust} onSaved={() => { setFocusedCase(null); reload() }} />}
+          {history.transfers?.length ? <section className="space-y-2"><h3 className="font-semibold">Balance transfers</h3>
+            {history.transfers.map((item) => <p key={item.id}>{item.effective_from} · {item.category} · {item.period} · {focusedCase?.currency} {item.installment_amount} · {item.reason}</p>)}
+          </section> : null}
+          {focusedCase && categories.find((category) => category.id === focusedCase.category_id)?.legal_basis === "LOSS_DAMAGE" && !history.loss_review &&
+            ((focusedCase.status === "DRAFT" && canPrepare) || (["APPROVED", "SUSPENDED"].includes(focusedCase.status) && canApprove)) &&
+            <form className="grid gap-3" onSubmit={async (event) => {
+              event.preventDefault()
+              const fields = new FormData(event.currentTarget)
+              setSaving(true)
+              setHistoryError("")
+              try {
+                await adminRequest(`${casesPath}/${focusedCase.id}/loss-review`, { token: readToken(), method: "POST", body: {
+                  expected_version: focusedCase.version, actual_loss: fields.get("actual_loss"), findings: fields.get("loss_findings"), calculation: fields.get("loss_calculation"),
+                } })
+                setFocusedCase(null)
+                reload()
+              } catch (error) {
+                setHistoryError(error instanceof Error ? error.message : "Could not save the loss review.")
+              } finally {
+                setSaving(false)
+              }
+            }}>
+              <LossReviewFields />
+              <Button size="sm" type="submit" disabled={saving}>Save verified loss details</Button>
+            </form>}
           {canPrepare && focusedCase?.status === "DRAFT" && focusedCase.proposed_overpayment &&
             <form className="grid gap-3" onSubmit={(event) => {
               event.preventDefault(); void saveProposalEvidence(event.currentTarget)
@@ -664,11 +717,12 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
               {canPay && refund.status === "APPROVED" ? <form className="grid gap-2" onSubmit={(event) => {
                 event.preventDefault()
                 const form = Object.fromEntries(new FormData(event.currentTarget))
-                void saveRefund(`/${refund.id}/payment`, { ...form, expected_version: refund.version })
+                void saveRefund(`/${refund.id}/payment`, { ...form, tax_correction_reference: form.tax_correction_reference || undefined, expected_version: refund.version })
               }}>
                 <FormField label="Refund payment date" required><Input name="paid_on" type="date" required /></FormField>
                 <FormField label="Bank reference" required><Input name="reference" required maxLength={150} /></FormField>
                 <FormField label="Payment evidence" required><Input name="evidence" required maxLength={500} /></FormField>
+                <Input name="tax_correction_reference" aria-label="Tax adjustment reference for a pre-tax refund" placeholder="PAYE correction or authority review reference, if pre-tax" maxLength={300} />
                 <Button size="sm" type="submit" disabled={saving}>Verify refund payment</Button>
               </form> : null}
             </article>)}

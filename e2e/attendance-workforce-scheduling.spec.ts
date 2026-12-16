@@ -1,34 +1,39 @@
 import { expect, test } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
-test("schedules a prepared configuration for a future work date", async ({ page }) => {
-  const user = await installDashboardFixture(page, "company", ["shifts:update"])
-  const path = "/api/attendance/configuration-versions/SHIFT"
-  let revision: { source_id: number; effective_on: string } | undefined
+test("saves a shift change that starts on a later date", async ({ page }) => {
+  const user = await installDashboardFixture(page, "company", ["shifts:read", "shifts:update"])
+  const shift = { id: 1, name: "Office shift", code: "OFFICE", shift_type: "FIXED", start_time: "08:00:00", end_time: "17:00:00", status: "ACTIVE", expected_work_minutes: 480, minimum_work_minutes: 420, half_day_minutes: 240, is_night_shift: false, crosses_midnight: false }
+  let change: Record<string, unknown> | undefined
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const endpoint = new URL(request.url()).pathname
     if (["/api/auth/session", "/api/auth/me", "/api/users/me"].includes(endpoint)) {
       return route.fulfill({ json: { ...user, data: user } })
     }
-    if (endpoint === `${path}/1` && request.method() === "POST") {
-      revision = request.postDataJSON()
-      return route.fulfill({ status: 201, json: { id: "3" } })
+    if (endpoint.endsWith("/shifts/1") && request.method() === "PATCH") {
+      change = request.postDataJSON()
+      return route.fulfill({ json: { ...shift, scheduled_change: { id: "3", effective_on: change!.effective_on } } })
     }
-    if (endpoint === path) return route.fulfill({ json: {
-      options: [{ id: 1, name: "Office shift" }, { id: 2, name: "Prepared office shift" }],
-      scheduled: revision ? [{ id: "3", configuration_id: 1, name: "Office shift", effective_on: revision.effective_on }] : [],
+    if (endpoint.endsWith("/shifts/1")) return route.fulfill({ json: shift })
+    if (endpoint.endsWith("/shifts")) return route.fulfill({ json: { data: [shift], meta: { page: 1, totalItems: 1, totalPages: 1 } } })
+    if (endpoint === "/api/attendance/configuration-versions/SHIFT") return route.fulfill({ json: {
+      options: [{ id: 1, name: "Office shift" }],
+      scheduled: change ? [{ id: "3", configuration_id: 1, name: "Office shift", effective_on: change.effective_on, changed_fields: { start_time: "09:00" }, pending: true }] : [],
     } })
     return route.fulfill({ json: { data: [] } })
   })
-  await page.goto("/dashboard/attendance/configuration-versions", { waitUntil: "domcontentloaded" })
-  await page.getByLabel("Existing configuration").selectOption("1")
-  await page.getByLabel("Prepared configuration to copy").selectOption("2")
-  await page.getByLabel("Effective date").fill("2030-01-08")
-  await page.getByRole("button", { name: "Schedule revision" }).click()
-  await expect(page.getByText("Revision scheduled.", { exact: true })).toBeVisible()
-  await expect(page.getByRole("cell", { name: "2030-01-08" })).toBeVisible()
-  expect(revision).toEqual({ source_id: 2, effective_on: "2030-01-08" })
+  await page.goto("/dashboard/attendance/shifts", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Edit shift" }).click()
+  const form = page.getByRole("dialog").filter({ hasText: "Effective from" })
+  await expect(form).toBeVisible()
+  await expect(form.getByRole("textbox", { name: /Shift Name/ })).toHaveValue("Office shift")
+  await form.getByLabel("Today", { exact: true }).click()
+  await page.getByRole("button", { name: /^Go to (the )?next month/i }).click()
+  await page.getByRole("button", { name: /^15, / }).click()
+  await form.getByRole("button", { name: /^(Save|Update)/ }).click()
+  await expect.poll(() => change?.effective_on).toMatch(/^\d{4}-\d{2}-15$/)
+  await expect(page.getByText("Scheduled changes").first()).toBeVisible()
 })
 
 test("publishes an adjusted rest day only within a returned rotation scope", async ({ page }) => {
