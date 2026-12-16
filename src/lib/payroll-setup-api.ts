@@ -81,6 +81,7 @@ type PayrollSettingsValues = {
   payrollApprovalRequired: boolean
   salaryStructureApprovalRequired: boolean
   automaticEmployeeEnrollment: boolean
+  automaticEnrollmentPreparerId?: Id | null
   allowSelfApproval: boolean
 }
 
@@ -101,6 +102,7 @@ export type PayrollSettingsResponse = (
     payment_methods: string[]
     negative_net_salary_policies: string[]
     frequencies: string[]
+    calendar_frequencies?: string[]
   }
 }
 
@@ -126,6 +128,7 @@ export type SavePayrollSettingsInput = {
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
+  automatic_enrollment_preparer_id?: Id | null
   allow_self_approval: boolean
 }
 
@@ -177,6 +180,8 @@ export type PayrollPeriod = Versioned & {
   endDate: IsoDate
   cutoffDate: IsoDate
   paymentDate: IsoDate
+  processingDate?: IsoDate
+  processingDateOverride?: IsoDate | null
   status: "SCHEDULED" | "OPEN" | "PROCESSING" | "LOCKED" | "CLOSED"
   dateAdjustments: PayrollDateAdjustment[]
   datesOverridden: boolean
@@ -186,7 +191,7 @@ export type PayrollPeriod = Versioned & {
 
 export type UpdatePayrollPeriodDatesInput =
   | { expected_version: number; reset: true }
-  | { expected_version: number; payment_date: IsoDate; cutoff_date: IsoDate; reason: string }
+  | { expected_version: number; payment_date: IsoDate; cutoff_date: IsoDate; processing_date?: IsoDate | null; reason: string }
 
 export type CreatePayrollCalendarInput = {
   code: string
@@ -723,7 +728,7 @@ export type ApprovalWorkflow = Versioned & {
 
 export type ApproverOptions = {
   roles: Array<{ id: Id; name: string; display_name?: string; displayName?: string; can_review_run?: boolean; can_approve_run?: boolean; [key: string]: unknown }>
-  users: Array<{ id: Id; name: string; email?: string | null; can_review_run?: boolean; can_approve_run?: boolean; can_prepare_run?: boolean }>
+  users: Array<{ id: Id; name: string; email?: string | null; can_review_run?: boolean; can_approve_run?: boolean; can_prepare_run?: boolean; can_prepare_enrollment?: boolean }>
 }
 
 export type SaveApprovalWorkflowInput = {

@@ -79,6 +79,7 @@ type FormState = {
   payroll_approval_required: boolean
   salary_structure_approval_required: boolean
   automatic_employee_enrollment: boolean
+  automatic_enrollment_preparer_id: string
   allow_self_approval: boolean
 }
 
@@ -104,6 +105,7 @@ function toForm(settings: PayrollSettingsResponse["settings"]): FormState {
     payroll_approval_required: settings.payrollApprovalRequired,
     salary_structure_approval_required: settings.salaryStructureApprovalRequired,
     automatic_employee_enrollment: settings.automaticEmployeeEnrollment,
+    automatic_enrollment_preparer_id: String(settings.automaticEnrollmentPreparerId ?? ""),
     allow_self_approval: settings.allowSelfApproval ?? false,
   }
 }
@@ -119,6 +121,7 @@ function validate(form: FormState): FieldErrors {
   const precision = Number(form.decimal_precision)
   return {
     currency: /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase()) ? undefined : "Use the 3-letter currency code, e.g. TZS.",
+    automatic_enrollment_preparer_id: form.automatic_employee_enrollment && !form.automatic_enrollment_preparer_id ? "Select a preparer for automatic enrollment drafts." : undefined,
     opening_period_start: !form.opening_period_start || /^\d{4}-\d{2}-01$/.test(form.opening_period_start) ? undefined : "Select the first day of a month.",
     processing_lead_days: form.processing_lead_days !== "" && Number.isInteger(Number(form.processing_lead_days)) && Number(form.processing_lead_days) >= 0 && Number(form.processing_lead_days) <= 31 ? undefined : "Enter 0 to 31 days.",
     run_reference_format: form.run_reference_format.includes("{run}") && /^[A-Za-z0-9_-]+$/.test(form.run_reference_format.replace(/\{(?:run|period|company)\}/g, "1")) ? undefined : "Include {run}. Use letters, digits, hyphens, underscores, and the supported placeholders.",
@@ -156,6 +159,7 @@ function toInput(form: FormState, version: number): SavePayrollSettingsInput {
     payroll_approval_required: form.payroll_approval_required,
     salary_structure_approval_required: form.salary_structure_approval_required,
     automatic_employee_enrollment: form.automatic_employee_enrollment,
+    automatic_enrollment_preparer_id: form.automatic_enrollment_preparer_id ? Number(form.automatic_enrollment_preparer_id) : null,
     allow_self_approval: form.allow_self_approval,
   }
 }
@@ -350,6 +354,13 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
       <StepSection title="Controls" description="Approvals and enrollment.">
         <div className="grid gap-3 lg:grid-cols-3">
           <ToggleRow
+            label="Require a payroll approver"
+            description="Payroll needs an Approval stage configured in Accounting & approvals. Existing workflow stages still apply when this is off."
+            checked={form.payroll_approval_required}
+            onChange={(value) => set("payroll_approval_required", value)}
+            disabled={readOnly}
+          />
+          <ToggleRow
             label="Salary structure approval required"
             description="Structure versions become active after approval."
             checked={form.salary_structure_approval_required}
@@ -358,11 +369,22 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
           />
           <ToggleRow
             label="Automatic employee enrollment"
-            description="Off: HR enrolls each employee in payroll explicitly."
+            description="Creates first-time drafts for eligible active employees with approved compensation. HR still reviews and submits them."
             checked={form.automatic_employee_enrollment}
             onChange={(value) => set("automatic_employee_enrollment", value)}
             disabled={readOnly}
           />
+          {form.automatic_employee_enrollment ? <SelectField
+            label="Automatic enrollment preparer"
+            value={form.automatic_enrollment_preparer_id}
+            onChange={(value) => set("automatic_enrollment_preparer_id", value)}
+            error={shown("automatic_enrollment_preparer_id")}
+            disabled={readOnly || preparers.loading || !!preparers.error}
+            options={[
+              { value: "", label: "Select preparer" },
+              ...(preparers.data?.users ?? []).filter((person) => person.can_prepare_enrollment || String(person.id) === form.automatic_enrollment_preparer_id).map((person) => ({ value: String(person.id), label: person.name || person.email || String(person.id) })),
+            ]}
+          /> : null}
           <ToggleRow
             label="Allow self-approval"
             description="Preparers can approve a starting salary or enrollment for another employee and decide more than one enrollment level. Authorized approvers can approve statutory versions and salary structures they prepared. Own-pay decisions follow the controls for each workflow. Every approval is recorded in the audit log."
