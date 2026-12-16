@@ -314,7 +314,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
             disabled={readOnly}
             hint={PRORATION_HINTS[form.proration_method]}
           />
-          <FormField label="Earnings decimal places" required error={shown("decimal_precision")} hint="Applied to earnings before statutory calculations. Payments and deductions retain two decimal places.">
+          <FormField label="Earnings decimal places" required error={shown("decimal_precision")} hint="Rounds calculated and prorated earnings. Approved fixed amounts, payments and deductions retain their stated precision.">
             {numberInput("decimal_precision", 0, 2)}
           </FormField>
           <SelectField label="Earnings rounding mode" value={form.rounding_mode} disabled={readOnly}

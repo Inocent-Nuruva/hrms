@@ -21,7 +21,7 @@ export type ReportRow = {
 }
 export type Policy = {
   id: number; effective_from: string; effective_to: string | null; authority_reference: string;
-  approved_at: string | null; rules: { ordinary_days_per_week: number; severance_days_per_year: number; recovery_max_percent: string }
+  approved_at: string | null; rules: { ordinary_days_per_week: number; severance_days_per_year: number; recovery_max_percent: string; jurisdiction_code?: "TZ_MAINLAND" | "TZ_ZANZIBAR" }
 }
 export type Payment = { id: number; kind: string; amount: string; reference: string; paid_on: string; reverses_id: number | null }
 export type PensionReferral = { scheme: string; reference: string; status: string; version: number; note: string }
@@ -46,6 +46,8 @@ export type Workspace = {
   case_id: number; case_type: string; exit_date: string; periods: { id: number; label: string; payment_date: string }[];
   versions: Version[]; payments: Payment[]; pension_referral: PensionReferral | null
   paid_leave_types?: { id: number; name: string }[]
+  jurisdiction?: "TZ_MAINLAND" | "TZ_ZANZIBAR"
+  latest_due_date?: string
 }
 
 export const getSettlementData = <T,>(path: string, signal?: AbortSignal) =>

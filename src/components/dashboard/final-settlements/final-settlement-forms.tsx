@@ -32,6 +32,7 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
   const [notice, setNotice] = React.useState("")
   const [reviewAnnualLeave, setReviewAnnualLeave] = React.useState(false)
   const [reason, setReason] = React.useState(defaultReason(caseType))
+  const zanzibar = workspace.jurisdiction === "TZ_ZANZIBAR"
   const next = React.useRef(0)
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -42,6 +43,10 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
       statutory_annual_leave: reviewAnnualLeave ? { leave_type_id: Number(string("annual_leave_type")),
         entitled_work_days: Number(string("entitled_work_days")), used_or_prepaid_days: string("used_annual_leave_days"),
         evidence_reference: string("annual_leave_evidence") } : undefined,
+      zanzibar_review: zanzibar ? {
+        severance_amount: string("zanzibar_severance"), annual_leave_due: string("zanzibar_leave"),
+        notice_shortfall_days: Number(string("zanzibar_notice_days")), evidence_reference: string("zanzibar_evidence"),
+      } : undefined,
       notice_treatment: notice || undefined, notice_evidence: optional("notice_evidence"),
       notice_amount: optional("notice_amount"), refused_reasonable_alternative: checked("refused"),
       recovery_authority: optional("recovery_authority"), external_pension_reference: optional("pension"),
@@ -62,7 +67,8 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
           <option value="REGULAR">Regular payroll</option><option value="OFF_CYCLE">Off-cycle payment</option><option value="INDEPENDENT">Independent settlement</option>
         </select>
       </FormField>
-      <FormField label="Payment due"><Input name="date" type="date" value={workspace.exit_date} readOnly /></FormField>
+      <FormField label="Payment due" required><Input name="date" type="date" defaultValue={workspace.exit_date}
+        min={workspace.exit_date} max={workspace.latest_due_date ?? workspace.exit_date} readOnly={!zanzibar} required /></FormField>
       <FormField label="Separation reason" required>
         <select className={select} value={reason} onChange={(event) => setReason(event.target.value)}>
           {settlementReasons.map((entry) => <option key={entry} value={entry}>{formatStatus(entry)}</option>)}
@@ -70,7 +76,7 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
       </FormField>
       <Field name="review" label="Employment decision and evidence reference" required />
       <Field name="prior_payroll_reference" label="Original payslip reference for a locked payroll correction" />
-      {workspace.paid_leave_types?.length ? <label className="flex items-center gap-2 text-sm sm:col-span-2">
+      {!zanzibar && workspace.paid_leave_types?.length ? <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={reviewAnnualLeave} onChange={(event) => setReviewAnnualLeave(event.target.checked)} />
         Provide reviewed annual leave figures when records are incomplete
       </label> : null}
@@ -86,6 +92,15 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
       {reason.startsWith("RETIREMENT_") ? <Field name="pension" label="External pension referral reference" /> : null}
       {["REDUNDANCY", "EMPLOYER_OTHER"].includes(reason) ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="refused" /> Unreasonable refusal of verified alternative employment</label> : null}
     </div>
+    {zanzibar ? <section className="space-y-3 rounded-lg border p-4">
+      <h3 className="text-sm font-semibold">Zanzibar entitlement review</h3>
+      <div className={grid}>
+        <Field name="zanzibar_severance" label="Reviewed severance due" type="number" step="0.01" min="0" required />
+        <Field name="zanzibar_leave" label="Total reviewed annual leave pay due" type="number" step="0.01" min="0" required />
+        <Field name="zanzibar_notice_days" label="Reviewed notice shortfall days" type="number" step="1" min="0" max="366" required />
+        <Field name="zanzibar_evidence" label="Entitlement review evidence reference" required />
+      </div>
+    </section> : null}
     <section className="space-y-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">Notice review</h3>
       <div className={grid}>
@@ -120,7 +135,7 @@ export function SettlementPolicyForm({ submit }: { submit: Submit }) {
   return <form id="final-settlement-form" className={grid} onSubmit={(event) => {
     const { string, optional, checked } = values(event)
     const components = Object.fromEntries(componentKinds.flatMap((kind) => string(kind) ? [[kind, string(kind).toUpperCase()]] : []))
-    void submit({ effective_from: string("from"), effective_to: optional("to"), authority_reference: string("reference"),
+    void submit({ effective_from: string("from"), effective_to: optional("to"), authority_reference: string("reference"), jurisdiction_code: optional("jurisdiction"),
       ordinary_days_per_week: Number(string("workdays")), severance_days_per_year: Number(string("severance")),
       severance_max_years: Number(string("years")), protected_net: string("floor"),
       recovery_max_percent: string("cap"), allow_independent: checked("independent"), components })
@@ -128,6 +143,9 @@ export function SettlementPolicyForm({ submit }: { submit: Submit }) {
     <Field name="from" label="Effective from" type="date" required />
     <Field name="to" label="Effective through" type="date" />
     <Field name="reference" label="Approved legal and company review reference" required />
+    <FormField label="Jurisdiction"><select className={select} name="jurisdiction">
+      <option value="">Use General Payroll Settings</option><option value="TZ_MAINLAND">Tanzania Mainland</option><option value="TZ_ZANZIBAR">Zanzibar</option>
+    </select></FormField>
     <Field name="workdays" label="Ordinary days worked per week" type="number" min="1" max="6" required />
     <Field name="severance" label="Severance days per completed year" type="number" min="7" max="365" defaultValue="7" required />
     <Field name="years" label="Maximum credited service years" type="number" min="10" max="100" defaultValue="10" required />
@@ -148,7 +166,7 @@ export function PensionReferralForm({ referral, submit }: { referral: PensionRef
   }}>
     {referral ? <p className="text-sm">{referral.scheme} · {referral.reference}</p> : <>
       <FormField label="Pension scheme" required><select name="scheme" className={select} required>
-        <option value="NSSF">NSSF</option><option value="PSSSF">PSSSF</option><option value="OTHER">Other scheme</option>
+        <option value="NSSF">NSSF</option><option value="PSSSF">PSSSF</option><option value="ZSSF">ZSSF</option><option value="OTHER">Other scheme</option>
       </select></FormField>
       <Field name="reference" label="Pension referral reference" required />
     </>}
