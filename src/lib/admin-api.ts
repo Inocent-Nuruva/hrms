@@ -20395,7 +20395,7 @@ export async function listPayrollEmployeeBankOptions(token: string, employeeId: 
   return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/${employeeId}/bank-account-options`, { token }));
 }
 
-async function postAdminBlob(
+export async function postAdminBlob(
   path: string,
   token: string,
   body: AdminRecord,
@@ -21272,7 +21272,7 @@ export type StatutoryReportHistory = {
 };
 
 export type StatutoryFundRegistration = {
-  fund: "NSSF" | "PSSSF" | "ZSSF" | "NHIF" | "ZHSF" | "HESLB" | "SDL" | "WCF";
+  fund: "NSSF" | "PSSSF" | "ZSSF" | "NHIF" | "ZHSF" | "HESLB" | "SDL" | "SDL_ZNZ" | "WCF";
   registration_number: string;
   region_code?: string;
   employer_vote_number?: string | null;
@@ -21286,6 +21286,7 @@ export type StatutoryFilingSetup = {
 };
 
 export type StatutoryFilingExportParams = {
+  archive?: "yes";
   kind: "PAYE" | "PENSION" | "CONTRIBUTION";
   month?: string;
   year?: number;
@@ -21917,6 +21918,9 @@ export type StatutoryFilingReceipt = {
   authority: string;
   authority_reference: string;
   submitted_on: string;
+  outcome?: "SUBMITTED" | "ACCEPTED" | "REJECTED";
+  outcome_evidence?: string | null;
+  file_hash?: string | null;
 };
 
 export async function getStatutoryFilingReceipts(token: string, id: string) {
@@ -21924,7 +21928,7 @@ export async function getStatutoryFilingReceipts(token: string, id: string) {
   return Array.isArray(payload) ? payload : payload.data;
 }
 
-export async function recordStatutoryFilingReceipt(token: string, id: string, receipt: StatutoryFilingExportParams & Pick<StatutoryFilingReceipt, "submitted_on" | "authority_reference">) {
+export async function recordStatutoryFilingReceipt(token: string, id: string, receipt: StatutoryFilingExportParams & Pick<StatutoryFilingReceipt, "submitted_on" | "authority_reference" | "outcome" | "outcome_evidence">) {
   const payload = await adminRequest<StatutoryFilingReceipt | { data: StatutoryFilingReceipt }>(`/api/analytics/statutory-reports/${id}/receipts`, { token, method: "POST", body: receipt });
   return "data" in payload ? payload.data : payload;
 }

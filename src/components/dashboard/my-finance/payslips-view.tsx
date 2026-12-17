@@ -187,6 +187,9 @@ function PayslipDrawer({ token, row, close }: {
   close: () => void
 }) {
   const [busy, setBusy] = React.useState(false)
+  const [password, setPassword] = React.useState("")
+  const [newPassword, setNewPassword] = React.useState("")
+  const [confirmReset, setConfirmReset] = React.useState(false)
   const [revision, setRevision] = React.useState(0)
   const [loaded, setLoaded] = React.useState<({ token: string; revision: number } & QueryResult<FinancePayslip>) | null>(null)
   const result = loaded?.token === token && loaded.revision === revision ? loaded : null
@@ -208,6 +211,11 @@ function PayslipDrawer({ token, row, close }: {
   }, [revision, row.id, token])
 
   async function openPdf(print: boolean) {
+    const protectedPdf = details?.template?.protectPdf
+    if (protectedPdf && !/^[A-Za-z0-9_-]{24}$/.test(password)) {
+      toast.error("Enter your payslip PDF password.")
+      return
+    }
     const viewer = print ? window.open("about:blank", "_blank") : null
     if (viewer) viewer.opener = null
     if (print && !viewer) {
@@ -216,7 +224,7 @@ function PayslipDrawer({ token, row, close }: {
     }
     setBusy(true)
     try {
-      const file = await myFinanceApi.downloadPayslip(token, row.id)
+      const file = await myFinanceApi.downloadPayslip(token, row.id, protectedPdf ? password : undefined)
       if (!mounted.current) {
         viewer?.close()
         return
@@ -241,8 +249,23 @@ function PayslipDrawer({ token, row, close }: {
     }
   }
 
+  async function generatePassword() {
+    setBusy(true)
+    try {
+      const result = await myFinanceApi.resetPayslipPassword(token)
+      if (!mounted.current) return
+      setPassword(result.password)
+      setNewPassword(result.password)
+      setConfirmReset(false)
+    } catch (cause) {
+      if (mounted.current) toast.error(messageOf(cause, "Could not generate a PDF password."))
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   return (
-    <AppDrawer open onOpenChange={(open) => { if (!open) close() }} size="lg" busy={busy} title={`Payslip · ${formatPayslipPeriod(row)}`}
+    <AppDrawer open onOpenChange={(open) => { if (!open) close() }} size="lg" busy={busy} title={`${details?.template?.title ?? "Payslip"} · ${formatPayslipPeriod(row)}`}
       description={row.reference} icon={<DocumentText20Regular aria-hidden="true" />}
       headerAside={<FinancePaymentTag status={details?.paymentStatus ?? row.paymentStatus} />}
       footer={<>
@@ -252,6 +275,18 @@ function PayslipDrawer({ token, row, close }: {
       {!result ? <ProfileLoadingState label="Loading payslip…" />
         : result.error ? <ProfileErrorState message={result.error} onRetry={() => setRevision((value) => value + 1)} />
         : details ? <div className="flex min-w-0 flex-col gap-4">
+          {details.template?.protectPdf ? <ProfileInfoCard title="PDF password">
+            <div className="space-y-2">
+              <FormField label="Enter your payslip PDF password">
+                <Input type="password" autoComplete="off" maxLength={24} value={password} onChange={(event) => setPassword(event.target.value)} />
+              </FormField>
+              {newPassword ? <p role="status">Save this password for your downloaded file. <code className="break-all">{newPassword}</code></p> : null}
+              {confirmReset ? <><p className="text-sm text-muted-foreground">A new password applies to future downloads. Earlier files keep the password used when downloaded.</p>
+                <div className="flex gap-2"><Button disabled={busy} onClick={() => void generatePassword()}>Confirm new password</Button>
+                  <Button appearance="secondary" onClick={() => setConfirmReset(false)}>Cancel</Button></div></>
+                : <Button appearance="secondary" disabled={busy} onClick={() => setConfirmReset(true)}>Generate a new PDF password</Button>}
+            </div>
+          </ProfileInfoCard> : null}
           <ProfileInfoCard title="Pay summary">
             <RecordFieldGrid fields={[
               ...(details.proration ? payrollProrationFields(details.proration, details.currency) : []),
@@ -262,16 +297,34 @@ function PayslipDrawer({ token, row, close }: {
               ...(details.wageAdjustment?.hold ? [{
                 label: "Salary held", value: formatFinanceMoney(details.wageAdjustment.hold.amount, details.currency),
               }] : []),
+              ...(details.wageAdjustment?.hold?.releaseDueOn ? [{
+                label: "Held wages release due", value: formatFinanceDate(details.wageAdjustment.hold.releaseDueOn),
+              }] : []),
               ...(details.wageAdjustment?.releases.map((release) => ({
                 label: ["Held salary approved for release", release.reference, release.originalPeriod, release.holdReference].filter(Boolean).join(" · "),
                 value: formatFinanceMoney(release.amount, details.currency),
               })) ?? []),
               ...(details.wageAdjustment ? [{ label: "Amount payable", value: formatFinanceMoney(details.wageAdjustment.payable, details.currency) }] : []),
               { label: "Employer contributions", value: formatFinanceMoney(details.employerContributions, details.currency) },
-              { label: "Payment date", value: formatFinanceDate(details.paymentDate) },
-              { label: "Published", value: formatFinanceDate(details.publishedAt) },
+              ...(details.employeeDisplay && details.template?.layout !== "COMPACT" ? [
+                { label: "Department at issue", value: details.employeeDisplay.department ?? "—" },
+                { label: "Branch at issue", value: details.employeeDisplay.branch ?? "—" },
+              ] : []),
+              ...(details.scheduledPaymentDate ? [{ label: "Scheduled payment date", value: formatFinanceDate(details.scheduledPaymentDate) }] : []),
+              { label: "Confirmed payment date", value: formatFinanceDate(details.paymentDate) },
+              { label: "Released", value: formatFinanceDate(details.releasedAt ?? details.publishedAt) },
+              ...(details.issuanceRevision && details.issuanceRevision > 1 ? [{ label: "Issue", value: String(details.issuanceRevision) }] : []),
             ]} />
           </ProfileInfoCard>
+          {details.ytd?.map((total) => <ProfileInfoCard key={total.basis} title={`${total.basis === "FINANCIAL" ? "Financial" : "Calendar"} year to date`} description={`${formatFinanceDate(total.from)} to ${formatFinanceDate(total.through)} · ${total.statements} released statements${total.openingEntries ? " · Includes approved opening balances" : ""}`}>
+            <RecordFieldGrid fields={[
+              { label: "Gross pay", value: formatFinanceMoney(total.gross, details.currency) },
+              { label: "Taxable pay", value: formatFinanceMoney(total.taxable, details.currency) },
+              { label: "PAYE", value: formatFinanceMoney(total.paye, details.currency) },
+              { label: "Employee contributions", value: formatFinanceMoney(total.employeeContributions, details.currency) },
+              { label: "Net pay", value: formatFinanceMoney(total.net, details.currency) },
+            ]} />
+          </ProfileInfoCard>)}
           {details.gradeVersions?.length ? <ProfileInfoCard title="Salary grade and step">
             <RecordFieldGrid fields={details.gradeVersions.map(({ code, versionNumber, step, from, to }) => ({
               label: `${formatFinanceDate(from)} – ${formatFinanceDate(to)}`,
@@ -298,6 +351,7 @@ function PayslipDrawer({ token, row, close }: {
             <PayslipLines title="Benefits in kind" currency={details.currency} lines={details.lines.filter((line) => line.category === "NON_CASH_BENEFIT")} />
           ) : null}
           <PayslipLines title="Employer contributions" currency={details.currency} lines={details.lines.filter((line) => line.category === "EMPLOYER_CONTRIBUTION")} />
+          {details.template?.footer ? <p className="text-sm text-muted-foreground">{details.template.footer}</p> : null}
         </div> : null}
     </AppDrawer>
   )

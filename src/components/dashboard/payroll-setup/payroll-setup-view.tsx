@@ -27,6 +27,7 @@ import { PoliciesStep } from "./policies-step"
 import { SetupEmptyState, usePayrollSetupPermissions, useSetupData, type StepProps } from "./payroll-setup-kit"
 import { StatutoryStep } from "./statutory-step"
 import { StructuresStep } from "./structures-step"
+import { PayslipIssuanceWorkspace } from "./payslip-issuance-workspace"
 
 export type SetupTabId = "overview" | "arrears" | "paye" | "pension" | SetupStepKey
 
@@ -76,6 +77,7 @@ export function PayrollSetupView() {
       : isTabId(requested) && (requested !== "arrears" || permissions.canWrite) ? requested : "overview"
 
   const [targetDate, setTargetDate] = React.useState("")
+  const [payslipsOpen, setPayslipsOpen] = React.useState(false)
   const statusQuery = useSetupData(
     (token) => payrollSetupApi.status(token, targetDate),
     permissions.ready && permissions.canRead,
@@ -149,7 +151,8 @@ export function PayrollSetupView() {
             tone: status?.complete ? "success" : completed ? "warning" : "default",
           },
         ]}
-        actions={
+        actions={<>
+          {permissions.canWrite && <Button variant="outline" size="sm" onClick={() => setPayslipsOpen(true)}>Payslip issuance</Button>}
           <Button
             variant="outline"
             size="sm"
@@ -160,8 +163,9 @@ export function PayrollSetupView() {
             <ArrowClockwise20Regular aria-hidden="true" />
             Refresh
           </Button>
-        }
+        </>}
       />
+      {payslipsOpen && <PayslipIssuanceWorkspace onClose={() => setPayslipsOpen(false)} />}
       <PageShellTabs
         tabs={tabs}
         active={active}

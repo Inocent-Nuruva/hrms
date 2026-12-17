@@ -99,8 +99,13 @@ export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
   mode: "any",
 }
 
+export const PAYROLL_CUTOVER_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm"],
+  mode: "any",
+}
+
 const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy", "payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm"],
   mode: "any",
 }
 
@@ -632,6 +637,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/structure",
   "/dashboard/insights/hr",
   "/dashboard/payroll/setup",
+  "/dashboard/payroll/cutover",
   "/dashboard/payroll/enrollment",
   "/dashboard/payroll/activation",
   "/dashboard/payroll/arrears",
@@ -1019,6 +1025,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
   "/dashboard/payroll": PAYROLL_LANDING_ROUTE_PERMISSION,
   "/dashboard/payroll/setup": PAYROLL_ROUTE_PERMISSION,
+  "/dashboard/payroll/cutover": PAYROLL_CUTOVER_ROUTE_PERMISSION,
   "/dashboard/payroll/enrollment": PAYROLL_ENROLLMENT_ROUTE_PERMISSION,
   // The backend scopes both the approval queue and its detail to the workflow assignee.
   "/dashboard/payroll/approvals": null,

@@ -25,6 +25,7 @@ type Policy = {
   effective_from: string
   effective_to: string | null
   normal_age_years: number
+  early_age_years?: number | null
   notice_days: number
   authority_reference: string
   approved_at: string | null
@@ -82,6 +83,7 @@ function RetirementPlanningViewContent({ actor }: { actor: ReturnType<typeof use
           effective_from: form.get("effective_from"),
           effective_to: form.get("effective_to") || undefined,
           normal_age_years: Number(form.get("normal_age_years")),
+          early_age_years: form.get("early_age_years") ? Number(form.get("early_age_years")) : undefined,
           notice_days: Number(form.get("notice_days")),
           authority_reference: String(form.get("authority_reference")).trim(),
         },
@@ -163,7 +165,8 @@ function RetirementPlanningViewContent({ actor }: { actor: ReturnType<typeof use
       </div>
       {policies.length ? <ul className="divide-y">{policies.map((policy) => <li className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" key={policy.id}>
         <div>
-          <p>Age {policy.normal_age_years} · {policy.notice_days} days of notice</p>
+          <p>Normal retirement age {policy.normal_age_years} · {policy.notice_days} days of notice
+            {policy.early_age_years ? ` · Early or voluntary retirement from age ${policy.early_age_years}` : null}</p>
           <p className="text-muted-foreground">
             {policy.effective_from.slice(0, 10)}{policy.effective_to ? ` to ${policy.effective_to.slice(0, 10)}` : ""} · {policy.authority_reference}
           </p>
@@ -177,6 +180,7 @@ function RetirementPlanningViewContent({ actor }: { actor: ReturnType<typeof use
         <FormField label="Effective from" required><Input name="effective_from" type="date" required /></FormField>
         <FormField label="Effective through"><Input name="effective_to" type="date" /></FormField>
         <FormField label="Normal retirement age (years)" required><Input name="normal_age_years" type="number" min="1" max="120" required /></FormField>
+        <FormField label="Earliest approved early or voluntary retirement age"><Input name="early_age_years" type="number" min="1" max="119" /></FormField>
         <FormField label="Upcoming notice window (days)" required><Input name="notice_days" type="number" min="1" max="730" required /></FormField>
         <FormField label="Approved company policy reference" required><Input name="authority_reference" maxLength={300} required /></FormField>
       </form>

@@ -19,6 +19,7 @@ import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
+import { PayrollLedgerWorkspace } from "./payroll-ledger-workspace"
 import {
   GL_ACCOUNT_TYPES,
   payrollSetupApi,
@@ -614,6 +615,7 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
   const actor = useDashboardActor()
   const [accountEditor, setAccountEditor] = React.useState<GlAccount | null | "new">(null)
   const [mappingRow, setMappingRow] = React.useState<MappingRow | null>(null)
+  const [ledgerOpen, setLedgerOpen] = React.useState(false)
 
   const refresh = async () => {
     await query.reload()
@@ -629,6 +631,12 @@ export function AccountingStep({ permissions, onChanged }: StepProps) {
 
   return (
     <div className="flex flex-col gap-8">
+      <StepSection title="Payroll ledger" description="Review posted journals, payroll account balances and accounting periods.">
+        <Button appearance="secondary" onClick={() => setLedgerOpen(true)}>Open payroll ledger</Button>
+        {ledgerOpen ? <PayrollLedgerWorkspace canWrite={canPerformPermission(actor.permissionLabels, "payroll:accounting")}
+          canReview={canPerformPermission(actor.permissionLabels, "payroll:runs-approve") || canPerformPermission(actor.permissionLabels, "payroll:workflow-manage")}
+          onClose={() => setLedgerOpen(false)} /> : null}
+      </StepSection>
       <StepSection
         title="Posting rules"
         description="Debit and credit GL accounts for every salary component and for the net salary payment."

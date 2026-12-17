@@ -93,9 +93,9 @@ function FundRegistrationForm({ token, scheme, schemeType, registration, onSave 
   schemeType: FilingSchemeType;
   onSave: (registration: StatutoryFundRegistration) => void;
 }) {
-  const authorities = authorityOptions[schemeType]
+  const authorities = scheme === "SDL_ZNZ" ? ["SDL_ZNZ"] as const : authorityOptions[schemeType]
   const [fund, setFund] = React.useState<StatutoryFundRegistration["fund"] | "">(
-    registration?.fund ?? (authorities.length === 1 ? authorities[0] : ""),
+    scheme === "SDL_ZNZ" ? "SDL_ZNZ" : registration?.fund ?? (authorities.length === 1 ? authorities[0] : ""),
   )
   const [number, setNumber] = React.useState(registration?.registration_number ?? "")
   const [regionCode, setRegionCode] = React.useState(registration?.region_code ?? "")
@@ -125,7 +125,7 @@ function FundRegistrationForm({ token, scheme, schemeType, registration, onSave 
   }
   return <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(event) => void submit(event)}>
     <label className="grid gap-1.5 text-sm">Authority<select className={selectClass} required value={fund} onChange={(event) => setFund(event.target.value as typeof fund)}>
-      <option value="">Select an authority</option>{authorities.map((code) => <option key={code} value={code}>{code}</option>)}
+      <option value="">Select an authority</option>{authorities.map((code) => <option key={code} value={code}>{code === "SDL_ZNZ" ? "Zanzibar SDL" : code}</option>)}
     </select></label>
     <label className="grid gap-1.5 text-sm">Employer registration number<Input required maxLength={80} value={number} onChange={(event) => setNumber(event.target.value)} /></label>
     <label className="grid gap-1.5 text-sm">Region code<Input maxLength={40} value={regionCode} onChange={(event) => setRegionCode(event.target.value)} /></label>
@@ -173,7 +173,7 @@ function FilingDownloads({ report, token, canExport, canConfigure, canRecordRece
     return () => { active = false }
   }, [token])
 
-  async function download() {
+  async function download(archive = false) {
     if (!target) return
     setDownloading(true)
     setError("")
@@ -184,6 +184,7 @@ function FilingDownloads({ report, token, canExport, canConfigure, canRecordRece
         year: target.year,
         scheme_code: target.scheme_code,
         ...(target.kind !== "CONTRIBUTION" ? { layout: "TEMPLATE" as const } : {}),
+        ...(archive && { archive: "yes" as const }),
       })
       downloadFile(blob, filename)
     } catch (error) {
@@ -211,6 +212,9 @@ function FilingDownloads({ report, token, canExport, canConfigure, canRecordRece
       {canExport ? <Button variant="outline" disabled={downloading || !setup || Boolean(needsLegal) || Boolean(scheme && !registration)} onClick={() => void download()}>
         <DownloadIcon data-icon="inline-start" />{downloading ? "Preparing…" : "Download filled XLSX"}
       </Button> : null}
+      {canExport ? (
+        <Button variant="outline" disabled={downloading} onClick={() => void download(true)}>{target.kind === "PAYE" ? "Download archived PAYE workbook" : "Download archived workbook"}</Button>
+      ) : null}
     </div>
     {needsLegal ? <p className="text-sm">Complete the required employer details under <Link className="text-primary underline" href="/dashboard/employees/contracts?tab=company">Company details</Link>.</p> : null}
     {scheme && setup ? <details open={!registration || undefined}>
@@ -228,6 +232,8 @@ function FilingReceipts({ token, reportId, target, canRecord }: {
   const [rows, setRows] = React.useState<StatutoryFilingReceipt[]>([])
   const [reference, setReference] = React.useState("")
   const [date, setDate] = React.useState("")
+  const [outcome, setOutcome] = React.useState<NonNullable<StatutoryFilingReceipt["outcome"]>>("SUBMITTED")
+  const [evidence, setEvidence] = React.useState("")
   const [feedback, setFeedback] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [open, setOpen] = React.useState(false)
@@ -248,10 +254,16 @@ function FilingReceipts({ token, reportId, target, canRecord }: {
     setFeedback("")
     try {
       const { kind, month, year, scheme_code } = target
-      const receipt = await recordStatutoryFilingReceipt(token, reportId, { kind, month, year, scheme_code, authority_reference: reference.trim(), submitted_on: date })
+      const receipt = await recordStatutoryFilingReceipt(token, reportId, {
+        kind, month, year, scheme_code, authority_reference: reference.trim(), submitted_on: date, outcome,
+        ...(kind !== "CONTRIBUTION" && { layout: "TEMPLATE" as const }),
+        ...(evidence.trim() && { outcome_evidence: evidence.trim() }),
+      })
       setRows((current) => [...current.filter((row) => row.filing_period !== receipt.filing_period || row.scheme_code !== receipt.scheme_code || row.authority_reference !== receipt.authority_reference), receipt])
       setReference("")
       setDate("")
+      setOutcome("SUBMITTED")
+      setEvidence("")
       setFeedback("Receipt recorded.")
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not record the receipt.")
@@ -263,11 +275,22 @@ function FilingReceipts({ token, reportId, target, canRecord }: {
   const selected = rows.filter((row) => row.filing_period === (target.month ?? String(target.year)) && row.scheme_code === (target.scheme_code ?? ""))
   return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-sm">Authority filing receipts</summary>
-    {selected.length > 0 && <ul className="my-2 space-y-1 text-sm">{selected.map((row) => <li key={row.authority_reference}>{row.authority} {row.authority_reference} submitted {row.submitted_on}</li>)}</ul>}
+    {selected.length > 0 && <ul className="my-2 space-y-1 text-sm">{selected.map((row) => <li key={row.authority_reference}>
+      {row.authority} {row.authority_reference} · {row.outcome ?? "SUBMITTED"} · {row.submitted_on}
+      {row.outcome_evidence && <p>{row.outcome_evidence}</p>}
+      {row.file_hash && <p className="break-all text-muted-foreground">Workbook SHA-256 {row.file_hash}</p>}
+      {canRecord && row.outcome === "SUBMITTED" && <Button size="sm" variant="outline" onClick={() => {
+        setReference(row.authority_reference); setDate(row.submitted_on); setOutcome("ACCEPTED")
+      }}>Record authority decision</Button>}
+    </li>)}</ul>}
     {canRecord && <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(event) => void record(event)}>
       <label className="grid gap-1.5 text-sm">Receipt reference<Input value={reference} required maxLength={160} onChange={(event) => setReference(event.target.value)} /></label>
       <label className="grid gap-1.5 text-sm">Date submitted<DateInput value={date} onValueChange={setDate} /></label>
-      <Button type="submit" variant="outline" disabled={saving || !reference.trim() || !date}>{saving ? "Saving…" : "Record receipt"}</Button>
+      <label className="grid gap-1.5 text-sm">Filing outcome<select className={selectClass} value={outcome} onChange={(event) => setOutcome(event.target.value as typeof outcome)}>
+        <option value="SUBMITTED">Submitted</option><option value="ACCEPTED">Accepted</option><option value="REJECTED">Rejected</option>
+      </select></label>
+      {outcome !== "SUBMITTED" && <label className="grid gap-1.5 text-sm">Authority evidence<Input required value={evidence} maxLength={300} onChange={(event) => setEvidence(event.target.value)} /></label>}
+      <Button type="submit" variant="outline" disabled={saving || !reference.trim() || !date || (outcome !== "SUBMITTED" && !evidence.trim())}>{saving ? "Saving…" : "Record receipt"}</Button>
     </form>}
     {feedback && <p role="status" className="mt-2 text-sm">{feedback}</p>}
   </details>
@@ -391,7 +414,7 @@ export function StatutoryFilingView({ token, canExport, canConfigure, canRecordR
   return <div className="space-y-5">
     <div>
       <h2 className="text-lg font-semibold">Statutory filing totals</h2>
-      <p className="text-sm text-muted-foreground">{code === "CONTRIBUTIONS" ? "Health, loan and levy amounts grouped by locked payroll period." : "PAYE and pension amounts grouped by verified salary payment month."}</p>
+      <p className="text-sm text-muted-foreground">{code === "CONTRIBUTIONS" ? "Contributions from locked runs and paid independent final settlements, grouped by earnings month." : "PAYE and pension amounts grouped by verified salary payment month."}</p>
     </div>
     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => void submit(event)}>
       <label className="grid gap-1.5 text-sm">Report<select className={selectClass} value={code} onChange={(event) => setCode(event.target.value as typeof code)}>

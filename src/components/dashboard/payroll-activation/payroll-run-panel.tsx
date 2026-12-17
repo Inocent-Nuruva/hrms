@@ -16,6 +16,9 @@ import { MetricTile } from "./activation-kit"
 import { summarizePeriodResults } from "./period-summary"
 import { PayrollMovementWorkspace } from "./payroll-movement-workspace"
 import { PayrollWageAdjustmentsWorkspace } from "./payroll-wage-adjustments-workspace"
+import { PayrollPaymentBatchesWorkspace } from "./payroll-payment-batches-workspace"
+import { PayrollLedgerWorkspace } from "@/components/dashboard/payroll-setup/payroll-ledger-workspace"
+import { PayslipIssuanceWorkspace } from "@/components/dashboard/payroll-setup/payslip-issuance-workspace"
 
 type RunAction = "calculate" | "review" | "approve" | "override" | "lock" | "close"
 
@@ -32,6 +35,9 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   const { busy, run } = useSetupAction()
   const [movementsOpen, setMovementsOpen] = React.useState(false)
   const [wagesOpen, setWagesOpen] = React.useState(false)
+  const [paymentsOpen, setPaymentsOpen] = React.useState(false)
+  const [ledgerOpen, setLedgerOpen] = React.useState(false)
+  const [payslipsOpen, setPayslipsOpen] = React.useState(false)
   const [overrideReason, setOverrideReason] = React.useState<string | null>(null)
   if (!visible) return null
   const batch = query.data
@@ -57,7 +63,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
   if (workflow?.canOverride && pending)
     actions.push({ id: "override", label: `Override ${pending.name.toLowerCase()}` })
   if (workflow?.canLock)
-    actions.push({ id: "lock", label: "Lock and publish payslips" })
+    actions.push({ id: "lock", label: "Lock payroll and prepare payslips" })
   if ((has("payroll:runs-close") || managesWorkflow) && status === "LOCKED" && batch?.status === "LOCKED")
     actions.push({ id: "close", label: "Close period" })
 
@@ -70,7 +76,7 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
     }
     if ((id === "lock" || id === "close" || (id === "calculate" && !!batch && batch.status !== "CANCELLED")) &&
       !(await fluentConfirm(id === "lock"
-        ? "Lock these payroll amounts and publish payslips as pending payment?"
+        ? "Lock these amounts and prepare the payslips using the company release policy?"
         : id === "close" ? "Close this payroll period after reconciling payments and Staff Finance recoveries?"
           : "Calculate again and reset decisions for the current payroll stages?", { title: label, confirmLabel: label }))) return
     const result = await run(id, (token) => payrollRunApi.transition(token, periodId, id, batch?.version ?? 0, override))
@@ -129,6 +135,23 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
               )))}
             </ul>
           </details> : null}
+          {batch.results.some((result) => result.wageAdjustment?.hold) ? <details className="rounded-lg border border-border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Calculated wage holds</summary>
+            <ul className="mt-2 max-h-56 space-y-2 overflow-auto">
+              {batch.results.map((result) => {
+                const adjustment = result.wageAdjustment
+                if (!adjustment?.hold) return null
+                const { hold, payable } = adjustment
+                return <li key={result.employeeId}>
+                  <span>{result.report?.identity.name ?? String(result.employeeId)} · {hold.reference}</span>
+                  <span className="block text-muted-foreground">
+                    Held {formatMoney(hold.amount, result.currency)} · Payable {formatMoney(payable, result.currency)}
+                    {hold.protectedArrears ? " · Arrears reserved " + formatMoney(hold.protectedArrears, result.currency) : ""}
+                  </span>
+                </li>
+              })}
+            </ul>
+          </details> : null}
           {batch.status !== "LOCKED" && workflow?.levels.length ? (
             <ul className="space-y-1 text-sm" aria-label="Payroll workflow stages">
               {workflow.levels.map(({ name, decision }) => (
@@ -164,6 +187,11 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
           onClick={() => void downloadReport()}>{busy === "report" ? "Downloading report…" : "Download Excel report"}</Button> : null}
         {batch?.status === "LOCKED" && has("payroll:runs-export") ? <Button appearance="secondary" onClick={() => downloadJournal(batch)}>Download journal</Button> : null}
         <Button appearance="secondary" onClick={() => setWagesOpen(true)}>Salary holds and releases</Button>
+        <Button appearance="secondary" onClick={() => setPaymentsOpen(true)}>Salary payment batches</Button>
+        {has("payroll:accounting") || has("payroll:runs-approve") || managesWorkflow ?
+          <Button appearance="secondary" onClick={() => setLedgerOpen(true)}>Open payroll ledger</Button> : null}
+        {batch?.status === "LOCKED" && (has("payroll:payslips") || has("payroll:payslips-read") || has("payroll:config") || has("payroll:runs-approve") || managesWorkflow) ?
+          <Button appearance="secondary" onClick={() => setPayslipsOpen(true)}>Manage payslip release</Button> : null}
       </div>
       {overrideReason !== null && pending && workflow?.canOverride ? (
         <div className="mt-4 space-y-3 rounded-lg border border-border p-3">
@@ -182,9 +210,18 @@ export function PayrollRunPanel({ periodId, status, employees, onChanged }: {
         canRecord={canRecordMovement && ["OPEN", "PROCESSING"].includes(status)}
         onClose={() => setMovementsOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
       {wagesOpen ? <PayrollWageAdjustmentsWorkspace periodId={periodId} employees={employees}
-        canRequest={canChangeWages && has("payroll:inputs")} canApprove={canChangeWages && has("payroll:inputs-approve")}
+        canChangeWages={canChangeWages} canRequest={has("payroll:inputs")} canApprove={has("payroll:inputs-approve")}
+        canPay={has("payroll:payments-confirm")}
         canExport={has("payroll:runs-read") && has("payroll:runs-export")}
         onClose={() => setWagesOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
+      {paymentsOpen ? <PayrollPaymentBatchesWorkspace periodId={periodId} hasLockedRun={batch?.status === "LOCKED"}
+        canPrepare={has("payroll:runs-process")}
+        canApprove={has("payroll:runs-approve") || managesWorkflow} canRelease={has("payroll:payments-confirm")}
+        canExport={has("payroll:runs-export")}
+        onClose={() => setPaymentsOpen(false)} onChanged={() => { void query.reload(); onChanged() }} /> : null}
+      {ledgerOpen ? <PayrollLedgerWorkspace canWrite={has("payroll:accounting")}
+        canReview={has("payroll:runs-approve") || managesWorkflow} onClose={() => setLedgerOpen(false)} /> : null}
+      {payslipsOpen && batch ? <PayslipIssuanceWorkspace runId={batch.id} onClose={() => setPayslipsOpen(false)} /> : null}
     </ProfileInfoCard>
   )
 }

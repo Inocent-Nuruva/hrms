@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ProfileErrorState, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
 import { formatDate, useSetupAction, useSetupData } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
 import { adminRequest, decideOvertimeRequest } from "@/lib/admin-api"
+import { HistoricalSourcePayrollCorrection } from "../historical-source-payroll-correction"
 
 type Overtime = {
   id: number
@@ -18,6 +19,8 @@ type Overtime = {
   status: string
   hrReviewBlockedReason: string | null
   hrComments?: string | null
+  historicalPeriodId?: number | null
+  closedPayrollPeriodId?: number | null
 }
 
 export function EmployeeOvertimeRequests({ employeeId, canReview, onChanged }: {
@@ -44,9 +47,13 @@ export function EmployeeOvertimeRequests({ employeeId, canReview, onChanged }: {
       <div>
         <p>{formatDate(row.workDate)} · {Math.floor(row.requestedMinutes / 60)}h {row.requestedMinutes % 60}m</p>
         <p className="text-muted-foreground">{row.hrComments || row.reason}</p>
+        {row.historicalPeriodId && row.status === "APPROVED" ? <p className="text-muted-foreground">Closed payroll review</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <RecordStatusTag status={row.status} />
+        {row.closedPayrollPeriodId && row.status === "APPROVED" ? <HistoricalSourcePayrollCorrection
+          source={{ kind: "OVERTIME", employeeId, requestId: row.id, periodId: row.closedPayrollPeriodId }}
+          onSaved={() => { void query.reload(); onChanged() }} /> : null}
         {canReview && row.status === "PENDING_HR" ? <Button appearance="secondary" onClick={() => { setReview(row); setComments(""); setNightMinutes("") }}>Review overtime</Button> : null}
       </div>
     </li>)}</ul>

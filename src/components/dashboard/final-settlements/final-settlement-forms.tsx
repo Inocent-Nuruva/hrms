@@ -5,7 +5,7 @@ import Decimal from "decimal.js"
 import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
-import { componentKinds, defaultReason, earningKinds, formatStatus, settlementReasons, type Payment, type PensionReferral, type Version, type Workspace } from "./final-settlement-model"
+import { componentKinds, defaultReason, earningKinds, formatStatus, settlementReasons, type CaseDocument, type Payment, type PensionReferral, type Version, type Workspace } from "./final-settlement-model"
 
 const select = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
 const grid = "grid gap-4 sm:grid-cols-2"
@@ -33,6 +33,7 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
   const [notice, setNotice] = React.useState("")
   const [reviewAnnualLeave, setReviewAnnualLeave] = React.useState(false)
   const [reason, setReason] = React.useState(defaultReason(caseType))
+  const [entitlements, setEntitlements] = React.useState(false)
   const zanzibar = workspace.jurisdiction === "TZ_ZANZIBAR"
   const next = React.useRef(0)
 
@@ -41,12 +42,26 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
     await submit({
       period_id: Number(string("period")), route: string("route"), reason, due_date: string("date"),
       employment_evidence: string("review"), prior_payroll_reference: optional("prior_payroll_reference"),
+      notice_wage_basis: optional("notice_wage_basis"),
+      agreed_notice_days: optional("agreed_notice_days") == null ? undefined : Number(string("agreed_notice_days")),
+      retirement_evidence: optional("retirement_evidence"),
+      entitlement_review: entitlements ? {
+        transport: string("transport_eligible"), employer_gratuity: string("gratuity_eligible"),
+        evidence_reference: string("entitlement_evidence"),
+      } : undefined,
+      authorized_payee: caseType === "deceased" ? {
+        name: string("payee"), authority_reference: string("payee_authority"),
+      } : undefined,
       statutory_annual_leave: reviewAnnualLeave ? { leave_type_id: Number(string("annual_leave_type")),
         entitled_work_days: Number(string("entitled_work_days")), used_or_prepaid_days: string("used_annual_leave_days"),
         evidence_reference: string("annual_leave_evidence") } : undefined,
       zanzibar_review: zanzibar ? {
-        severance_amount: string("zanzibar_severance"), annual_leave_due: string("zanzibar_leave"),
-        notice_shortfall_days: Number(string("zanzibar_notice_days")), evidence_reference: string("zanzibar_evidence"),
+        severance_amount: optional("zanzibar_severance"), annual_leave_due: optional("zanzibar_leave"),
+        daily_basic_wage: optional("zanzibar_daily_basic"),
+        annual_leave_days_due: optional("zanzibar_leave_days"), annual_leave_daily_pay: optional("zanzibar_leave_rate"),
+        notice_shortfall_days: optional("zanzibar_notice_days") == null ? undefined : Number(string("zanzibar_notice_days")),
+        verified_notice_days: optional("zanzibar_notice_term") == null ? undefined : Number(string("zanzibar_notice_term")),
+        evidence_reference: string("zanzibar_evidence"),
       } : undefined,
       notice_treatment: notice || undefined, notice_evidence: optional("notice_evidence"),
       notice_amount: optional("notice_amount"), refused_reasonable_alternative: checked("refused"),
@@ -65,7 +80,7 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
       </FormField>
       <FormField label="Payment route" required>
         <select name="route" className={select} required>
-          <option value="REGULAR">Regular payroll</option><option value="OFF_CYCLE">Off-cycle payment</option><option value="INDEPENDENT">Independent settlement</option>
+          {caseType !== "deceased" ? <option value="REGULAR">Regular payroll</option> : null}<option value="OFF_CYCLE">Off-cycle payment</option><option value="INDEPENDENT">Independent settlement</option>
         </select>
       </FormField>
       <FormField label="Payment due" required><Input name="date" type="date" defaultValue={workspace.exit_date}
@@ -76,6 +91,10 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
         </select>
       </FormField>
       <Field name="review" label="Employment decision and evidence reference" required />
+      {caseType === "deceased" ? <>
+        <Field name="payee" label="Verified recipient name" required />
+        <Field name="payee_authority" label="Estate or beneficiary authority reference" required />
+      </> : null}
       <Field name="prior_payroll_reference" label="Original payslip reference for a locked payroll correction" />
       {!zanzibar && workspace.paid_leave_types?.length ? <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={reviewAnnualLeave} onChange={(event) => setReviewAnnualLeave(event.target.checked)} />
@@ -91,27 +110,53 @@ export function SettlementDraftForm({ workspace, caseType, submit }: { workspace
       </> : null}
       <Field name="recovery_authority" label="Lawful recovery authority or consent reference" />
       {reason.startsWith("RETIREMENT_") ? <Field name="pension" label="External pension referral reference" /> : null}
+      {reason.startsWith("RETIREMENT_") && reason !== "RETIREMENT_NORMAL" ? <Field name="retirement_evidence" label="Approved retirement eligibility evidence" required /> : null}
       {["REDUNDANCY", "EMPLOYER_OTHER"].includes(reason) ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="refused" /> Unreasonable refusal of verified alternative employment</label> : null}
     </div>
     {zanzibar ? <section className="space-y-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">Zanzibar entitlement review</h3>
       <div className={grid}>
-        <Field name="zanzibar_severance" label="Reviewed severance due" type="number" step="0.01" min="0" required />
-        <Field name="zanzibar_leave" label="Total reviewed annual leave pay due" type="number" step="0.01" min="0" required />
-        <Field name="zanzibar_notice_days" label="Reviewed notice shortfall days" type="number" step="1" min="0" max="366" required />
+        <Field name="zanzibar_severance" label="Reviewed severance due" type="number" step="0.01" min="0" />
+        <Field name="zanzibar_daily_basic" label="Verified daily basic wage for configured redundancy calculation" type="number" step="0.01" min="0" />
+        <Field name="zanzibar_leave" label="Total reviewed annual leave pay due" type="number" step="0.01" min="0" />
+        <Field name="zanzibar_leave_days" label="Verified annual leave days due" type="number" step="0.01" min="0" max="366" />
+        <Field name="zanzibar_leave_rate" label="Verified daily leave remuneration" type="number" step="0.01" min="0" />
+        <Field name="zanzibar_notice_days" label="Reviewed notice shortfall days" type="number" step="1" min="0" max="730" />
+        <Field name="zanzibar_notice_term" label="Verified notice term in days" type="number" step="1" min="0" max="730" />
         <Field name="zanzibar_evidence" label="Entitlement review evidence reference" required />
       </div>
     </section> : null}
     <section className="space-y-3 rounded-lg border p-4">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={entitlements} onChange={(event) => setEntitlements(event.target.checked)} />
+        Record transport and employer gratuity entitlement
+      </label>
+      {entitlements ? <div className={grid}>
+        {[["transport_eligible", "Transport"], ["gratuity_eligible", "Employer gratuity"]].map(([name, label]) => <FormField key={name} label={label} required>
+          <select name={name} className={select} required><option value="">Choose eligibility</option>
+            <option value="DUE">Due</option><option value="NOT_DUE">Not due</option>
+          </select>
+        </FormField>)}
+        <Field name="entitlement_evidence" label="Approved evidence reference" required />
+      </div> : null}
+    </section>
+    <section className="space-y-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">Notice review</h3>
       <div className={grid}>
+        {!zanzibar ? <>
+          <FormField label="Verified employment wage basis"><select name="notice_wage_basis" className={select}>
+            <option value="">Use the effective signed contract</option>
+            <option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option>
+          </select></FormField>
+          <Field name="agreed_notice_days" label="Longer agreed notice in days" type="number" min="0" max="730" />
+        </> : null}
         <FormField label="Notice treatment">
           <select className={select} value={notice} onChange={(event) => setNotice(event.target.value)}>
             <option value="">No adjustment recorded</option><option value="EMPLOYER_PAY">Employer pay in lieu</option>
             <option value="EMPLOYEE_RECOVERY">Authorized employee recovery</option><option value="REVIEWED_EXEMPTION">Reviewed legal exception</option>
           </select>
         </FormField>
-        {notice ? <Field name="notice_evidence" label="Notice evidence reference" required /> : null}
+        {notice || !zanzibar ? <Field name="notice_evidence" label="Notice evidence reference" required={Boolean(notice)} /> : null}
         {notice && notice !== "REVIEWED_EXEMPTION" ? <Field name="notice_amount" label="Reviewed notice amount" type="number" min="0.01" step="0.01" required /> : null}
       </div>
     </section>
@@ -139,7 +184,12 @@ export function SettlementPolicyForm({ submit }: { submit: Submit }) {
     void submit({ effective_from: string("from"), effective_to: optional("to"), authority_reference: string("reference"), jurisdiction_code: optional("jurisdiction"),
       ordinary_days_per_week: Number(string("workdays")), severance_days_per_year: Number(string("severance")),
       severance_max_years: Number(string("years")), protected_net: string("floor"),
-      recovery_max_percent: string("cap"), allow_independent: checked("independent"), components })
+      recovery_max_percent: string("cap"), allow_independent: checked("independent"), components,
+      require_entitlement_review: checked("entitlement"),
+      calculate_zanzibar_redundancy_severance: checked("zanzibar_redundancy"),
+      require_service_certificate_delivery: checked("certificate"),
+      payment_reminder_days: optional("reminder") == null ? undefined : Number(string("reminder")),
+    })
   }}>
     <Field name="from" label="Effective from" type="date" required />
     <Field name="to" label="Effective through" type="date" />
@@ -153,26 +203,91 @@ export function SettlementPolicyForm({ submit }: { submit: Submit }) {
     <Field name="floor" label="Protected net pay" type="number" min="0" step="0.01" required />
     <Field name="cap" label="Maximum recovery as % of gross cash pay" type="number" min="0" max="100" step="0.0001" required />
     <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="independent" /> Allow independently evidenced settlement payments</label>
+    <Field name="reminder" label="Payment reminder lead time in days" type="number" min="0" max="30" />
+    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="entitlement" /> Require transport and employer gratuity review</label>
+    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="zanzibar_redundancy" /> Calculate the Zanzibar redundancy severance minimum from the verified daily wage</label>
+    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="certificate" /> Require signed service certificate delivery before case closure</label>
     <h3 className="text-sm font-semibold sm:col-span-2">Payroll component codes</h3>
     {componentKinds.map((kind) => <Field name={kind} key={kind} label={formatStatus(kind)} />)}
   </form>
 }
 
-export function PensionReferralForm({ referral, submit }: { referral: PensionReferral | null; submit: Submit }) {
-  const status = referral?.status === "ACKNOWLEDGED" ? "CLOSED" : referral ? "ACKNOWLEDGED" : "REFERRED"
+const claimDocuments: Record<string, string> = {
+  NSSF: "Review the retirement claim form, membership and service history, retirement letter, identification and fund instructions.",
+  PSSSF: "Review PS-BEN.1, retirement notice, last promotion letter, salary slip, certified banking and identification evidence, and totalization if applicable.",
+  ZSSF: "Review the claim form, membership and identification evidence, retirement and applicant letters, employer request, photo and bank details.",
+  OTHER: "Review the claim and supporting documents against the applicable fund’s instructions.",
+}
+
+export function PensionReferralForm({ referral, documents, submit }: {
+  referral: PensionReferral | null; documents: CaseDocument[]; submit: Submit
+}) {
+  const nextStatus = referral?.status === "ACKNOWLEDGED" ? "CLOSED" : referral ? "ACKNOWLEDGED" : "REFERRED"
+  const [status, setStatus] = React.useState(nextStatus)
+  const [scheme, setScheme] = React.useState(referral?.scheme ?? "NSSF")
+  const [selected, setSelected] = React.useState<number[]>([])
+  const availableDocuments = documents.filter(({ id, document_type }) =>
+    document_type?.startsWith("PENSION_") && !referral?.document_ids?.includes(id))
   return <form id="final-settlement-form" className={grid} onSubmit={(event) => {
-    const { string } = values(event)
+    const { string, optional } = values(event)
     void submit({ expected_version: referral?.version ?? 0, status,
-      scheme: referral?.scheme ?? string("scheme"), reference: referral?.reference ?? string("reference"), note: string("note") })
+      scheme, reference: referral?.reference ?? string("reference"), note: string("note"),
+      event_on: string("event_on"), follow_up_on: status === "CLOSED" ? undefined : optional("follow_up_on"),
+      fund_reference: optional("fund_reference"), outcome: status === "CLOSED" ? string("outcome") : undefined,
+      document_ids: selected.length ? selected : undefined,
+    })
   }}>
     {referral ? <p className="text-sm">{referral.scheme} · {referral.reference}</p> : <>
-      <FormField label="Pension scheme" required><select name="scheme" className={select} required>
+      <FormField label="Pension scheme" required><select value={scheme} onChange={(event) => setScheme(event.target.value)} className={select} required>
         <option value="NSSF">NSSF</option><option value="PSSSF">PSSSF</option><option value="ZSSF">ZSSF</option><option value="OTHER">Other scheme</option>
       </select></FormField>
       <Field name="reference" label="Pension referral reference" required />
     </>}
-    <p className="text-sm">{formatStatus(status)}</p>
+    {referral ? <FormField label="Referral action" required>
+      <select value={status} onChange={(event) => setStatus(event.target.value)} className={select} required>
+        <option value={referral.status}>Record follow-up</option>
+        <option value={nextStatus}>{formatStatus(nextStatus)}</option>
+      </select>
+    </FormField> : null}
+    <p className="text-sm text-muted-foreground sm:col-span-2">{claimDocuments[scheme]}</p>
+    {!availableDocuments.length && !referral ? <p className="text-sm text-muted-foreground sm:col-span-2">
+      Upload the claim documents in Offboarding with a document type beginning with PENSION_, such as PENSION_CLAIM.
+    </p> : null}
+    <FormField label="Link documents from the offboarding case" required={!referral}>
+      <select className="min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm" multiple
+        required={!referral} value={selected.map(String)}
+        onChange={(event) => setSelected(Array.from(event.target.selectedOptions, (entry) => Number(entry.value)))}>
+        {availableDocuments.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+      </select>
+    </FormField>
+    <Field name="event_on" label="Date submitted or updated" type="date" required />
+    {status !== "CLOSED" ? <Field name="follow_up_on" label="Next follow-up date" type="date" defaultValue={referral?.follow_up_on ?? undefined} /> : null}
+    <Field name="fund_reference" label="Fund acknowledgement or decision reference" defaultValue={referral?.fund_reference ?? undefined} required={status !== "REFERRED"} />
+    {status === "CLOSED" ? <FormField label="Fund outcome" required>
+      <select className={select} name="outcome" defaultValue="" required>
+        <option value="">Select outcome</option>
+        {["ACCEPTED", "RETURNED", "DECLINED", "WITHDRAWN"].map((outcome) => <option value={outcome} key={outcome}>{formatStatus(outcome)}</option>)}
+      </select>
+    </FormField> : null}
     <Field name="note" label="Handoff or follow-up evidence" required />
+  </form>
+}
+
+export function CertificateDeliveryForm({ documents, submit }: { documents: CaseDocument[]; submit: Submit }) {
+  const eligible = documents.filter(({ document_type }) => document_type === "SIGNED_SERVICE_CERTIFICATE")
+  return <form id="final-settlement-form" className={grid} onSubmit={(event) => {
+    const { string } = values(event)
+    void submit({ document_id: Number(string("document_id")), signed_on: string("signed_on"),
+      delivered_on: string("delivered_on"), delivery_reference: string("delivery_reference") })
+  }}>
+    <p className="text-sm text-muted-foreground sm:col-span-2">Upload the signed PDF in Offboarding documents with document type SIGNED_SERVICE_CERTIFICATE.</p>
+    <FormField label="Signed service certificate" required><select name="document_id" className={select} defaultValue="" required>
+      <option value="">Select signed certificate</option>
+      {eligible.map(({ id, title }) => <option value={id} key={id}>{title}</option>)}
+    </select></FormField>
+    <Field name="signed_on" label="Signed on" type="date" required />
+    <Field name="delivered_on" label="Delivered on" type="date" required />
+    <Field name="delivery_reference" label="Delivery receipt or acknowledgement reference" required />
   </form>
 }
 
@@ -231,16 +346,17 @@ export function SettlementWithholdingReview({ version, payments, submit }: { ver
   </form>
 }
 
-export function SettlementPaymentForm({ payments, submit }: { payments: Payment[]; submit: Submit }) {
+export function SettlementPaymentForm({ payments, payeeAuthority, submit }: { payments: Payment[]; payeeAuthority?: string; submit: Submit }) {
   const [kind, setKind] = React.useState("PAYMENT")
   const [original, setOriginal] = React.useState<Payment>()
   const reversalOptions = payments.filter((row) => row.kind === "PAYMENT" && !payments.some((entry) => entry.reverses_id === row.id))
   return <form id="final-settlement-form" className={grid} onSubmit={(event) => {
-    const { string } = values(event)
+    const { string, optional } = values(event)
     void submit({
       kind, amount: kind === "FAILURE" ? "0.00" : kind === "REVERSAL" ? original?.amount : string("amount"),
       paid_on: string("date"), reference: string("reference"), evidence: string("evidence"),
       reverses_id: kind === "REVERSAL" ? original?.id : undefined,
+      payee_authority_reference: kind === "PAYMENT" ? optional("payee_authority_reference") : undefined,
     })
   }}>
     <FormField label="Payment event" required><select className={select} value={kind} onChange={(event) => setKind(event.target.value)}>
@@ -253,5 +369,9 @@ export function SettlementPaymentForm({ payments, submit }: { payments: Payment[
     </select></FormField> : null}
     <Field name="reference" label="Bank or payment evidence reference" required />
     <Field name="evidence" label="Evidence location or receipt reference" required />
+    {kind === "PAYMENT" && payeeAuthority ? <>
+      <p className="text-sm text-muted-foreground sm:col-span-2">Approved payee authority {payeeAuthority}</p>
+      <Field name="payee_authority_reference" label="Authority reference verified from the payment evidence" required />
+    </> : null}
   </form>
 }

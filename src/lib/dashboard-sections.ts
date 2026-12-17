@@ -366,6 +366,7 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
     title: "Payroll",
     items: [
       { title: "Setup", url: "/dashboard/payroll/setup" },
+      { title: "Opening balances", url: "/dashboard/payroll/cutover" },
       { title: "Enrollment", url: "/dashboard/payroll/enrollment" },
       { title: "Activation", url: "/dashboard/payroll/activation" },
       { title: "Arrears & Recovery", url: "/dashboard/payroll/arrears" },

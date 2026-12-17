@@ -272,6 +272,7 @@ export type StatutoryTaxBand = {
 }
 
 export type StatutoryEligibilityRules = {
+  employer_exemption_reference?: string | null
   minimum_employer_headcount?: number | null
   employment_types?: string[] | null
   sector?: "PUBLIC" | "PRIVATE" | null
@@ -537,6 +538,7 @@ export type SalaryComponent = Versioned & {
     leave_type_code?: string | null
     annual_amount?: Decimal | null
     benefit_valuation?: BenefitValuationKind | null
+    period_input_source?: string | null
   } | null
   frequency: (typeof COMPONENT_FREQUENCIES)[number]
   statutorySchemeCode: string | null
@@ -835,7 +837,7 @@ export type SavePayrollPolicyInput = {
 
 /* ---------- Step 8: Accounting & approvals ---------- */
 
-export const GL_ACCOUNT_TYPES = ["EXPENSE", "LIABILITY", "ASSET", "BANK"] as const
+export const GL_ACCOUNT_TYPES = ["EXPENSE", "LIABILITY", "ASSET", "BANK", "EQUITY"] as const
 
 export type GlAccount = Versioned & {
   id: Id

@@ -91,6 +91,7 @@ export type PeriodReadinessEmployee = {
   warningCount: number
   onHold: boolean
   firstError: string | null
+  payeIssues?: { code: string; message: string; fixHref?: string }[]
   contractWarning: PayrollContractWarning | null
 }
 

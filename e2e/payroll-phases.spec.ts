@@ -8,6 +8,127 @@ import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
 
+test("Finance validates and stages a payroll cutover file", async ({ page }) => {
+  await mockPayroll(page, ["payroll:accounting"], () => detail("ACTIVE"))
+  const control = { kind: "HOLD", currency: "TZS", count: 1, amount: "50.00" }
+  const uploaded = { reference: "CUTOVER-FIXTURE", cutover_on: "2026-11-01", source_evidence: "Fictional approved register",
+    lines: [{ kind: "HOLD", source_reference: "LEGACY-HOLD", currency: "TZS", amount: "50.00", source_on: "2026-10-31" }], controls: [control] }
+  let staged = false
+  const batch = { id: 79, reference: uploaded.reference, cutover_on: uploaded.cutover_on, source_evidence: uploaded.source_evidence,
+    prepared_by: 1, status: "STAGED", controls: [control] }
+  await page.route("**/api/payroll/cutover", (route) => route.fulfill({ json: { membership_id: 1, batches: staged ? [batch] : [], periods: [], accounts: [] } }))
+  await page.route("**/api/payroll/cutover/validate", (route) => {
+    expect(route.request().postDataJSON()).toEqual(uploaded)
+    return route.fulfill({ status: 201, json: { issues: [], totals: [control] } })
+  })
+  await page.route("**/api/payroll/cutover/batches", (route) => {
+    staged = true
+    return route.fulfill({ status: 201, json: { id: 79, status: "STAGED" } })
+  })
+  await page.route("**/api/payroll/cutover/batches/79", (route) => route.fulfill({ json: { batch,
+    lines: [{ id: 81, detail: uploaded.lines[0], remittances: [] }], next_after_id: null } }))
+  await page.route("**/api/payroll/cutover/batches/79/evidence", (route) => route.fulfill({ json: { batch, lines: uploaded.lines } }))
+  await page.goto("/dashboard/payroll/cutover", { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("heading", { name: "Opening balances and migration" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Send for review" })).toBeDisabled()
+  await page.getByLabel("Cutover JSON file").setInputFiles({ name: "cutover.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(uploaded)) })
+  await page.getByRole("button", { name: "Validate file" }).click()
+  await expect(page.getByText("cutover.json matches the control totals.")).toBeVisible()
+  await page.getByRole("button", { name: "Send for review" }).click()
+  await expect(page.getByRole("button", { name: "CUTOVER-FIXTURE · Awaiting review" })).toBeVisible()
+  await expect(page.getByRole("cell", { name: /^LEGACY-HOLD/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Approve and post" })).toHaveCount(0)
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Download reconciliation evidence" }).click()
+  expect((await download).suggestedFilename()).toBe("payroll-cutover-79.json")
+})
+
+test("Payroll configures the payslip template and release policy", async ({ page }) => {
+  await mockPayroll(page, ["payroll:config", "payroll:payslips"], () => detail("ACTIVE"))
+  let policy = { title: "Payslip", version: 0, layout: "DETAILED", footer: null, showPaymentDetails: true,
+    protectPdf: false, releaseMode: "ON_LOCK", releaseDelayDays: 0, notifyEmail: false, notifySms: false }
+  await page.route("**/api/payroll/payslip-issuance", (route) => route.fulfill({ json: { policy, items: [], next_before_id: null } }))
+  await page.route("**/api/payroll/payslip-issuance/policy", (route) => {
+    const body = route.request().postDataJSON()
+    policy = { ...policy, title: body.title, version: 1, protectPdf: body.protect_pdf, releaseMode: body.release_mode }
+    return route.fulfill({ json: policy })
+  })
+  await page.goto("/dashboard/payroll/setup", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Payslip issuance", exact: true }).click()
+  const drawer = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Payslip issuance", exact: true }) })
+  await drawer.getByRole("button", { name: "Template and release policy" }).click()
+  await drawer.getByLabel("Statement title").fill("Finance salary statement")
+  await drawer.getByLabel("Default release").selectOption("MANUAL")
+  await drawer.getByLabel("Require a password on PDFs").check()
+  const request = page.waitForRequest((req) => req.url().endsWith("/payslip-issuance/policy") && req.method() === "PUT")
+  await drawer.getByRole("button", { name: "Save payslip policy" }).click()
+  expect((await request).postDataJSON()).toMatchObject({ title: "Finance salary statement", release_mode: "MANUAL", protect_pdf: true })
+  await expect(drawer.getByLabel("Statement title")).toHaveValue("Finance salary statement")
+})
+
+test("My Finance shows statement YTD and downloads a password-protected payslip", async ({ page }) => {
+  await installMyFinanceFixture(page)
+  const id = 647
+  const row = {
+    id, reference: "ISSUE-PROTECTED", period: "2026-11", currency: "TZS", basicSalary: "1000000.00", grossSalary: "1000000.00",
+    netSalary: "900000.00", totalDeductions: "100000.00", employerContributions: "50000.00", lines: [], paymentStatus: "PENDING",
+    paymentDate: null, publishedAt: "2026-12-01T06:00:00.000Z", releasedAt: "2026-12-01T09:00:00.000Z", issuanceRevision: 2,
+    template: { title: "Salary statement", layout: "COMPACT", version: 2, protectPdf: true },
+    ytd: [{ basis: "CALENDAR", from: "2026-01-01", through: "2026-11-30", statements: 6, gross: "6000000.00", taxable: null,
+      paye: "600000.00", employeeContributions: "0.00", net: "5400000.00" }],
+  }
+  const password = "FictionalPasswordCode123"
+  await page.route(/\/api\/me\/finance\/payslips(?:\?.*)?$/, (route) => route.fulfill({ json: { items: [row], page: 1, limit: 15, total: 1 } }))
+  await page.route(`**/api/me/finance/payslips/${id}`, (route) => route.fulfill({ json: row }))
+  await page.route("**/api/me/finance/payslips/pdf-password/reset", (route) => route.fulfill({ status: 201, json: { password } }))
+  await page.route(`**/api/me/finance/payslips/${id}/download`, (route) => route.fulfill({ status: 201,
+    headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="protected-statement.pdf"',
+      "access-control-expose-headers": "Content-Disposition" }, body: "%PDF-1.7\nfixture" }))
+  await page.goto("/dashboard/me/finance/payslips", { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "View payslip for November 2026" }).click()
+  const drawer = page.getByRole("dialog", { name: /Salary statement/ })
+  await expect(drawer.getByText("Calendar year to date", { exact: true })).toBeVisible()
+  await expect(drawer.getByText(/5,400,000/)).toBeVisible()
+  await drawer.getByRole("button", { name: "Generate a new PDF password" }).click()
+  await drawer.getByRole("button", { name: "Confirm new password" }).click()
+  await expect(drawer.getByLabel("Enter your payslip PDF password")).toHaveValue(password)
+  const started = page.waitForRequest((req) => req.url().endsWith(`/payslips/${id}/download`))
+  const download = page.waitForEvent("download")
+  await drawer.getByRole("button", { name: "Download PDF" }).click()
+  const request = await started
+  expect(request.method()).toBe("POST")
+  expect(request.postDataJSON()).toEqual({ password })
+  expect((await download).suggestedFilename()).toBe("protected-statement.pdf")
+})
+
+test("Finance previews and exports payroll for two authorized companies", async ({ page }) => {
+  await mockPayroll(page, ["analytics:reports", "analytics:exports", "payroll:runs-read", "payroll:runs-export"], () => detail("ACTIVE"))
+  await page.route("**/api/analytics/payroll-reporting/companies", (route) => route.fulfill({ json: [
+    { id: 10, name: "Fixture Mainland", financial_year_start_month: 1, can_export: true },
+    { id: 12, name: "Fixture Zanzibar", financial_year_start_month: 7, can_export: true },
+  ] }))
+  await page.route("**/api/analytics/payroll-reporting/preview", (route) => route.fulfill({ json: {
+    page: 1, has_more: false, totals: [{ company: null, currency: "TZS", gross_pay: "1200.00", cash_difference: "600.00" }],
+    rows: [{ company: "Fixture Mainland", currency: "TZS", reference: "RUN-101", gross_pay: "1000.00" },
+      { company: "Fixture Zanzibar", currency: "TZS", reference: "REPORT-EXIT", gross_pay: "200.00" }],
+  } }))
+  await page.route("**/api/analytics/payroll-reporting/export", (route) => route.fulfill({
+    status: 201, headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="fixture-payroll.csv"', "access-control-expose-headers": "Content-Disposition" },
+    body: "company,currency\nFixture Mainland,TZS\nFixture Zanzibar,TZS",
+  }))
+  await page.goto("/dashboard/operations/reports?tab=other", { waitUntil: "domcontentloaded" })
+  await page.getByRole("tab", { name: "Payroll reporting", exact: true }).click()
+  await page.getByRole("checkbox", { name: /Fixture Zanzibar/ }).check()
+  const preview = page.waitForRequest((req) => req.url().endsWith("/payroll-reporting/preview"))
+  await page.getByRole("button", { name: "Run payroll report" }).click()
+  expect((await preview).postDataJSON()).toMatchObject({ company_ids: [10, 12], view: "REGISTER" })
+  await expect(page.getByRole("table", { name: "Payroll totals by company and currency" })).toContainText("1200.00")
+  await expect(page.getByRole("table", { name: "Payroll register", exact: true })).toContainText("REPORT-EXIT")
+  const downloaded = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Download CSV" }).click()
+  expect((await downloaded).suggestedFilename()).toBe("fixture-payroll.csv")
+})
+
 test("deduction workspace records a beneficiary remittance against a collected amount", async ({ page }) => {
   await mockPayroll(page, ["payroll:deductions-read", "payroll:payments-confirm"], () => detail("ACTIVE"))
   const payable = {
@@ -670,8 +791,9 @@ test("activation shows a future approval as scheduled", async ({ page }) => {
   await expect(row).toContainText("Scheduled")
 })
 
-test("HR records a reason when overriding the assigned payroll review", async ({ page }) => {
-  const actor = await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:runs-export", "payroll:workflow-manage", "payroll:workflow-override"], () => detail("ACTIVE"))
+test("HR records a reason when overriding the assigned payroll review and Treasury records wage evidence", async ({ page }) => {
+  const actor = await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:runs-export",
+    "payroll:payments-confirm", "payroll:workflow-manage", "payroll:workflow-override"], () => detail("ACTIVE"))
   const period: PeriodReadiness = {
     id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "PROCESSING", version: 3,
     startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25", openedAt: stamp,
@@ -710,14 +832,22 @@ test("HR records a reason when overriding the assigned payroll review", async ({
       "content-disposition": 'attachment; filename="payroll-2027-01-01-period-4.xlsx"',
     },
   }))
-  await page.route("**/api/payroll/runs/periods/4/wage-adjustments", (route) => route.fulfill({ json: [{
+  const wageRelease = {
     id: 7, employee_id: employee.id, employee_name: employee.fullName,
     period_id: 4, period_name: period.name, effective_from: period.startDate, effective_to: period.endDate,
     source_hold_id: 5, source_hold_reference: "NOV-HOLD", run_id: null, evidence_id: null,
     entry_mode: "AMOUNT", status: "APPROVED", value: "150000.00", currency: "TZS", reference: "JAN-RELEASE",
-    reason: "Approved release", authority_reference: "AUTH-5", posted_amount: null, paid_amount: "0.00",
-    outstanding: null, available_to_release: null,
-  }] }))
+    reason: "Approved release", authority_reference: "AUTH-5", posted_amount: "150000.00", paid_amount: "0.00",
+    outstanding: null, available_to_release: null, direct_release: true, receipts: [] as Record<string, unknown>[],
+  }
+  await page.route("**/api/payroll/runs/periods/4/wage-adjustments", (route) => route.fulfill({ json: [wageRelease] }))
+  await page.route("**/api/payroll/runs/periods/4/wage-adjustments/7/receipts", (route) => {
+    const receipt = route.request().postDataJSON()
+    expect(receipt).toMatchObject({ reference: "TREASURY-FIXTURE-7", amount: "150000.00", failed: false })
+    wageRelease.paid_amount = receipt.amount
+    wageRelease.receipts = [{ ...receipt, id: 100, reverses_id: null }]
+    return route.fulfill({ status: 201, json: wageRelease })
+  })
   await page.route("**/api/payroll/runs/periods/4/wage-adjustments.xlsx", (route) => route.fulfill({
     body: "wage reports",
     headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -756,11 +886,18 @@ test("HR records a reason when overriding the assigned payroll review", async ({
   await wages.getByRole("textbox", { name: "Search adjustments" }).fill("nov-hold")
   await expect(wages.getByText(/Original hold NOV-HOLD/)).toBeVisible()
   await expect(wages.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0)
+  await wages.getByRole("button", { name: "Record Treasury evidence" }).click()
+  await wages.getByLabel("Receipt date").fill("2027-01-25")
+  await wages.getByLabel("Evidence reference").fill("TREASURY-FIXTURE-7")
+  await wages.getByRole("spinbutton", { name: /Receipt amount/ }).fill("150000.00")
+  await wages.getByLabel("Payment evidence").fill("Fixture bank statement")
+  await wages.getByRole("button", { name: "Save evidence" }).click()
+  await expect(wages.getByText(/TREASURY-FIXTURE-7/)).toBeVisible()
   const wageReport = page.waitForEvent("download")
   await wages.getByRole("button", { name: "Download wage adjustment reports" }).click()
   expect((await wageReport).suggestedFilename()).toBe("payroll-wage-adjustments-4.xlsx")
   await wages.getByLabel("Close", { exact: true }).click()
-  await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Lock payroll and prepare payslips" })).toHaveCount(0)
   await page.getByRole("button", { name: "Override review" }).click()
   const confirm = dialog.getByRole("button", { name: "Confirm override" })
   await expect(confirm).toBeDisabled()
@@ -770,7 +907,7 @@ test("HR records a reason when overriding the assigned payroll review", async ({
     confirm.click(),
   ])
   expect(overrideRequest.postDataJSON()).toEqual({ expected_version: 7, stage: "Review", reason: "The assigned reviewer is unavailable." })
-  await expect(page.getByRole("button", { name: "Lock and publish payslips" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Lock payroll and prepare payslips" })).toBeVisible()
   await page.getByText("Override history", { exact: true }).click()
   await expect(page.getByText("The assigned reviewer is unavailable.", { exact: true })).toBeVisible()
 })
@@ -837,7 +974,7 @@ test("payroll run readers see salary reconciliation for the selected locked or c
   expect(ledgerRequests).toEqual([])
 })
 
-test("Finance allocates an imported bank transaction from the locked period drawer", async ({ page }) => {
+test("Finance allocates a bank statement and Treasury records a salary batch submission", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:payments-confirm"], () => detail("ACTIVE"))
   const period: PeriodReadiness = {
@@ -878,6 +1015,29 @@ test("Finance allocates an imported bank transaction from the locked period draw
     Object.assign(ledger.balances[0], { status: "PAID", settled: "100.00", outstanding: "0.00" })
     return route.fulfill({ status: 201, json: { recorded: true } })
   })
+  const bankBatch = {
+    id: 49, funding_id: 31, reference: "PAY-FIXTURE-49", status: "RELEASED", currency: "TZS",
+    value_date: period.paymentDate, total: "200.00", confirmed_amount: "0.00", unconfirmed_amount: "200.00",
+    line_count: 1, funding_label: "Fixture operating account", funding_mask: "••••3434", cash_account: "BANK",
+    file_hash: "f".repeat(64), bank_reference: null as string | null,
+  }
+  await page.route("**/api/payroll/payments/funding-accounts", (route) => route.fulfill({ json: { accounts: [], cash_accounts: [] } }))
+  await page.route("**/api/payroll/payments/periods/4", (route) => route.fulfill({ json: {
+    due_on: period.paymentDate, obligations: [], batches: [bankBatch], events: [],
+    lines: [{ id: 7, batch_id: bankBatch.id, employee_name: "Synthetic payee", account_mask: "••••1200",
+      amount: "200.00", paid: "0.00", line_reference: "PAY-FIXTURE-49-0001", state: "PENDING", retry_of: null }],
+  } }))
+  await page.route("**/api/payroll/payments/batches/49/file", (route) => route.fulfill({
+    body: "line_reference,amount\r\nPAY-FIXTURE-49-0001,200.00\r\n",
+    headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="PAY-FIXTURE-49.csv"' },
+  }))
+  await page.route("**/api/payroll/payments/batches/49/submitted", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      bank_reference: "BANK-UPLOAD-49", evidence: "Fixture portal acknowledgement", file_hash: "f".repeat(64),
+    })
+    Object.assign(bankBatch, { status: "SUBMITTED", bank_reference: "BANK-UPLOAD-49" })
+    return route.fulfill({ status: 201, json: { id: 49, version: 4 } })
+  })
 
   await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
   await page.getByRole("row").filter({ hasText: period.name }).click({ timeout: 60_000 })
@@ -894,6 +1054,66 @@ test("Finance allocates an imported bank transaction from the locked period draw
   await expect(reconciliation.getByRole("row").filter({ hasText: "BANK-125" })).toContainText("Allocated")
   await reconciliation.getByRole("button", { name: "Salaries" }).click()
   await expect(reconciliation.getByRole("row").filter({ hasText: employee.fullName })).toContainText("Verified")
+  await drawer.getByRole("tab", { name: "Overview" }).click()
+  await drawer.getByRole("button", { name: "Salary payment batches" }).click()
+  const batches = page.getByRole("dialog", { name: "Salary payment batches" })
+  await expect(batches.getByText(/0 of 1 paid/)).toBeVisible()
+  const download = page.waitForEvent("download")
+  await batches.getByRole("button", { name: "Download bank file" }).click()
+  expect((await download).suggestedFilename()).toBe("PAY-FIXTURE-49.csv")
+  await batches.getByRole("button", { name: "Record bank submission" }).click()
+  await batches.getByLabel(/Bank reference/).fill("BANK-UPLOAD-49")
+  await batches.getByLabel(/Bank evidence/).fill("Fixture portal acknowledgement")
+  await batches.getByRole("button", { name: "Save bank evidence" }).click()
+  await expect(batches.getByText(/BANK-UPLOAD-49/)).toBeVisible()
+  await expect(batches.getByText(/0 of 1 paid/)).toBeVisible()
+})
+
+test("Finance inspects the payroll ledger and downloads a queued ERP journal", async ({ page }) => {
+  await mockPayroll(page, ["payroll:periods-read", "payroll:runs-read", "payroll:accounting"], () => detail("ACTIVE"))
+  const period: PeriodReadiness = {
+    id: 4, calendarId: 10, sequence: 1, name: "January 2027", status: "LOCKED", version: 4,
+    startDate: effectiveFrom, endDate: "2027-01-31", cutoffDate: "2027-01-21", paymentDate: "2027-01-25",
+    openedAt: stamp, ready: true, blockingIssues: [], setup: { complete: true, incompleteSteps: [] },
+    totals: { activeEnrollments: 1, ready: 1, withErrors: 0, withWarnings: 0, onHold: 0, awaitingActivation: 0, activeEmployeesNotEnrolled: 0 },
+    employees: [], notEnrolled: [],
+  }
+  const journal = { id: 16, reference: "RUN-16", description: "Payroll accrual", posting_on: period.endDate,
+    source_on: period.endDate, source_kind: "RUN", source_key: "16", currency: "TZS", total: "800000.00" }
+  await page.route(/\/api\/payroll\/activation\/periods(?:\?.*)?$/, (route) => route.fulfill({ json: [period] }))
+  await page.route("**/api/payroll/activation/periods/4/readiness", (route) => route.fulfill({ json: period }))
+  await page.route("**/api/payroll/runs/periods/4", (route) => route.fulfill({ json: {
+    id: 16, version: 4, preparedBy: 19, status: "LOCKED", results: [],
+  } }))
+  await page.route("**/api/payroll/ledger", (route) => route.fulfill({ json: {
+    starts_on: period.startDate, month: period.startDate,
+    periods: [{ month_start: period.startDate, closed_at: null }],
+    accounts: [], pending: [], drafts: [], journals: [journal],
+    balances: [{ account_id: 3, code: "SALARY_PAYABLE", name: "Salary Payable", account_type: "LIABILITY",
+      currency: "TZS", opening: "0.00", debit: "0.00", credit: "800000.00", closing: "-800000.00" }],
+    destinations: [{ id: 2, code: "FIXTURE", label: "Fixture ERP", account_map: {}, cost_centre_map: {} }],
+    deliveries: [{ id: 12, journal_id: journal.id, destination_id: 2, status: "READY", attempts: 0 }],
+  } }))
+  await page.route("**/api/payroll/ledger/journals/16", (route) => route.fulfill({ json: {
+    ...journal,
+    lines: [{ account_id: 3, account_code: "SALARY_PAYABLE", account_name: "Salary Payable",
+      debit: "0.00", credit: "800000.00", cost_centre: "OPS", sequence: 1 }],
+  } }))
+  await page.route("**/api/payroll/ledger/erp/deliveries/12/file?format=csv", (route) => route.fulfill({
+    body: "journal_key,currency\r\nHRMS-1-16,TZS\r\n",
+    headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="payroll-ledger-12.csv"' },
+  }))
+  await page.goto("/dashboard/payroll/activation?tab=periods", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row").filter({ hasText: period.name }).click({ timeout: 60_000 })
+  await page.getByRole("dialog", { name: period.name }).getByRole("button", { name: "Open payroll ledger" }).click()
+  const ledger = page.getByRole("dialog", { name: "Payroll accounting ledger" })
+  await expect(ledger.getByRole("table", { name: "Payroll trial balance" })).toContainText("SALARY_PAYABLE")
+  await ledger.getByRole("button", { name: "View journal" }).click()
+  await expect(ledger.getByText(/Credit.*800,000.*OPS/)).toBeVisible()
+  await ledger.getByRole("button", { name: "ERP export" }).click()
+  const download = page.waitForEvent("download")
+  await ledger.getByRole("button", { name: "Download CSV" }).click()
+  expect((await download).suggestedFilename()).toBe("payroll-ledger-12.csv")
 })
 
 test("the salary and payroll tab starts enrollment without leaving the employee profile", async ({ page }) => {

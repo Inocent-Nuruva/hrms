@@ -18,13 +18,20 @@ export type Case = {
 export type ReportRow = {
   id: number; case_id: number; reference: string; employee_name: string; employee_no: string;
   exit_date: string; due_date: string; route: string; status: string; net_amount: string; paid: string; currency: string
+  timing_status?: string
 }
 export type Policy = {
   id: number; effective_from: string; effective_to: string | null; authority_reference: string;
   approved_at: string | null; rules: { ordinary_days_per_week: number; severance_days_per_year: number; recovery_max_percent: string; jurisdiction_code?: "TZ_MAINLAND" | "TZ_ZANZIBAR" }
 }
 export type Payment = { id: number; kind: string; amount: string; reference: string; paid_on: string; reverses_id: number | null }
-export type PensionReferral = { scheme: string; reference: string; status: string; version: number; note: string }
+export type PensionReferral = {
+  scheme: string; reference: string; status: string; version: number; note: string
+  event_on?: string; follow_up_on?: string | null; fund_reference?: string | null
+  outcome?: string | null; document_ids?: number[]
+}
+export type CaseDocument = { id: number; title: string; document_type: string | null }
+export type CertificateDelivery = { document_id: number; signed_on: string; delivered_on: string; delivery_reference: string }
 export type Version = {
   id: number; reference: string; revision: number; version: number; status: string; route: string
   net_amount: string; currency: string; due_date: string; exit_date: string; run_id: number | null
@@ -32,6 +39,7 @@ export type Version = {
     lines: { kind: string; title: string; reference: string; amount: string }[]
     decision: {
       pension_reference?: string
+      authorized_payee?: { name: string; authority_reference: string }
       deferred_recovery?: { source: string; amount: string }[]
       historical_leave?: { method: "RECONSTRUCTED" | "REVIEWED"; cycle_start: string; cycle_end: string; work_days: number; taken_days: number; carry_days: number; encashed_days: number }
       prior_payroll?: { reference: string; net: string; cash_paid?: string; transferred?: string; posted_account_ids?: number[]; collected_deduction_ids?: number[] } | null
@@ -53,6 +61,10 @@ export type Workspace = {
   paid_leave_types?: { id: number; name: string }[]
   jurisdiction?: "TZ_MAINLAND" | "TZ_ZANZIBAR"
   latest_due_date?: string
+  documents?: CaseDocument[]
+  service_certificate_delivery?: CertificateDelivery | null
+  statutory_readiness?: string | null
+  outstanding_held_wages?: { id: number; period_id: number; period: string; reference: string; currency: string; outstanding: string }[]
 }
 
 export const getSettlementData = <T,>(path: string, signal?: AbortSignal) =>

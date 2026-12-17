@@ -202,6 +202,26 @@ export function PeriodReadinessDrawer({
                     <MetricTile label="Warnings" value={readiness.totals.withWarnings} tone={readiness.totals.withWarnings ? "warning" : "default"} />
                   </div>
                 </StepSection>
+                {readiness.employees.some((row) => row.payeIssues?.length) ? (
+                  <StepSection title="Employee PAYE checks">
+                    <ul className="space-y-2 text-sm">
+                      {readiness.employees.filter((row) => row.payeIssues?.length).map((row) => (
+                        <li key={row.enrollmentId} className="rounded-md border p-2">
+                          <Link className="font-medium underline" href={`/dashboard/payroll/enrollment/${row.enrollmentId}`}>
+                            {row.employee.fullName}
+                          </Link>
+                          <ul className="mt-1 space-y-1">
+                            {row.payeIssues?.map((issue) => (
+                              <li key={issue.code}>{issue.fixHref
+                                ? <Link className="underline" href={issue.fixHref}>{issue.message}</Link>
+                                : issue.message}</li>
+                            ))}
+                          </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  </StepSection>
+                ) : null}
                 {readiness.notEnrolled.length ? (
                   <ProfileNotice tone="info">
                     {readiness.notEnrolled.length} active employee{readiness.notEnrolled.length === 1 ? " is" : "s are"} not enrolled in this period and will not be paid. {" "}
@@ -289,6 +309,7 @@ function ApprovedEarningsImport({ periodId, onChanged }: { periodId: number; onC
           placeholder="125,COMMISSION,85000,SALES-125" />
       </FormField>
       <p className="text-xs text-muted-foreground">Paste the employee ID, earning code, amount and source reference. Add the earning date as an optional fifth column in YYYY-MM-DD format.</p>
+      <p className="text-xs text-muted-foreground">For an earning from a closed period, use Correct a locked earning in Payroll Arrears with the original date and verified evidence.</p>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {notice ? <p role="status" className="text-sm">{notice}</p> : null}
       <Button type="submit" disabled={busy !== null}>Import as drafts</Button>

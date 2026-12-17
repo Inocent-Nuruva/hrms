@@ -170,6 +170,7 @@ function eligibilitySummary(rules: StatutoryEligibilityRules | null) {
   if (!rules) return "No extra rules"
   const parts: string[] = []
   if (rules.minimum_employer_headcount) parts.push(`Employers with ${rules.minimum_employer_headcount}+ employees`)
+  if (rules.employer_exemption_reference) parts.push(`Employer exemption ${rules.employer_exemption_reference}`)
   if (rules.sector) parts.push(`${humanize(rules.sector)} sector only`)
   if (rules.tax_residency_codes?.length) parts.push(`Tax residency: ${rules.tax_residency_codes.join(", ")}`)
   if (rules.employment_tax_categories?.length) parts.push(rules.employment_tax_categories.map(humanize).join(", "))
@@ -314,6 +315,7 @@ type VersionForm = {
   frequency: string
   applicability: Applicability
   minHeadcount: string
+  exemptionReference: string
   sector: Sector
   residency: string
   taxCategories: string[]
@@ -384,6 +386,7 @@ function formFromVersion(version: StatutorySchemeVersion, copy: boolean): Versio
     frequency: version.contributionFrequency || "MONTHLY",
     applicability: version.applicability,
     minHeadcount: rules.minimum_employer_headcount ? String(rules.minimum_employer_headcount) : "",
+    exemptionReference: rules.employer_exemption_reference ?? "",
     sector: rules.sector ?? "",
     residency: (rules.tax_residency_codes ?? []).join(", "),
     taxCategories: rules.employment_tax_categories ?? [],
@@ -415,6 +418,7 @@ function blankForm(type: SchemeType): VersionForm {
     frequency: "MONTHLY",
     applicability: "ALL_EMPLOYEES",
     minHeadcount: "",
+    exemptionReference: "",
     sector: "",
     residency: "",
     taxCategories: [],
@@ -532,6 +536,7 @@ function validateVersion(form: VersionForm): FieldErrors {
 function payloadFrom(form: VersionForm, expectedVersion?: number): SaveStatutoryVersionInput {
   const progressive = form.method === "PROGRESSIVE"
   const rules: StatutoryEligibilityRules = {}
+  if (form.exemptionReference.trim()) rules.employer_exemption_reference = form.exemptionReference.trim()
   if (form.minHeadcount.trim()) rules.minimum_employer_headcount = Number(form.minHeadcount.trim())
   if (form.sector) rules.sector = form.sector
   const residency = codeList(form.residency)
@@ -1761,6 +1766,11 @@ function VersionEditorDrawer({
             <FormField label="Minimum employer headcount" error={errors.minHeadcount} hint="Applies only to employers with at least this many employees.">
               <Input inputMode="numeric" value={form.minHeadcount} onChange={(_, data) => set("minHeadcount", data.value)} />
             </FormField>
+            {["HEALTH_INSURANCE", "EMPLOYER_LEVY", "WORKERS_COMPENSATION"].includes(state.scheme.schemeType) ? (
+              <FormField label="Employer exemption reference" hint="Enter the authority reference for a verified exemption. Use zero rates and clear membership, pre-tax deduction and remittance settings.">
+                <Input maxLength={255} value={form.exemptionReference} onChange={(_, data) => set("exemptionReference", data.value)} />
+              </FormField>
+            ) : null}
             <SelectField
               label="Employer sector"
               value={form.sector}

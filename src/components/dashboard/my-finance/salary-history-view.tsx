@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { formatFinanceDate, formatFinanceMoney, formatPayslipPeriod, myFinanceApi, type FinancePayrollHistory, type FinancePayslip, type FinanceSalaryLineCategory } from "@/lib/my-finance-api"
 
 import { FinancePaymentTag } from "./payslips-view"
+import { MyPayeCertificates } from "../payroll-paye-certificates"
 
 const payrollMonthFormat = new Intl.DateTimeFormat("en", {
   timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit",
@@ -84,6 +85,7 @@ export function MyFinanceHistory({ token }: { token: string }) {
           <Button appearance="primary" type="submit">Show year</Button>
         </form>
       </ProfileInfoCard>
+      <MyPayeCertificates token={token} />
       {!result ? <ProfileLoadingState label="Loading salary history…" />
         : result.error ? <ProfileErrorState message={result.error} onRetry={() => setRevision((value) => value + 1)} />
         : result.data ? <HistoryContent history={result.data} currentMonth={currentMonth} /> : null}
@@ -101,6 +103,8 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
     rows.push(statement)
     statementsByCurrency.set(statement.currency, rows)
   }
+  const openingByCurrency = new Map(history.opening?.map((opening) => [opening.currency, opening]))
+  for (const currency of openingByCurrency.keys()) if (!statementsByCurrency.has(currency)) statementsByCurrency.set(currency, [])
 
   const columns: SetupColumn<FinancePayslip>[] = [
     { key: "period", header: "Period", cell: (row) => formatPayslipPeriod(row) },
@@ -125,12 +129,16 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
         const applicable = yearToDate ? ordered.filter((row) => row.period <= currentMonth) : ordered
         const chartTitle = `Gross and net salary (${currency})`
         const breakdown = componentCategoryTotals(applicable, currency)
+        const opening = openingByCurrency.get(currency)
         return <section key={currency} aria-label={`Published salary history in ${currency}`} className="flex min-w-0 flex-col gap-4">
-          {applicable.length ? <ProfileInfoCard title={`${yearToDate ? "Year-to-date" : "Annual"} published totals (${currency})`}>
-            <RecordFieldGrid fields={publishedTotals(applicable, currency)} />
+          {applicable.length || opening ? <ProfileInfoCard title={`${yearToDate ? "Year-to-date" : "Annual"} ${opening ? "payroll" : "published"} totals (${currency})`}
+            description={opening ? "Includes approved opening payroll balances and released payslips." : undefined}>
+            <RecordFieldGrid fields={publishedTotals(applicable, currency, opening)} />
           </ProfileInfoCard> : null}
-          <SalaryTrend rows={ordered} currency={currency} label={chartTitle} />
-          <SetupTable rows={ordered.toReversed()} columns={columns} rowKey={(row) => row.id} ariaLabel={`Salary history in ${currency}`} tableClassName="!min-w-[64rem]" />
+          {ordered.length > 0 && <>
+            <SalaryTrend rows={ordered} currency={currency} label={chartTitle} />
+            <SetupTable rows={ordered.toReversed()} columns={columns} rowKey={(row) => row.id} ariaLabel={`Salary history in ${currency}`} tableClassName="!min-w-[64rem]" />
+          </>}
           {breakdown.length ? <ProfileInfoCard title={`Earnings and deductions breakdown (${currency})`}
             description="Totals by category from the published payslip lines above.">
             <RecordFieldGrid fields={breakdown} />
@@ -148,14 +156,14 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
   )
 }
 
-function publishedTotals(rows: FinancePayslip[], currency: string) {
-  const sum = (field: "grossSalary" | "totalDeductions" | "netSalary" | "employerContributions") =>
-    rows.reduce((total, row) => total.plus(row[field]), new Decimal(0)).toFixed(2)
+function publishedTotals(rows: FinancePayslip[], currency: string, opening?: NonNullable<FinancePayrollHistory["opening"]>[number]) {
+  const sum = (field: "grossSalary" | "totalDeductions" | "netSalary" | "employerContributions", amount = "0") =>
+    rows.reduce((total, row) => total.plus(row[field]), new Decimal(amount)).toFixed(2)
   return [
-    { label: "Gross salary", value: formatFinanceMoney(sum("grossSalary"), currency) },
-    { label: "Deductions", value: formatFinanceMoney(sum("totalDeductions"), currency) },
-    { label: "Net salary", value: formatFinanceMoney(sum("netSalary"), currency) },
-    { label: "Employer contributions", value: formatFinanceMoney(sum("employerContributions"), currency) },
+    { label: "Gross salary", value: formatFinanceMoney(sum("grossSalary", opening?.gross), currency) },
+    { label: "Deductions", value: formatFinanceMoney(sum("totalDeductions", opening?.deductions), currency) },
+    { label: "Net salary", value: formatFinanceMoney(sum("netSalary", opening?.net), currency) },
+    { label: "Employer contributions", value: formatFinanceMoney(sum("employerContributions", opening?.employerContributions), currency) },
   ]
 }
 

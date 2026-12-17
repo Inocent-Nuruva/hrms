@@ -3935,6 +3935,7 @@ export function OffboardingView() {
                       </FormField>
                       <FormField label="Document type">
                         <Input
+                          list="offboarding-document-types"
                           value={documentForm.document_type}
                           onChange={(event) =>
                             setDocumentForm((prev) => ({
@@ -3945,6 +3946,10 @@ export function OffboardingView() {
                           placeholder="e.g. clearance_form"
                         />
                       </FormField>
+                      <datalist id="offboarding-document-types">
+                        <option value="SIGNED_SERVICE_CERTIFICATE">Signed service certificate</option>
+                        <option value="PENSION_CLAIM">Pension claim evidence</option>
+                      </datalist>
                       <FormField label="Expiry date">
                         <DatePickerPresets
                           value={documentForm.expiry_date}

@@ -175,6 +175,7 @@ type ComponentForm = {
   leaveType: string
   annualAmount: string
   benefitValuation: string
+  periodInputSource: string
   frequency: string
   schemeCode: string
   includeInPaye: boolean
@@ -212,6 +213,7 @@ function toForm(component: SalaryComponent | null, category: Category): Componen
     leaveType: config.leave_type_code ?? "",
     annualAmount: editableDecimal(config.annual_amount),
     benefitValuation: config.benefit_valuation ?? "",
+    periodInputSource: config.period_input_source ?? "",
     frequency: component?.frequency ?? "MONTHLY",
     schemeCode: component?.statutorySchemeCode ?? "",
     includeInPaye: component ? component.includeInPaye : earning,
@@ -261,6 +263,7 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     config.benefit_valuation = BENEFIT_VALUATION_OPTIONS.find(({ value }) => value === form.benefitValuation)?.value
   }
   if (method === "FORMULA") config.formula = form.formula.trim() || null
+  if (earning && method === "VARIABLE") config.period_input_source = form.periodInputSource.trim().toUpperCase() || null
   const hasConfig = Object.values(config).some((value) => value !== null && value !== undefined && value !== "")
   return {
     expected_version: component?.version,
@@ -282,7 +285,7 @@ function toInput(form: ComponentForm, component: SalaryComponent | null): SaveSa
     include_in_sdl: earning && form.includeInSdl,
     include_in_wcf: earning && form.includeInWcf,
     include_in_consolidated_salary: earning && form.includeInConsolidatedSalary,
-    allow_employee_override: method === "STATUTORY" || method === "FORMULA" ? false : form.allowOverride,
+    allow_employee_override: method === "STATUTORY" || method === "FORMULA" || Boolean(config.period_input_source) ? false : form.allowOverride,
     prorate: method === "FORMULA" ? false : form.prorate,
     show_on_payslip: form.code.trim().toUpperCase() === "BASIC" || form.category === "DEDUCTION" || method === "STATUTORY" || form.showOnPayslip,
     statutory_treatment_note: earning ? form.treatmentNote.trim() || null : null,
@@ -770,6 +773,12 @@ function ComponentDrawer({
                 error={fieldError("base")}
               />
             ) : null}
+            {form.category === "EARNING" && form.method === "VARIABLE" ? (
+              <FormField label="Approved input source" hint="Enter MANUAL, HRMS_REWARD, or the external import source code. This source controls who can enter period inputs under the approved rule.">
+                <Input value={form.periodInputSource} disabled={readOnly} maxLength={20}
+                  pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,19}" onChange={(_, data) => set("periodInputSource", data.value)} />
+              </FormField>
+            ) : null}
             {form.method === "FIXED_AMOUNT" ? (
               <FormField label="Default amount" error={fieldError("defaultAmount")} hint="Structures can set their own amount.">
                 <Input
@@ -925,8 +934,8 @@ function ComponentDrawer({
             <ToggleRow
               label="Allow employee override"
               description={form.method === "STATUTORY" ? "Statutory amounts cannot be overridden." : "HR can set a different amount for one employee."}
-              checked={form.method === "STATUTORY" ? false : form.allowOverride}
-              disabled={readOnly || form.method === "STATUTORY" || form.method === "FORMULA" || Boolean(form.benefitValuation && !form.includeInGross && form.method === "POLICY_BASED" && form.frequency === "MONTHLY")}
+              checked={form.allowOverride && form.method !== "STATUTORY" && !(form.method === "VARIABLE" && form.periodInputSource.trim())}
+              disabled={readOnly || form.method === "STATUTORY" || form.method === "FORMULA" || Boolean(form.method === "VARIABLE" && form.periodInputSource.trim()) || Boolean(form.benefitValuation && !form.includeInGross && form.method === "POLICY_BASED" && form.frequency === "MONTHLY")}
               onChange={(checked) => set("allowOverride", checked)}
             />
             <ToggleRow

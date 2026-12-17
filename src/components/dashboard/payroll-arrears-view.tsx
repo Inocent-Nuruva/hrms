@@ -376,6 +376,7 @@ function ArrearsForm({ mode, close, saved }: {
           source_module: value("source_module"), source_reference: value("source_reference"),
           earning_code: value("earning_code"), corrected: value("corrected"), reason: value("reason"),
           evidence_id: Number(value("evidence_id")), ...(value("installment") && { installment: value("installment") }),
+          ...(correction && value("earned_on") && { earned_on: value("earned_on") }),
           ...(correction && category && { recovery_category_id: Number(category) }),
         } })
         saved(correction ? result.arrears_id ? `Arrears #${result.arrears_id} submitted for review.`
@@ -422,6 +423,7 @@ function ArrearsForm({ mode, close, saved }: {
           <Choice label="Source module" name="source_module" items={sources.map((source) => ({ id: source, label: source.replaceAll("_", " ") }))} />
           <FormField label="Source reference" required><Input name="source_reference" maxLength={100} required /></FormField>
           <FormField label="Original earning code" required><Input name="earning_code" pattern="[A-Z][A-Z0-9_]{0,79}" placeholder="BASIC" required /></FormField>
+          {correction ? <FormField label="Original earning date" hint="Use the date shown on the approved source record, within the original period."><Input type="date" name="earned_on" /></FormField> : null}
           <FormField label="Corrected entitlement" required><Input name="corrected" inputMode="decimal" pattern={moneyPattern} required /></FormField>
           <FormField label="Amount per payroll"><Input name="installment" inputMode="decimal" pattern={moneyPattern} /></FormField>
           <PayrollDocumentField name="evidence_id" label="Supporting evidence" required uploadPath={`${path}/evidence`}
@@ -504,18 +506,21 @@ function AdjustmentOverview({ canExport }: { canExport: boolean }) {
 function HistoricalPayrollReview() {
   const [open, setOpen] = React.useState(false)
   const queue = useSetupData((token) => adminRequest<{
-    source: "ATTENDANCE" | "LEAVE"; requestId: number; employeeId: number; employeeNumber: string; sourceDate: string; periodCode: string
+    source: "ATTENDANCE" | "LEAVE" | "OVERTIME"; requestId: number; employeeId: number; employeeNumber: string; sourceDate: string; periodCode: string; periodId?: number; reviewReason?: string
   }[]>(`${path}/historical-review`, { token }), open)
   return <details className="rounded-lg border border-border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-medium">Closed payroll corrections from Attendance and Leave</summary>
+    <summary className="cursor-pointer font-medium">Closed payroll source corrections</summary>
     {queue.loading && <p className="py-2 text-sm">Loading corrections…</p>}
     {queue.error && <p role="alert" className="py-2 text-sm text-destructive">{queue.error}</p>}
     {queue.data?.length === 0 && <p className="py-2 text-sm text-muted-foreground">No source corrections are waiting for payroll review.</p>}
     {queue.data?.map((item) => <div key={`${item.source}-${item.requestId}-${item.periodCode}`} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm">
-      <span>{item.employeeNumber} · {item.source === "LEAVE" ? "Leave" : "Attendance"} · {item.sourceDate} · {item.periodCode}</span>
-      <HistoricalSourcePayrollCorrection source={item.source === "LEAVE"
-        ? { kind: "LEAVE", employeeId: item.employeeId, requestId: item.requestId }
-        : { kind: "ATTENDANCE", employeeId: item.employeeId, workDate: item.sourceDate }} onSaved={() => void queue.reload()} />
+      <div>
+        <p>{item.employeeNumber} · {item.source === "ATTENDANCE" ? "Attendance" : item.source === "LEAVE" ? "Leave" : "Overtime"} · {item.sourceDate} · {item.periodCode}</p>
+        {item.reviewReason && <p className="text-muted-foreground">{item.reviewReason}</p>}
+      </div>
+      <HistoricalSourcePayrollCorrection source={item.source === "ATTENDANCE"
+        ? { kind: item.source, employeeId: item.employeeId, workDate: item.sourceDate, periodId: item.periodId }
+        : { kind: item.source, employeeId: item.employeeId, requestId: item.requestId, periodId: item.periodId }} onSaved={() => void queue.reload()} />
     </div>)}
   </details>
 }

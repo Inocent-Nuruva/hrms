@@ -39,6 +39,7 @@ type DeductionCase = {
   category_id: number
   consent_requested_on?: string | null
   proposed_overpayment: string | null
+  confirmed_source_net?: string | null
   employee_name: string
   employee_no: string
   category_name: string
@@ -629,6 +630,8 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
             <form className="grid gap-3" onSubmit={(event) => {
               event.preventDefault(); void saveProposalEvidence(event.currentTarget)
             }}>
+              <p className="text-sm text-muted-foreground">Gross difference {focusedCase.currency} {focusedCase.proposed_overpayment}
+                {focusedCase.confirmed_source_net && ` · Confirmed net salary ${focusedCase.currency} ${focusedCase.confirmed_source_net}`}</p>
               <FormField label="Verified recoverable amount" required><Input name="amount" inputMode="decimal" required /></FormField>
               <FormField label="Amount per payroll"><Input name="installment_amount" inputMode="decimal" /></FormField>
               {([["EVIDENCE", "Supporting evidence", true], ["CONSENT", "Signed written consent", false]] as const).map(([kind, label, required]) => (
@@ -639,6 +642,8 @@ function EmployeeDeductionsViewContent({ actor }: { actor: ReturnType<typeof use
               ))}
               <Button size="sm" type="submit" disabled={saving}>Save recovery evidence</Button>
             </form>}
+          {focusedCase?.proposed_overpayment && focusedCase.confirmed_source_net === null &&
+            <p role="status" className="text-sm text-muted-foreground">The original salary payment needs reconciliation before recovery.</p>}
           {canPrepare && focusedCase?.status === "DRAFT" && !history.consent_id &&
             categories.some((category) => category.id === focusedCase.category_id && category.requires_consent) &&
             (focusedCase.consent_requested_on ? <p role="status">Awaiting signed consent from the employee.</p>

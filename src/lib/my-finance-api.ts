@@ -1,4 +1,4 @@
-import { adminRequest, downloadAdminBlob } from "@/lib/admin-api"
+import { adminRequest, downloadAdminBlob, postAdminBlob } from "@/lib/admin-api"
 import Decimal from "decimal.js"
 import { z } from "zod"
 
@@ -45,7 +45,10 @@ const Payslip = z.object({
   grossSalary: Money,
   netSalary: Money,
   wageAdjustment: z.object({
-    hold: z.object({ id: z.number().int(), amount: Money, reference: z.string() }).nullable(),
+    hold: z.object({
+      id: z.number().int(), amount: Money, reference: z.string(),
+      releaseDueOn: z.iso.date().optional(), protectedArrears: Money.optional(),
+    }).nullable(),
     releases: z.array(z.object({
       id: z.number().int(), holdId: z.number().int(), amount: Money, reference: z.string(),
       holdReference: z.string().optional(), originalPeriod: z.string().optional(),
@@ -63,6 +66,18 @@ const Payslip = z.object({
   paymentStatus: PaymentStatus,
   paymentDate: z.iso.date().nullable(),
   publishedAt: z.iso.datetime({ offset: true }),
+  statementStart: z.iso.date().optional(),
+  statementEnd: z.iso.date().optional(),
+  scheduledPaymentDate: z.iso.date().optional(),
+  releasedAt: z.iso.datetime({ offset: true }).optional(),
+  issuanceRevision: z.number().int().positive().optional(),
+  frozenPresentation: z.boolean().optional(),
+  employeeDisplay: z.object({ name: z.string(), branch: z.string().nullable(), department: z.string().nullable() }).optional(),
+  template: z.object({ title: z.string(), layout: z.enum(["DETAILED", "COMPACT"]), protectPdf: z.boolean(),
+    footer: z.string().nullable().optional(), version: z.number().int().nonnegative() }).optional(),
+  ytd: z.array(z.object({ basis: z.enum(["CALENDAR", "FINANCIAL"]), from: z.iso.date(), through: z.iso.date(),
+    statements: z.number().int().nonnegative(), openingEntries: z.number().int().nonnegative().optional(),
+    gross: Money, taxable: Money.nullable(), paye: Money, employeeContributions: Money, net: Money })).optional(),
 })
 const Estimate = Payslip.pick({ period: true, currency: true, basicSalary: true, lines: true }).extend({
   grossSalary: Money.nullable(),
@@ -75,6 +90,8 @@ const Year = z.number().int().min(1900).max(2199)
 const History = z.object({
   year: Year,
   statements: z.array(Payslip),
+  opening: z.array(z.object({ currency: Currency, entries: z.number().int().positive(), gross: Money,
+    net: Money, deductions: Money, employerContributions: Money })).optional(),
   adjustments: z.array(z.object({ effectiveFrom: z.iso.date(), basicSalary: Money, currency: Currency })),
 })
 const PayslipPage = z.object({
@@ -117,8 +134,11 @@ export const myFinanceApi = {
     adminRequest(`${BASE}/payslips${queryString(query)}`, PayslipPage, { token, signal }),
   getPayslip: (token: string, id: number, signal?: AbortSignal) =>
     adminRequest(`${BASE}/payslips/${id}`, Payslip, { token, signal }),
-  downloadPayslip: (token: string, id: number) =>
-    downloadAdminBlob(`${BASE}/payslips/${id}/download`, token, `payslip-${id}.pdf`),
+  downloadPayslip: (token: string, id: number, password?: string) => password
+    ? postAdminBlob(`${BASE}/payslips/${id}/download`, token, { password }, `payslip-${id}.pdf`)
+    : downloadAdminBlob(`${BASE}/payslips/${id}/download`, token, `payslip-${id}.pdf`),
+  resetPayslipPassword: (token: string) => adminRequest(`${BASE}/payslips/pdf-password/reset`,
+    z.object({ password: z.string() }), { token, method: "POST", body: {} }),
   history: (token: string, year: number, signal?: AbortSignal, basis?: "calendar" | "financial") =>
     adminRequest(`${BASE}/payroll/history${queryString({ year, basis })}`, History.extend({ from: z.string().optional(), to: z.string().optional() }), { token, signal }),
 }
@@ -145,10 +165,10 @@ export function formatFinancePeriod(period: string) {
   return Number.isNaN(date.getTime()) ? period : periodFormat.format(date)
 }
 
-export function formatPayslipPeriod(payslip: Pick<FinancePayslip, "period" | "proration">) {
+export function formatPayslipPeriod(payslip: Pick<FinancePayslip, "period" | "proration" | "statementStart" | "statementEnd">) {
   const proration = payslip.proration
   return proration?.frequency === "WEEKLY" || proration?.frequency === "FORTNIGHTLY"
-    ? `${formatFinanceDate(proration.periodStart)} – ${formatFinanceDate(proration.periodEnd)}`
+    ? `${formatFinanceDate(payslip.statementStart ?? proration.periodStart)} – ${formatFinanceDate(payslip.statementEnd ?? proration.periodEnd)}`
     : formatFinancePeriod(payslip.period)
 }
 

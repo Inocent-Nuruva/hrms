@@ -12,8 +12,8 @@ import { showSuccessAlert } from "@/lib/success-alert"
 import { PayrollDocumentField, type PayrollDocument } from "./payroll-document-field"
 import { useSetupAction, useSetupData } from "./payroll-setup/payroll-setup-kit"
 
-type Source = { employeeId: number } & (
-  { kind: "ATTENDANCE"; workDate: string } | { kind: "LEAVE"; requestId: number }
+type Source = { employeeId: number; periodId?: number } & (
+  { kind: "ATTENDANCE"; workDate: string } | { kind: "LEAVE" | "OVERTIME"; requestId: number }
 )
 
 export function HistoricalSourcePayrollCorrection({ source, onSaved }: { source: Source; onSaved?: () => void }) {
@@ -48,7 +48,9 @@ function CorrectionForm({ source, onClose, onSaved }: { source: Source; onClose:
     }>("/api/payroll/arrears/source-records", {
       token, method: "POST", body: {
         source: source.kind, employee_id: source.employeeId,
-        ...(source.kind === "ATTENDANCE" ? { work_date: source.workDate } : { leave_request_id: source.requestId }),
+        ...(source.kind === "ATTENDANCE" ? { work_date: source.workDate }
+          : source.kind === "LEAVE" ? { leave_request_id: source.requestId } : { overtime_request_id: source.requestId }),
+        ...(source.periodId && { source_period_id: source.periodId }),
         earning_code: String(form.get("earning_code")).trim().toUpperCase(),
         corrected: String(form.get("corrected")).trim(), reason: String(form.get("reason")).trim(),
         evidence_id: evidence,
@@ -65,10 +67,13 @@ function CorrectionForm({ source, onClose, onSaved }: { source: Source; onClose:
   }
 
   return <AppDrawer open onOpenChange={(open) => { if (!open) onClose() }} busy={busy !== null}
-    title="Correct closed payroll" description={source.kind === "ATTENDANCE" ? source.workDate : `Leave request #${source.requestId}`}>
+    title="Correct closed payroll" description={source.kind === "ATTENDANCE" ? source.workDate
+      : `${source.kind === "LEAVE" ? "Leave" : "Overtime"} request #${source.requestId}`}>
     <form className="space-y-4" onSubmit={(event) => void submit(event)}>
       {(error || options.error) ? <p role="alert" className="text-sm text-destructive">{error || options.error}</p> : null}
-      <FormField label="Original payroll component code" hint="Use UNPAID_LEAVE to correct an unpaid-time deduction." required><Input name="earning_code" required maxLength={80} /></FormField>
+      <FormField label="Original payroll component code" hint={source.kind === "OVERTIME"
+        ? "Use the component code for ordinary overtime, call-out pay, or the night supplement."
+        : "Use UNPAID_LEAVE to correct an unpaid-time deduction."} required><Input name="earning_code" required maxLength={80} /></FormField>
       <FormField label="Corrected component total for the original payroll period" required>
         <Input name="corrected" required inputMode="decimal" pattern={String.raw`\d{1,16}(\.\d{1,2})?`} />
       </FormField>

@@ -7,6 +7,7 @@ import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { adminRequest } from "@/lib/admin-api"
 import { PayrollPayeInputs } from "./payroll-paye-inputs"
+import { PayrollPayeCertificates } from "./payroll-paye-certificates"
 import { formatDate, humanize, readToken, useSetupData } from "./payroll-setup/payroll-setup-kit"
 
 const path = "/api/payroll/statutory-corrections"
@@ -38,6 +39,8 @@ type Correction = {
   employee_difference: string; employer_difference: string;
   prior_employee: string; corrected_employee: string; prior_employer: string; corrected_employer: string;
   paye_calculation: PayeCalculation | null;
+  payment_rule_evidence?: Array<{ date: string; scheme_code: string; version_number: number }> | null;
+  earning_source_correction_id?: number | null;
   filing_reference: string | null; filed_on: string | null;
   reconciliation_reference: string | null; reconciled_on: string | null;
 }
@@ -48,6 +51,7 @@ export function PayrollStatutoryCorrections({ canPrepare, canApprove, membership
   const data = useSetupData((token) => adminRequest<Correction[]>(path, { token }))
   const [selected, setSelected] = React.useState<number | "paye" | "manual" | null>(null)
   const [showInputs, setShowInputs] = React.useState(false)
+  const [showCertificates, setShowCertificates] = React.useState(false)
   const row = data.data?.find(({ id }) => id === selected)
 
   function saved() {
@@ -60,6 +64,7 @@ export function PayrollStatutoryCorrections({ canPrepare, canApprove, membership
       <h2 className="font-semibold">Statutory corrections</h2>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => setShowInputs(true)}>PAYE relief and transfers</Button>
+        <Button variant="outline" onClick={() => setShowCertificates(true)}>PAYE certificates</Button>
         {canPrepare && <>
           <Button variant="outline" onClick={() => setSelected("manual")}>Manual correction</Button>
           <Button onClick={() => setSelected("paye")}>Recalculate PAYE</Button>
@@ -90,6 +95,9 @@ export function PayrollStatutoryCorrections({ canPrepare, canApprove, membership
     {showInputs && <AppDrawer open title="PAYE relief and transfers" onOpenChange={(open) => { if (!open) setShowInputs(false) }}>
       <PayrollPayeInputs canPrepare={canPrepare} canApprove={canApprove} membershipId={membershipId} />
     </AppDrawer>}
+    {showCertificates && <AppDrawer open title="PAYE withholding certificates" onOpenChange={(open) => { if (!open) setShowCertificates(false) }}>
+      <PayrollPayeCertificates canPrepare={canPrepare} canApprove={canApprove} membershipId={membershipId} />
+    </AppDrawer>}
     {row && <CorrectionDetails key={row.id} row={row} canApprove={canApprove && row.prepared_by !== membershipId}
       saved={saved} close={() => setSelected(null)} />}
   </section>
@@ -99,6 +107,8 @@ function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved:
   const automated = mode === "paye"
   const [employee, setEmployee] = React.useState("")
   const [period, setPeriod] = React.useState("")
+  const [independent, setIndependent] = React.useState(false)
+  const [settlement, setSettlement] = React.useState("")
   const [search, setSearch] = React.useState("")
   const searchValue = React.useDeferredValue(search)
   const request = new URLSearchParams({ search: searchValue })
@@ -109,6 +119,14 @@ function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved:
   const lockedPeriods = useSetupData((token) => adminRequest<Lookup[]>(
     `${path}/paye/periods?${new URLSearchParams({ employee_id: employee })}`, { token },
   ), automated && Boolean(employee), employee)
+  const settlements = useSetupData((token) => adminRequest<Array<Lookup & { period_id: number; scheme_code: string }>>(
+    `${path}/paye/settlements?employee_id=${encodeURIComponent(employee)}`, { token },
+  ), !automated && independent && Boolean(employee), employee)
+  const selectedSettlement = settlements.data?.find((row) => String(row.id) === settlement)
+  const sourcePeriod = selectedSettlement?.period_id ?? Number(period)
+  const earningCorrections = useSetupData((token) => adminRequest<Lookup[]>(
+    `${path}/earning-options?${new URLSearchParams({ employee_id: employee, original_period_id: String(sourcePeriod) })}`, { token },
+  ), Boolean(employee && sourcePeriod), `${employee}:${sourcePeriod}`)
   const [saving, setSaving] = React.useState(false)
   const [calculating, setCalculating] = React.useState(false)
   const [preview, setPreview] = React.useState<PayePreview | null>(null)
@@ -154,11 +172,16 @@ function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved:
     event.preventDefault()
     if (automated && !preview?.can_submit) return
     const values = new FormData(event.currentTarget)
+    const earningCorrectionId = Number(values.get("earning_source_correction_id"))
+    values.delete("earning_source_correction_id")
     setSaving(true)
     setError("")
     try {
       await adminRequest(automated ? `${path}/paye` : path, { token: readToken(), method: "POST", body: {
-        ...Object.fromEntries(values), employee_id: Number(employee), original_period_id: Number(period),
+        ...Object.fromEntries(values), employee_id: Number(employee), original_period_id: selectedSettlement?.period_id ?? Number(period),
+        ...(earningCorrectionId && { earning_source_correction_id: earningCorrectionId }),
+        ...(independent && selectedSettlement && { settlement_id: selectedSettlement.id, scheme_code: selectedSettlement.scheme_code, corrected_employer: "0.00" }),
+        ...(values.get("use_actual_payment_rules") && { use_actual_payment_rules: true }),
         ...(automated && { calculation_fingerprint: preview?.calculation_fingerprint, adjustments: proposedChanges }),
       } })
       saved()
@@ -169,23 +192,38 @@ function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved:
     }
   }
 
-  const formError = error || options.error || (automated && employee && lockedPeriods.error)
+  const formError = error || options.error || (automated && employee && lockedPeriods.error) || (independent && settlements.error) || earningCorrections.error
   return <AppDrawer open busy={busy} title={automated ? "Recalculate historical PAYE" : "New manual statutory correction"} onOpenChange={(open) => { if (!open) close() }}>
     <form onSubmit={submit} className="space-y-4">
       {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
       <FormField label="Find employee"><Input value={search} onChange={(event) => setSearch(event.target.value)} /></FormField>
       <FormField label="Employee" required><select aria-label="Employee" value={employee} required className={selectClass} disabled={busy}
-        onChange={(event) => { setEmployee(event.target.value); selectPeriod("") }}>
+        onChange={(event) => { setEmployee(event.target.value); selectPeriod(""); setSettlement("") }}>
         <option value="">Select employee</option>
         {options.data?.employees.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
       </select></FormField>
-      <FormField label="Original payroll period" required>
+      {!automated && <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={independent} disabled={busy} onChange={(event) => { setIndependent(event.target.checked); setSettlement(""); selectPeriod("") }} />
+        Correct an independently paid final settlement
+      </label>}
+      {independent ? <FormField label="Paid final settlement" required>
+        <select className={selectClass} value={settlement} required disabled={busy || !employee || settlements.loading} onChange={(event) => setSettlement(event.target.value)}>
+          <option value="">Select a paid settlement</option>
+          {settlements.data?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </FormField> : <FormField label="Original payroll period" required>
         <select aria-label="Original payroll period" value={period} onChange={(event) => selectPeriod(event.target.value)}
           required className={selectClass} disabled={busy || !employee || (automated ? lockedPeriods.loading : options.loading)}>
           <option value="">{automated ? "Select locked payroll period" : "Select closed payroll period"}</option>
           {periods?.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
         </select>
-      </FormField>
+      </FormField>}
+      {earningCorrections.data?.length ? <FormField label="Approved earning or recovery correction">
+        <select key={`${employee}:${sourcePeriod}`} className={selectClass} name="earning_source_correction_id" disabled={busy}>
+          <option value="">Select a related correction</option>
+          {earningCorrections.data.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </FormField> : null}
       {automated ? <>
         <div className="space-y-3 rounded-md border p-3">
           <h3 className="text-sm font-medium">Corrected taxable inputs</h3>
@@ -224,17 +262,21 @@ function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved:
           {!preview.has_difference && <p className="text-sm text-muted-foreground">{preview.can_submit ? "The inputs changed and PAYE stayed the same. Send the corrected inputs for review." : "The recalculated amount matches the current PAYE. No correction is needed."}</p>}
         </div> : null}
       </> : <>
-        <FormField label="Statutory scheme code" required><Input name="scheme_code" pattern="[A-Z][A-Z0-9_]{0,79}" required /></FormField>
+        {!independent && <FormField label="Statutory scheme code" required><Input name="scheme_code" pattern="[A-Z][A-Z0-9_]{0,79}" required /></FormField>}
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="Corrected employee amount" required><Input name="corrected_employee" inputMode="decimal" pattern="[0-9]{1,16}([.][0-9]{1,2})?" required /></FormField>
-          <FormField label="Corrected employer amount" required><Input name="corrected_employer" inputMode="decimal" pattern="[0-9]{1,16}([.][0-9]{1,2})?" required /></FormField>
+          {!independent && <FormField label="Corrected employer amount" required><Input name="corrected_employer" inputMode="decimal" pattern="[0-9]{1,16}([.][0-9]{1,2})?" required /></FormField>}
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="use_actual_payment_rules" />
+          Record approved PAYE rules for the verified payment dates
+        </label>
       </>}
       {(!automated || preview?.can_submit) && <>
         <FormField label="Correction reference" required><Input name="reference" maxLength={100} required /></FormField>
         <FormField label="Authority reference" required><Input name="authority_reference" defaultValue={preview?.paye_calculation.legal_reference ?? ""} maxLength={300} required /></FormField>
         <FormField label="Reason" required><Input name="reason" maxLength={1000} required /></FormField>
-        <Button type="submit" disabled={busy || options.loading || !employee || !period}>
+        <Button type="submit" disabled={busy || options.loading || !employee || (independent ? !selectedSettlement : !period)}>
           {automated ? "Send for approval" : "Create draft"}
         </Button>
       </>}
@@ -301,6 +343,7 @@ function CorrectionDetails({ row, canApprove, saved, close }: {
     onOpenChange={(open) => { if (!open) close() }}>
     <dl className="grid grid-cols-2 gap-4 pb-5 text-sm">
       {[["Jurisdiction", row.jurisdiction], ["Scheme", row.scheme_code], ["Authority reference", row.authority_reference],
+        ["Earning source correction", row.earning_source_correction_id && `#${row.earning_source_correction_id}`],
         ...(!row.paye_calculation ? [
           ["Original employee amount", `${row.currency} ${row.prior_employee}`], ["Corrected employee amount", `${row.currency} ${row.corrected_employee}`],
           ["Original employer amount", `${row.currency} ${row.prior_employer}`], ["Corrected employer amount", `${row.currency} ${row.corrected_employer}`],
@@ -314,6 +357,13 @@ function CorrectionDetails({ row, canApprove, saved, close }: {
     {row.paye_calculation && <div className="mb-4 rounded-md border p-4"><HistoricalPayeDetails
       calculation={row.paye_calculation} currency={row.currency} currentPaye={row.prior_employee} difference={row.employee_difference} />
     </div>}
+    {row.payment_rule_evidence?.length ? <div className="mb-4 rounded-md border p-4 text-sm">
+      <h3 className="font-medium">PAYE rules on verified payment dates</h3>
+      <ul className="mt-2 space-y-1">
+        {row.payment_rule_evidence.map(({ date, scheme_code, version_number }) =>
+          <li key={date}>{formatDate(date)} · {scheme_code} · Version {version_number}</li>)}
+      </ul>
+    </div> : null}
     <p className="pb-4 text-sm">{row.reason}</p>
     {canApprove && actions.length > 0 && <form className="space-y-4" onSubmit={decide}>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

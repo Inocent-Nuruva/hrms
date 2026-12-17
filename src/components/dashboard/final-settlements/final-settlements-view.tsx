@@ -11,12 +11,12 @@ import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { downloadAdminBlob } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { readToken } from "@/components/dashboard/payroll-setup/payroll-setup-kit"
-import { PensionReferralForm, SettlementDraftForm, SettlementPaymentForm, SettlementPolicyForm, SettlementWithholdingReview } from "./final-settlement-forms"
+import { CertificateDeliveryForm, PensionReferralForm, SettlementDraftForm, SettlementPaymentForm, SettlementPolicyForm, SettlementWithholdingReview } from "./final-settlement-forms"
 import { casePath, formatAmount, formatStatus, getSettlementData, payrollPath, policyPath, postSettlementData, settlementReasons, type Case, type Policy, type ReportRow, type Version, type Workspace } from "./final-settlement-model"
 
 const panel = "space-y-3 rounded-lg border bg-card p-4"
 const select = "h-9 rounded-md border border-input bg-background px-3 text-sm"
-type Drawer = "draft" | "policy" | "pay" | "pension" | "withholding" | null
+type Drawer = "draft" | "policy" | "pay" | "pension" | "certificate" | "withholding" | null
 type FilterOptions = Record<"branches" | "departments" | "periods", { id: number; label: string }[]>
 
 export function FinalSettlementsView() {
@@ -51,6 +51,7 @@ function FinalSettlementsContent({ actor, requestedCase }: {
   const [to, setTo] = React.useState("")
   const [family, setFamily] = React.useState("")
   const [status, setStatus] = React.useState("")
+  const [timing, setTiming] = React.useState("")
   const [branch, setBranch] = React.useState("")
   const [department, setDepartment] = React.useState("")
   const [period, setPeriod] = React.useState("")
@@ -62,7 +63,7 @@ function FinalSettlementsContent({ actor, requestedCase }: {
   const [pending, setPending] = React.useState(true)
   const [error, setError] = React.useState("")
   const [drawerError, setDrawerError] = React.useState("")
-  const query = new URLSearchParams({ from, to, family, status, branch, department, period, reason, page: String(page) }).toString()
+  const query = new URLSearchParams({ from, to, family, status, timing, branch, department, period, reason, page: String(page) }).toString()
 
   React.useEffect(() => {
     if (!canRead) return
@@ -169,7 +170,7 @@ function FinalSettlementsContent({ actor, requestedCase }: {
         <Button onClick={() => openDrawer("policy")}>New policy</Button></div>
       {policies.length ? <ul className="divide-y">{policies.map((policy) => <li key={policy.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
         <div><p className="font-medium">{policy.authority_reference}</p>
-          <p className="text-muted-foreground">{policy.effective_from.slice(0, 10)}{policy.effective_to ? ` to ${policy.effective_to.slice(0, 10)}` : ""} · {policy.rules.ordinary_days_per_week} ordinary days per week · {policy.rules.severance_days_per_year} severance days per year</p></div>
+          <p className="text-muted-foreground">{policy.rules.jurisdiction_code === "TZ_ZANZIBAR" ? "Zanzibar" : "Tanzania Mainland"} · {policy.effective_from.slice(0, 10)}{policy.effective_to ? ` to ${policy.effective_to.slice(0, 10)}` : ""} · {policy.rules.ordinary_days_per_week} ordinary days per week · {policy.rules.severance_days_per_year} severance days per year</p></div>
         {policy.approved_at ? <span>Approved</span> :
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void save(`${policyPath}/${policy.id}/approve`)}>Approve draft</Button>}
       </li>)}</ul> : <p className="text-sm text-muted-foreground">No final settlement policies configured.</p>}
@@ -202,6 +203,10 @@ function FinalSettlementsContent({ actor, requestedCase }: {
           <FormField label="Status"><select className={select} value={status} onChange={(event) => { setPage(1); setStatus(event.target.value) }}>
             <option value="">All</option>{["DRAFT","SUBMITTED","APPROVED","IN_PAYMENT","PAID","REJECTED","VOID"].map((entry) => <option value={entry} key={entry}>{formatStatus(entry)}</option>)}
           </select></FormField>
+          <FormField label="Payment timing"><select className={select} value={timing} onChange={(event) => { setPage(1); setTiming(event.target.value) }}>
+            <option value="">All</option>{["OVERDUE", "DUE_SOON", "PAID_LATE", "PAID_ON_TIME", "SCHEDULED"].map((entry) =>
+              <option value={entry} key={entry}>{formatStatus(entry)}</option>)}
+          </select></FormField>
           <FormField label="Reason"><select className={select} value={reason} onChange={(event) => { setPage(1); setReason(event.target.value) }}>
             <option value="">All</option>{settlementReasons.map((entry) => <option value={entry} key={entry}>{formatStatus(entry)}</option>)}
           </select></FormField>
@@ -215,11 +220,12 @@ function FinalSettlementsContent({ actor, requestedCase }: {
           </FormField>)}
         </div>
         <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b text-muted-foreground"><tr>{["Reference", "Employee", "Exit date", "Route", "Status", "Net", "Paid"].map((heading) => <th className="p-2 font-medium" key={heading}>{heading}</th>)}</tr></thead>
+          <thead className="border-b text-muted-foreground"><tr>{["Reference", "Employee", "Exit date", "Route", "Status", "Payment due", "Net", "Paid"].map((heading) => <th className="p-2 font-medium" key={heading}>{heading}</th>)}</tr></thead>
           <tbody>{rows.map((row) => <tr key={row.id} className="border-b">
             <td className="p-2"><button type="button" className="font-medium text-primary hover:underline" onClick={() => openCase(row.case_id)}>{row.reference}</button></td>
             <td className="p-2">{row.employee_name}<span className="block text-xs text-muted-foreground">{row.employee_no}</span></td>
             <td className="p-2">{row.exit_date}</td><td className="p-2">{formatStatus(row.route)}</td><td className="p-2">{formatStatus(row.status)}</td>
+            <td className="whitespace-nowrap p-2">{row.due_date}{row.timing_status ? <span className="block text-xs text-muted-foreground">{formatStatus(row.timing_status)}</span> : null}</td>
             <td className="whitespace-nowrap p-2">{formatAmount(row.currency, row.net_amount)}</td>
             <td className="whitespace-nowrap p-2">{formatAmount(row.currency, row.paid)}</td>
           </tr>)}</tbody>
@@ -233,14 +239,39 @@ function FinalSettlementsContent({ actor, requestedCase }: {
           <h2 className="font-semibold">{currentCase?.employee_name ?? `Separation case #${caseId}`}</h2>
           {inactive && canPrepare ? <Button onClick={() => openDrawer("draft")}>Prepare settlement</Button> : null}
         </div>
+        {active.outstanding_held_wages?.length ? <section className="rounded-md border p-3 text-sm">
+          <h3 className="font-semibold">Outstanding held wages</h3>
+          <ul className="mt-1 space-y-1">
+            {active.outstanding_held_wages.map((hold) => <li key={hold.id}>
+              {hold.reference} · {formatAmount(hold.currency, hold.outstanding)} · {canPerformPermission(actor.permissionLabels, "payroll:periods-read")
+                ? <a className="underline" href={`/dashboard/payroll/activation?tab=periods&period=${hold.period_id}`}>{hold.period}</a>
+                : hold.period}
+            </li>)}
+          </ul>
+        </section> : null}
         {active.case_type === "retirement" ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
           <div><h3 className="font-semibold">External pension referral</h3>
-            {active.pension_referral ? <p>{active.pension_referral.scheme} · {active.pension_referral.reference} · {formatStatus(active.pension_referral.status)}</p>
+            {active.pension_referral ? <div>
+              <p>{active.pension_referral.scheme} · {active.pension_referral.reference} · {formatStatus(active.pension_referral.status)}</p>
+              {active.pension_referral.fund_reference && <p>Fund reference {active.pension_referral.fund_reference}</p>}
+              {active.pension_referral.follow_up_on && <p>Follow up {active.pension_referral.follow_up_on}</p>}
+              {active.pension_referral.outcome && <p>{formatStatus(active.pension_referral.outcome)}</p>}
+            </div>
               : <p className="text-muted-foreground">No pension referral recorded.</p>}
           </div>
           {canPrepare && active.pension_referral?.status !== "CLOSED" ? <Button size="sm" variant="outline" onClick={() => openDrawer("pension")}>
             {active.pension_referral ? "Update referral" : "Record referral"}
           </Button> : null}
+        </section> : null}
+        {active.documents ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
+          <div>
+            <h3 className="font-semibold">Service certificate</h3>
+            {active.service_certificate_delivery ? <p>Delivered {active.service_certificate_delivery.delivered_on} · {active.service_certificate_delivery.delivery_reference}</p>
+              : <p className="text-muted-foreground">Awaiting delivery evidence</p>}
+          </div>
+          {canApprove && active.documents.some(({ id, document_type }) =>
+            document_type === "SIGNED_SERVICE_CERTIFICATE" && id !== active.service_certificate_delivery?.document_id,
+          ) ? <Button size="sm" variant="outline" onClick={() => openDrawer("certificate")}>Record certificate delivery</Button> : null}
         </section> : null}
         {!current ? <p className="text-sm text-muted-foreground">This case has no prepared settlement.</p> : <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -283,6 +314,8 @@ function FinalSettlementsContent({ actor, requestedCase }: {
               {current.inputs.lines.map((line, index) => <p key={index}>{line.title} · {line.reference}</p>)}
               {current.inputs.decision.deferred_recovery?.map((item) => <p key={item.source}>Remaining recovery {item.source} · {formatAmount(current.currency,item.amount)}</p>)}
               {current.inputs.decision.pension_reference ? <p>External pension referral · {current.inputs.decision.pension_reference}</p> : null}
+              {current.inputs.decision.authorized_payee ? <p>Authorized recipient {current.inputs.decision.authorized_payee.name} · {current.inputs.decision.authorized_payee.authority_reference}</p> : null}
+              {active.statutory_readiness ? <p>Statutory reporting · {formatStatus(active.statutory_readiness)}</p> : null}
               {current.route === "REGULAR" ? <p>{current.run_id ? `Linked payroll run #${current.run_id}` : "Awaiting the scheduled regular payroll run."}</p> : null}
               {active.payments.map((payment) => <p key={payment.id}>{formatStatus(payment.kind)} · {payment.paid_on} · {payment.reference} · {formatAmount(current.currency,payment.amount)}</p>)}
             </section>
@@ -294,14 +327,15 @@ function FinalSettlementsContent({ actor, requestedCase }: {
       </section> : null}
     </> : null}
     <AppDrawer open={drawer !== null} onOpenChange={(open) => { if (!open) setDrawer(null) }} busy={busy}
-      title={drawer === "policy" ? "New settlement policy" : drawer === "pay" ? "Payment evidence" : drawer === "pension" ? "External pension referral" : drawer === "withholding" ? "Review withholding months" : "Prepare final settlement"}
-      footer={<Button type="submit" form="final-settlement-form" disabled={busy}>{drawer === "pay" ? "Record evidence" : drawer === "pension" ? "Save referral" : drawer === "withholding" ? "Approve allocation" : "Save draft"}</Button>}>
+      title={drawer === "policy" ? "New settlement policy" : drawer === "pay" ? "Payment evidence" : drawer === "pension" ? "External pension referral" : drawer === "certificate" ? "Record certificate delivery" : drawer === "withholding" ? "Review withholding months" : "Prepare final settlement"}
+      footer={<Button type="submit" form="final-settlement-form" disabled={busy}>{drawer === "pay" ? "Record evidence" : drawer === "pension" ? "Save referral" : drawer === "certificate" ? "Save delivery evidence" : drawer === "withholding" ? "Approve allocation" : "Save draft"}</Button>}>
       {drawerError ? <p className="mb-3 text-sm text-destructive" role="alert">{drawerError}</p> : null}
       {drawer === "policy" ? <SettlementPolicyForm submit={(body) => save(policyPath, body)} /> : null}
       {drawer === "draft" && active && caseId ? <SettlementDraftForm workspace={active} caseType={active.case_type ?? currentCase?.type} submit={(body) => save(casePath(caseId), body)} /> : null}
-      {drawer === "pay" && active && current && caseId ? <SettlementPaymentForm payments={active.payments} submit={(body) => save(`${casePath(caseId)}/${current.id}/payments`, body)} /> : null}
+      {drawer === "pay" && active && current && caseId ? <SettlementPaymentForm payments={active.payments} payeeAuthority={current.inputs.decision.authorized_payee?.authority_reference} submit={(body) => save(`${casePath(caseId)}/${current.id}/payments`, body)} /> : null}
       {drawer === "withholding" && active && current && caseId ? <SettlementWithholdingReview version={current} payments={active.payments} submit={(body) => save(`${casePath(caseId)}/${current.id}/payment-month-review`, body)} /> : null}
-      {drawer === "pension" && active && caseId ? <PensionReferralForm referral={active.pension_referral} submit={(body) => save(`${casePath(caseId)}/pension-referral`, body)} /> : null}
+      {drawer === "pension" && active && caseId ? <PensionReferralForm documents={active.documents ?? []} referral={active.pension_referral} submit={(body) => save(`${casePath(caseId)}/pension-referral`, body)} /> : null}
+      {drawer === "certificate" && active && caseId ? <CertificateDeliveryForm documents={(active.documents ?? []).filter((item) => item.id !== active.service_certificate_delivery?.document_id)} submit={(body) => save(`${casePath(caseId)}/service-certificate-delivery`, body)} /> : null}
     </AppDrawer>
   </main>
 }

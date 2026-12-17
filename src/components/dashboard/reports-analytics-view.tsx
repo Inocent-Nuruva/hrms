@@ -42,12 +42,14 @@ import { hasPermission } from "@/lib/dashboard-permissions"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { reportBelongsToDomain, type OperationalReportDomain } from "@/lib/report-domain"
 import { StatutoryFilingView } from "@/components/dashboard/statutory-filing-view"
+import { PayrollReportWorkspace } from "@/components/dashboard/payroll-report-workspace"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 
 const reportWorkspaces = [
   ["overview", "Overview", LayoutDashboardIcon],
   ["run", "Run report", PlayIcon],
+  ["payroll", "Payroll reporting", FileSpreadsheetIcon],
   ["statutory", "Statutory reports", FileSpreadsheetIcon],
   ["build", "Build report", BarChart3Icon],
   ["saved", "Saved reports", BookmarkIcon],
@@ -269,6 +271,9 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   })
   const workspaces = reportWorkspaces.filter(([id]) => {
     if (id === "statutory") return canRunStatutory
+    if (id === "payroll") return actor.ready && domain !== "attendance" && hasPermission(companyPermissions, {
+      permissions: ["analytics:reports", "payroll:runs-read"], mode: "all",
+    })
     return domain !== "attendance" || id === "overview" || id === "run"
   })
   const [workspace, setWorkspace] = React.useState<ReportWorkspace>("overview")
@@ -293,6 +298,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
   const [toDate, setToDate] = React.useState("")
   const [payrollFinancialYear, setPayrollFinancialYear] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("")
+  const [payrollCurrency, setPayrollCurrency] = React.useState("")
   const [reportName, setReportName] = React.useState("")
   const [visibility, setVisibility] = React.useState<"PRIVATE" | "DEPARTMENT" | "SHARED" | "ADMIN_ONLY">("PRIVATE")
   const [departmentScopeId, setDepartmentScopeId] = React.useState("")
@@ -537,6 +543,7 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
       measures: parseCsv(measures),
       date_from: fromDate || undefined,
       date_to: toDate || undefined,
+      ...(datasetCode === "PAYROLL_RESULTS" && { filters: payrollCurrency.trim() ? { currency: payrollCurrency.trim().toUpperCase() } : {} }),
       limit: 1000,
       purpose: "Reports & Analytics",
     }
@@ -623,8 +630,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
     }
     setSaving(true)
     try {
+      const selection = payload()
       const body = {
-        ...payload(),
+        dataset_code: selection.dataset_code, dimensions: selection.dimensions, measures: selection.measures,
+        date_from: selection.date_from, date_to: selection.date_to, filters: selection.filters,
         name: reportName.trim(),
         visibility,
         department_scope_id:
@@ -684,6 +693,10 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
       setPreviewRows(asRecordArray(record?.rows))
       setPreviewMeta(record)
       setDatasetCode(readString(row, ["datasetCode", "dataset_code"]))
+      const filters = asRecord(row.filters)
+      setPayrollCurrency(readString(filters, ["currency"]))
+      if (!fromDate) setFromDate(readString(filters, ["date_from"]))
+      if (!toDate) setToDate(readString(filters, ["date_to"]))
       setDimensions(readStringArray(row, ["selectedDimensions", "selected_dimensions"]).join(", "))
       setMeasures(readStringArray(row, ["selectedMeasures", "selected_measures"]).join(", "))
       setReportName(readString(row, ["name"], ""))
@@ -1085,6 +1098,9 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
         </div>
       </Surface> : null}
 
+      {workspace === "payroll" && workspaces.some(([id]) => id === "payroll") && token ? <Surface>
+        <PayrollReportWorkspace key={token} token={token} />
+      </Surface> : null}
       {workspace === "statutory" && canRunStatutory ? <Surface>
         <StatutoryFilingView key={token} token={token} canExport={canExportStatutory} canConfigure={hasPermission(companyPermissions, "payroll:config")} canRecordReceipt={hasPermission(companyPermissions, "payroll:payments-confirm")} />
       </Surface> : null}
@@ -1157,6 +1173,9 @@ export function ReportsAnalyticsView({ embedded = false, domain = "all" }: { emb
               <Field label="Measures">
                 <Input value={measures} onChange={(event) => setMeasures(event.target.value)} />
               </Field>
+              {datasetCode === "PAYROLL_RESULTS" ? <Field label="Payroll currency">
+                <Input value={payrollCurrency} maxLength={3} placeholder="All currencies" onChange={(event) => setPayrollCurrency(event.target.value)} />
+              </Field> : null}
               <Field label="From">
                 <DatePickerPresets value={fromDate} onChange={setFromDate} placeholder="Start date" />
               </Field>

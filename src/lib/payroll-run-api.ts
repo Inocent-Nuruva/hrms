@@ -65,7 +65,11 @@ export type PayrollRun = {
     proration?: FinancePayrollProration
     grossSalary: string
     netSalary: string
-    wageAdjustment?: { hold: { amount: string } | null; releases: { amount: string }[]; payable: string }
+    wageAdjustment?: {
+      hold: { amount: string; reference: string; protectedArrears?: string; releaseDueOn?: string } | null
+      releases: { amount: string }[]
+      payable: string
+    }
     totalDeductions: string
     lines: FinanceSalaryLine[]
     publishedPayslipId?: number
@@ -177,6 +181,15 @@ const periodPath = (periodId: number) => `${base}/periods/${periodId}`
 export type WageAdjustmentRequest = {
   employee_id: number; source_hold_id?: number; evidence_id?: number; mode: "AMOUNT" | "PERCENTAGE"; value: string;
   currency: string; reference: string; reason: string; authority_reference: string
+  policy_id?: number; review_on?: string; release_due_on?: string; protect_arrears?: boolean; direct_release?: boolean;
+}
+export type WageHoldPolicyRequest = {
+  jurisdiction: "TZ_MAINLAND" | "TZ_ZANZIBAR"; code: string; effective_from: string;
+  max_percent: string; max_days: number; authority_reference: string; evidence_required: boolean; allow_arrears: boolean;
+}
+export type WageHoldPolicy = WageHoldPolicyRequest & { id: number; approved_by: number | null }
+export type WageReleaseReceipt = {
+  id: number; paid_on: string; amount: string; reference: string; reverses_id: number | null; failed: boolean;
 }
 export type WageAdjustment = {
   id: number; employee_id: number; employee_name: string; period_id: number; period_name: string;
@@ -184,7 +197,10 @@ export type WageAdjustment = {
   source_hold_id: number | null; source_hold_reference: string | null; run_id: number | null;
   entry_mode: WageAdjustmentRequest["mode"]; status: "REQUESTED" | "APPROVED" | "CANCELLED";
   value: string; currency: string; reference: string; reason: string; authority_reference: string;
-  posted_amount: string | null; paid_amount: string; outstanding: string | null; available_to_release: string | null
+  posted_amount: string | null; paid_amount: string; outstanding: string | null; available_to_release: string | null;
+  policy_code?: string | null; review_on?: string | null; release_due_on?: string | null; reviewed_on?: string | null;
+  source_release_due_on?: string | null; employee_notice_on?: string | null; employee_notice_reference?: string | null;
+  direct_release?: boolean; receipts?: WageReleaseReceipt[];
 }
 
 export const payrollRunApi = {
@@ -199,6 +215,18 @@ export const payrollRunApi = {
     adminRequest<WageAdjustment[]>(`${periodPath(periodId)}/wage-adjustments`, { token }),
   downloadWageAdjustments: (token: string, periodId: number) =>
     downloadAdminBlob(`${periodPath(periodId)}/wage-adjustments.xlsx`, token, `payroll-wage-adjustments-${periodId}.xlsx`),
+  wageHoldPolicies: (token: string) =>
+    adminRequest<WageHoldPolicy[]>(`${base}/wage-hold-policies`, { token }),
+  createWageHoldPolicy: (token: string, body: WageHoldPolicyRequest) =>
+    adminRequest<WageHoldPolicy>(`${base}/wage-hold-policies`, { token, method: "POST", body }),
+  approveWageHoldPolicy: (token: string, id: number) =>
+    adminRequest<WageHoldPolicy>(`${base}/wage-hold-policies/${id}/approve`, { token, method: "POST" }),
+  recordWageHoldEvidence: (token: string, periodId: number, id: number, kind: "notice" | "review", body: {
+    delivered_on: string; reference: string;
+  }) => adminRequest<WageAdjustment>(`${periodPath(periodId)}/wage-adjustments/${id}/${kind}`, { token, method: "POST", body }),
+  recordDirectWageRelease: (token: string, periodId: number, id: number, body: {
+    paid_on: string; amount: string; reference: string; evidence: string; reverses_id?: number; failed?: boolean;
+  }) => adminRequest<WageAdjustment>(`${periodPath(periodId)}/wage-adjustments/${id}/receipts`, { token, method: "POST", body }),
   requestWageAdjustment: (token: string, periodId: number, body: WageAdjustmentRequest) =>
     adminRequest<WageAdjustment>(`${periodPath(periodId)}/wage-adjustments`, { token, method: "POST", body }),
   decideWageAdjustment: (token: string, periodId: number, id: number, decision: "APPROVED" | "CANCELLED", reason: string) =>
