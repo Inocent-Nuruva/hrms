@@ -926,6 +926,7 @@ export function AppSidebar({
     normalizedPermissions,
     resolvedAccessMode,
     identityReady,
+    scope,
   )
   const [navReady, setNavReady] = React.useState(false)
   React.useEffect(() => {

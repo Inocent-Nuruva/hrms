@@ -15,11 +15,10 @@ describe("backend rewrites", () => {
     expect(rewrites).toEqual({
       beforeFiles: [{ source: "/uploads/:path*", destination: "http://localhost:8888/uploads/:path*" }],
       afterFiles: [
-        { source: "/socket.io", destination: "http://localhost:8888/socket.io" },
+        { source: "/socket.io", destination: "http://localhost:8888/socket.io/" },
         { source: "/socket.io/:path*", destination: "http://localhost:8888/socket.io/:path*" },
-        { source: "/api/:path*", destination: "http://localhost:8888/api/:path*" },
       ],
-      fallback: [],
+      fallback: [{ source: "/api/:path*", destination: "http://localhost:8888/api/:path*" }],
     });
   });
 

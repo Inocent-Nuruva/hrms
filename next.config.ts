@@ -70,22 +70,23 @@ const nextConfig: NextConfig = {
           destination: `${backendOrigin}/uploads/:path*`,
         },
       ],
-      // Preserve locally implemented App Router API handlers before the API proxy.
       afterFiles: [
         {
           source: "/socket.io",
-          destination: `${backendOrigin}/socket.io`,
+          destination: `${backendOrigin}/socket.io/`,
         },
         {
           source: "/socket.io/:path*",
           destination: `${backendOrigin}/socket.io/:path*`,
         },
+      ],
+      // Serve local API handlers, including dynamic profile media, before proxying.
+      fallback: [
         {
           source: "/api/:path*",
           destination: `${backendOrigin}/api/:path*`,
         },
       ],
-      fallback: [],
     };
   },
 };

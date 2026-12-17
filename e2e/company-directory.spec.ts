@@ -42,6 +42,9 @@ async function workspace(
       json = Object.assign(bank, route.request().postDataJSON())
     else if (path === directory + "/21" && method === "DELETE") bank = null
     else if (path === "/api/companies") json = company ? [company] : []
+    else if (path === "/api/companies/my") json = { data: company }
+    else if (path === "/api/hr/kpi/analytics/overview")
+      json = { assignments: { total: 0, approved: 0, pendingReview: 0 } }
     else if (path === companyPath + "/modules") json = { data: modules }
     else if (path === companyPath && method === "DELETE") company = null
     else if (path === companyPath && company) {
@@ -147,6 +150,21 @@ for (const [size, width, height] of [
     expect(writes).toContain("DELETE /api/companies/17")
   })
 }
+
+test("a company administrator loads only the current company", async ({ page }) => {
+  await workspace(page, "company", ["companies:read", "companies:update"])
+  const companyLists: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/companies") companyLists.push(request.url())
+  })
+  const companyLoaded = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/companies/my",
+  )
+  await page.goto("/dashboard")
+  await companyLoaded
+  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible()
+  expect(companyLists).toHaveLength(0)
+})
 
 test("a platform administrator with update permission alone can edit but cannot delete", async ({
   page,

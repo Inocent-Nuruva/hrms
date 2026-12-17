@@ -22,7 +22,6 @@ import {
   TableRow,
 } from "@fluentui/react-components";
 import { Resizable } from "react-resizable";
-import "react-resizable/css/styles.css";
 import React from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/components/theme-provider";

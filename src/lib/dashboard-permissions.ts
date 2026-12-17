@@ -552,6 +552,10 @@ export const COMPANY_MANAGEMENT_ROUTE_PERMISSION: PermissionRequirement = {
   mode: "any",
 }
 
+export const PLATFORM_COMPANIES_LIST_PERMISSION: PermissionRequirement = {
+  permissions: ["companies:read"],
+}
+
 /**
  * Attendance correction and profile update review queues. HR holds
  * approve/final_approve; line and department managers hold manager_review and

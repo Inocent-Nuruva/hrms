@@ -415,42 +415,26 @@ export function playNotificationSound() {
 }
 
 /**
- * Socket.IO engine is served at `{API_ORIGIN}/socket.io`.
- * Notifications use the `/notifications` namespace (not a custom engine path).
- * Prefer the configured API origin: Next development rewrites handle ordinary
- * HTTP requests but do not reliably proxy Socket.IO WebSocket upgrades.
+ * Same-origin web deployments proxy the Socket.IO engine at `/socket.io`.
+ * Direct API configurations use the backend origin for the `/notifications` namespace.
  */
 export function resolveNotificationsSocketOrigin() {
-  if (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" && typeof window !== "undefined") {
-    return window.location.origin;
-  }
   const browserOrigin =
     typeof window !== "undefined" &&
     (window.location.protocol.toLowerCase() === "http:" ||
       window.location.protocol.toLowerCase() === "https:")
       ? window.location.origin
       : null;
-  const browserBackendOrigin = (() => {
-    if (!browserOrigin) return null;
-    try {
-      const url = new URL(browserOrigin);
-      if (url.port === "9990") {
-        url.port = "9999";
-        return url.origin;
-      }
-      if (url.port === "8880") {
-        url.port = "8888";
-        return url.origin;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  })();
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  if (
+    browserOrigin &&
+    (process.env.NEXT_PUBLIC_WEB_COOKIE_SESSION === "true" || apiBase === "/api" || apiBase === "")
+  ) {
+    return browserOrigin;
+  }
   const candidates = [
     process.env.NEXT_PUBLIC_BACKEND_URL?.trim(),
-    process.env.NEXT_PUBLIC_API_BASE_URL?.trim(),
-    browserBackendOrigin,
+    apiBase,
     browserOrigin,
     // Same default as NEXT_PUBLIC_API_BASE_URL in env.ts, so local REST and the
     // socket share a host. Hosted environments always set the env variable.
@@ -1099,11 +1083,11 @@ function connectSocket(token: string) {
   // yields notification:error then "io server disconnect".
   const nextSocket = io(socketUrl, {
     path: "/socket.io",
+    // Next redirects trailing slashes. Keep the Engine.IO path unchanged for direct API connections.
+    addTrailingSlash: typeof window === "undefined" || origin !== window.location.origin,
     auth: { token },
-    // Prefer a real WebSocket, but let Socket.IO fall back to HTTP polling when
-    // a proxy or a brief backend restart prevents the initial upgrade. The
-    // gateway CORS policy covers both transports at this direct API origin.
-    transports: ["websocket", "polling"],
+    // Connect through HTTP first, then upgrade to WebSocket when the proxy supports it.
+    transports: ["polling", "websocket"],
     tryAllTransports: true,
     reconnection: true,
     // Notifications already use REST as their data fallback, so keep trying

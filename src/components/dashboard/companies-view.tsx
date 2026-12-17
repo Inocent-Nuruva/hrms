@@ -100,7 +100,7 @@ import {
 import {
   canAccessDashboardRoute,
   canPerformPermission,
-  COMPANY_MANAGEMENT_ROUTE_PERMISSION,
+  PLATFORM_COMPANIES_LIST_PERMISSION,
   requestDashboardAccessRefresh,
 } from "@/lib/dashboard-permissions";
 import { env } from "@/lib/env";
@@ -629,17 +629,18 @@ export function CompaniesView() {
   const isPlatformScope = actor.scope === "platform";
   const companyModules = usePublishedCompanyModules();
   const canUsePermissionCatalog = companyModules.permissions !== false;
+  const canListPlatformCompanies =
+    permissionsReady &&
+    isPlatformScope &&
+    canPerformPermission(actorPermissions, PLATFORM_COMPANIES_LIST_PERMISSION);
   const canAccessCompaniesRoute =
     permissionsReady &&
+    (!isPlatformScope || canListPlatformCompanies) &&
     canAccessDashboardRoute(
       "/dashboard/companies",
       actorPermissions,
       actor.accessMode,
     );
-  const canListPlatformCompanies =
-    permissionsReady &&
-    isPlatformScope &&
-    canPerformPermission(actorPermissions, COMPANY_MANAGEMENT_ROUTE_PERMISSION);
   const leaveIfForbidden = useLeaveIfForbidden();
   useForbiddenRouteGuard(canAccessCompaniesRoute);
   const [rows, setRows] = React.useState<AdminRecord[]>([]);

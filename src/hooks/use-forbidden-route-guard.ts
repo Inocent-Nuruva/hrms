@@ -12,7 +12,7 @@ import {
   readPublishedCompanyModules,
 } from "@/lib/company-modules"
 import {
-  COMPANY_MANAGEMENT_ROUTE_PERMISSION,
+  PLATFORM_COMPANIES_LIST_PERMISSION,
   canAccessDashboardRoute,
   hasPermission,
   requestDashboardAccessRefresh,
@@ -30,6 +30,7 @@ import {
   rememberForbiddenRoute,
 } from "@/lib/forbidden-routes"
 import { readStoredSessionTokens } from "@/lib/session-client"
+import type { AuthScope } from "@/types"
 
 export function useForbiddenPrefixes() {
   const [version, setVersion] = React.useState(0)
@@ -117,13 +118,14 @@ export function useProbePlatformCompaniesAccess(
   permissionLabels: string[],
   accessMode: DashboardAccessMode,
   identityReady: boolean,
+  scope: AuthScope | null,
 ) {
   const permissionKey = permissionLabels.join("|")
 
   React.useEffect(() => {
-    if (!identityReady || accessMode !== "admin") return
+    if (!identityReady || accessMode !== "admin" || scope !== "platform") return
     const labels = permissionKey ? permissionKey.split("|") : []
-    if (!hasPermission(labels, COMPANY_MANAGEMENT_ROUTE_PERMISSION)) return
+    if (!hasPermission(labels, PLATFORM_COMPANIES_LIST_PERMISSION)) return
     if (isRememberedForbiddenRoute("/dashboard/companies")) return
     if (isConfirmedPlatformRoute("/dashboard/companies")) return
 
@@ -144,5 +146,5 @@ export function useProbePlatformCompaniesAccess(
     return () => {
       cancelled = true
     }
-  }, [accessMode, identityReady, permissionKey])
+  }, [accessMode, identityReady, permissionKey, scope])
 }
