@@ -107,11 +107,11 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await expect(page.getByText("1 of 1 open requests", { exact: false })).toBeVisible()
   })
 
-  test("derives the preferred name and lets HR select probation independently of employment type", async ({ page }) => {
+  test("derives the preferred name and lets HR select probation independently of employment classification", async ({ page }) => {
     await prepareWorkspace(page, true, ["employees:create"])
     await page.addInitScript(() => {
       sessionStorage.setItem("hrms.employee.register.draft.v3", JSON.stringify({
-        form: { firstName: "Amina", lastName: "Juma", employmentType: "full_time" },
+        form: { firstName: "Amina", lastName: "Juma", employeeCategory: "REGULAR", workingArrangement: "FULL_TIME" },
         hireDate: "2026-01-31T00:00:00.000Z",
       }))
     })
@@ -124,11 +124,18 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await page.getByLabel("Middle Name").fill(" Rose ")
     await expect(preferredName).toHaveValue("Amina Rose Juma")
 
-    const employmentType = page.locator("#employmentType")
-    await employmentType.click()
-    await expect(page.getByRole("option", { name: "Permanent", exact: true })).toBeVisible()
+    const employeeCategory = page.locator("#employeeCategory")
+    await expect(employeeCategory).toHaveText("Regular Employee")
+    await employeeCategory.click()
     await expect(page.getByRole("option", { name: "Probation", exact: true })).toHaveCount(0)
-    await page.keyboard.press("Escape")
+    await page.getByRole("option", { name: "Temporary Employee", exact: true }).click()
+    await expect(employeeCategory).toHaveText("Temporary Employee")
+
+    const workingArrangement = page.locator("#workingArrangement")
+    await expect(workingArrangement).toHaveText("Full-Time")
+    await workingArrangement.click()
+    await page.getByRole("option", { name: "Part-Time", exact: true }).click()
+    await expect(workingArrangement).toHaveText("Part-Time")
 
     const probationPeriod = page.locator("#probation-period")
     const probationEnd = page.locator("#probation-end-date")
