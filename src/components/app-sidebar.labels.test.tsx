@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppSidebar, resolveDashboardSearchItems } from "./app-sidebar"
 import allPermissions from "@/lib/permission-catalogue.json"
-import { isSelfServiceDashboardRoute, PAYE_SETUP_PATH, PENSION_SETUP_PATH } from "@/lib/dashboard-nav"
+import { isSelfServiceDashboardRoute, PAYE_SETUP_PATH, PAYROLL_SETUP_PATH, PENSION_SETUP_PATH } from "@/lib/dashboard-nav"
 
 type Item = { title: string; url?: string; items?: Item[] }
 const capture = vi.hoisted(() => {
@@ -70,19 +70,24 @@ async function topLevelTitles(role: string, permissions: string[], accessMode: "
 
 describe("sidebar module labels follow accessible workspaces", () => {
   it.each([
-    ["PAYE setup", PAYE_SETUP_PATH],
-    ["Pension setup", PENSION_SETUP_PATH],
-  ])("links to %s only for users who can open payroll configuration", async (title, url) => {
-    const visibleItems = () => capture.items.find((item) => item.title === "Finance")?.items
-      ?.find((item) => item.title === "Payroll")?.items ?? []
+    ["PAYE", PAYE_SETUP_PATH],
+    ["Pension", PENSION_SETUP_PATH],
+  ])("keeps %s searchable under Payroll Setup without a separate menu link", async (title, url) => {
     const permissionLabels = ["payroll:config-read", "data_scope:company"]
     await topLevelTitles("Payroll reader", permissionLabels, "admin")
-    expect(visibleItems()).toContainEqual(expect.objectContaining({ title, url }))
+    const payrollItems = capture.items.find((item) => item.title === "Finance")?.items
+      ?.find((item) => item.title === "Payroll")?.items ?? []
+    expect(payrollItems).toContainEqual(expect.objectContaining({ title: "Setup", url: PAYROLL_SETUP_PATH }))
+    expect(payrollItems).not.toContainEqual(expect.objectContaining({ url }))
     expect(resolveDashboardSearchItems({ scope: "company", accessMode: "admin", permissionLabels }))
-      .toContainEqual(expect.objectContaining({ url }))
+      .toContainEqual(expect.objectContaining({
+        title: `Finance / Payroll / Setup / ${title}`,
+        url,
+        keywords: expect.arrayContaining([`${title.toLowerCase()} setup`]),
+      }))
 
-    await topLevelTitles("Enrollment reader", ["payroll:profiles-read", "data_scope:company"], "admin")
-    expect(visibleItems()).not.toContainEqual(expect.objectContaining({ url }))
+    expect(resolveDashboardSearchItems({ scope: "company", accessMode: "admin", permissionLabels: ["payroll:profiles-read", "data_scope:company"] }))
+      .not.toContainEqual(expect.objectContaining({ url }))
   })
 
   it("hides employee-specific links when the membership has no employee record", async () => {

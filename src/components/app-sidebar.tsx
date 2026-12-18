@@ -418,14 +418,6 @@ const adminData: SidebarData = {
               url: "/dashboard/payroll/cutover",
             },
             {
-              title: "PAYE setup",
-              url: PAYE_SETUP_PATH,
-            },
-            {
-              title: "Pension setup",
-              url: PENSION_SETUP_PATH,
-            },
-            {
               title: "Enrollment",
               url: "/dashboard/payroll/enrollment",
             },
@@ -677,8 +669,8 @@ const adminSearchIndex = [
   { title: "Insights / Sales field", url: "/dashboard/insights/sales-field", section: "Insights", keywords: ["sales", "field", "analytics"] },
   { title: "Help", url: "/dashboard/help", section: "General", keywords: ["help", "support", "sso", "shortcuts"] },
   { title: "Finance / Payroll / Setup", url: "/dashboard/payroll/setup", section: "Finance", keywords: ["payroll", "setup", "salary structures", "salary components", "grades", "statutory", "calendar"] },
-  { title: "Finance / Payroll / PAYE setup", url: PAYE_SETUP_PATH, section: "Finance", keywords: ["paye", "pay as you earn", "income tax", "tax bands", "residency", "statutory"] },
-  { title: "Finance / Payroll / Pension setup", url: PENSION_SETUP_PATH, section: "Finance", keywords: ["pension", "nssf", "psssf", "zssf", "social security", "contributions"] },
+  { title: "Finance / Payroll / Setup / PAYE", url: PAYE_SETUP_PATH, section: "Finance", keywords: ["paye setup", "pay as you earn", "income tax", "tax bands", "residency", "statutory"] },
+  { title: "Finance / Payroll / Setup / Pension", url: PENSION_SETUP_PATH, section: "Finance", keywords: ["pension setup", "nssf", "psssf", "zssf", "social security", "contributions"] },
   { title: "Finance / Payroll / Enrollment", url: "/dashboard/payroll/enrollment", section: "Finance", keywords: ["payroll", "enrollment", "enrol", "payroll number", "tin", "bank account", "nssf", "heslb", "membership", "approval"] },
   { title: "Finance / Payroll / Activation", url: "/dashboard/payroll/activation", section: "Finance", keywords: ["payroll", "activation", "activate", "validation", "readiness", "period", "open period", "hold"] },
   { title: "Reports & Analytics", url: "/dashboard/operations/reports", section: "Operations", keywords: ["reports", "analytics", "attendance", "download", "xlsx", "csv", "pdf", "scheduled", "smtp", "templates"] },
