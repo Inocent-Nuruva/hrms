@@ -23,6 +23,10 @@ export const DIRECT_FIELDS = [
   "job_description",
   "benefits",
   "task_description",
+  "task_completion_conditions",
+  "fixed_term_reason",
+  "fixed_term_details",
+  "fixed_term_basis_end_date",
   "probation_months",
   "title",
 ] as const;
@@ -61,7 +65,7 @@ export function directDraftBody(state: DraftState, contract: ContractDetail) {
     if (state.revisions[key] === undefined) continue;
     const value = state.values[key];
     if (key === "probation_months") {
-      if (value && (!/^\d+$/.test(value) || Number(value) > 24)) {
+      if (value && (!/^\d+$/.test(value) || Number(value) > 12)) {
         issue = "probation_range";
         continue;
       }
@@ -72,8 +76,10 @@ export function directDraftBody(state: DraftState, contract: ContractDetail) {
       overrides[key] = value;
       if (value) reasons[key] = state.probationReason.trim();
     } else {
-      body[key] = key === "end_date" ? value || null : value;
-      if (key === "contract_type" && value === "UNSPECIFIED") {
+      body[key] = key === "end_date" || key === "fixed_term_reason" || key === "fixed_term_basis_end_date"
+        ? value || null
+        : value;
+      if (key === "contract_type" && value === "PERMANENT") {
         body.end_date = null;
       }
     }
@@ -188,6 +194,10 @@ export function useContractDirectFields(
         job_description: value("job_description"),
         benefits: value("benefits"),
         task_description: value("task_description"),
+        task_completion_conditions: value("task_completion_conditions"),
+        fixed_term_reason: value("fixed_term_reason"),
+        fixed_term_details: value("fixed_term_details"),
+        fixed_term_basis_end_date: value("fixed_term_basis_end_date"),
         probation_months: value("probation_months"),
         title: contract.title,
       },

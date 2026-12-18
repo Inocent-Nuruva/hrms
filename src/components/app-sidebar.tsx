@@ -272,6 +272,7 @@ const adminData: SidebarData = {
         "/dashboard/employees/registration",
         "/dashboard/employees/invite",
         "/dashboard/employees/contracts",
+        "/dashboard/employees/external-workers",
         "/dashboard/employees/offboarding",
         "/dashboard/employees/retirement",
         "/dashboard/employees/onboarding",

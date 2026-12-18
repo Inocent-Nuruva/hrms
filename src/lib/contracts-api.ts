@@ -21,7 +21,7 @@ export type ContractValidity =
   | "SUPERSEDED"
   | "TERMINATED"
 
-export type ContractType = "UNSPECIFIED" | "FIXED_TERM" | "SPECIFIC_TASK"
+export type ContractType = "PERMANENT" | "FIXED_TERM" | "SPECIFIC_TASK"
 
 export type ContractSection = {
   id: string
@@ -454,6 +454,10 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   contract_type: "Contract type",
   start_date: "Start date",
   end_date: "End date",
+  fixed_term_reason: "Fixed-term reason",
+  fixed_term_details: "Supporting facts and reference",
+  fixed_term_basis_end_date: "Project, season, programme or funding end date",
+  task_completion_conditions: "Task completion conditions",
   probation_months: "Probation (months)",
   hours_of_work: "Hours of work",
   salary: "Basic salary",

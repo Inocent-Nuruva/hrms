@@ -1250,7 +1250,7 @@ function isSupportedEmployeeImportFile(file: File | null) {
   }
 
   const normalizedName = file.name.trim().toLowerCase();
-  return normalizedName.endsWith(".xlsx");
+  return /\.(xlsx|csv)$/.test(normalizedName);
 }
 
 function formatStatusLabel(value: string) {
@@ -2373,7 +2373,7 @@ export function EmployeeImportView() {
           fileInputRef.current.value = "";
         }
         setError(
-          nextFile ? "Only .xlsx employee import files are supported." : null,
+          nextFile ? "Only .xlsx and .csv employee import files are supported." : null,
         );
         setMessage(null);
         return;
@@ -2385,7 +2385,7 @@ export function EmployeeImportView() {
       setLatestBatch(null);
       setError((currentError) =>
         currentError === "Excel file is required." ||
-        currentError === "Only .xlsx employee import files are supported."
+        currentError === "Only .xlsx and .csv employee import files are supported."
           ? null
           : currentError,
       );
@@ -2512,13 +2512,13 @@ export function EmployeeImportView() {
     token,
   ]);
 
-  const handleTemplateDownload = React.useCallback(async () => {
+  const handleTemplateDownload = React.useCallback(async (format: "xlsx" | "csv") => {
     if (!token) return;
     setDownloadingTemplate(true);
     setError(null);
     setMessage(null);
     try {
-      const result = await downloadEmployeeImportTemplate(token);
+      const result = await downloadEmployeeImportTemplate(token, format);
       downloadBlob(result.blob, result.filename);
       setMessage("Template downloaded.");
     } catch (downloadError) {
@@ -2753,7 +2753,7 @@ export function EmployeeImportView() {
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-foreground">Bulk import</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Upload one Excel file to add or update many employees at once.
+                Upload an Excel or CSV file to add or update employees.
               </p>
             </div>
           </div>
@@ -2761,7 +2761,7 @@ export function EmployeeImportView() {
             type="button"
             variant="outline"
             className="h-9 w-full shrink-0 sm:w-auto"
-            onClick={handleTemplateDownload}
+            onClick={() => void handleTemplateDownload("xlsx")}
             disabled={downloadingTemplate || !token}
           >
             {downloadingTemplate ? (
@@ -2769,7 +2769,10 @@ export function EmployeeImportView() {
             ) : (
               <DownloadIcon className="size-4" />
             )}
-            Download template
+            Excel template
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void handleTemplateDownload("csv")} disabled={downloadingTemplate || !token}>
+            CSV template
           </Button>
         </div>
 
@@ -2777,7 +2780,7 @@ export function EmployeeImportView() {
           ref={fileInputRef}
           id="employee-import-file"
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           className="hidden"
           onChange={handleFileSelection}
         />
@@ -2798,7 +2801,7 @@ export function EmployeeImportView() {
               <ImportStepHeading
                 step={1}
                 title="Upload the employee file"
-                description="Use the template so the columns match. Excel (.xlsx) only."
+                description="Use the Excel or CSV template so the columns match."
               />
               {selectedFile ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -2847,7 +2850,7 @@ export function EmployeeImportView() {
                     Choose an Excel file <span className="text-primary">to upload</span>
                   </span>
                   <span className="max-w-sm text-xs text-muted-foreground">
-                    Download the template first so the columns match. Accepts .xlsx only.
+                    Use the template so the columns match. Accepts .xlsx and .csv.
                   </span>
                 </button>
               )}

@@ -634,7 +634,7 @@ export function ClausesEditor({
 
 export function ContractTemplatesEditor({ token, canEdit }: { token: string; canEdit: boolean }) {
   const [templates, setTemplates] = React.useState<ContractTemplate[]>([])
-  const [type, setType] = React.useState<ContractType>("UNSPECIFIED")
+  const [type, setType] = React.useState<ContractType>("PERMANENT")
   const [draft, setDraft] = React.useState<ContractTemplate | null>(null)
   const [busy, setBusy] = React.useState(false)
 

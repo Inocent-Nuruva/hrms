@@ -6,7 +6,7 @@ const contract = { particulars: { mode: "live" } } as unknown as ContractDetail;
 const state = {
   legacyValues: {},
   values: {
-    contract_type: "UNSPECIFIED",
+    contract_type: "PERMANENT",
     title: "Contract",
     start_date: "2026-01-01",
     end_date: "",
@@ -15,6 +15,10 @@ const state = {
     job_description: "",
     benefits: "",
     task_description: "",
+    task_completion_conditions: "",
+    fixed_term_reason: "",
+    fixed_term_details: "",
+    fixed_term_basis_end_date: "",
   },
   probationReason: "",
   overrides: { salary: "2000" },
@@ -79,7 +83,7 @@ describe("legacy draft patches", () => {
       {
         ...state,
         legacyValues: {
-          contract_type: "UNSPECIFIED",
+          contract_type: "PERMANENT",
           start_date: "2026-01-01",
           job_title: "Revised title",
         },
@@ -98,7 +102,7 @@ describe("legacy draft patches", () => {
       {
         ...state,
         legacyValues: {
-          contract_type: "UNSPECIFIED",
+          contract_type: "PERMANENT",
           start_date: "2026-01-01",
           hours_of_work: "40",
         },

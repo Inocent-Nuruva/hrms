@@ -128,7 +128,7 @@ describe("new contract", () => {
       data: [{ id: 3, referenceNo: "EC-3", status: "DRAFT" }],
     });
     mock.listContractTemplateSummaries.mockResolvedValue([
-      { contract_type: "UNSPECIFIED", title: "Employment template" },
+      { contract_type: "PERMANENT", title: "Employment template" },
     ]);
     mock.createContractDraft.mockResolvedValue({ id: 9 });
     const element = document.createElement("div");

@@ -65,7 +65,7 @@ export function ContractCreate({
   const [templates, setTemplates] = React.useState<
     Array<Omit<ContractTemplate, "sections">>
   >([]);
-  const [type, setType] = React.useState<ContractType>("UNSPECIFIED");
+  const [type, setType] = React.useState<ContractType>("PERMANENT");
   const [start, setStart] = React.useState("");
   const [end, setEnd] = React.useState("");
   const [partTime, setPartTime] = React.useState(false);

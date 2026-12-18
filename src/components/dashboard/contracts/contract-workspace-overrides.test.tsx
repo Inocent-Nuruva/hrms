@@ -200,7 +200,7 @@ describe("override and reference form invariant", () => {
       referenceNo: "EC-1",
       version: 1,
       title: "Contract",
-      contractType: "UNSPECIFIED",
+      contractType: "PERMANENT",
       startDate: "2026-01-01",
       status: "DRAFT",
       sections: [],

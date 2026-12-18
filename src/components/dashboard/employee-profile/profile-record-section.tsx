@@ -145,13 +145,13 @@ export function Section({
   const supportsEdit = supportsMutations && Boolean(apiSection && !isDocumentsSection)
   const verificationLabel = isBankSection
     ? "Verify account"
-    : isIdentificationSection ? "Verify TIN" : "Verify contact"
+    : isIdentificationSection ? "Verify identification" : "Verify contact"
 
   function canVerify(item: AdminRecord) {
     if (!canManageRecords || !employeeId || !token || readNumber(item.id) === null) return false
     if (isBankSection) return String(item.verification_status).toUpperCase() === "PENDING"
     if (isIdentificationSection) {
-      return item.identification_type === "tax_id" &&
+      return ["tax_id", "work_permit", "work_permit_exemption", "residence_permit"].includes(String(item.identification_type)) &&
         item.is_verified !== true && typeof item.updated_at === "string"
     }
     return isContactsSection && item.is_verified !== true && Boolean(item.phone_number || item.email)
@@ -166,7 +166,7 @@ export function Section({
       const message = isBankSection
         ? "Confirm that you checked this employee’s bank account details."
         : isIdentificationSection
-          ? "Confirm that you matched this employee’s TIN to their tax identification document."
+          ? "Confirm that you checked the identification against the supporting document."
           : "Confirm that you checked this employee’s contact information."
       if (!(await fluentConfirm(message, { title: verificationLabel, confirmLabel: verificationLabel }))) return
 
@@ -178,7 +178,7 @@ export function Section({
         await patchEmployeeSectionItem(token, employeeId, "contacts", itemId, { is_verified: true })
       }
 
-      toast.success(isBankSection ? "Bank account verified." : isIdentificationSection ? "TIN verified." : "Contact verified.")
+      toast.success(isBankSection ? "Bank account verified." : isIdentificationSection ? "Identification verified." : "Contact verified.")
       setViewingRecord(null)
       await onMutated()
     } catch (error) {

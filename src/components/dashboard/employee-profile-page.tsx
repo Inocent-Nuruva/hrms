@@ -62,6 +62,7 @@ import { cn } from "@/lib/utils"
 import { EmployeeStatusDialog } from "@/components/dashboard/employee-status-dialog"
 import { EmployeeStatusHistorySection } from "@/components/dashboard/employee-status-history"
 import { EmploymentContractsView } from "@/components/dashboard/employment-contracts-view"
+import { EmploymentClassificationSection } from "@/components/dashboard/employee-profile/employment-classification-section"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { filterEmployeesByDirectorySearch, getEmployeeDirectoryContactSummary } from "@/lib/employee-directory-search"
@@ -159,6 +160,7 @@ const PROFILE_SECTION_DEFS: Array<{
   { title: "Documents", tabLabel: "Documents", keys: ["documents", "employee_documents", "employeeDocuments"] },
   { title: "Letters", tabLabel: "Letters", keys: [] },
   { title: "Contracts", tabLabel: "Contracts", keys: [] },
+  { title: "Employment", tabLabel: "Employment", keys: [] },
   { title: "Leave", tabLabel: "Leave", keys: [], hideCount: true },
   { title: "Addresses", tabLabel: "Addresses", keys: ["addresses", "address_details", "addressDetails"] },
   { title: "Family & Contacts", tabLabel: "Family & Contacts", keys: ["relatives", "next_of_kin", "nextOfKin"] },
@@ -451,6 +453,8 @@ function ProfileSectionsTabs({
         return <EmployeeStatusHistorySection employeeId={employeeId} token={readStoredToken()} />
       case "Contracts":
         return <EmploymentContractsView employee={{ id: employeeId, full_name: fullName }} canManage={canManageContracts} />
+      case "Employment":
+        return employeeId ? <EmploymentClassificationSection key={employeeId} employee={employee} employeeId={employeeId} canEdit={actor.ready && canPerformPermission(actor.permissionLabels, "employees:update")} onSaved={onMutated} /> : null
       case "Leave":
         return (
           <div className="flex flex-col gap-6">

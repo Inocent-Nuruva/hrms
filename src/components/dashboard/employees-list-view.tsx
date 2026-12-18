@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { classificationLabel, EMPLOYEE_CATEGORIES, WORKING_ARRANGEMENTS } from "@/lib/employment-classification";
 import { useRouter } from "next/navigation";
 
 import {
@@ -109,6 +110,8 @@ const DEFAULT_QUERY: Required<
 > & {
   employment_status:
     "" | NonNullable<EmployeesQueryParams["employment_status"]>;
+  employee_category: string;
+  working_arrangement: string;
 } = {
   page: 1,
   limit: 20,
@@ -116,6 +119,8 @@ const DEFAULT_QUERY: Required<
   sortOrder: "DESC",
   search: "",
   employment_status: "",
+  employee_category: "",
+  working_arrangement: "",
   branch_id: 0,
   department_id: 0,
   position_id: 0,
@@ -647,6 +652,8 @@ export function EmployeesListView({
     () => ({
       ...query,
       search: debouncedSearch,
+      employee_category: query.employee_category || undefined,
+      working_arrangement: query.working_arrangement || undefined,
       employment_status:
         directoryMode === "inactive"
           ? undefined
@@ -1194,6 +1201,12 @@ export function EmployeesListView({
         ),
       },
       {
+        key: "employeeCategory",
+        label: "Employee category",
+        defaultWidth: 155,
+        render: (row: AdminRecord) => classificationLabel(EMPLOYEE_CATEGORIES, row.employeeCategory ?? row.employee_category),
+      },
+      {
         key: "hireDate",
         label: "Hired",
         defaultWidth: 105,
@@ -1470,6 +1483,14 @@ export function EmployeesListView({
             clear: () => updateFilter({ position_id: 0 }),
           });
         }
+        if (query.employee_category) chips.push({
+          key: "category", label: classificationLabel(EMPLOYEE_CATEGORIES, query.employee_category),
+          clear: () => updateFilter({ employee_category: "" }),
+        });
+        if (query.working_arrangement) chips.push({
+          key: "arrangement", label: classificationLabel(WORKING_ARRANGEMENTS, query.working_arrangement),
+          clear: () => updateFilter({ working_arrangement: "" }),
+        });
         return (
           <div className="border-b border-border bg-muted/[0.12] px-4 py-3 sm:px-6">
             <div className="rounded-md border border-border bg-background p-3 shadow-sm">
@@ -1565,6 +1586,17 @@ export function EmployeesListView({
                   options={filterOptions.positions}
                   onChange={(id) => updateFilter({ position_id: id })}
                 />
+                {([
+                  ["employee_category", "Employee category", EMPLOYEE_CATEGORIES],
+                  ["working_arrangement", "Working arrangement", WORKING_ARRANGEMENTS],
+                ] as const).map(([key, label, options]) => (
+                  <label className="grid gap-1 text-xs font-medium" key={key}>{label}
+                    <select className="h-8 w-full rounded-md border border-border bg-background px-2" value={query[key]} onChange={(event) => updateFilter({ [key]: event.target.value })}>
+                      <option value="">All</option>
+                      {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                    </select>
+                  </label>
+                ))}
               </div>
               {chips.length > 0 ? (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
@@ -1587,6 +1619,8 @@ export function EmployeesListView({
                       updateFilter({
                         search: "",
                         employment_status: "",
+                        employee_category: "",
+                        working_arrangement: "",
                         branch_id: 0,
                         department_id: 0,
                         position_id: 0,

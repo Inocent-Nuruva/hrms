@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import * as React from "react";
+import { FIXED_TERM_REASONS } from "@/lib/employment-classification";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -1500,11 +1501,17 @@ export function ContractWorkspaceShell({
                             : direct.state?.values.contract_type) ===
                             "FIXED_TERM") &&
                         (!draft ||
-                          item.key !== "task_description" ||
+                          !["task_description", "task_completion_conditions"].includes(item.key) ||
                           (legacy
                             ? direct.state?.legacyValues.contract_type
                             : direct.state?.values.contract_type) ===
                             "SPECIFIC_TASK") &&
+                        (!item.key.startsWith("fixed_term_") ||
+                          (draft
+                            ? legacy
+                              ? direct.state?.legacyValues.contract_type
+                              : direct.state?.values.contract_type
+                            : contract.contractType) === "FIXED_TERM") &&
                         // Reports to is not part of the contract unless a clause uses it.
                         (item.key !== "reporting_manager" ||
                           fields?.find((field) => field.key === item.key)
@@ -1670,7 +1677,9 @@ export function ContractWorkspaceShell({
                                     <option value="">{m.choose}</option>
                                     {(() => {
                                       let options: Array<[string, string]> = [];
-                                      if (item.key === "pay_frequency")
+                                      if (item.key === "fixed_term_reason")
+                                        options = Object.entries(FIXED_TERM_REASONS);
+                                      else if (item.key === "pay_frequency")
                                         options = Object.entries(
                                           m.payFrequencies,
                                         );
@@ -1760,7 +1769,7 @@ export function ContractWorkspaceShell({
                                     }
                                     max={
                                       item.key === "probation_months"
-                                        ? 24
+                                        ? 12
                                         : undefined
                                     }
                                     value={
@@ -1780,7 +1789,7 @@ export function ContractWorkspaceShell({
                                 DIRECT_FIELDS.includes(
                                   item.key as DirectField,
                                 ) ? (
-                                item.key === "contract_type" ? (
+                                item.key === "contract_type" || item.key === "fixed_term_reason" ? (
                                   <select
                                     aria-label={m.label(item.key)}
                                     aria-invalid={!!fieldError}
@@ -1793,15 +1802,16 @@ export function ContractWorkspaceShell({
                                       !!direct.state.overrides[item.key]
                                     }
                                     className="w-full rounded border border-border bg-background p-2"
-                                    value={direct.state.values.contract_type}
+                                    value={direct.state.values[item.key]}
                                     onChange={(event) =>
                                       direct.update(
-                                        "contract_type",
+                                        item.key as DirectField,
                                         event.target.value,
                                       )
                                     }
                                   >
-                                    {Object.entries(m.contractTypes).map(
+                                    {item.key === "fixed_term_reason" && <option value="">{m.choose}</option>}
+                                    {Object.entries(item.key === "fixed_term_reason" ? FIXED_TERM_REASONS : m.contractTypes).map(
                                       ([key, label]) => (
                                         <option key={key} value={key}>
                                           {label}
@@ -1863,7 +1873,7 @@ export function ContractWorkspaceShell({
                                     }
                                     max={
                                       item.key === "probation_months"
-                                        ? 24
+                                        ? 12
                                         : undefined
                                     }
                                     step={

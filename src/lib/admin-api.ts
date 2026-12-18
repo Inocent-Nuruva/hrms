@@ -119,7 +119,10 @@ export interface EmployeesQueryParams extends UsersQueryParams {
     | "terminated"
     | "retired"
     | "deceased"
+    | "contract_expired"
     | "exited";
+  employee_category?: string;
+  working_arrangement?: string;
   branch_id?: number;
   department_id?: number;
   position_id?: number;
@@ -636,16 +639,7 @@ export type EmployeeProfileSection =
   | "experience-details";
 
 export interface EmployeeStatusPayload {
-  employment_status:
-    | "onboarding"
-    | "active"
-    | "suspended"
-    | "inactive"
-    | "resigned"
-    | "terminated"
-    | "retired"
-    | "deceased"
-    | "exited";
+  employment_status: EmployeeStatusValue;
   effective_date: string;
   exit_date?: string;
   exit_reason?: string;
@@ -733,6 +727,7 @@ export const EMPLOYEE_STATUS_VALUES = [
   "resigned",
   "terminated",
   "retired",
+  "contract_expired",
   "deceased",
   "exited",
 ] as const;
@@ -828,6 +823,9 @@ export interface CreateEmployeePayload {
   primary_position_id?: number;
   position_id?: number;
   employment_status?: EmployeeStatusValue;
+  employee_category?: keyof typeof import("./employment-classification").EMPLOYEE_CATEGORIES | null;
+  working_arrangement?: keyof typeof import("./employment-classification").WORKING_ARRANGEMENTS | null;
+  classification_change_reason?: string;
   employment_type?:
     | "full_time"
     | "part_time"
@@ -1962,6 +1960,8 @@ function buildAttendanceReportQuery(params: AttendanceReportDownloadParams) {
 
 function buildEmployeesQuery(params: EmployeesQueryParams) {
   const searchParams = new URLSearchParams();
+  if (params.employee_category) searchParams.set("employee_category", params.employee_category);
+  if (params.working_arrangement) searchParams.set("working_arrangement", params.working_arrangement);
   if (typeof params.page === "number" && params.page > 0) {
     searchParams.set("page", String(params.page));
   }
@@ -4538,8 +4538,9 @@ export async function listEmployeeImportHistory(
 
 export async function downloadEmployeeImportTemplate(
   token: string,
+  format: "xlsx" | "csv" = "xlsx",
 ): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(buildUrl("/api/employees/import/template"), {
+  const response = await fetch(buildUrl(`/api/employees/import/template?format=${format}`), {
     method: "GET",
     headers: {
       accept: "*/*",
@@ -14421,6 +14422,9 @@ export async function updateMyEmployeeProfile(
     | "position_id"
     | "employment_status"
     | "employment_type"
+    | "employee_category"
+    | "working_arrangement"
+    | "classification_change_reason"
     | "hire_date"
     | "probation_required"
     | "probation_start_date"
@@ -17256,7 +17260,7 @@ export async function patchEmployeeStatus(
   };
 
   if (
-    ["resigned", "terminated", "retired", "deceased", "exited"].includes(
+    ["resigned", "terminated", "retired", "deceased", "contract_expired", "exited"].includes(
       normalizedStatus,
     )
   ) {

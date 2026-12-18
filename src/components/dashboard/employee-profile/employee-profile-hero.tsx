@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { classificationLabel, CONTRACT_TYPES, EMPLOYEE_CATEGORIES, WORKING_ARRANGEMENTS } from "@/lib/employment-classification"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button as FluentButton } from "@fluentui/react-components"
@@ -157,7 +158,9 @@ export function EmployeeProfileHero({
   const branch = pick(employee, ["branch_name", "branchName"], employee.primary_branch ?? employee.branch, ["name", "branch_name", "branchName"])
   const managerFlat = readString(employee, ["manager_name", "managerName"])
   const manager = managerFlat !== "-" ? managerFlat : employeeDisplayName(asRecord(employee.manager) ?? {})
-  const employmentType = formatLabelValue(readString(employee, ["employment_type", "employmentType"]))
+  const activeContract = asRecord(employee.active_contract)
+  const category = classificationLabel(EMPLOYEE_CATEGORIES, employee.employee_category)
+  const arrangement = classificationLabel(WORKING_ARRANGEMENTS, employee.working_arrangement)
   const hireValue = employee.hire_date ?? employee.hireDate
   const contact = getEmployeeDirectoryContactSummary(employee) ?? {}
   const email = typeof contact.email === "string" ? contact.email : null
@@ -292,7 +295,8 @@ export function EmployeeProfileHero({
           value={formatProfileDate(hireValue)}
           hint={tenureLabel(hireValue)}
         />
-        <ProfileFact icon={<Briefcase16Regular />} label="Employment type" value={employmentType} hint={position !== "-" ? position : null} />
+        <ProfileFact icon={<Briefcase16Regular />} label="Employee category" value={category} hint={arrangement} />
+        <ProfileFact icon={<Briefcase16Regular />} label="Current contract" value={activeContract ? classificationLabel(CONTRACT_TYPES, activeContract.contract_type) : "No active contract"} />
         <ProfileFact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
         <ProfileFact
           icon={<Person16Regular />}

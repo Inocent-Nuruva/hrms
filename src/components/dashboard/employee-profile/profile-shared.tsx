@@ -912,6 +912,8 @@ const IDENTIFICATION_TYPE_OPTIONS = [
   { value: "social_security", label: "Social Security" },
   { value: "driver_license", label: "Driver's License" },
   { value: "work_permit", label: "Work Permit" },
+  { value: "work_permit_exemption", label: "Work Permit Exemption" },
+  { value: "residence_permit", label: "Residence Permit" },
   { value: "other", label: "Other" },
 ]
 

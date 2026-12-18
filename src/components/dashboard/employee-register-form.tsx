@@ -12,6 +12,7 @@ import { env } from "@/lib/env"
 import { isValidPhone, PhoneInput, toE164 } from "@/components/ui/phone-input"
 import { CountrySelect } from "@/components/ui/country-select"
 import { FormField } from "@/components/ui/form-field"
+import { EMPLOYEE_CATEGORIES, WORKING_ARRANGEMENTS } from "@/lib/employment-classification"
 
 import {
   BadgeCheckIcon,
@@ -102,6 +103,8 @@ type RegisterFormState = {
   profilePhotoUrl: string
   roleId: string | number
   employmentType: EmploymentType
+  employeeCategory: keyof typeof EMPLOYEE_CATEGORIES | ""
+  workingArrangement: keyof typeof WORKING_ARRANGEMENTS | ""
   reportsTo: string
 }
 
@@ -272,6 +275,8 @@ const EMPTY_FORM: RegisterFormState = {
   profilePhotoUrl: "",
   roleId: "",
   employmentType: "full_time",
+  employeeCategory: "",
+  workingArrangement: "",
   reportsTo: "",
 }
 
@@ -3133,7 +3138,8 @@ export function EmployeeRegisterForm() {
         primary_position_id: selectedPositionId ?? undefined,
         position_id: selectedPositionId ?? undefined,
         employment_status: isOnboardingStatus ? "onboarding" : "active",
-        employment_type: form.employmentType,
+        employee_category: form.employeeCategory || undefined,
+        working_arrangement: form.workingArrangement || undefined,
         reports_to: selectedReportsToId ?? undefined,
         first_name: form.firstName.trim(),
         middle_name: form.middleName.trim(),
@@ -3784,7 +3790,7 @@ export function EmployeeRegisterForm() {
                     </Field>
                   ) : null}
 
-                  <Field label="Employment Type" htmlFor="employmentType" delayMs={258}>
+                  {isInviteMode ? <Field label="Employment Type" htmlFor="employmentType" delayMs={258}>
                     <Select
                       value={form.employmentType || "full_time"}
                       onValueChange={(value) =>
@@ -3805,7 +3811,24 @@ export function EmployeeRegisterForm() {
                         ))}
                       </SelectContent>
                     </Select>
-                  </Field>
+                  </Field> : <>
+                    <Field label="Employee Category" htmlFor="employeeCategory" delayMs={258}>
+                      <Select value={form.employeeCategory || undefined} onValueChange={(value) => updateField("employeeCategory", (value ?? "") as RegisterFormState["employeeCategory"])}>
+                        <SelectTrigger id="employeeCategory" className="w-full"><SelectValue placeholder="Select category" /></SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(EMPLOYEE_CATEGORIES).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field label="Working Arrangement" htmlFor="workingArrangement" delayMs={259}>
+                      <Select value={form.workingArrangement || undefined} onValueChange={(value) => updateField("workingArrangement", (value ?? "") as RegisterFormState["workingArrangement"])}>
+                        <SelectTrigger id="workingArrangement" className="w-full"><SelectValue placeholder="Select working arrangement" /></SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(WORKING_ARRANGEMENTS).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </>}
 
                   <Field label="Preferred Name" htmlFor="preferredName" delayMs={260}>
                     <Input

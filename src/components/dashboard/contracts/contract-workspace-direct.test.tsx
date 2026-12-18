@@ -35,7 +35,7 @@ vi.mock("@/lib/contracts-api", async (original) => ({
 }));
 
 const types: Record<string, string> = {
-  UNSPECIFIED: "Contract for an unspecified period",
+  PERMANENT: "Contract for an unspecified period",
   FIXED_TERM: "Fixed-term contract",
   SPECIFIC_TASK: "Contract for a specific task",
 };
@@ -81,7 +81,7 @@ describe("direct live contract fields", () => {
       referenceNo: "EC-1",
       version: 1,
       title: "Contract",
-      contractType: "UNSPECIFIED",
+      contractType: "PERMANENT",
       startDate: "2026-01-01",
       status: "DRAFT",
       sections: [],
@@ -183,7 +183,7 @@ describe("direct live contract fields", () => {
       referenceNo: "EC-1",
       version: 1,
       title: "Contract",
-      contractType: "UNSPECIFIED",
+      contractType: "PERMANENT",
       startDate: "2026-01-01",
       status: "DRAFT",
       sections: [],
@@ -257,7 +257,7 @@ describe("direct live contract fields", () => {
       referenceNo: "EC-1",
       version: 1,
       title: "Contract",
-      contractType: "UNSPECIFIED",
+      contractType: "PERMANENT",
       startDate: "2026-01-01",
       status: "DRAFT",
       sections: [],
@@ -297,7 +297,7 @@ describe("direct live contract fields", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.useFakeTimers();
     let saved: Record<string, string> = {
-      contract_type: "UNSPECIFIED",
+      contract_type: "PERMANENT",
       start_date: "2026-01-01",
       end_date: "",
       probation_months: "3",
@@ -361,7 +361,7 @@ describe("direct live contract fields", () => {
       referenceNo: "EC-1",
       version: 1,
       title: "Contract",
-      contractType: "UNSPECIFIED",
+      contractType: "PERMANENT",
       startDate: "2026-01-01",
       status: "DRAFT",
       sections: [],
