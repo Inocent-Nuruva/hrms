@@ -202,10 +202,12 @@ function PayrollScreen() {
   const estimate = asRecord(overview.estimate);
   const history = asRecord(historyQuery.data);
   const annualStatements = Array.isArray(history.statements) ? history.statements.map(asRecord) : [];
+  const annualTotals = Array.isArray(history.totals) ? history.totals.map(asRecord) : null;
+  const total = annualTotals?.length === 1 ? annualTotals[0] : null;
   const salaryAdjustments = Array.isArray(history.adjustments) ? history.adjustments.map(asRecord) : [];
   const annualCurrencies = new Set(annualStatements.map((row) => textValue(row, ['currency'], '')));
-  const hasYearToDate = annualStatements.length > 0 && annualCurrencies.size === 1;
-  const ytd = {
+  const hasYearToDate = annualTotals ? Boolean(total) : annualStatements.length > 0 && annualCurrencies.size === 1;
+  const ytd = total ? {gross_pay:total.gross,deductions:total.deductions,net_pay:total.net} : {
     gross_pay: sumMoneyValues(annualStatements.map((row) => row.grossSalary)),
     deductions: sumMoneyValues(annualStatements.map((row) => row.totalDeductions)),
     net_pay: sumMoneyValues(annualStatements.map((row) => row.netSalary)),
@@ -424,7 +426,7 @@ function PayrollScreen() {
                 <Text style={[styles.summaryValue, { color: foreground }]}>
                   {money(
                     value,
-                    annualStatements.length ? textValue(annualStatements[0], ['currency'], currency) : currency,
+                    total ? textValue(total,['currency'],currency) : annualStatements.length ? textValue(annualStatements[0], ['currency'], currency) : currency,
                   )}
                 </Text>
               </View>

@@ -92,6 +92,9 @@ const History = z.object({
   statements: z.array(Payslip),
   opening: z.array(z.object({ currency: Currency, entries: z.number().int().positive(), gross: Money,
     net: Money, deductions: Money, employerContributions: Money })).optional(),
+  totals: z.array(z.object({ currency: Currency, gross: Money.nullable(), net: Money.nullable(),
+    deductions: Money.nullable(), employer_contributions: Money.nullable(), openingEntries: z.number(),
+    partialOpening: z.boolean() })).optional(),
   adjustments: z.array(z.object({ effectiveFrom: z.iso.date(), basicSalary: Money, currency: Currency })),
 })
 const PayslipPage = z.object({

@@ -21266,6 +21266,11 @@ export interface StatutoryFilingRun {
   snapshot: {
     export_details_version?: number;
     period: { dateFrom: string; dateTo: string };
+    opening_reconciliation?: Array<{
+      currency: string; openingEntries: number; partialOpening: boolean; paye: string | null;
+      nssf_employee: string | null; nssf_employer: string | null; psssf_employee: string | null;
+      psssf_employer: string | null; sdl: string | null; wcf: string | null; heslb_deducted: string | null;
+    }>;
     tax_year: { year: number; from: string; to: string };
     totals: StatutoryFilingTotal[];
     monthly_totals: StatutoryFilingTotal[];

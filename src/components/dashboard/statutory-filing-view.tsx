@@ -383,7 +383,10 @@ export function StatutoryFilingView({ token, canExport, canConfigure, canRecordR
     setReport(null)
     setIssuePage(0)
     try {
-      const result = await runStatutoryReport(token, { report_code: code, tax_year: Number(year), month: month ? Number(month) : undefined })
+      const range = month==="H1" ? {date_from:`${year}-01-01`,date_to:`${year}-06-30`}
+        : month==="H2" ? {date_from:`${year}-07-01`,date_to:`${year}-12-31`}
+        : {tax_year:Number(year),month:month ? Number(month) : undefined}
+      const result = await runStatutoryReport(token, { report_code: code,...range })
       if (!result?.snapshot) throw new Error("The filing totals were unavailable.")
       setReport(result)
       setLatestGeneratedId(result.id)
@@ -423,7 +426,8 @@ export function StatutoryFilingView({ token, canExport, canConfigure, canRecordR
       </select></label>
       <label className="grid gap-1.5 text-sm">Statutory tax year<Input className="w-28" required type="number" min={1900} max={9998} value={year} onChange={(event) => setYear(event.target.value)} /></label>
       <label className="grid gap-1.5 text-sm">{code === "CONTRIBUTIONS" ? "Payroll month" : "Payment month"}<select className={selectClass} value={month} onChange={(event) => setMonth(event.target.value)}>
-        <option value="">Full year</option>{monthNames.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
+        <option value="">Full year</option><option value="H1">January–June</option><option value="H2">July–December</option>
+        {monthNames.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
       </select></label>
       <Button type="submit" disabled={running || openingId !== null || !token}><PlayIcon data-icon="inline-start" />{running ? "Generating…" : "Generate totals"}</Button>
     </form>
@@ -443,6 +447,16 @@ export function StatutoryFilingView({ token, canExport, canConfigure, canRecordR
       </div>
       {issues.length > 0 ? <p role="status" className="rounded-md border border-amber-500/50 px-3 py-2 text-sm">Review required for {issues.length} payroll {issues.length === 1 ? "entry" : "entries"}. The totals below exclude those entries. Resolve them in Payroll Reconciliation and generate the report again before filing.</p> : null}
       <FilingTotals rows={snapshot.totals} />
+      {snapshot.opening_reconciliation?.map((opening) => <section key={opening.currency} className="space-y-3 rounded-md border p-4">
+        <h3 className="font-semibold">Opening balances for reconciliation · {opening.currency}</h3>
+        {opening.partialOpening && <p className="text-sm text-muted-foreground">Part of the historical opening coverage falls outside this period. A monthly or half-year breakdown is needed to allocate those amounts.</p>}
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+          {([["PAYE",opening.paye],["NSSF employee",opening.nssf_employee],["NSSF employer",opening.nssf_employer],
+            ["PSSSF employee",opening.psssf_employee],["PSSSF employer",opening.psssf_employer],["SDL",opening.sdl],
+            ["WCF",opening.wcf],["HESLB",opening.heslb_deducted]] as const).map(([name,amount]) =>
+            <div key={name}><dt className="text-muted-foreground">{name}</dt><dd className="font-medium tabular-nums">{amount ?? "—"}</dd></div>)}
+        </dl>
+      </section>)}
       {report.status === "GENERATED" && snapshot.export_details_version === 1 && (canExport || canConfigure) ? <FilingDownloads key={report.id} report={report} token={token} canExport={canExport} canConfigure={canConfigure} canRecordReceipt={canRecordReceipt} /> : null}
       {snapshot.monthly_totals.length > 0 ? <details><summary className="mb-3 cursor-pointer text-sm font-medium">Monthly breakdown</summary><FilingTotals rows={snapshot.monthly_totals} showMonth booked={report.reportCode === "CONTRIBUTIONS"} /></details> : null}
       {issues.length > 0 ? <section className="space-y-2">

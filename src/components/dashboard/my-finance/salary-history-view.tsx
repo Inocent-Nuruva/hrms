@@ -104,7 +104,9 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
     statementsByCurrency.set(statement.currency, rows)
   }
   const openingByCurrency = new Map(history.opening?.map((opening) => [opening.currency, opening]))
+  const totalsByCurrency = new Map(history.totals?.map((total) => [total.currency,total]))
   for (const currency of openingByCurrency.keys()) if (!statementsByCurrency.has(currency)) statementsByCurrency.set(currency, [])
+  for (const currency of totalsByCurrency.keys()) if (!statementsByCurrency.has(currency)) statementsByCurrency.set(currency, [])
 
   const columns: SetupColumn<FinancePayslip>[] = [
     { key: "period", header: "Period", cell: (row) => formatPayslipPeriod(row) },
@@ -130,10 +132,18 @@ function HistoryContent({ history, currentMonth }: { history: HistoryWithRange; 
         const chartTitle = `Gross and net salary (${currency})`
         const breakdown = componentCategoryTotals(applicable, currency)
         const opening = openingByCurrency.get(currency)
+        const total = totalsByCurrency.get(currency)
         return <section key={currency} aria-label={`Published salary history in ${currency}`} className="flex min-w-0 flex-col gap-4">
-          {applicable.length || opening ? <ProfileInfoCard title={`${yearToDate ? "Year-to-date" : "Annual"} ${opening ? "payroll" : "published"} totals (${currency})`}
-            description={opening ? "Includes approved opening payroll balances and released payslips." : undefined}>
-            <RecordFieldGrid fields={publishedTotals(applicable, currency, opening)} />
+          {applicable.length || opening || total ? <ProfileInfoCard title={`${yearToDate ? "Year-to-date" : "Annual"} ${opening || total ? "payroll" : "published"} totals (${currency})`}
+            description={total?.partialOpening ? "A historical opening balance crosses the selected reporting dates."
+              : total?.openingEntries ? "Includes locked opening balances and processed payroll."
+              : opening ? "Includes approved opening payroll balances and released payslips." : undefined}>
+            <RecordFieldGrid fields={total ? [
+              {label:"Gross salary",value:total.gross ? formatFinanceMoney(total.gross,currency) : "—"},
+              {label:"Deductions",value:total.deductions ? formatFinanceMoney(total.deductions,currency) : "—"},
+              {label:"Net salary",value:total.net ? formatFinanceMoney(total.net,currency) : "—"},
+              {label:"Employer contributions",value:total.employer_contributions ? formatFinanceMoney(total.employer_contributions,currency) : "—"},
+            ] : publishedTotals(applicable, currency, opening)} />
           </ProfileInfoCard> : null}
           {ordered.length > 0 && <>
             <SalaryTrend rows={ordered} currency={currency} label={chartTitle} />

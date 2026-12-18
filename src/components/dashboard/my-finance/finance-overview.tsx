@@ -26,6 +26,7 @@ type OverviewData = {
   latest: FinancePayslip | null
   latestAvailable: boolean
   history: FinancePayslip[] | null
+  payrollTotals?: {currency:string;net:string|null}[]
   setup: ReturnType<typeof getFinanceSetupChecks>
   error: string | null
 }
@@ -43,15 +44,15 @@ async function loadFinanceOverview(token: string, signal: AbortSignal): Promise<
   const missingProfile = profileError instanceof Error && "status" in profileError && profileError.status === 404
   const profile = employee.status === "fulfilled" ? employee.value : missingProfile ? null : undefined
   const setup = getFinanceSetupChecks(overview, profile, day)
-  const history = await myFinanceApi.history(token, Number(month.slice(0, 4)), signal)
-    .then((result) => result.statements.filter((statement) => statement.period <= month), () => null)
+  const history = await myFinanceApi.history(token, Number(month.slice(0, 4)), signal).catch(() => null)
 
   return {
     month,
     current: overview,
     latest: latest.status === "fulfilled" ? latest.value.items[0] ?? null : overview?.payslip ?? null,
     latestAvailable: latest.status === "fulfilled" || Boolean(overview?.payslip),
-    history,
+    history:history?.statements.filter((statement) => statement.period<=month) ?? null,
+    payrollTotals:history?.totals,
     setup,
     error: current.status === "rejected" && profile !== null ? "Current salary information could not be loaded." : null,
   }
@@ -78,7 +79,13 @@ function setupSections(checks: FinanceSetupCheck[]): ProfileGroupCardSection[] {
   return checks.filter((check) => check.status !== "not-applicable").map((check) => value(check.key, check.label, check.detail))
 }
 
-function ytdSection(statements: FinancePayslip[] | null): ProfileGroupCardSection {
+function ytdSection(statements: FinancePayslip[] | null, totals?: OverviewData["payrollTotals"]): ProfileGroupCardSection {
+  if (totals) {
+    if (totals.length>1) return {key:"currencies",label:"Currencies",count:totals.length}
+    const total = totals[0]
+    return total?.net!=null ? value("net","Net",formatFinanceMoney(total.net,total.currency)) :
+      {key:"processed",label:total ? "Net total unavailable" : "No processed payroll this year"}
+  }
   if (!statements?.length) {
     return { key: "published", label: statements ? "No published statements this year" : "Statements unavailable" }
   }
@@ -172,7 +179,7 @@ export function FinanceOverview({ token }: { token: string }) {
           ]
             : [{ key: "status", label: data.latestAvailable ? "No published payslip" : "Payslip unavailable" }]} />
         <ProfileGroupCard label="Year-to-date" description={`Published payroll in ${data.month.slice(0, 4)}`} icon={DataBarVertical20Regular} status="summary"
-          onOpen={() => router.push(`${FINANCE}/history`)} footerText="View salary history" sections={[ytdSection(data.history)]} />
+          onOpen={() => router.push(`${FINANCE}/history`)} footerText="View salary history" sections={[ytdSection(data.history,data.payrollTotals)]} />
 
         <ProfileGroupCard label="Salary setup" description="Compensation and salary structure" icon={Settings20Regular}
           status={salaryStatus} sections={setupSections(setup.salary)} />
