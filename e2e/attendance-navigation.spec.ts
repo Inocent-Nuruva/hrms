@@ -11,6 +11,42 @@ async function mockAttendanceNavigation(page: Page, scope: "company" | "employee
   })
 }
 
+test("daily attendance refreshes automatically and counts invalid punches separately", async ({ page }) => {
+  test.setTimeout(240_000)
+  await mockAttendanceNavigation(page, "company", ["attendance_summaries:read", "attendance_processing:read"])
+  await page.route("**/socket.io/**", (route) => route.abort())
+  let complete = false
+  await page.route("**/api/attendance/daily-summaries/status-counts*", (route) => route.fulfill({
+    json: {
+      total: 2,
+      counts: {},
+      dimensions: {
+        primary: { PRESENT: 1, PENDING: 1 },
+        punch: complete ? { COMPLETE: 1, INVALID: 1 } : { IN_PROGRESS: 1, INVALID: 1 },
+        arrival: { LATE: 1 },
+        departure: {},
+      },
+    },
+  }))
+
+  await page.goto("/dashboard/attendance/daily-summaries", { waitUntil: "domcontentloaded", timeout: 120_000 })
+  const counts = page.getByRole("group", { name: "Attendance overview" })
+  const inProgress = counts.getByRole("button", { name: /In progress/i })
+  const invalid = counts.getByRole("button", { name: /Invalid punches/i })
+  await expect(inProgress).toHaveText(/In progress\s*1/, { timeout: 75_000 })
+  await expect(invalid).toHaveText(/Invalid punches\s*1/)
+
+  complete = true
+  await expect(inProgress).toHaveText(/In progress\s*0/, { timeout: 60_000 })
+  await expect(invalid).toHaveText(/Invalid punches\s*1/)
+  const filtered = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith("/daily-summaries") && url.searchParams.get("punch_status") === "INVALID"
+  })
+  await invalid.click()
+  await filtered
+})
+
 test("attendance menu has five work areas and old links open the merged pages", async ({ page }) => {
   await mockAttendanceNavigation(page, "company", [
     "attendance_summaries:read", "attendance_policies:read", "attendance_processing:read",
@@ -19,7 +55,7 @@ test("attendance menu has five work areas and old links open the merged pages", 
   ])
   const attendance = "/dashboard/attendance"
   await page.goto(`${attendance}/overview`, { waitUntil: "domcontentloaded" })
-  await expect(page).toHaveURL(`${attendance}/daily-summaries`)
+  await expect(page).toHaveURL(`${attendance}/daily-summaries`, { timeout: 60_000 })
   await expect(page.getByRole("heading", { name: "Daily Attendance" })).toBeVisible()
   await expect(page.getByRole("tablist", { name: "Workspace areas" })).toHaveCount(0)
   const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()

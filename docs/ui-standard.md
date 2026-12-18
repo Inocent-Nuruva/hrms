@@ -83,6 +83,16 @@ Header, one toolbar row, then a table that fills the rest of the screen:
   they can move into the ⋯ menu; `showFrom` sets the smallest toolbar width
   that still shows the button and `menuOnly` keeps it in the menu. Filters that
   load only on request add `onApplyFilters` and `onResetFilters`.
+  - `items` turns an action into a dropdown (in ⋯ its items show under its
+    label); `busy` swaps the icon for a spinner and disables it.
+  - `hideFrom` drops an action from a width up and `collapse: "hide"` keeps it
+    out of ⋯ below `showFrom`, so a set of buttons can turn into one dropdown
+    (Daily Attendance: Rebuild/Process today → "Today ▾" → ⋯ on phones).
+  - `appearance="field"` gives every control the input look (32px, 1px light
+    grey border, 2px radius, white, brand border on hover/focus/open), shows the
+    filter count as "Filters · 1" and wraps whole groups instead of cutting the
+    count short. `inlineFilterChips` puts the chips beside Filters (below it on
+    phones). Only Daily Attendance uses both so far.
 - `ResizableTable fillHeight pinFirstColumn showToolbar={false}`. Phones keep
   cards and page scroll.
 - Widths follow the content area, so an open sidebar counts as a smaller screen.

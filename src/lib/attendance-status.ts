@@ -30,7 +30,9 @@ export const PUNCH_STATUS: Record<string, Def> = {
   MISSING_CHECK_OUT: { label: "Missing Check-Out", tone: "bad" },
   MISSING_BOTH: { label: "Missing Both Punches", tone: "bad" },
   IN_PROGRESS: { label: "In Progress", tone: "info" },
-  INVALID: { label: "In Progress", tone: "info" },
+  NOT_YET_CHECKED_IN: { label: "Not Yet Checked In", tone: "neutral" },
+  PENDING_REVIEW: { label: "Pending Review", tone: "warn" },
+  INVALID: { label: "Invalid Punches", tone: "bad" },
   NOT_REQUIRED: { label: "Not Required", tone: "neutral" },
 }
 
@@ -90,8 +92,9 @@ export function readAttendanceDimensions(row: Row | null | undefined): Attendanc
 
 export function primaryStatusLabel(dims: AttendanceDimensions): string {
   if (dims.primary === "LEAVE" && dims.leaveTypeName) return dims.leaveTypeName
+  if (dims.isProvisional && dims.punch === "IN_PROGRESS") return PUNCH_STATUS.IN_PROGRESS.label
   const label = PRIMARY_STATUS[dims.primary ?? ""]?.label ?? dims.primary ?? "—"
-  return dims.isProvisional && dims.primary !== "PRESENT" ? `${label} (Provisional)` : label
+  return dims.isProvisional ? `${label} (Provisional)` : label
 }
 
 export function dimensionDef(table: Record<string, Def>, value: string | null): Def {

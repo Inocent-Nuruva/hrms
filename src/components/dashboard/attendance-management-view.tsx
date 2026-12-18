@@ -221,10 +221,23 @@ const ATTENDANCE_POLICY_FIELDS: FieldConfig[] = [
   {
     key: "absent_after_minutes",
     label: "Mark Absent After (Minutes)",
-    description: "Minutes late after which the day counts as absent. A shift that sets its own value overrides this.",
+    description: "Minutes after the scheduled start and arrival grace before a no-show is marked absent. A shift can override this value.",
     type: "number",
     placeholder: "e.g 480",
     defaultValue: "480",
+  },
+  {
+    key: "no_show_grace_minutes",
+    label: "No-Show Grace After Shift (Minutes)",
+    description: "Used when Mark Absent After is set to 0. Wait this long after the scheduled end before marking a no-show absent.",
+    type: "number",
+    defaultValue: "0",
+  },
+  {
+    key: "missing_checkout_grace_minutes",
+    label: "Missing Check-Out Grace After Shift (Minutes)",
+    description: "Wait this long after the scheduled end before flagging a required check-out as missing. A shift’s explicit check-out window takes precedence.",
+    type: "number",
   },
   {
     key: "grace_period_minutes",
@@ -399,17 +412,9 @@ const ATTENDANCE_POLICY_FIELDS: FieldConfig[] = [
   {
     key: "auto_calculate_attendance",
     label: "Calculate Attendance Automatically",
-    description: "Run daily attendance calculations automatically at the configured calculation time.",
+    description: "Build scheduled entries and update attendance statuses on each processing run.",
     type: "boolean",
     defaultValue: "true",
-  },
-  {
-    key: "calculation_time",
-    label: "Daily Calculation Time",
-    description: "Time of day attendance totals are processed (HH:mm:ss).",
-    type: "text",
-    placeholder: "e.g 23:59:00",
-    defaultValue: "23:59:00",
   },
   {
     key: "requires_manager_approval_for_overtime",

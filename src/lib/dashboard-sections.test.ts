@@ -55,11 +55,8 @@ describe("attendance section selection", () => {
     }
   })
 
-  it("links correction approvals from To do and Attendance and keeps personal requests in My Attendance", () => {
-    expect(toDoQueues).toContainEqual({
-      title: "Correction Requests",
-      url: "/dashboard/attendance/correction-requests",
-    })
+  it("links correction approvals from Attendance only and keeps personal requests in My Attendance", () => {
+    expect(toDoQueues.map(({ url }) => url)).not.toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url)))
       .toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({

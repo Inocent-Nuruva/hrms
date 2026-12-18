@@ -19,8 +19,7 @@ import {
   type EmployeeImportMode,
   type EmployeeImportResultResponse,
 } from "@/lib/admin-api";
-import { subscribeToDashboardActorSnapshot } from "@/lib/dashboard-permissions";
-import { readStoredSessionTokens } from "@/lib/session-client";
+import { getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -311,10 +310,6 @@ function ImportStepActions({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
-}
-
-function readStoredToken(): string {
-  return readStoredSessionTokens().accessToken.trim();
 }
 
 function asRecord(value: unknown): AdminRecord | null {
@@ -1973,7 +1968,11 @@ function BatchDetailsBody({
 
 export function EmployeeImportView() {
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
-  const [token, setToken] = React.useState("");
+  const token = React.useSyncExternalStore<string | undefined>(
+    subscribeSession,
+    () => getSessionSnapshot().tokens?.accessToken.trim() ?? "",
+    () => undefined,
+  );
   const [importMode, setImportMode] =
     React.useState<EmployeeImportMode>("CREATE_ONLY");
   const [executionMode, setExecutionMode] =
@@ -2022,40 +2021,6 @@ export function EmployeeImportView() {
     React.useState("");
   const [downloadingTemplate, setDownloadingTemplate] = React.useState(false);
 
-  const syncTokenFromSession = React.useCallback(() => {
-    const nextToken = readStoredToken();
-    setToken((currentToken) =>
-      currentToken === nextToken ? currentToken : nextToken,
-    );
-  }, []);
-
-  React.useEffect(() => {
-    syncTokenFromSession();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        syncTokenFromSession();
-      }
-    };
-
-    const handleFocus = () => {
-      syncTokenFromSession();
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleFocus);
-
-    const unsubscribe = subscribeToDashboardActorSnapshot(() => {
-      syncTokenFromSession();
-    });
-
-    return () => {
-      unsubscribe();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [syncTokenFromSession]);
-
   const loadHistory = React.useCallback(async () => {
     if (!token) return;
     setLoadingHistory(true);
@@ -2078,6 +2043,8 @@ export function EmployeeImportView() {
   }, [historyLimit, historyPage, token]);
 
   React.useEffect(() => {
+    // Wait for the browser session snapshot after hydration.
+    if (token === undefined) return;
     if (!token) {
       setError("Authentication token not found. Please log in again.");
       return;

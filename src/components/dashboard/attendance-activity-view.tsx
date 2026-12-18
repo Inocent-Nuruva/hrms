@@ -33,7 +33,13 @@ import {
   Add16Regular,
   ArrowDownload16Regular,
   ArrowReset20Regular,
+  ArrowRotateClockwise16Regular,
   ArrowUpload16Regular,
+  CalendarToday16Regular,
+  DocumentCsv16Regular,
+  DocumentPdf16Regular,
+  DocumentTable16Regular,
+  Play16Regular,
   ArrowSync20Regular,
   Calendar20Regular,
   CheckmarkCircle16Regular,
@@ -64,6 +70,7 @@ import { TimeInput } from "@/components/ui/time-input"
 import { Textarea } from "@/components/ui/textarea"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { toast } from "@/components/ui/fluent-toast-store"
+import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
@@ -2654,6 +2661,35 @@ function formatFilterRange(from: string, to: string) {
   return from === to ? from || "Any date" : `${from || "…"} → ${to || "…"}`
 }
 
+/** "2026-12-15" → "15 Dec 2026"; read as a calendar day, so no time zone shift. */
+function formatDayLabel(isoDate: string) {
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  if (!isoDate || Number.isNaN(date.getTime())) return isoDate || "Any date"
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date)
+}
+
+/**
+ * Counts from POST /attendance/daily-summaries/refresh run immediately:
+ * `executionResult` is the summary rebuild itself, or the raw-punch run with
+ * its rebuild under `summary`. Unknown shapes give nulls, never wrong numbers.
+ */
+function readTodayRunResult(response: unknown) {
+  const root = asRecordValue(response)
+  const execution = asRecordValue(root?.executionResult) ?? asRecordValue(asRecordValue(root?.data)?.executionResult)
+  const summary = asRecordValue(execution?.summary) ?? execution
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
+  return {
+    records: count(summary?.daysComputed),
+    changed: count(summary?.summariesUpserted),
+    partial: execution?.status === "PARTIAL",
+  }
+}
+
+/** "Late arrival" → "late_arrival", for file names. */
+function toFileSlug(label: string) {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "all"
+}
+
 /** Label of a status-dimension filter; several raw values can share one option. */
 function dimensionFilterLabel(options: Record<string, { label: string }>, value: string) {
   if (value === MISSING_PUNCH_VALUES) return "Missing punches"
@@ -2972,6 +3008,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [importOpen, setImportOpen] = React.useState(importRequested)
   const [cleanupOpen, setCleanupOpen] = React.useState(false)
   const [recalcActionBusy, setRecalcActionBusy] = React.useState(false)
+  /** The toolbar's Rebuild today / Process today run in progress. */
+  const [todayRun, setTodayRun] = React.useState<"" | "rebuild" | "process">("")
   const [historyFilters, setHistoryFilters] = React.useState<Record<string, string>>(() => ({
     from_date: "",
     to_date: "",
@@ -3078,7 +3116,13 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const today = getTodayDateInputValue()
   const dailySummaryActiveFilters: PageShellActiveFilter[] = activeSection === "daily-summaries" ? [
     ...(appliedDailySummaryFilters.from_date !== today || appliedDailySummaryFilters.to_date !== today
-      ? [{ key: "dates", label: formatFilterRange(appliedDailySummaryFilters.from_date, appliedDailySummaryFilters.to_date), clear: () => patchDailySummaryFilters({ from_date: today, to_date: today }) }]
+      ? [{
+          key: "dates",
+          label: appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
+            ? `Date: ${formatDayLabel(appliedDailySummaryFilters.from_date)}`
+            : formatFilterRange(appliedDailySummaryFilters.from_date, appliedDailySummaryFilters.to_date),
+          clear: () => patchDailySummaryFilters({ from_date: today, to_date: today }),
+        }]
       : []),
     ...(appliedDailySummaryFilters.employee_id
       ? [{ key: "employee", label: `Employee #${appliedDailySummaryFilters.employee_id}`, clear: () => patchDailySummaryFilters({ employee_id: "" }) }]
@@ -3232,9 +3276,14 @@ export function AttendanceActivityView({ section }: { section: string }) {
     })
   }, [activeSection, branches, employees])
 
-  const loadSectionData = React.useCallback(async () => {
+  const sectionRequest = React.useRef({ version: 0, pending: false })
+  const loadSectionData = React.useCallback(async (background = false) => {
+    if (background && sectionRequest.current.pending) return
+    const version = sectionRequest.current.version + 1
+    sectionRequest.current = { version, pending: false }
     const token = readStoredToken()
     if (!token) {
+      if (background) return
       setRows([])
       setSingleRecord(null)
       setDailySummaryRows([])
@@ -3244,11 +3293,16 @@ export function AttendanceActivityView({ section }: { section: string }) {
       return
     }
 
-    setLoading(true)
-    setError(null)
+    sectionRequest.current.pending = true
+    if (!background) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       if (activeSection === "today") {
         const payload = await getMyAttendanceToday(token)
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryRows([])
         setDailySummaryTotal(null)
         setDailySummaryTotalPages(null)
@@ -3283,6 +3337,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
           }),
           getMyAttendanceToday(token).catch(() => null),
         ])
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryRows([])
         setDailySummaryTotal(null)
         setDailySummaryTotalPages(null)
@@ -3329,6 +3385,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
           }),
           getAttendanceDailySummaryStatusCounts(token, listParams).catch(() => null),
         ])
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryStatusCounts(statusCounts)
         const resultRows = result.rows
         const resultTotal = result.total
@@ -3447,6 +3505,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
       setSingleRecord(null)
       setCorrectionRequests([])
     } catch (errorObject) {
+      if (background || version !== sectionRequest.current.version) return
       setDailySummaryRows([])
       setDailySummaryTotal(null)
       setDailySummaryTotalPages(null)
@@ -3455,7 +3514,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
       setCorrectionRequests([])
       setError(formatLoadError(errorObject, `Failed to load ${config.title.toLowerCase()}.`))
     } finally {
-      setLoading(false)
+      if (version === sectionRequest.current.version) {
+        sectionRequest.current.pending = false
+        if (!background) setLoading(false)
+      }
     }
   }, [
     activeSection,
@@ -3596,6 +3658,22 @@ export function AttendanceActivityView({ section }: { section: string }) {
   React.useEffect(() => {
     void fetchSectionData()
   }, [fetchSectionData])
+
+  React.useEffect(() => {
+    if (activeSection === "daily-summaries") {
+      if (!hasAppliedDailySummaryFilters) return
+      if (appliedDailySummaryFilters.from_date && appliedDailySummaryFilters.from_date > today) return
+      if (appliedDailySummaryFilters.to_date && appliedDailySummaryFilters.to_date < today) return
+    } else if (activeSection !== "today" && activeSection !== "attendance-history") {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadSectionData(true)
+    }, 30_000)
+
+    return () => window.clearInterval(timer)
+  }, [activeSection, appliedDailySummaryFilters, hasAppliedDailySummaryFilters, loadSectionData, today])
 
   React.useEffect(() => {
     if (activeSection !== "daily-summaries") return
@@ -3760,6 +3838,61 @@ export function AttendanceActivityView({ section }: { section: string }) {
       setError(formatLoadError(errorObject, "Could not refresh attendance daily summaries."))
     } finally {
       setRecalcActionBusy(false)
+    }
+  }
+
+  /**
+   * Toolbar actions for today only, whatever date the filters show.
+   * Rebuild reprocesses today's raw punches and regenerates the records;
+   * Process applies shift rules, late/early and missing-punch checks again
+   * to the punches already stored. Both run while the user waits.
+   */
+  const runToday = async (kind: "rebuild" | "process") => {
+    if (todayRun) return
+    const day = getTodayDateInputValue()
+    const dayLabel = formatDayLabel(day)
+    if (
+      kind === "rebuild" &&
+      !(await fluentConfirm(`Existing computed records for ${dayLabel} will be regenerated from punches.`, {
+        title: "Rebuild today's attendance?",
+        confirmLabel: "Rebuild",
+      }))
+    ) {
+      return
+    }
+    const token = readStoredToken()
+    if (!token) {
+      toast.error("Authentication required. Please log in again.")
+      return
+    }
+    setTodayRun(kind)
+    try {
+      const response = await refreshAttendanceDailySummaries(token, {
+        start_date: day,
+        end_date: day,
+        processing_source: "database_only",
+        mode: kind === "rebuild" ? "from_raw_logs" : "summaries_only",
+        execution_mode: "immediate",
+        execution: "sync",
+      })
+      const { records, changed, partial } = readTodayRunResult(response)
+      const counted = records === null
+        ? `Today's attendance (${dayLabel}) ${kind === "rebuild" ? "rebuilt" : "processed"}.`
+        : `${records.toLocaleString()} ${records === 1 ? "record" : "records"} processed for ${dayLabel}` +
+          (changed === null ? "." : ` · ${changed.toLocaleString()} changed.`)
+      if (partial) toast.warning(`${counted} Some punches could not be processed; see Punch Problems.`)
+      else toast.success(counted)
+      notifyAttendanceReviewChanged()
+      await fetchSectionData(true)
+    } catch (errorObject) {
+      toast.error(
+        formatLoadError(
+          errorObject,
+          kind === "rebuild" ? "Could not rebuild today's attendance." : "Could not process today's attendance.",
+        ),
+      )
+    } finally {
+      setTodayRun("")
     }
   }
 
@@ -4079,16 +4212,23 @@ export function AttendanceActivityView({ section }: { section: string }) {
         format,
       })
 
+      // attendance_<date>_<status tab>.<ext>; a range keeps both ends.
+      const { from_date: from, to_date: to } = appliedDailySummaryFilters
+      const datePart = from && to && from !== to ? `${from}_to_${to}` : from || to || today
+      const statusTab = opsCounters.find(({ key }) => key === opsStatusValue)
+      const statusPart = toFileSlug(opsStatusValue ? statusTab?.label ?? opsStatusValue : "all")
+      const filename = `attendance_${datePart}_${statusPart}.${format}`
+
       const url = URL.createObjectURL(blobResult.blob)
       const link = document.createElement("a")
       link.href = url
-      link.download = blobResult.filename
+      link.download = filename
       document.body.appendChild(link)
       link.click()
       link.remove()
       URL.revokeObjectURL(url)
 
-      toast.success(`Attendance report downloaded as ${format.toUpperCase()}.`)
+      toast.success(`Downloaded ${filename}`)
     } catch (errorObject) {
       toast.error(formatLoadError(errorObject, "Could not download the attendance report."))
     } finally {
@@ -4109,18 +4249,14 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   const dailySummaryFilterFields = (
     <>
-      <PageShellField label="From">
+      <PageShellField label="Date">
         <DatePickerPresets
           value={dailySummaryFilters.from_date}
-          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, from_date: value }))}
-          placeholder="From"
-        />
-      </PageShellField>
-      <PageShellField label="To">
-        <DatePickerPresets
-          value={dailySummaryFilters.to_date}
-          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, to_date: value }))}
-          placeholder="To"
+          onChange={(value) => {
+            const day = value || today
+            setDailySummaryFilters((current) => ({ ...current, from_date: day, to_date: day }))
+          }}
+          placeholder="Attendance date"
         />
       </PageShellField>
       <PageShellField label="Branch">
@@ -4300,6 +4436,43 @@ export function AttendanceActivityView({ section }: { section: string }) {
     loading && count === 0 ? "Loading…" : `${count.toLocaleString()} ${count === 1 ? singular : plural}`
 
   const refreshProps = { onRefresh: refreshSection, refreshing: loading }
+  // Same permission as POST /attendance/daily-summaries/refresh.
+  const canRunToday = actor.permissionLabels.includes("attendance_recalculation:execute")
+  const todayLabel = formatDayLabel(today)
+  const todayItems = [
+    {
+      id: "rebuild-today",
+      label: todayRun === "rebuild" ? "Processing…" : "Rebuild today",
+      title: `Regenerate ${todayLabel} (today) from raw punches. Ignores the date chosen in Filters.`,
+      icon: <ArrowRotateClockwise16Regular />,
+      onClick: () => void runToday("rebuild"),
+      disabled: Boolean(todayRun),
+    },
+    {
+      id: "process-today",
+      label: todayRun === "process" ? "Processing…" : "Process today",
+      title: `Apply shift rules, late/early and missing-punch checks to ${todayLabel} (today). Ignores the date chosen in Filters.`,
+      icon: <Play16Regular />,
+      onClick: () => void runToday("process"),
+      disabled: Boolean(todayRun),
+    },
+  ]
+  // Extra-wide: two buttons. Wide and tablet: one "Today" dropdown. Phone: a "Today" group in ⋯.
+  const todayActions: PageShellToolbarAction[] = [
+    { ...todayItems[0], busy: todayRun === "rebuild", showFrom: "extra-wide", collapse: "hide" },
+    { ...todayItems[1], busy: todayRun === "process", showFrom: "extra-wide", collapse: "hide" },
+    {
+      id: "today",
+      label: todayRun ? "Processing…" : "Today",
+      title: `Actions for ${todayLabel} (today) only`,
+      icon: <CalendarToday16Regular />,
+      onClick: () => undefined,
+      busy: Boolean(todayRun),
+      showFrom: "medium",
+      hideFrom: "extra-wide",
+      items: todayItems,
+    },
+  ]
   const toolbar =
     activeSection === "daily-summaries" ? (
       <PageShellToolbar
@@ -4313,20 +4486,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
             aria-label="Search daily summaries by employee name"
           />
         }
-        view={
-          <DatePickerPresets
-            placeholder="Attendance date"
-            className="!w-36 shrink-0"
-            value={
-              appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
-                ? appliedDailySummaryFilters.from_date || ""
-                : ""
-            }
-            onChange={(value) => {
-              if (value) patchDailySummaryFilters({ from_date: value, to_date: value })
-            }}
-          />
-        }
+        appearance="field"
+        inlineFilterChips
         filters={dailySummaryFilterFields}
         activeFilters={dailySummaryActiveFilters}
         onClearFilters={resetDailySummaryFiltersToToday}
@@ -4340,18 +4501,27 @@ export function AttendanceActivityView({ section }: { section: string }) {
           </>
         }
         actions={[
-          ...(["xlsx", "csv", "pdf"] as const).map((format) => ({
-            id: `export-${format}`,
-            label: attendanceExporting ? "Exporting…" : `Export ${format.toUpperCase()}`,
+          {
+            id: "export",
+            label: attendanceExporting ? "Exporting…" : "Export",
+            title: "Download the rows shown, with the current date, filters, status tab and search",
             icon: <ArrowDownload16Regular />,
-            onClick: () => void exportDailySummaryReport(format),
-            disabled: attendanceExporting,
-            ...(format === "xlsx" ? { showFrom: "wide" as const } : { menuOnly: true }),
-          })),
-          ...(canResolveExceptions ? [
-            { id: "import", label: "Import punches", icon: <ArrowUpload16Regular />, onClick: () => setImportOpen(true), showFrom: "extra-wide" as const },
-            { id: "rebuild", label: "Rebuild days", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), menuOnly: true },
-          ] : []),
+            onClick: () => undefined,
+            busy: attendanceExporting,
+            showFrom: "medium",
+            items: [
+              { id: "xlsx", label: "Excel (.xlsx)", icon: <DocumentTable16Regular />, onClick: () => void exportDailySummaryReport("xlsx") },
+              { id: "csv", label: "CSV (.csv)", icon: <DocumentCsv16Regular />, onClick: () => void exportDailySummaryReport("csv") },
+              { id: "pdf", label: "PDF (.pdf)", icon: <DocumentPdf16Regular />, onClick: () => void exportDailySummaryReport("pdf") },
+            ],
+          },
+          ...(canResolveExceptions
+            ? [{ id: "import", label: "Import punches", icon: <ArrowUpload16Regular />, onClick: () => setImportOpen(true), showFrom: "wide" as const }]
+            : []),
+          ...(canRunToday ? todayActions : []),
+          ...(canRunToday
+            ? [{ id: "rebuild", label: "Rebuild a date range…", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), menuOnly: true }]
+            : []),
         ]}
         {...refreshProps}
       />
@@ -5915,7 +6085,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
 const DIMENSION_FILTER_KEYS = ["status", "primary_status", "punch_status", "arrival_status", "departure_status"] as const
 const MISSING_PUNCH_VALUES = "MISSING_CHECK_IN,MISSING_CHECK_OUT,MISSING_BOTH"
-const IN_PROGRESS_PUNCH_VALUES = "IN_PROGRESS,INVALID"
+const IN_PROGRESS_PUNCH_VALUES = "IN_PROGRESS"
 
 /** Counter keys: "" (all), "primary:X", "arrival:LATE", "departure:EARLY_DEPARTURE", "punch:missing". */
 function dimensionCounterFilterPatch(key: string): Record<string, string> {
@@ -5954,6 +6124,8 @@ function buildDimensionCounters(
     { key: "arrival:LATE", label: "Late arrival", count: dims.arrival.LATE ?? 0, tone: "warn" as const },
     { key: "departure:EARLY_DEPARTURE", label: "Early departure", count: dims.departure.EARLY_DEPARTURE ?? 0, tone: "warn" as const },
     { key: "punch:missing", label: "Missing punches", count: missing, tone: "bad" as const },
-    { key: "punch:in_progress", label: "In progress", count: (dims.punch.INVALID ?? 0) + (dims.punch.IN_PROGRESS ?? 0), tone: "info" as const },
+    { key: "punch:in_progress", label: "In progress", count: dims.punch.IN_PROGRESS ?? 0, tone: "info" as const },
+    { key: "punch:PENDING_REVIEW", label: "Punches pending review", count: dims.punch.PENDING_REVIEW ?? 0, tone: "warn" as const },
+    { key: "punch:INVALID", label: "Invalid punches", count: dims.punch.INVALID ?? 0, tone: "bad" as const },
   ]
 }
