@@ -110,7 +110,7 @@ export const PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION: PermissionRequirement = {
 }
 
 const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy", "payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm"],
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy", "payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm", "payroll:ob-prepare", "payroll:ob-review", "payroll:ob-approve"],
   mode: "any",
 }
 

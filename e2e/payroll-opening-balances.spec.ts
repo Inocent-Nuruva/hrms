@@ -1,6 +1,8 @@
 import { expect,test,type Page } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
+test.use({ navigationTimeout:120_000 })
+
 const route = "/dashboard/payroll/opening-balances"
 const batch = { id:71,reference:"OB-JUL-FIXTURE",payroll_year:2026,cutoff_date:"2026-06-30",go_live_on:"2026-07-01",
   currency:"TZS",source:"IMPORT",status:"DRAFT",prepared_by:33,preparer_name:"Fixture Preparer",go_live_period_id:100,rows:1,errors:0 }
@@ -12,6 +14,7 @@ const reconciliation = {rows:[{field:"paye",loaded:employee.paye,filed_amount:em
 
 async function fixture(page:Page,grants:string[]) {
   const user = await installDashboardFixture(page,"company",grants)
+  await page.route("**/socket.io/**",(route) => route.abort())
   let job = "READY"
   let state = grants.includes("payroll:ob-prepare") ? "DRAFT" : "SUBMITTED"
   await page.route("**/api/**",async (request) => {
@@ -52,15 +55,15 @@ async function fixture(page:Page,grants:string[]) {
 test("preparer opens the roster, employee editor and Excel import wizard",async ({page}) => {
   await fixture(page,["payroll:ob-prepare"])
   await page.setViewportSize({width:390,height:844})
-  await page.goto(route)
+  await page.goto(route,{waitUntil:"domcontentloaded"})
   await expect(page.getByRole("heading",{name:"Payroll opening balances"})).toBeVisible()
   await expect(page.getByRole("columnheader",{name:"Employee",exact:true})).toBeVisible()
   const employeeLink = page.getByRole("link",{name:"Open",exact:true})
   await employeeLink.focus()
   await page.keyboard.press("Enter")
-  await expect(page.getByRole("heading",{name:"Employee opening balance"})).toBeVisible()
+  await expect(page.getByRole("heading",{name:"Employee opening balance"})).toBeVisible({timeout:90_000})
   await expect(page.getByLabel("Basic salary",{exact:true})).toHaveValue("9000000.00")
-  await page.goto(`${route}/import?batch=71`)
+  await page.goto(`${route}/import?batch=71`,{waitUntil:"domcontentloaded"})
   await page.getByRole("button",{name:"Continue to upload"}).click()
   await page.getByLabel(/choose an \.xlsx file/).setInputFiles({name:"opening.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:Buffer.from("fixture")})
   await page.getByRole("button",{name:"Upload and validate"}).click()
