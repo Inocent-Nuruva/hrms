@@ -262,7 +262,8 @@ test("HR selects identification types and saves optional PDF copies", async ({ p
   const add = page.getByRole("dialog")
   await add.getByRole("combobox", { name: "Identification Type" }).click()
   await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
-    "National ID", "Passport", "Tax ID (TIN)", "Social Security", "Driver's License", "Work Permit", "Other",
+    "National ID", "Passport", "Tax ID (TIN)", "Social Security", "Driver's License",
+    "Work Permit", "Work Permit Exemption", "Residence Permit", "Other",
   ])
   await page.getByRole("option", { name: "Tax ID (TIN)", exact: true }).click()
   await add.getByRole("textbox", { name: "Identification Number" }).fill("123456789")
