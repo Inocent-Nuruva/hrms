@@ -40,6 +40,8 @@ import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { FormField } from "@/components/ui/form-field"
 import { PhoneInput, formatPhoneForDisplay, isValidPhone } from "@/components/ui/phone-input"
 import { Checkbox } from "@/components/ui/checkbox"
+import { EmploymentProposalInputs } from "@/components/dashboard/employment-proposal-inputs"
+import { classificationLabel, employmentProposal, EMPLOYMENT_PROPOSAL_FIELDS } from "@/lib/employment-classification"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
 const INVITE_DRAFT_STORAGE_KEY = "hrms.employee.invite.draft.v1"
@@ -55,6 +57,7 @@ type StoredInviteDraft = {
   positionId?: number | null
   reportsToId?: number | null
   employmentType?: string
+  employmentProposal?: Record<string, string>
   hireDate?: string
   workflowId?: number | null
   savedAt?: string
@@ -64,19 +67,6 @@ const GENDER_OPTIONS = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
 ] as const
-
-const EMPLOYMENT_TYPES: ReadonlyArray<{
-  value: CreateEmployeeInvitationPayload["employment_type"]
-  label: string
-}> = [
-  { value: "full_time", label: "Permanent" },
-  { value: "part_time", label: "Part Time" },
-  { value: "contract", label: "Contract" },
-  { value: "intern", label: "Intern" },
-  { value: "consultant", label: "Consultant" },
-  { value: "temporary", label: "Temporary" },
-  { value: "probation", label: "Probation" },
-]
 
 type LookupOption = {
   id: number
@@ -380,8 +370,7 @@ export function EmployeeInviteView() {
   const [departmentId, setDepartmentId] = React.useState<number | null>(null)
   const [positionId, setPositionId] = React.useState<number | null>(null)
   const [reportsToId, setReportsToId] = React.useState<number | null>(null)
-  const [employmentType, setEmploymentType] =
-    React.useState<string>("full_time")
+  const [proposal, setProposal] = React.useState<Record<string, string>>({})
   const [hireDate, setHireDate] = React.useState<string>("")
   const [sendSmsReminder, setSendSmsReminder] = React.useState(true)
   const [workflowId, setWorkflowId] = React.useState<number | null>(null)
@@ -466,13 +455,13 @@ export function EmployeeInviteView() {
         departmentId,
         positionId,
         reportsToId,
-        employmentType,
+        employmentProposal: proposal,
         hireDate,
         workflowId,
         savedAt: new Date().toISOString(),
       } satisfies StoredInviteDraft),
     )
-  }, [inviteDraftReady, savedInviteDraft, firstName, lastName, gender, email, phone, branchId, departmentId, positionId, reportsToId, employmentType, hireDate, workflowId])
+  }, [inviteDraftReady, savedInviteDraft, firstName, lastName, gender, email, phone, branchId, departmentId, positionId, reportsToId, proposal, hireDate, workflowId])
 
   React.useEffect(() => {
     if (!token) {
@@ -846,7 +835,7 @@ export function EmployeeInviteView() {
     setDepartmentId(null)
     setPositionId(null)
     setReportsToId(null)
-    setEmploymentType("full_time")
+    setProposal({})
     setHireDate("")
     setSendSmsReminder(true)
     setWorkflowId(null)
@@ -868,7 +857,11 @@ export function EmployeeInviteView() {
     setDepartmentId(draft.departmentId ?? null)
     setPositionId(draft.positionId ?? null)
     setReportsToId(draft.reportsToId ?? null)
-    setEmploymentType(draft.employmentType ?? "full_time")
+    const legacyType = draft.employmentType
+    setProposal(draft.employmentProposal ?? (
+      legacyType === "full_time" || legacyType === "part_time" ? { working_arrangement: legacyType.toUpperCase() } :
+      legacyType === "intern" || legacyType === "temporary" ? { employee_category: legacyType.toUpperCase() } : {}
+    ))
     setHireDate(draft.hireDate ?? "")
     setWorkflowId(draft.workflowId ?? null)
     setSavedInviteDraft(null)
@@ -942,8 +935,7 @@ export function EmployeeInviteView() {
       primary_branch_id: branchId,
       primary_department_id: departmentId,
       primary_position_id: positionId,
-      employment_type:
-        employmentType as CreateEmployeeInvitationPayload["employment_type"],
+      ...employmentProposal(proposal),
       reports_to: reportsToId ?? undefined,
       hire_date: hireDate || undefined,
       onboarding_workflow_id: workflowId ?? undefined,
@@ -997,7 +989,9 @@ export function EmployeeInviteView() {
     { label: "Branch", value: getSelectedLabel(branchOptions, branchId, "") },
     { label: "Department", value: getSelectedLabel(departmentOptions, departmentId, "") },
     { label: "Position", value: getSelectedLabel(positionOptions, positionId, "") },
-    { label: "Employment", value: EMPLOYMENT_TYPES.find((type) => type.value === employmentType)?.label ?? "" },
+    ...EMPLOYMENT_PROPOSAL_FIELDS.filter(({ key }) => proposal[key]).map(({ key, label, options }) => ({
+      label, value: classificationLabel(options, proposal[key]),
+    })),
     { label: "Hire date", value: hireDate },
   ]
   const sendDisabled = submitting || loading || Boolean(positionCapacity?.enforced && capacityWarning)
@@ -1273,26 +1267,14 @@ export function EmployeeInviteView() {
             step={3}
             icon={<BriefcaseBusinessIcon className="size-5" />}
             title="Employment and onboarding"
-            description="Contract type, start date and the onboarding checklist."
+            description="Proposed terms, start date and the onboarding checklist."
           >
             <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-              <FieldShell label="Employment type" htmlFor="employment_type" required>
-                <Dropdown
-                  id="employment_type"
-                  aria-labelledby="employment_type-label"
-                  value={EMPLOYMENT_TYPES.find((type) => type.value === employmentType)?.label ?? "Employment type"}
-                  selectedOptions={employmentType ? [employmentType] : []}
-                  onOptionSelect={(_event, data) => setEmploymentType(data.optionValue || "full_time")}
-                  disabled={loading}
-                  className="w-full"
-                >
-                  {EMPLOYMENT_TYPES.map((type) => (
-                    <Option key={type.value} value={type.value} text={type.label}>
-                      {type.label}
-                    </Option>
-                  ))}
-                </Dropdown>
-              </FieldShell>
+              <EmploymentProposalInputs
+                values={proposal}
+                onChange={(key, value) => setProposal((current) => ({ ...current, [key]: value }))}
+                disabled={loading}
+              />
 
               <FieldShell label="Hire date" hint="Optional">
                 <DatePickerPresets value={hireDate} onChange={setHireDate} placeholder="Select hire date" />

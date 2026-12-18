@@ -55,6 +55,7 @@ export function EmploymentClassificationSection({ employee, employeeId, canEdit,
   const dirty = category !== currentCategory || arrangement !== currentArrangement
   const facts = [
     ["Contract type", active ? classificationLabel(CONTRACT_TYPES, active.contract_type) : "No active contract"],
+    ...(!active && employee.proposed_contract_type ? [["Proposed contract type", classificationLabel(CONTRACT_TYPES, employee.proposed_contract_type)]] : []),
     ["Contract dates", active ? [formatProfileDate(active.start_date), active.end_date ? formatProfileDate(active.end_date) : "Open-ended"].join(" – ") : "—"],
     ["Fixed-term reason", active?.contract_type === "FIXED_TERM" ? classificationLabel(FIXED_TERM_REASONS, active.fixed_term_reason) : "Not applicable"],
     ["Nationality classification", employee.nationality_classification ? formatLabelValue(String(employee.nationality_classification)) : "Not recorded"],

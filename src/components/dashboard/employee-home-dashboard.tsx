@@ -1710,6 +1710,8 @@ function pickAttendanceState(today: AdminRecord): string | undefined {
 
   // Prefer day-level attendance status over raw punch_state ("in"/"out").
   return (
+    readString(today, ["primary_status", "primaryStatus"]) ||
+    readString(summary, ["primary_status", "primaryStatus"]) ||
     readString(today, [
       "attendance_status",
       "attendanceStatus",

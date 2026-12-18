@@ -33,6 +33,8 @@ import { useLetterPermissions } from "@/components/dashboard/letters/letter-shar
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import type { Letter, LetterRecipient } from "@/lib/letters-api"
+import { EmploymentProposalInputs } from "@/components/dashboard/employment-proposal-inputs"
+import { classificationLabel, CONTRACT_TYPES, EMPLOYEE_CATEGORIES, employmentProposal, WORKING_ARRANGEMENTS } from "@/lib/employment-classification"
 
 type FormMode = "request" | "reject-request" | "candidate" | "interview" | "score" | "check" | "offer" | "convert"
 
@@ -163,6 +165,7 @@ export function RecruitmentPipelineView() {
       vacancies: Number(form.vacancies), budget_amount: form.budget_amount,
       job_title: form.job_title, job_description: form.job_description,
       closes_on: form.closes_on || undefined,
+      ...employmentProposal(form),
     })
     if (mode === "candidate" && requestId) return command(`requests/${requestId}/candidates`, {
       first_name: form.first_name, last_name: form.last_name, gender: form.gender,
@@ -307,6 +310,9 @@ export function RecruitmentPipelineView() {
               <Fact label="Vacancies" value={value(request, "vacancies") || "1"} />
               <Fact label="Monthly budget" value={`TZS ${Number(request.budgetAmount ?? 0).toLocaleString()}`} />
               <Fact label="Posting closes" value={request.closesOn ? String(request.closesOn).slice(0, 10) : "Not set"} />
+              {request.employeeCategory ? <Fact label="Employee category" value={classificationLabel(EMPLOYEE_CATEGORIES, request.employeeCategory)} /> : null}
+              {request.workingArrangement ? <Fact label="Working arrangement" value={classificationLabel(WORKING_ARRANGEMENTS, request.workingArrangement)} /> : null}
+              {request.proposedContractType ? <Fact label="Proposed contract type" value={classificationLabel(CONTRACT_TYPES, request.proposedContractType)} /> : null}
             </dl>
             {requestStatus === "REJECTED" && value(request, "rejectionReason") ? <div className="p-4"><p className="text-xs font-medium text-muted-foreground">Rejection reason</p><p className="whitespace-pre-wrap text-sm">{value(request, "rejectionReason")}</p></div> : null}
             {value(request, "jobDescription") ? (
@@ -458,6 +464,7 @@ export function RecruitmentPipelineView() {
               <Field title="Monthly budget (TZS)" required><Input required min="1" type="number" value={form.budget_amount ?? ""} onChange={(event) => set("budget_amount", event.target.value)} /></Field>
               <Field title="Job title" required><Input required value={form.job_title ?? ""} onChange={(event) => set("job_title", event.target.value)} /></Field>
               <Field title="Posting closes"><DateInput value={form.closes_on ?? ""} onChange={(event) => set("closes_on", event.target.value)} /></Field>
+              <EmploymentProposalInputs values={form} onChange={set} />
               <div className="sm:col-span-2"><Field title="Job description" required><Textarea required rows={5} formatting={false} value={form.job_description ?? ""} onChange={(event) => set("job_description", event.target.value)} /></Field></div>
             </> : null}
             {mode === "candidate" ? <>

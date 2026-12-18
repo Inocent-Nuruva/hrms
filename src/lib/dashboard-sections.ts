@@ -19,6 +19,7 @@ const employeeOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "All Employees", url: "/dashboard/employees/all" },
       { title: "Inactive Employees", url: "/dashboard/employees/inactive" },
+      { title: "Employment classification", url: "/dashboard/employees/classification" },
       {
         title: "Profile Updates",
         url: "/dashboard/employees/profile-update-approvals",

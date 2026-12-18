@@ -885,7 +885,10 @@ export interface CreateEmployeeInvitationPayload {
   primary_branch_id: number;
   primary_department_id: number;
   primary_position_id: number;
-  employment_type: NonNullable<CreateEmployeePayload["employment_type"]>;
+  employment_type?: NonNullable<CreateEmployeePayload["employment_type"]>;
+  employee_category?: import("./employment-classification").EmploymentProposalFields["employee_category"];
+  working_arrangement?: import("./employment-classification").EmploymentProposalFields["working_arrangement"];
+  proposed_contract_type?: import("./employment-classification").EmploymentProposalFields["proposed_contract_type"];
   reports_to?: number;
   hire_date?: string;
   onboarding_workflow_id?: number;
@@ -14541,7 +14544,7 @@ export async function acceptEmployeeInvitation(
   ) as unknown as AcceptEmployeeInvitationResponse;
 }
 
-export type PublicRecruitmentOffer = {
+export type PublicRecruitmentOffer = import("./employment-classification").EmploymentProposalFields & {
   candidate_name: string;
   job_title: string;
   salary: string;

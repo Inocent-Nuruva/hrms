@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
-import { adminRequest, downloadAdminBlob, fileToBase64FileDto } from "@/lib/admin-api"
+import { adminRequest, downloadAdminBlob, fileToBase64FileDto, listAllEmployees, listBranches, listDepartments, type AdminRecord } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { EXTERNAL_WORKER_TYPES } from "@/lib/employment-classification"
 import { readStoredToken } from "./employee-profile/profile-shared"
@@ -20,6 +20,9 @@ type Engagement = {
   phone: string | null
   startDate: string
   endDate: string | null
+  branchId: number | null
+  departmentId: number | null
+  supervisorId: number | null
   relationshipBasis: string
   paymentTerms: string | null
   updatedAt: string
@@ -27,6 +30,21 @@ type Engagement = {
 type Register = { asOf: string; headcount: Partial<Record<WorkerType, number>>; records: Engagement[] }
 type WorkerDocument = { id: number; title: string; original_file_name: string }
 const ENDPOINT = "/api/external-workers"
+const ASSIGNMENT_FIELDS = [
+  { key: "branchId", label: "Branch" },
+  { key: "departmentId", label: "Department" },
+  { key: "supervisorId", label: "Supervisor" },
+] as const
+type AssignmentKey = typeof ASSIGNMENT_FIELDS[number]["key"]
+type AssignmentOption = { id: number; label: string }
+
+function assignmentOptions(rows: AdminRecord[]): AssignmentOption[] {
+  return rows.flatMap((row) => {
+    const id = Number(row.id)
+    const label = String(row.name ?? row.fullName ?? row.full_name ?? row.employeeNo ?? "").trim()
+    return Number.isSafeInteger(id) && id > 0 && label ? [{ id, label }] : []
+  })
+}
 
 export function ExternalWorkersView() {
   const actor = useDashboardActor()
@@ -40,9 +58,13 @@ export function ExternalWorkersView() {
   const [documents, setDocuments] = React.useState<WorkerDocument[]>([])
   const [busy, setBusy] = React.useState(false)
   const [drawerError, setDrawerError] = React.useState("")
+  const [assignments, setAssignments] = React.useState<Record<AssignmentKey, AssignmentOption[]>>({
+    branchId: [], departmentId: [], supervisorId: [],
+  })
   const token = readStoredToken()
   const existing = selection && selection !== "new" ? selection : null
   const existingId = existing?.id
+  const drawerOpen = selection !== null
 
   const load = React.useCallback(async (signal?: AbortSignal) => {
     if (!canRead || !token) return
@@ -77,6 +99,23 @@ export function ExternalWorkersView() {
     return () => controller.abort()
   }, [existingId, token])
 
+  React.useEffect(() => {
+    if (!drawerOpen || !token) return
+    const controller = new AbortController()
+    const page = { page: 1, limit: 200 }
+    const requestOptions = { signal: controller.signal }
+    void Promise.allSettled([
+      listBranches(token, page, requestOptions).then(({ rows }) => rows),
+      listDepartments(token, page, requestOptions).then(({ rows }) => rows),
+      listAllEmployees(token, {}, { ...requestOptions, pageSize: 200, maxPages: 10 }),
+    ]).then((results) => {
+      if (controller.signal.aborted) return
+      const options = results.map((result) => result.status === "fulfilled" ? assignmentOptions(result.value) : [])
+      setAssignments({ branchId: options[0], departmentId: options[1], supervisorId: options[2] })
+    })
+    return () => controller.abort()
+  }, [drawerOpen, token])
+
   function open(item: Engagement | "new" | null) {
     setDocuments([])
     setDrawerError("")
@@ -88,11 +127,13 @@ export function ExternalWorkersView() {
     if (!canManage || !token || busy) return
     const input = new FormData(event.currentTarget)
     const value = (key: string) => String(input.get(key) ?? "").trim()
+    const assignmentId = (key: AssignmentKey) => value(key) ? Number(value(key)) : null
     const form = {
       workerType: value("workerType"), fullName: value("fullName"),
       email: value("email") || null, phone: value("phone") || null,
       startDate: value("startDate"), endDate: value("endDate") || null,
       relationshipBasis: value("relationshipBasis"), paymentTerms: value("paymentTerms") || null,
+      branchId: assignmentId("branchId"), departmentId: assignmentId("departmentId"), supervisorId: assignmentId("supervisorId"),
     }
     setBusy(true)
     setDrawerError("")
@@ -179,7 +220,7 @@ export function ExternalWorkersView() {
           </table>
         </div> : <p className="text-sm text-muted-foreground">No external worker engagements match this filter.</p>}
       </>}
-      <AppDrawer open={selection !== null} onOpenChange={(next) => { if (!next) open(null) }} title={existing?.fullName ?? "Add external engagement"} busy={busy}>
+      <AppDrawer open={drawerOpen} onOpenChange={(next) => { if (!next) open(null) }} title={existing?.fullName ?? "Add external engagement"} busy={busy}>
         {selection && <form key={existingId ?? "new"} className="space-y-3" onSubmit={(event) => void save(event)}>
           <fieldset disabled={!canManage || busy} className="grid gap-3 sm:grid-cols-2">
             <label>Worker name<Input name="fullName" defaultValue={existing?.fullName} required maxLength={200} /></label>
@@ -191,6 +232,15 @@ export function ExternalWorkersView() {
             <label>Phone<Input name="phone" type="tel" defaultValue={existing?.phone ?? ""} maxLength={40} /></label>
             <label>Start date<Input name="startDate" type="date" defaultValue={existing?.startDate} required /></label>
             <label>End date<Input name="endDate" type="date" defaultValue={existing?.endDate ?? ""} /></label>
+            {ASSIGNMENT_FIELDS.map(({ key, label }) => {
+              const selectedId = existing?.[key]
+              const options = assignments[key]
+              return <label key={key}>{label}<select name={key} className="h-9 w-full rounded-md border bg-background px-2" defaultValue={selectedId ?? ""}>
+                <option value="">Not assigned</option>
+                {selectedId && !options.some(({ id }) => id === selectedId) && <option value={selectedId}>{label} #{selectedId}</option>}
+                {options.map(({ id, label: optionLabel }) => <option key={id} value={id}>{optionLabel}</option>)}
+              </select></label>
+            })}
             <div className="sm:col-span-2">
               <label htmlFor="external-worker-relationship">Facts supporting this classification</label>
               <Textarea id="external-worker-relationship" formatting={false} name="relationshipBasis" defaultValue={existing?.relationshipBasis} required maxLength={2500} />

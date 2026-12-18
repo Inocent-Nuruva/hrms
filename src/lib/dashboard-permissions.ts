@@ -851,6 +851,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   },
   "/dashboard/employees/contracts": EMPLOYMENT_CONTRACT_READ_PERMISSION,
   "/dashboard/employees/external-workers": { permissions: ["external_workers:read"], mode: "any" },
+  "/dashboard/employees/classification": { permissions: ["employment_classification:reports"], mode: "any" },
   "/dashboard/employees/salary-approvals": {
     permissions: ["payroll:salary-approve", "payroll:profiles-read", "employee_salary:read"],
     mode: "any",

@@ -33,13 +33,10 @@ import {
   Add16Regular,
   ArrowDownload16Regular,
   ArrowReset20Regular,
-  ArrowRotateClockwise16Regular,
   ArrowUpload16Regular,
-  CalendarToday16Regular,
   DocumentCsv16Regular,
   DocumentPdf16Regular,
   DocumentTable16Regular,
-  Play16Regular,
   ArrowSync20Regular,
   Calendar20Regular,
   CheckmarkCircle16Regular,
@@ -70,7 +67,6 @@ import { TimeInput } from "@/components/ui/time-input"
 import { Textarea } from "@/components/ui/textarea"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { toast } from "@/components/ui/fluent-toast-store"
-import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
@@ -1809,6 +1805,7 @@ function buildDailySummaryDetailsRecord(row: AdminRecord | null): AdminRecord | 
       ? String(resolveDailySummaryCellValue("attendance_date", row)).trim()
       : null
 
+  const dims = readAttendanceDimensions(row)
   const rawStatus = readFirstValue(row, [
     "attendance_status",
     "attendanceStatus",
@@ -1883,7 +1880,7 @@ function buildDailySummaryDetailsRecord(row: AdminRecord | null): AdminRecord | 
     employee_no: employeeLabel.number,
     branch: branchName || null,
     attendance_date: attendanceDate || null,
-    attendance_status: rawStatus ? prettifyLabel(rawStatus) : null,
+    attendance_status: dims ? primaryStatusLabel(dims) : rawStatus ? prettifyLabel(rawStatus) : null,
     timetable_used: timetableName && timetableName !== "—" ? timetableName : null,
     scheduled_hours: scheduleWindow || null,
     check_in_time: checkInTime && checkInTime !== "—" ? checkInTime : null,
@@ -2406,8 +2403,9 @@ function resolveTableCellValue(section: AttendanceActivitySectionKey, column: st
       return formatDisplayDate(val)
     }
     if (column === "attendanceStatus" || column === "attendance_status") {
-      const status = readFirstValue(row, ["attendanceStatus", "attendance_status", "status"]) || "-"
-      const tone = statusTone(status)
+      const dims = readAttendanceDimensions(row)
+      const status = dims ? primaryStatusLabel(dims) : readFirstValue(row, ["attendanceStatus", "attendance_status", "status"]) || "-"
+      const tone = statusTone(dims?.primary ?? status)
       // color only, no chip/pill
       const textClass = tone.badge.split(" ").find(c => c.startsWith("text-")) || "text-foreground"
       return <span className={`text-xs font-medium ${textClass}`}>{status}</span>
@@ -2668,23 +2666,6 @@ function formatDayLabel(isoDate: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date)
 }
 
-/**
- * Counts from POST /attendance/daily-summaries/refresh run immediately:
- * `executionResult` is the summary rebuild itself, or the raw-punch run with
- * its rebuild under `summary`. Unknown shapes give nulls, never wrong numbers.
- */
-function readTodayRunResult(response: unknown) {
-  const root = asRecordValue(response)
-  const execution = asRecordValue(root?.executionResult) ?? asRecordValue(asRecordValue(root?.data)?.executionResult)
-  const summary = asRecordValue(execution?.summary) ?? execution
-  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
-  return {
-    records: count(summary?.daysComputed),
-    changed: count(summary?.summariesUpserted),
-    partial: execution?.status === "PARTIAL",
-  }
-}
-
 /** "Late arrival" → "late_arrival", for file names. */
 function toFileSlug(label: string) {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "all"
@@ -2693,7 +2674,7 @@ function toFileSlug(label: string) {
 /** Label of a status-dimension filter; several raw values can share one option. */
 function dimensionFilterLabel(options: Record<string, { label: string }>, value: string) {
   if (value === MISSING_PUNCH_VALUES) return "Missing punches"
-  if (value === IN_PROGRESS_PUNCH_VALUES) return options.IN_PROGRESS?.label ?? "In progress"
+  if (value === IN_PROGRESS_PUNCH_VALUES) return PUNCH_STATUS.IN_PROGRESS.label
   return options[value]?.label ?? prettifyLabel(value)
 }
 
@@ -3008,8 +2989,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [importOpen, setImportOpen] = React.useState(importRequested)
   const [cleanupOpen, setCleanupOpen] = React.useState(false)
   const [recalcActionBusy, setRecalcActionBusy] = React.useState(false)
-  /** The toolbar's Rebuild today / Process today run in progress. */
-  const [todayRun, setTodayRun] = React.useState<"" | "rebuild" | "process">("")
   const [historyFilters, setHistoryFilters] = React.useState<Record<string, string>>(() => ({
     from_date: "",
     to_date: "",
@@ -3841,61 +3820,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
     }
   }
 
-  /**
-   * Toolbar actions for today only, whatever date the filters show.
-   * Rebuild reprocesses today's raw punches and regenerates the records;
-   * Process applies shift rules, late/early and missing-punch checks again
-   * to the punches already stored. Both run while the user waits.
-   */
-  const runToday = async (kind: "rebuild" | "process") => {
-    if (todayRun) return
-    const day = getTodayDateInputValue()
-    const dayLabel = formatDayLabel(day)
-    if (
-      kind === "rebuild" &&
-      !(await fluentConfirm(`Existing computed records for ${dayLabel} will be regenerated from punches.`, {
-        title: "Rebuild today's attendance?",
-        confirmLabel: "Rebuild",
-      }))
-    ) {
-      return
-    }
-    const token = readStoredToken()
-    if (!token) {
-      toast.error("Authentication required. Please log in again.")
-      return
-    }
-    setTodayRun(kind)
-    try {
-      const response = await refreshAttendanceDailySummaries(token, {
-        start_date: day,
-        end_date: day,
-        processing_source: "database_only",
-        mode: kind === "rebuild" ? "from_raw_logs" : "summaries_only",
-        execution_mode: "immediate",
-        execution: "sync",
-      })
-      const { records, changed, partial } = readTodayRunResult(response)
-      const counted = records === null
-        ? `Today's attendance (${dayLabel}) ${kind === "rebuild" ? "rebuilt" : "processed"}.`
-        : `${records.toLocaleString()} ${records === 1 ? "record" : "records"} processed for ${dayLabel}` +
-          (changed === null ? "." : ` · ${changed.toLocaleString()} changed.`)
-      if (partial) toast.warning(`${counted} Some punches could not be processed; see Punch Problems.`)
-      else toast.success(counted)
-      notifyAttendanceReviewChanged()
-      await fetchSectionData(true)
-    } catch (errorObject) {
-      toast.error(
-        formatLoadError(
-          errorObject,
-          kind === "rebuild" ? "Could not rebuild today's attendance." : "Could not process today's attendance.",
-        ),
-      )
-    } finally {
-      setTodayRun("")
-    }
-  }
-
   const saveDailySummaryAdjustment = React.useCallback(async () => {
     const token = readStoredToken()
     if (!token) {
@@ -4436,43 +4360,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
     loading && count === 0 ? "Loading…" : `${count.toLocaleString()} ${count === 1 ? singular : plural}`
 
   const refreshProps = { onRefresh: refreshSection, refreshing: loading }
-  // Same permission as POST /attendance/daily-summaries/refresh.
-  const canRunToday = actor.permissionLabels.includes("attendance_recalculation:execute")
-  const todayLabel = formatDayLabel(today)
-  const todayItems = [
-    {
-      id: "rebuild-today",
-      label: todayRun === "rebuild" ? "Processing…" : "Rebuild today",
-      title: `Regenerate ${todayLabel} (today) from raw punches. Ignores the date chosen in Filters.`,
-      icon: <ArrowRotateClockwise16Regular />,
-      onClick: () => void runToday("rebuild"),
-      disabled: Boolean(todayRun),
-    },
-    {
-      id: "process-today",
-      label: todayRun === "process" ? "Processing…" : "Process today",
-      title: `Apply shift rules, late/early and missing-punch checks to ${todayLabel} (today). Ignores the date chosen in Filters.`,
-      icon: <Play16Regular />,
-      onClick: () => void runToday("process"),
-      disabled: Boolean(todayRun),
-    },
-  ]
-  // Extra-wide: two buttons. Wide and tablet: one "Today" dropdown. Phone: a "Today" group in ⋯.
-  const todayActions: PageShellToolbarAction[] = [
-    { ...todayItems[0], busy: todayRun === "rebuild", showFrom: "extra-wide", collapse: "hide" },
-    { ...todayItems[1], busy: todayRun === "process", showFrom: "extra-wide", collapse: "hide" },
-    {
-      id: "today",
-      label: todayRun ? "Processing…" : "Today",
-      title: `Actions for ${todayLabel} (today) only`,
-      icon: <CalendarToday16Regular />,
-      onClick: () => undefined,
-      busy: Boolean(todayRun),
-      showFrom: "medium",
-      hideFrom: "extra-wide",
-      items: todayItems,
-    },
-  ]
+  const canRebuildSummaries = actor.permissionLabels.includes("attendance_recalculation:execute")
   const toolbar =
     activeSection === "daily-summaries" ? (
       <PageShellToolbar
@@ -4518,8 +4406,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
           ...(canResolveExceptions
             ? [{ id: "import", label: "Import punches", icon: <ArrowUpload16Regular />, onClick: () => setImportOpen(true), showFrom: "wide" as const }]
             : []),
-          ...(canRunToday ? todayActions : []),
-          ...(canRunToday
+          ...(canRebuildSummaries
             ? [{ id: "rebuild", label: "Rebuild a date range…", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), menuOnly: true }]
             : []),
         ]}
@@ -6124,7 +6011,7 @@ function buildDimensionCounters(
     { key: "arrival:LATE", label: "Late arrival", count: dims.arrival.LATE ?? 0, tone: "warn" as const },
     { key: "departure:EARLY_DEPARTURE", label: "Early departure", count: dims.departure.EARLY_DEPARTURE ?? 0, tone: "warn" as const },
     { key: "punch:missing", label: "Missing punches", count: missing, tone: "bad" as const },
-    { key: "punch:in_progress", label: "In progress", count: dims.punch.IN_PROGRESS ?? 0, tone: "info" as const },
+    { key: "punch:in_progress", label: PUNCH_STATUS.IN_PROGRESS.label, count: dims.punch.IN_PROGRESS ?? 0, tone: "info" as const },
     { key: "punch:PENDING_REVIEW", label: "Punches pending review", count: dims.punch.PENDING_REVIEW ?? 0, tone: "warn" as const },
     { key: "punch:INVALID", label: "Invalid punches", count: dims.punch.INVALID ?? 0, tone: "bad" as const },
   ]

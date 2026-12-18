@@ -31,13 +31,13 @@ test("daily attendance refreshes automatically and counts invalid punches separa
 
   await page.goto("/dashboard/attendance/daily-summaries", { waitUntil: "domcontentloaded", timeout: 120_000 })
   const counts = page.getByRole("group", { name: "Attendance overview" })
-  const inProgress = counts.getByRole("button", { name: /In progress/i })
+  const awaitingCheckout = counts.getByRole("button", { name: /Awaiting Check-Out/i })
   const invalid = counts.getByRole("button", { name: /Invalid punches/i })
-  await expect(inProgress).toHaveText(/In progress\s*1/, { timeout: 75_000 })
+  await expect(awaitingCheckout).toHaveText(/Awaiting Check-Out\s*1/, { timeout: 75_000 })
   await expect(invalid).toHaveText(/Invalid punches\s*1/)
 
   complete = true
-  await expect(inProgress).toHaveText(/In progress\s*0/, { timeout: 60_000 })
+  await expect(awaitingCheckout).toHaveText(/Awaiting Check-Out\s*0/, { timeout: 60_000 })
   await expect(invalid).toHaveText(/Invalid punches\s*1/)
   const filtered = page.waitForRequest((request) => {
     const url = new URL(request.url())

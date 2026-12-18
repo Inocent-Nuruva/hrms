@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useRouter } from 'next/router';
 import { FileText } from 'lucide-react';
 import { acceptPublicRecruitmentOffer, getPublicRecruitmentOffer, type PublicRecruitmentOffer } from '@/lib/admin-api';
+import { classificationLabel, EMPLOYMENT_PROPOSAL_FIELDS } from '@/lib/employment-classification';
 import { API_BASE_URL } from '@/utils/constants';
 import { Button } from '@/components/ui/button';
 
@@ -51,6 +52,9 @@ export default function RecruitmentOfferPage() {
         <div><dt className="text-muted-foreground">Candidate</dt><dd className="mt-1 font-medium">{offer.candidate_name}</dd></div>
         <div><dt className="text-muted-foreground">Start date</dt><dd className="mt-1 font-medium">{offer.start_date}</dd></div>
         <div><dt className="text-muted-foreground">Monthly salary</dt><dd className="mt-1 font-medium">TZS {Number(offer.salary).toLocaleString()}</dd></div>
+        {EMPLOYMENT_PROPOSAL_FIELDS.filter(({ key }) => offer[key]).map(({ key, label, options }) => (
+          <div key={key}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 font-medium">{classificationLabel(options, offer[key])}</dd></div>
+        ))}
         <div><dt className="text-muted-foreground">Respond by</dt><dd className="mt-1 font-medium">{new Date(offer.offer_expires_at).toLocaleDateString()}</dd></div>
       </dl>
       {offer.has_letter ? <a className="inline-flex items-center gap-2 text-sm font-medium text-primary underline" href={`${API_BASE_URL}/api/recruitment/offers/letter?token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer"><FileText className="size-4" /> Review offer letter</a> : null}

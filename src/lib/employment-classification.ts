@@ -45,6 +45,25 @@ export const EXTERNAL_WORKER_TYPES = {
   BOARD_MEMBER: "Board Member",
 }
 
+export type EmploymentProposalFields = {
+  employee_category?: keyof typeof EMPLOYEE_CATEGORIES
+  working_arrangement?: keyof typeof WORKING_ARRANGEMENTS
+  proposed_contract_type?: keyof typeof CONTRACT_TYPES
+}
+
+export const EMPLOYMENT_PROPOSAL_FIELDS = [
+  { key: "employee_category", label: "Employee category", options: EMPLOYEE_CATEGORIES },
+  { key: "working_arrangement", label: "Working arrangement", options: WORKING_ARRANGEMENTS },
+  { key: "proposed_contract_type", label: "Proposed contract type", options: CONTRACT_TYPES },
+] as const
+
+export function employmentProposal(values: Record<string, unknown>): EmploymentProposalFields {
+  return Object.fromEntries(EMPLOYMENT_PROPOSAL_FIELDS.flatMap(({ key, options }) => {
+    const value = values[key]
+    return typeof value === "string" && Object.hasOwn(options, value) ? [[key, value]] : []
+  }))
+}
+
 export function classificationLabel(labels: Record<string, string>, value: unknown) {
   return typeof value === "string" && Object.hasOwn(labels, value) ? labels[value] : "Not recorded"
 }

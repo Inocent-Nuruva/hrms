@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CONTRACT_TYPES } from "@/lib/employment-classification";
 import {
   getEmployeeById,
   listEmployees,
@@ -85,6 +86,11 @@ export function ContractCreate({
         ]);
         if (!record) throw new Error(m.employeeLoadError);
         setEmployee(record);
+        if (!fromContractId) {
+          const proposed = record.proposed_contract_type;
+          setType(typeof proposed === "string" && Object.hasOwn(CONTRACT_TYPES, proposed) ? proposed as ContractType : "PERMANENT");
+          setPartTime(record.working_arrangement === "PART_TIME");
+        }
         setExisting(
           contracts.data.filter(
             (item) => item.status === "DRAFT" || item.validity === "ACTIVE",
@@ -97,7 +103,7 @@ export function ContractCreate({
         setError(m.employeeLoadError);
       }
     },
-    [token],
+    [token, fromContractId],
   );
 
   React.useEffect(() => {
@@ -111,6 +117,7 @@ export function ContractCreate({
         if (cancelled) return;
         setSourceContract(source);
         setType(source.contractType);
+        setPartTime(source.particulars?.part_time === true);
         if (!presetEmployeeId) void selectEmployee(source.employeeId);
       })
       .catch(() => {

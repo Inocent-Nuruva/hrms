@@ -19,6 +19,7 @@ async function openDailyAttendance(page: Page, width = 1700) {
   const calls = { list: [] as URLSearchParams[], downloads: [] as URLSearchParams[], refresh: [] as Record<string, unknown>[] }
   let releaseRefresh: () => void = () => undefined
   const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve })
+  await page.route("**/socket.io/**", (route) => route.abort())
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -38,7 +39,7 @@ async function openDailyAttendance(page: Page, width = 1700) {
     }
     return route.fulfill({ json: { data: [], items: [], total: 0 } })
   })
-  await page.goto("/dashboard/attendance/daily-summaries", { waitUntil: "domcontentloaded" })
+  await page.goto("/dashboard/attendance/daily-summaries", { waitUntil: "domcontentloaded", timeout: 120_000 })
   await expect(page.getByRole("heading", { name: "Daily Attendance" })).toBeVisible({ timeout: 120_000 })
   const toolbar = page.locator("div.border-b.border-border").filter({ has: page.getByRole("button", { name: /^Filters/ }) }).first()
   await expect(toolbar.getByRole("button", { name: /^Export/ })).toBeVisible()
@@ -90,62 +91,45 @@ test("export menu downloads with the current filters and a dated, status-named f
   await expect(page.locator(".fui-ToastTitle", { hasText: `Downloaded attendance_${localToday()}_present.csv` })).toBeVisible()
 })
 
-test("rebuild today asks first, then runs for today, reports and refreshes", async ({ page }) => {
+test("rebuild submits the selected date range and refreshes the list", async ({ page }) => {
   const { calls, toolbar, releaseRefresh } = await openDailyAttendance(page)
-  const rebuild = toolbar.getByRole("button", { name: "Rebuild today" })
-  const process = toolbar.getByRole("button", { name: "Process today" })
+  await toolbar.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Rebuild a date range…" }).click()
+  const drawer = page.getByRole("dialog", { name: "Rebuild daily summaries" })
+  await drawer.getByPlaceholder("Select start date").click()
+  await page.getByRole("gridcell", { name: /^10\b/ }).first().click()
+  await drawer.getByPlaceholder("Select end date").click()
+  await page.getByRole("gridcell", { name: /^12\b/ }).first().click()
 
-  await rebuild.click()
-  const dialog = page.getByRole("alertdialog", { name: "Rebuild today's attendance?" })
-  await expect(dialog).toContainText("Existing computed records for")
-  await expect(dialog).toContainText("will be regenerated from punches.")
-  await dialog.getByRole("button", { name: "Cancel" }).click()
   expect(calls.refresh).toHaveLength(0)
-
-  await rebuild.click()
-  await page.getByRole("alertdialog", { name: "Rebuild today's attendance?" }).getByRole("button", { name: "Rebuild" }).click()
-  await expect(toolbar.getByRole("button", { name: "Processing…" })).toBeDisabled()
-  await expect(process).toBeDisabled()
-  expect(calls.refresh.at(-1)).toMatchObject({
-    start_date: localToday(),
-    end_date: localToday(),
+  await drawer.getByRole("button", { name: "Start rebuild" }).click()
+  await expect(drawer.getByRole("button", { name: "Starting…" })).toBeDisabled()
+  const month = localToday().slice(0, 7)
+  await expect.poll(() => calls.refresh.at(-1)).toMatchObject({
+    start_date: `${month}-10`,
+    end_date: `${month}-12`,
     mode: "from_raw_logs",
-    execution_mode: "immediate",
+    execution_mode: "background",
   })
 
   const listCallsBefore = calls.list.length
   releaseRefresh()
-  await expect(page.locator(".fui-ToastTitle", { hasText: /6 records processed for .* · 2 changed\./ })).toBeVisible()
-  await expect(rebuild).toBeEnabled()
+  await expect(drawer).toBeHidden()
   await expect.poll(() => calls.list.length).toBeGreaterThan(listCallsBefore)
 })
 
-test("process today runs without a prompt and ignores the date chosen in Filters", async ({ page }) => {
-  const { calls, toolbar, releaseRefresh } = await openDailyAttendance(page)
-  releaseRefresh()
-  await toolbar.getByRole("button", { name: "Process today" }).click()
-  await expect(page.locator(".fui-ToastTitle", { hasText: /6 records processed for/ })).toBeVisible()
-  expect(calls.refresh.at(-1)).toMatchObject({ start_date: localToday(), end_date: localToday(), mode: "summaries_only" })
-})
-
-test("today actions share one dropdown on tablets and the ⋯ menu on phones", async ({ page }) => {
-  const { toolbar } = await openDailyAttendance(page, 1100)
-  await expect(toolbar.getByRole("button", { name: "Rebuild today" })).toHaveCount(0)
-  await toolbar.getByRole("button", { name: /^Today/ }).click()
-  await expect(page.getByRole("menuitem", { name: "Rebuild today" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Process today" })).toBeVisible()
-  await page.keyboard.press("Escape")
-
-  const heights = await toolbar.getByRole("button").evaluateAll((buttons) =>
-    buttons.filter((button) => button.checkVisibility() && button.getBoundingClientRect().height > 0 && !button.getAttribute("aria-label")?.startsWith("Remove filter"))
-      .map((button) => button.getBoundingClientRect().height),
-  )
-  expect(new Set(heights)).toEqual(new Set([32]))
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(toolbar.getByRole("button", { name: /^Today/ })).toHaveCount(0)
-  await toolbar.getByRole("button", { name: "More actions" }).click()
-  await expect(page.getByRole("menuitem", { name: "Excel (.xlsx)" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Rebuild today" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Import punches" })).toBeVisible()
+test("date range is the only rebuild action on desktop, tablet and phone", async ({ page }) => {
+  const { toolbar } = await openDailyAttendance(page)
+  for (const width of [1700, 1100, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(toolbar.getByRole("button", { name: /^(Today|Rebuild today|Process today)$/i })).toHaveCount(0)
+    await toolbar.getByRole("button", { name: "More actions" }).click()
+    await expect(page.getByRole("menuitem", { name: "Rebuild a date range…" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: /^(Rebuild today|Process today)$/i })).toHaveCount(0)
+    if (width === 390) {
+      await expect(page.getByRole("menuitem", { name: "Excel (.xlsx)" })).toBeVisible()
+      await expect(page.getByRole("menuitem", { name: "Import punches" })).toBeVisible()
+    }
+    await page.keyboard.press("Escape")
+  }
 })
