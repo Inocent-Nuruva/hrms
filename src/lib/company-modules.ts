@@ -54,7 +54,7 @@ const MODULE_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "self-service": ["/dashboard/me", "/dashboard/to-do"],
   "payroll.payroll-runs": ["/dashboard/payroll/runs", "/dashboard/payroll/activation", "/dashboard/operations/payroll/runs"],
   "payroll.payroll-activation": ["/dashboard/payroll/activation"],
-  "payroll.payroll-setup": ["/dashboard/payroll/setup", "/dashboard/payroll/cutover"],
+  "payroll.payroll-setup": ["/dashboard/payroll/setup", "/dashboard/payroll/opening-balances", "/dashboard/payroll/cutover"],
   "payroll.employee-payroll-enrollments": ["/dashboard/payroll/enrollment"],
   "payroll.employee-payroll": ["/dashboard/employees/salary-approvals"],
   "access-control.attendance-devices": ["/dashboard/access-control/devices", "/dashboard/attendance/devices"],

@@ -385,6 +385,7 @@ const adminData: SidebarData = {
         "/dashboard/payroll",
         "/dashboard/payroll/setup",
         "/dashboard/payroll/cutover",
+        "/dashboard/payroll/opening-balances",
         "/dashboard/payroll/enrollment",
         "/dashboard/payroll/activation",
         "/dashboard/payroll/arrears",
@@ -402,6 +403,7 @@ const adminData: SidebarData = {
             "/dashboard/payroll",
             "/dashboard/payroll/setup",
             "/dashboard/payroll/cutover",
+            "/dashboard/payroll/opening-balances",
             "/dashboard/payroll/enrollment",
             "/dashboard/payroll/activation",
             "/dashboard/payroll/arrears",
@@ -415,6 +417,10 @@ const adminData: SidebarData = {
             },
             {
               title: "Opening balances",
+              url: "/dashboard/payroll/opening-balances",
+            },
+            {
+              title: "Legacy payroll cutover",
               url: "/dashboard/payroll/cutover",
             },
             {
