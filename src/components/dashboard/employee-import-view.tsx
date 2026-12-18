@@ -15,8 +15,10 @@ import {
   listEmployeeImportHistory,
   previewEmployeeImport,
   type AdminRecord,
+  type EmployeeImportActivationMode,
   type EmployeeImportExecutionMode,
   type EmployeeImportMode,
+  type EmployeeImportNumberMode,
   type EmployeeImportResultResponse,
 } from "@/lib/admin-api";
 import { getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store";
@@ -56,6 +58,40 @@ const IMPORT_MODES: Array<{
     value: "CREATE_OR_UPDATE",
     label: "Add & update",
     hint: "New people plus updates",
+  },
+];
+
+const ACTIVATION_MODES: Array<{
+  value: EmployeeImportActivationMode;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "CREATE_ONBOARDING",
+    label: "New hires (onboarding)",
+    hint: "Each employee starts in onboarding. Annual Leave Balance is not imported.",
+  },
+  {
+    value: "MIGRATE_AS_ACTIVE",
+    label: "Existing staff (Active)",
+    hint: "Employees are created as Active. Annual Leave Balance is imported.",
+  },
+];
+
+const NUMBER_MODES: Array<{
+  value: EmployeeImportNumberMode;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "GENERATE",
+    label: "Generate new numbers",
+    hint: "Numbers follow the company numbering format.",
+  },
+  {
+    value: "PRESERVE_SOURCE",
+    label: "Keep numbers from the file",
+    hint: "Uses the Employee Number column, for migrating staff.",
   },
 ];
 
@@ -121,9 +157,12 @@ type PreviewDetails = {
   overview: ImportOverview;
   issues: ImportIssue[];
   rows: PreviewRowDetails[];
+  /** File-level notes, such as columns that were ignored. */
+  fileWarnings: string[];
 };
 
 type PreviewRowIssue = {
+  /** Template header of the column (e.g. "Hire Date"), else the field key. */
   field: string;
   value?: unknown;
   message: string;
@@ -144,11 +183,7 @@ type PreviewRowDetails = {
   errors: string[];
   warnings: string[];
   issues: PreviewRowIssue[];
-  deviceAssignmentStatus: string;
-  deviceAssignmentMessage: string;
-  deviceCodes: string[];
-  providedDeviceEmployeeNumber: string;
-  effectiveDeviceEmployeeNumber: string;
+  annualLeaveBalance: number | null;
 };
 
 type BatchDetails = {
@@ -543,31 +578,13 @@ function normalizePreviewRows(
       errors: readStringArray(row.errors),
       warnings: readStringArray(row.warnings),
       issues: (asRecordArray(row.issues) ?? []).map((issue) => ({
-        field: readString(issue, ["field"], "—"),
+        field: readString(issue, ["column", "field"], "—"),
         value: issue.value,
         message: readString(issue, ["message"], "Validation issue"),
         suggestion: readString(issue, ["suggestion"], ""),
       })),
-      deviceAssignmentStatus: readString(
-        row,
-        ["deviceAssignmentStatus", "device_assignment_status"],
-        "NO_DEVICE_ASSIGNMENT",
-      ),
-      deviceAssignmentMessage: readString(
-        row,
-        ["deviceAssignmentMessage", "device_assignment_message"],
-        "",
-      ),
-      deviceCodes: readStringArray(row.deviceCodes ?? row.device_codes),
-      providedDeviceEmployeeNumber: readString(
-        row,
-        ["providedDeviceEmployeeNumber", "provided_device_employee_number"],
-        "",
-      ),
-      effectiveDeviceEmployeeNumber: readString(
-        row,
-        ["effectiveDeviceEmployeeNumber", "effective_device_employee_number"],
-        "",
+      annualLeaveBalance: readOptionalNumber(
+        row.annualLeaveBalance ?? row.annual_leave_balance,
       ),
     };
   });
@@ -578,34 +595,26 @@ function previewRowDetailText(row: PreviewRowDetails) {
     row.issues[0]?.message ||
     row.errors[0] ||
     row.warnings[0] ||
-    (row.deviceAssignmentStatus !== "NO_DEVICE_ASSIGNMENT"
-      ? row.deviceAssignmentMessage
-      : "") ||
     (row.importAction
       ? `${row.importAction.toLowerCase()} on confirm`
       : "Ready")
   );
 }
 
-function previewRowDeviceSummary(row: PreviewRowDetails) {
-  if (
-    row.deviceAssignmentStatus === "NO_DEVICE_ASSIGNMENT" &&
-    row.deviceCodes.length === 0 &&
-    !row.providedDeviceEmployeeNumber &&
-    !row.effectiveDeviceEmployeeNumber
-  ) {
-    return "";
+function readOptionalNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
+  return null;
+}
 
-  const codes = row.deviceCodes.length > 0 ? row.deviceCodes.join(", ") : "";
-  const deviceEmployeeNumber =
-    row.effectiveDeviceEmployeeNumber || row.providedDeviceEmployeeNumber;
-  const parts = [
-    codes ? `Devices: ${codes}` : "",
-    deviceEmployeeNumber ? `Device No: ${deviceEmployeeNumber}` : "",
-  ].filter(Boolean);
-
-  return parts.join(" • ");
+/** Second line under the employee name in the preview. */
+function previewRowExtraSummary(row: PreviewRowDetails) {
+  return row.annualLeaveBalance !== null
+    ? `Annual leave: ${row.annualLeaveBalance} day${row.annualLeaveBalance === 1 ? "" : "s"}`
+    : "";
 }
 
 function formatDateTime(value: string) {
@@ -914,7 +923,7 @@ function normalizeIssue(row: AdminRecord): ImportIssue | null {
       "",
     ) || "—";
   const fieldLabel =
-    readString(row, ["field", "column", "attribute"], "") ||
+    readString(row, ["column", "field", "attribute"], "") ||
     Object.keys(
       asRecord(row.field_errors) ?? asRecord(row.fieldErrors) ?? {},
     )[0] ||
@@ -1064,6 +1073,11 @@ function extractPreviewDetails(
     overview: buildOverview(records),
     issues: extractIssues(payload, records),
     rows: normalizePreviewRows(payload),
+    fileWarnings: readStringArray(
+      records
+        .map((record) => record.fileWarnings ?? record.file_warnings)
+        .find(Array.isArray),
+    ),
   };
 }
 
@@ -1978,6 +1992,10 @@ export function EmployeeImportView() {
   const [executionMode, setExecutionMode] =
     React.useState<EmployeeImportExecutionMode>("NORMAL");
   const [processValidRowsOnly, setProcessValidRowsOnly] = React.useState(true);
+  const [activationMode, setActivationMode] =
+    React.useState<EmployeeImportActivationMode>("CREATE_ONBOARDING");
+  const [numberMode, setNumberMode] =
+    React.useState<EmployeeImportNumberMode>("GENERATE");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [wizardStep, setWizardStep] =
     React.useState<ImportWizardStep>("upload");
@@ -2410,6 +2428,8 @@ export function EmployeeImportView() {
         {
           import_mode: importMode,
           process_valid_rows_only: processValidRowsOnly,
+          activation_mode: activationMode,
+          employee_number_mode: numberMode,
         },
         selectedFile,
         selectedFile.name,
@@ -2439,7 +2459,14 @@ export function EmployeeImportView() {
     } finally {
       setPreviewing(false);
     }
-  }, [importMode, processValidRowsOnly, selectedFile, token]);
+  }, [
+    activationMode,
+    importMode,
+    numberMode,
+    processValidRowsOnly,
+    selectedFile,
+    token,
+  ]);
 
   const handleConfirm = React.useCallback(async () => {
     if (!token) return;
@@ -2533,6 +2560,12 @@ export function EmployeeImportView() {
   }, [token]);
 
   const selectedMode = IMPORT_MODES.find((mode) => mode.value === importMode);
+  const selectedActivationMode = ACTIVATION_MODES.find(
+    (mode) => mode.value === activationMode,
+  );
+  const selectedNumberMode = NUMBER_MODES.find(
+    (mode) => mode.value === numberMode,
+  );
   const selectedExecutionMode = IMPORT_EXECUTION_MODES.find(
     (mode) => mode.value === executionMode,
   );
@@ -2900,6 +2933,42 @@ export function EmployeeImportView() {
                   </Select>
                 </FormField>
 
+                <FormField label="Employees are" htmlFor="employee-import-activation-mode" hint={selectedActivationMode?.hint}>
+                  <Select
+                    value={activationMode}
+                    onValueChange={(value) => setActivationMode(value as EmployeeImportActivationMode)}
+                  >
+                    <SelectTrigger id="employee-import-activation-mode" className="w-full">
+                      <SelectValue placeholder="Choose">{selectedActivationMode?.label}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ACTIVATION_MODES.map((mode) => (
+                        <SelectItem key={mode.value} value={mode.value}>
+                          {mode.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField label="Employee numbers" htmlFor="employee-import-number-mode" hint={selectedNumberMode?.hint}>
+                  <Select
+                    value={numberMode}
+                    onValueChange={(value) => setNumberMode(value as EmployeeImportNumberMode)}
+                  >
+                    <SelectTrigger id="employee-import-number-mode" className="w-full">
+                      <SelectValue placeholder="Choose">{selectedNumberMode?.label}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {NUMBER_MODES.map((mode) => (
+                        <SelectItem key={mode.value} value={mode.value}>
+                          {mode.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
                 <FormField label="Processing" htmlFor="employee-import-execution-mode" hint={selectedExecutionMode?.hint}>
                   <Select
                     value={executionMode}
@@ -3186,6 +3255,20 @@ export function EmployeeImportView() {
                           </div>
                         ) : null}
 
+                        {previewDetails?.fileWarnings.length ? (
+                          <div
+                            role="status"
+                            className="space-y-0.5 rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[11px] leading-snug text-amber-800 dark:text-amber-300"
+                          >
+                            {previewDetails.fileWarnings.map((warning) => (
+                              <p key={warning} className="flex items-start gap-1">
+                                <CircleAlertIcon className="mt-0.5 size-3 shrink-0" />
+                                <span>{warning}</span>
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
+
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -3246,8 +3329,8 @@ export function EmployeeImportView() {
                                     row.rowId !== null &&
                                     selectedPreviewRowIds.includes(row.rowId);
                                   const detailText = previewRowDetailText(row);
-                                  const deviceSummary =
-                                    previewRowDeviceSummary(row);
+                                  const extraSummary =
+                                    previewRowExtraSummary(row);
 
                                   return (
                                     <StandardTableRow
@@ -3297,12 +3380,12 @@ export function EmployeeImportView() {
                                           >
                                             {row.identifier}
                                           </p>
-                                          {deviceSummary ? (
+                                          {extraSummary ? (
                                             <p
                                               className="truncate text-[10px] text-muted-foreground"
-                                              title={deviceSummary}
+                                              title={extraSummary}
                                             >
-                                              {deviceSummary}
+                                              {extraSummary}
                                             </p>
                                           ) : null}
                                         </div>
@@ -3658,9 +3741,9 @@ export function EmployeeImportView() {
                                             {row.matchedBy.join(", ")}
                                           </p>
                                         ) : null}
-                                        {previewRowDeviceSummary(row) ? (
+                                        {previewRowExtraSummary(row) ? (
                                           <p className="truncate text-[11px] text-muted-foreground">
-                                            {previewRowDeviceSummary(row)}
+                                            {previewRowExtraSummary(row)}
                                           </p>
                                         ) : null}
                                       </div>

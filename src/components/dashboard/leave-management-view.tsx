@@ -9068,10 +9068,14 @@ export function LeaveManagementView({
                 {
                   key: "source",
                   label: "Source",
-                  render: (r) =>
-                    readString(r, ["source"]) === "BULK_IMPORT"
-                      ? `Bulk import · ${readString(r, ["import_batch_id"]) || "—"}`
-                      : "Manual",
+                  render: (r) => {
+                    const source = readString(r, ["source"])
+                    if (source === "BULK_IMPORT")
+                      return `Bulk import · ${readString(r, ["import_batch_id"]) || "—"}`
+                    if (source === "EMPLOYEE_IMPORT")
+                      return `Employee import · ${readString(r, ["reference"]) || "—"}`
+                    return "Manual"
+                  },
                 },
                 {
                   key: "reason",

@@ -4,6 +4,7 @@ import {
   downloadEmployeeImportResult,
   getEmployeeImportPreview,
   getEmployeeImportResult,
+  previewEmployeeImport,
 } from "./admin-api";
 
 function jsonResponse(payload: unknown, init?: ResponseInit) {
@@ -118,6 +119,48 @@ describe("employee import admin API helpers", () => {
       type: "json",
       payload: resultPayload,
     });
+  });
+
+  it("sends the activation and employee number modes with the preview file", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ batchId: "IMPORT-1", rows: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await previewEmployeeImport(
+      "token",
+      {
+        import_mode: "CREATE_ONLY",
+        process_valid_rows_only: true,
+        activation_mode: "MIGRATE_AS_ACTIVE",
+        employee_number_mode: "PRESERVE_SOURCE",
+      },
+      new Blob(["First Name"]),
+      "employees.xlsx",
+    );
+
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.get("import_mode")).toBe("CREATE_ONLY");
+    expect(body.get("activation_mode")).toBe("MIGRATE_AS_ACTIVE");
+    expect(body.get("employee_number_mode")).toBe("PRESERVE_SOURCE");
+  });
+
+  it("leaves the modes out when they are not chosen", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ batchId: "IMPORT-1", rows: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await previewEmployeeImport(
+      "token",
+      { import_mode: "CREATE_ONLY" },
+      new Blob(["First Name"]),
+      "employees.xlsx",
+    );
+
+    const body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.has("activation_mode")).toBe(false);
+    expect(body.has("employee_number_mode")).toBe(false);
   });
 
   it("passes execution_mode when confirming an employee import", async () => {

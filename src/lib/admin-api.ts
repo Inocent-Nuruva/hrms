@@ -962,9 +962,18 @@ export type EmployeeImportMode =
   "CREATE_ONLY" | "UPDATE_EXISTING" | "CREATE_OR_UPDATE";
 export type EmployeeImportExecutionMode = "NORMAL" | "SYNC";
 
+export type EmployeeImportNumberMode = "GENERATE" | "PRESERVE_SOURCE";
+export type EmployeeImportActivationMode =
+  | "CREATE_ONBOARDING"
+  | "MIGRATE_AS_ACTIVE";
+
 export type EmployeeImportRequest = {
   import_mode: EmployeeImportMode;
   process_valid_rows_only?: boolean;
+  /** GENERATE (default) or keep the Employee Number column. */
+  employee_number_mode?: EmployeeImportNumberMode;
+  /** CREATE_ONBOARDING (default) or MIGRATE_AS_ACTIVE for existing staff. */
+  activation_mode?: EmployeeImportActivationMode;
 };
 
 export type EmployeeImportConfirmRequest = {
@@ -4202,6 +4211,12 @@ async function submitEmployeeImportRequest(
     "process_valid_rows_only",
     data.process_valid_rows_only === false ? "false" : "true",
   );
+  if (data.employee_number_mode) {
+    formData.set("employee_number_mode", data.employee_number_mode);
+  }
+  if (data.activation_mode) {
+    formData.set("activation_mode", data.activation_mode);
+  }
   if (file instanceof File) {
     formData.set("file", file);
   } else {
