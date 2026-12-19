@@ -4704,8 +4704,11 @@ export async function deleteEmployeeGrade(token: string, id: string | number) {
   });
 }
 
-export async function getEmployeeNumbering(token: string) {
-  const payload = await adminRequest<unknown>("/api/employee-numbering", {
+export async function getEmployeeNumbering(token: string, draftPrefix?: string) {
+  const path = draftPrefix === undefined
+    ? "/api/employee-numbering"
+    : `/api/employee-numbering?${new URLSearchParams({ prefix: draftPrefix })}`;
+  const payload = await adminRequest<unknown>(path, {
     token,
   });
   return normalizeSingle(payload) ?? asRecord(payload);

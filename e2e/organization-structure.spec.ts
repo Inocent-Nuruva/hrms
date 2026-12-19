@@ -108,7 +108,10 @@ for (const [size, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844
       else if (path === "/api/departments/22") {
         if (req.method() === "PATCH") department.manager_employee_id=req.postDataJSON().manager_employee_id
         json = department
-      } else if (path === "/api/employee-numbering") json = {id:1,prefix:"HR",next_number:"10001"}
+      } else if (path === "/api/employee-numbering") {
+        const previewPrefix = new URL(req.url()).searchParams.get("prefix")
+        json = { id: 1, prefix: "HR", next_number: "10001", preview: previewPrefix === "OPS" ? "OPS-10001" : "HR-10001" }
+      }
       await route.fulfill({json})
     })
     await page.goto("/dashboard/departments")

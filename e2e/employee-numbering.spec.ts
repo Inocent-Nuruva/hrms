@@ -8,7 +8,8 @@ test("company administrator previews and saves an employee number prefix", async
   let savedPrefix = "OLDCO"
   await page.route("**/api/**", async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
+    const url = new URL(request.url())
+    const path = url.pathname
     if (path === "/api/auth/session") return route.fulfill({ json: { ...user, companyWidePermissions: grants } })
     if (["/api/users/me", "/api/auth/me"].includes(path)) return route.fulfill({ json: { ...user, data: user } })
     if (path === "/api/employee-numbering") {
@@ -16,7 +17,9 @@ test("company administrator previews and saves an employee number prefix", async
         expect(request.postDataJSON()).toEqual({ prefix: "NEWCO" })
         savedPrefix = "NEWCO"
       }
-      return route.fulfill({ json: { prefix: savedPrefix, next_number: "10000" } })
+      const draft = url.searchParams.get("prefix")
+      expect([null, "NEWCO"]).toContain(draft)
+      return route.fulfill({ json: { prefix: savedPrefix, next_number: "10000", preview: draft === "NEWCO" || savedPrefix === "NEWCO" ? "NEWCO-10000" : "OLDCO-10000" } })
     }
     return route.fulfill({ json: [] })
   })
@@ -27,7 +30,9 @@ test("company administrator previews and saves an employee number prefix", async
   await expect(page.getByText("OLDCO-10000")).toBeVisible()
   await prefix.fill("bad value")
   await expect(page.getByRole("button", { name: "Save prefix" })).toBeDisabled()
+  const readPreview = page.waitForRequest((request) => request.method() === "GET" && request.url().includes("/api/employee-numbering?prefix=NEWCO"))
   await prefix.fill("newco")
+  await readPreview
   await expect(page.getByText("NEWCO-10000")).toBeVisible()
   await page.getByRole("button", { name: "Save prefix" }).click()
   await expect(page.getByText("Employee number prefix saved.")).toBeVisible()
