@@ -17,13 +17,13 @@ import { api, OpeningLink, route, tanzaniaMoney } from "./opening-common"
 
 const path = `${api}/obligations`
 const labels: Record<string, string> = {
-  YTD: "Archived payroll YTD", STATUTORY: "Statutory liability", HOLD: "Held wages",
+  STATUTORY: "Statutory liability", HOLD: "Held wages",
   ARREARS: "Arrears", RECOVERY: "Recovery", GL: "Opening GL",
   STAGED: "Awaiting review", REJECTED: "Rejected", POSTED: "Posted",
 }
 type Control = { kind: string; currency: string; count: number; amount: string }
-type Batch = { id: number; reference: string; cutover_on: string; source_evidence: string; prepared_by: number;
-  status: "STAGED" | "POSTED" | "REJECTED"; controls: Control[]; has_historical_ytd: boolean; review_evidence?: string | null }
+type Batch = { id: number; reference: string; go_live_on: string; source_evidence: string; prepared_by: number;
+  status: "STAGED" | "POSTED" | "REJECTED"; controls: Control[]; review_evidence?: string | null }
 type Account = { id: number; code: string; name: string; account_type: string }
 type Workspace = { membership_id: number; batches: Batch[]; accounts: Account[];
   periods: { id: number; name: string; start_date: string; calendar: string }[] }
@@ -58,7 +58,7 @@ function downloadTemplate() {
     { kind: "RECOVERY", currency: "TZS", count: 1, amount: "10.00" },
     { kind: "GL", currency: "TZS", count: 4, amount: "175.00" },
   ]
-  const template = { reference: "OPENING-2027-07", cutover_on: "2027-07-01", source_evidence: "Replace with a verified legacy export reference", lines, controls }
+  const template = { reference: "OPENING-2027-07", go_live_on: "2027-07-01", source_evidence: "Replace with a verified payroll register reference", lines, controls }
   saveBlob(new Blob([JSON.stringify(template, null, 2)], { type: "application/json" }), "payroll-opening-obligations-template.json")
 }
 
@@ -186,7 +186,7 @@ export function OpeningObligations() {
       {current && <section className="space-y-4 rounded-lg border bg-card p-4" aria-labelledby="obligations-detail">
         <header className="space-y-1">
           <h2 id="obligations-detail" className="text-lg font-semibold">{current.batch.reference}</h2>
-          <p className="text-sm text-muted-foreground">{labels[current.batch.status]} · First live date {current.batch.cutover_on}</p>
+          <p className="text-sm text-muted-foreground">{labels[current.batch.status]} · First live date {current.batch.go_live_on}</p>
           <p className="break-words text-sm">{current.batch.source_evidence}</p>
           {current.batch.review_evidence && <p className="break-words text-sm text-muted-foreground">{current.batch.review_evidence}</p>}
         </header>
@@ -199,8 +199,7 @@ export function OpeningObligations() {
         })}>Download reconciliation evidence</Button>
         {canReview && current.batch.status === "STAGED" && current.batch.prepared_by !== workspace.data?.membership_id &&
           <div className="flex flex-wrap gap-2">
-            {current.batch.has_historical_ytd ? <ProfileNotice tone="info">This draft includes historical payroll YTD. Reject the draft, then submit YTD through the Excel import and upload a separate obligations file.</ProfileNotice>
-              : <Button disabled={Boolean(busy)} onClick={() => void decide(current.batch, "POST")}>Approve and post</Button>}
+            <Button disabled={Boolean(busy)} onClick={() => void decide(current.batch, "POST")}>Approve and post</Button>
             <Button variant="outline" disabled={Boolean(busy)} onClick={() => void decide(current.batch, "REJECT")}>Reject batch</Button>
           </div>}
         <div className="overflow-x-auto">
