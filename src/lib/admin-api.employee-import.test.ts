@@ -133,7 +133,6 @@ describe("employee import admin API helpers", () => {
         import_mode: "CREATE_ONLY",
         process_valid_rows_only: true,
         activation_mode: "MIGRATE_AS_ACTIVE",
-        employee_number_mode: "PRESERVE_SOURCE",
       },
       new Blob(["First Name"]),
       "employees.xlsx",
@@ -142,7 +141,6 @@ describe("employee import admin API helpers", () => {
     const body = fetchMock.mock.calls[0][1].body as FormData;
     expect(body.get("import_mode")).toBe("CREATE_ONLY");
     expect(body.get("activation_mode")).toBe("MIGRATE_AS_ACTIVE");
-    expect(body.get("employee_number_mode")).toBe("PRESERVE_SOURCE");
   });
 
   it("leaves the modes out when they are not chosen", async () => {

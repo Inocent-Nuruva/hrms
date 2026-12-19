@@ -476,7 +476,7 @@ export const structureSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "Cost centers", url: "/dashboard/structure/cost-centers" },
       { title: "Grades", url: "/dashboard/structure/grades" },
-      { title: "Numbering", url: "/dashboard/structure/numbering" },
+      { title: "Employee numbering", url: "/dashboard/structure/numbering" },
     ],
   },
 ];

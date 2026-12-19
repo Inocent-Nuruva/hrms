@@ -292,48 +292,6 @@ describe("employee admin API helpers", () => {
     )
   })
 
-  it("omits an auto-filled current employee number when creating a new employee", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        data: {
-          id: 44,
-          employee_no: "AICL/00044",
-        },
-      }),
-    )
-    const localStorageMock = {
-      getItem: vi.fn((key: string) =>
-        key === "ess.auth.user"
-          ? JSON.stringify({
-              user_no: "AICL/00042",
-              employee: {
-                employee_no: "AICL/00042",
-              },
-            })
-          : null,
-      ),
-    }
-    vi.stubGlobal("fetch", fetchMock)
-    vi.stubGlobal("window", { localStorage: localStorageMock })
-
-    await createEmployeeProfile("token", {
-      employee_no: "AICL/00042",
-      first_name: "New",
-      last_name: "Employee",
-    })
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8888/api/employees",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          first_name: "New",
-          last_name: "Employee",
-        }),
-      }),
-    )
-  })
-
   it("surfaces employee create validation errors instead of generic bad request", async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(jsonResponse(
@@ -364,162 +322,11 @@ describe("employee admin API helpers", () => {
 
     await expect(
       createEmployeeProfile("token", {
-        employee_no: "AICL/00042",
         first_name: "",
         last_name: "Employee",
       }),
     ).rejects.toThrow(
       "first_name: first_name should not be empty. employee_no: employee number already exists",
-    )
-  })
-
-  it("retries employee create without a duplicate employee number", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            statusCode: 409,
-            message: 'duplicate key value violates unique constraint "UQ_employee_company_employee_no"',
-          },
-          { status: 409 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          data: {
-            id: 45,
-            employee_no: "AICL/00045",
-          },
-        }),
-      )
-    vi.stubGlobal("fetch", fetchMock)
-
-    const created = await createEmployeeProfile("token", {
-      employee_no: "AICL/00001",
-      first_name: "New",
-      last_name: "Employee",
-    })
-
-    expect(created).toEqual(
-      expect.objectContaining({
-        id: 45,
-        employee_no: "AICL/00045",
-      }),
-    )
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
-      "http://localhost:8888/api/employees",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          employee_no: "AICL/00001",
-          first_name: "New",
-          last_name: "Employee",
-        }),
-      }),
-    )
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      "http://localhost:8888/api/employees",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          first_name: "New",
-          last_name: "Employee",
-        }),
-      }),
-    )
-  })
-
-  it("allocates the next unused employee number when auto-assign collides", async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      const href = String(url)
-      const method = (init?.method ?? "GET").toUpperCase()
-      if (method === "POST" && href.endsWith("/api/employees")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as {
-          employee_no?: string
-        }
-        if (body.employee_no === "AICL00044") {
-          return jsonResponse({
-            data: {
-              id: 44,
-              employee_no: "AICL00044",
-            },
-          })
-        }
-        return jsonResponse(
-          {
-            statusCode: 500,
-            message: "UQ_employee_company_employee_no",
-          },
-          { status: 500 },
-        )
-      }
-      if (href.includes("/api/employee-numbering")) {
-        return jsonResponse({
-          data: {
-            prefix: "AICL",
-            padding: 5,
-            next_number: 44,
-          },
-        })
-      }
-      if (href.includes("sortBy=employee_no")) {
-        return jsonResponse({
-          data: {
-            items: [{ id: 43, employee_no: "AICL00043" }],
-            page: 1,
-            limit: 1,
-            total: 43,
-            totalPages: 43,
-          },
-        })
-      }
-      if (href.includes("search=AICL00044")) {
-        return jsonResponse({
-          data: {
-            items: [],
-            page: 1,
-            limit: 5,
-            total: 0,
-            totalPages: 0,
-          },
-        })
-      }
-      return jsonResponse({
-        data: {
-          items: [],
-          page: 1,
-          limit: 5,
-          total: 0,
-          totalPages: 0,
-        },
-      })
-    })
-    vi.stubGlobal("fetch", fetchMock)
-
-    const created = await createEmployeeProfile("token", {
-      first_name: "New",
-      last_name: "Employee",
-    })
-
-    expect(created).toEqual(
-      expect.objectContaining({
-        id: 44,
-        employee_no: "AICL00044",
-      }),
-    )
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8888/api/employees",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          first_name: "New",
-          last_name: "Employee",
-          employee_no: "AICL00044",
-        }),
-      }),
     )
   })
 
@@ -768,13 +575,13 @@ describe("employee admin API helpers", () => {
 
     await expect(
       createEmployeeProfile("token", {
-        employee_no: "AICL/00001",
         first_name: "New",
         last_name: "Employee",
       }),
     ).rejects.toThrow(
-      "That employee number is already in use. Leave Employee Number blank to auto-assign the next number, or enter a unique number.",
+      "The employee number could not be assigned because it is already in use.",
     )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("explains which people own the email and phone on a 409 contact conflict", async () => {

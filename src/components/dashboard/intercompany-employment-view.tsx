@@ -47,6 +47,9 @@ export function IntercompanyEmploymentView() {
     actor.permissionLabels,
     "employee_movements:intercompany-finance",
   );
+  const canRegister = canPerformPermission(
+    actor.companyWidePermissionLabels ?? [], "employees:create",
+  );
   const [rows, setRows] = useState<AdminRecord[]>([]);
   const [selected, setSelected] = useState<AdminRecord | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -103,7 +106,7 @@ export function IntercompanyEmploymentView() {
           .filter(([, value]) => value.trim())
           .map(([key, value]) => [
             key,
-            key.endsWith("_id") ? Number(value) : value.trim(),
+            key === "register_receiving_employee" ? true : key.endsWith("_id") ? Number(value) : value.trim(),
           ]),
       );
       await saveIntercompanyHandoff(
@@ -135,7 +138,7 @@ export function IntercompanyEmploymentView() {
       ]
     : draft?.action === "ACCEPT_RECEIVING"
       ? [
-          "receiving_employee_id",
+          ...(draft.register_receiving_employee ? [] : ["receiving_employee_id"]),
           "legal_employer_reference",
           "evidence_reference",
         ]
@@ -296,6 +299,20 @@ export function IntercompanyEmploymentView() {
                 ) : null}
               </>
             )}
+            {draft.action === "ACCEPT_RECEIVING" && canRegister ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.register_receiving_employee)}
+                  onChange={(event) => setDraft({
+                    ...draft,
+                    receiving_employee_id: "",
+                    register_receiving_employee: event.target.checked ? "yes" : "",
+                  })}
+                />
+                <span>Register a receiving profile and assign its employee number. The employee needs an active account in the receiving company.</span>
+              </label>
+            ) : null}
             {!selected || draft.action
               ? fields.map((field) => (
                   <label key={field} className="block space-y-1 text-sm">

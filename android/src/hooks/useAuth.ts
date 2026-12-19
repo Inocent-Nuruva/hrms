@@ -586,13 +586,10 @@ function extractUser(payload: unknown): AuthUser | null {
   }
   if (!id || !email) return null;
 
-  const employeeId =
-    (r.employee_no as string) ||
-    (r.employeeId as string) ||
-    (r.employee_id as string) ||
-    (r.user_no as string) ||
-    (typeof r.employee_id === 'number' ? String(r.employee_id) : undefined) ||
-    (typeof rootPayload.employee_id === 'number' ? String(rootPayload.employee_id) : undefined);
+  const profile = (r.employee ?? rootPayload.employee) as AnyRecord | undefined;
+  const employeeKey = profile?.id ?? r.employee_id ?? r.employeeId ?? rootPayload.employee_id;
+  const employeeId = /^[1-9]\d*$/.test(String(employeeKey ?? '')) ? String(employeeKey) : undefined;
+  const employeeNumber = profile?.employee_no ?? r.employee_no ?? r.employeeNumber;
 
   const role =
     (r.role as string) ||
@@ -621,6 +618,7 @@ function extractUser(payload: unknown): AuthUser | null {
     fullName: fullName || 'Employee',
     email,
     employeeId,
+    employeeNumber: typeof employeeNumber === 'string' ? employeeNumber : undefined,
     role,
     companyId,
     companyName,

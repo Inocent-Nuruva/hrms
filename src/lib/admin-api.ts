@@ -1,4 +1,3 @@
-import { formatEmployeeNumber } from "./employee-number-format";
 import { extractBackupCodes } from "@/lib/backup-codes";
 import { env } from "@/lib/env";
 import { z } from "zod";
@@ -808,7 +807,6 @@ export interface CreateOnboardingRequestPayload {
 }
 
 export interface CreateEmployeePayload {
-  employee_no?: string;
   first_name: string;
   middle_name?: string;
   last_name: string;
@@ -962,7 +960,6 @@ export type EmployeeImportMode =
   "CREATE_ONLY" | "UPDATE_EXISTING" | "CREATE_OR_UPDATE";
 export type EmployeeImportExecutionMode = "NORMAL" | "SYNC";
 
-export type EmployeeImportNumberMode = "GENERATE" | "PRESERVE_SOURCE";
 export type EmployeeImportActivationMode =
   | "CREATE_ONBOARDING"
   | "MIGRATE_AS_ACTIVE";
@@ -971,7 +968,6 @@ export type EmployeeImportRequest = {
   import_mode: EmployeeImportMode;
   process_valid_rows_only?: boolean;
   /** GENERATE (default) or keep the Employee Number column. */
-  employee_number_mode?: EmployeeImportNumberMode;
   /** CREATE_ONBOARDING (default) or MIGRATE_AS_ACTIVE for existing staff. */
   activation_mode?: EmployeeImportActivationMode;
 };
@@ -2927,9 +2923,6 @@ function isBinaryContentType(contentType: string | null): boolean {
   );
 }
 
-const EMPLOYEE_NUMBER_CONFLICT_PATTERN =
-  /UQ_employee_company_employee_no|employee number already exists|employee number is already in use|duplicate key value violates unique constraint ["']?[^"']*employee_no/i;
-
 function humanizeConstraintMessage(text: string): string | null {
   if (
     /required workflow step at order \d+ has no eligible approver/i.test(text)
@@ -2945,7 +2938,7 @@ function humanizeConstraintMessage(text: string): string | null {
       text,
     )
   ) {
-    return "That employee number is already in use. Leave Employee Number blank to auto-assign the next number, or enter a unique number.";
+    return "The employee number could not be assigned because it is already in use. Contact your administrator to check the company numbering settings.";
   }
   if (
     /^UQ_[A-Za-z0-9_]+$/.test(text.trim()) ||
@@ -4211,9 +4204,6 @@ async function submitEmployeeImportRequest(
     "process_valid_rows_only",
     data.process_valid_rows_only === false ? "false" : "true",
   );
-  if (data.employee_number_mode) {
-    formData.set("employee_number_mode", data.employee_number_mode);
-  }
   if (data.activation_mode) {
     formData.set("activation_mode", data.activation_mode);
   }
@@ -4718,19 +4708,19 @@ export async function getEmployeeNumbering(token: string) {
   const payload = await adminRequest<unknown>("/api/employee-numbering", {
     token,
   });
-  return normalizeSingle(payload);
+  return normalizeSingle(payload) ?? asRecord(payload);
 }
 
 export async function updateEmployeeNumbering(
   token: string,
-  data: AdminRecord,
+  data: { prefix: string },
 ) {
   const payload = await adminRequest<unknown>("/api/employee-numbering", {
     method: "PUT",
     token,
     body: data,
   });
-  return normalizeSingle(payload);
+  return normalizeSingle(payload) ?? asRecord(payload);
 }
 
 export async function listCostCenters(token: string) {
@@ -13609,77 +13599,6 @@ function readAdminRecordString(record: AdminRecord | null, keys: string[]) {
   return null;
 }
 
-const KNOWN_EMPLOYEE_NUMBER_KEYS = [
-  "employee_no",
-  "employeeNo",
-  "employee_number",
-  "employeeNumber",
-  "user_no",
-  "userNo",
-];
-
-function collectKnownEmployeeNumbersFromRecord(
-  record: AdminRecord | null,
-  into: Set<string>,
-  visited: Set<object>,
-) {
-  if (!record || visited.has(record)) {
-    return;
-  }
-  visited.add(record);
-
-  const direct = readAdminRecordString(record, KNOWN_EMPLOYEE_NUMBER_KEYS);
-  if (direct) {
-    into.add(direct.toLowerCase());
-  }
-
-  for (const key of [
-    "employee",
-    "active_employee",
-    "activeEmployee",
-    "company_user",
-    "companyUser",
-    "membership",
-    "user",
-  ]) {
-    collectKnownEmployeeNumbersFromRecord(asRecord(record[key]), into, visited);
-  }
-
-  for (const key of [
-    "employees",
-    "memberships",
-    "company_users",
-    "companyUsers",
-  ]) {
-    const value = record[key];
-    if (Array.isArray(value)) {
-      value.forEach((entry) =>
-        collectKnownEmployeeNumbersFromRecord(asRecord(entry), into, visited),
-      );
-    }
-  }
-}
-
-function collectKnownSessionEmployeeNumbers() {
-  const numbers = new Set<string>();
-  if (typeof window === "undefined") {
-    return numbers;
-  }
-
-  try {
-    const rawUser = window.localStorage.getItem(AUTH_STORAGE_KEYS.user);
-    collectKnownEmployeeNumbersFromRecord(
-      rawUser ? asRecord(JSON.parse(rawUser)) : null,
-      numbers,
-      new Set<object>(),
-    );
-  } catch {
-    // Ignore malformed session snapshots.
-  }
-
-  return numbers;
-}
-
 function cloneCreateEmployeePayload(
   data: CreateEmployeePayload,
 ): CreateEmployeePayload {
@@ -13700,48 +13619,6 @@ function cloneCreateEmployeePayload(
         }
       : undefined,
   };
-}
-
-function stripReservedEmployeeNumbers(body: CreateEmployeePayload) {
-  const reservedNumbers = collectKnownSessionEmployeeNumbers();
-  const candidateEmployeeNo = body.employee_no?.trim();
-  if (
-    !candidateEmployeeNo ||
-    reservedNumbers.has(candidateEmployeeNo.toLowerCase())
-  ) {
-    delete body.employee_no;
-  } else {
-    body.employee_no = candidateEmployeeNo;
-  }
-
-  const deviceAssignment = body.onboarding?.provisioning?.device_assignment;
-  const deviceEmployeeNo = deviceAssignment?.employee_no?.trim();
-  if (deviceAssignment) {
-    if (
-      !deviceEmployeeNo ||
-      reservedNumbers.has(deviceEmployeeNo.toLowerCase())
-    ) {
-      delete deviceAssignment.employee_no;
-    } else {
-      deviceAssignment.employee_no = deviceEmployeeNo;
-    }
-  }
-}
-
-function stripEmployeeNumbersFromCreatePayload(data: CreateEmployeePayload) {
-  const body = cloneCreateEmployeePayload(data);
-  delete body.employee_no;
-  if (body.onboarding?.provisioning?.device_assignment) {
-    delete body.onboarding.provisioning.device_assignment.employee_no;
-  }
-  return body;
-}
-
-function payloadHasExplicitEmployeeNumber(body: CreateEmployeePayload) {
-  return Boolean(
-    body.employee_no?.trim() ||
-    body.onboarding?.provisioning?.device_assignment?.employee_no?.trim(),
-  );
 }
 
 function errorMessageAndPayload(errorObject: unknown) {
@@ -14205,130 +14082,6 @@ async function createEmployeeDowngradingOnboarding(
   throw errorObject;
 }
 
-function isEmployeeNumberConflict(errorObject: unknown) {
-  const status =
-    typeof errorObject === "object" &&
-    errorObject !== null &&
-    "status" in errorObject &&
-    typeof (errorObject as { status?: unknown }).status === "number"
-      ? (errorObject as { status: number }).status
-      : null;
-  if (status === 400) {
-    return false;
-  }
-  const message =
-    errorObject instanceof Error ? errorObject.message : String(errorObject);
-  const payload =
-    typeof errorObject === "object" &&
-    errorObject !== null &&
-    "payload" in errorObject
-      ? JSON.stringify((errorObject as { payload?: unknown }).payload)
-      : "";
-  return EMPLOYEE_NUMBER_CONFLICT_PATTERN.test(`${message} ${payload}`);
-}
-
-function incrementEmployeeNumber(current: string): string | null {
-  const match = current.trim().match(/^(.*?)(\d+)$/);
-  if (!match) {
-    return null;
-  }
-  const nextValue = Number(match[2]) + 1;
-  if (!Number.isSafeInteger(nextValue) || nextValue < 1) {
-    return null;
-  }
-  return `${match[1]}${String(nextValue).padStart(match[2].length, "0")}`;
-}
-
-function formatEmployeeNumberFromSettings(record: AdminRecord | null) {
-  if (!record) {
-    return null;
-  }
-  const prefix = readAdminRecordString(record, ["prefix"]) ?? "";
-  const padding = Number(record.padding);
-  const nextNumber = Number(record.next_number ?? record.nextNumber);
-  if (!Number.isInteger(nextNumber) || nextNumber < 1) {
-    return null;
-  }
-  const width = Number.isInteger(padding) && padding > 0 ? padding : 5;
-  return formatEmployeeNumber(prefix, width, nextNumber);
-}
-
-async function employeeNumberExists(token: string, employeeNo: string) {
-  const existing = await listEmployees(token, {
-    page: 1,
-    limit: 5,
-    search: employeeNo,
-  });
-  return existing.rows.some((row) => {
-    const value = readAdminRecordString(row, [
-      "employee_no",
-      "employeeNo",
-      "employee_number",
-      "employeeNumber",
-    ]);
-    return value?.toLowerCase() === employeeNo.toLowerCase();
-  });
-}
-
-async function resolveUnusedEmployeeNumber(token: string) {
-  const [numberingResult, latestResult] = await Promise.allSettled([
-    getEmployeeNumbering(token),
-    listEmployees(token, {
-      page: 1,
-      limit: 1,
-      sortBy: "employee_no",
-      sortOrder: "DESC",
-    }),
-  ]);
-  const numbering =
-    numberingResult.status === "fulfilled" ? numberingResult.value : null;
-  const latestNo =
-    latestResult.status === "fulfilled"
-      ? readAdminRecordString(latestResult.value.rows[0] ?? null, [
-          "employee_no",
-          "employeeNo",
-          "employee_number",
-          "employeeNumber",
-        ])
-      : null;
-
-  const candidates: string[] = [];
-  if (latestNo) {
-    const incremented = incrementEmployeeNumber(latestNo);
-    if (incremented) {
-      candidates.push(incremented);
-    }
-  }
-  const fromSettings = formatEmployeeNumberFromSettings(numbering);
-  if (fromSettings) {
-    candidates.push(fromSettings);
-  }
-
-  const seen = new Set<string>();
-  const queue = candidates.filter((value) => {
-    const key = value.toLowerCase();
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
-
-  for (let i = 0; i < 25 && queue.length > 0; i += 1) {
-    const candidate = queue.shift()!;
-    if (!(await employeeNumberExists(token, candidate))) {
-      return candidate;
-    }
-    const next = incrementEmployeeNumber(candidate);
-    if (next && !seen.has(next.toLowerCase())) {
-      seen.add(next.toLowerCase());
-      queue.push(next);
-    }
-  }
-
-  return undefined;
-}
-
 async function postCreateEmployee(token: string, body: CreateEmployeePayload) {
   const payload = await adminRequest<unknown>("/api/employees", {
     method: "POST",
@@ -14354,7 +14107,6 @@ export async function createEmployeeProfile(
   data: CreateEmployeePayload,
 ) {
   const body = cloneCreateEmployeePayload(data);
-  stripReservedEmployeeNumbers(body);
   applySafeEmployeeOnboardingDefaults(body);
 
   try {
@@ -14380,51 +14132,6 @@ export async function createEmployeeProfile(
         return existing;
       }
     }
-    if (!isEmployeeNumberConflict(errorObject)) {
-      throw errorObject;
-    }
-
-    const stripped = stripEmployeeNumbersFromCreatePayload(body);
-    if (payloadHasExplicitEmployeeNumber(body)) {
-      try {
-        return await postCreateEmployee(token, stripped);
-      } catch (retryError) {
-        if (isMissingOnboardingApprover(retryError)) {
-          return await createEmployeeDowngradingOnboarding(
-            token,
-            stripped,
-            retryError,
-          );
-        }
-        if (!isEmployeeNumberConflict(retryError)) {
-          throw retryError;
-        }
-      }
-    }
-
-    let candidate = await resolveUnusedEmployeeNumber(token);
-    for (let attempt = 0; attempt < 5 && candidate; attempt += 1) {
-      const allocatedBody = {
-        ...stripped,
-        employee_no: candidate,
-      };
-      try {
-        return await postCreateEmployee(token, allocatedBody);
-      } catch (retryError) {
-        if (isMissingOnboardingApprover(retryError)) {
-          return await createEmployeeDowngradingOnboarding(
-            token,
-            allocatedBody,
-            retryError,
-          );
-        }
-        if (!isEmployeeNumberConflict(retryError)) {
-          throw retryError;
-        }
-        candidate = incrementEmployeeNumber(candidate) ?? undefined;
-      }
-    }
-
     throw errorObject;
   }
 }
@@ -14433,7 +14140,6 @@ export async function updateMyEmployeeProfile(
   token: string,
   data: Omit<
     CreateEmployeePayload,
-    | "employee_no"
     | "primary_branch_id"
     | "primary_department_id"
     | "primary_position_id"
@@ -14647,6 +14353,12 @@ export async function getEmployeeById(id: string | number, token: string) {
     return root;
   }
   return normalizeSingle(payload);
+}
+
+export async function getEmployeeByNumber(employeeNumber: string, token: string) {
+  const payload = await adminRequest<unknown>(`/api/employees/by-number/${encodeURIComponent(employeeNumber)}`, { token });
+  const root = asRecord(payload);
+  return looksLikeEmployeeRecord(root) ? root : normalizeSingle(payload);
 }
 
 export async function verifyEmployeeBankAccount(

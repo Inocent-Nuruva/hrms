@@ -156,7 +156,7 @@ export function HomeScreen({ auth, onTabChange }: Props) {
   const preferredName = readString(employee, ['first_name']) || fullName.split(/\s+/)[0] || 'Employee';
   const employmentStatus = readString(employee, ['employment_status', 'status']) || 'Active';
   const employeeNo =
-    readString(employee, ['employee_no', 'user_no']) || readString(user, ['employeeId', 'employee_id']) || '—';
+    readString(employee, ['employee_no', 'employeeNumber']) || readString(user, ['employeeNumber', 'employee_no']) || '—';
   const position =
     readString(employee, ['position_name']) || readNestedName(employee, ['position', 'primary_position']) || 'Not assigned';
   const department =

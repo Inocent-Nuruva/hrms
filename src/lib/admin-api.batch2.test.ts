@@ -141,19 +141,15 @@ describe("batch 2 admin API helpers", () => {
       .fn()
       .mockResolvedValueOnce(
         jsonResponse({
-          data: {
-            prefix: "AICL",
-            padding: 5,
-            next_number: 121,
-          },
+          prefix: "OLDCO",
+          next_number: "10000",
         })
       )
       .mockResolvedValueOnce(
         jsonResponse({
           data: {
-            prefix: "AICL",
-            padding: 6,
-            next_number: 122,
+            prefix: "NEWCO",
+            next_number: "10000",
           },
         })
       )
@@ -161,9 +157,7 @@ describe("batch 2 admin API helpers", () => {
 
     const current = await getEmployeeNumbering("token")
     const updated = await updateEmployeeNumbering("token", {
-      prefix: "AICL",
-      padding: 6,
-      next_number: 122,
+      prefix: "NEWCO",
     })
 
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -179,22 +173,20 @@ describe("batch 2 admin API helpers", () => {
       expect.objectContaining({
         method: "PUT",
         body: JSON.stringify({
-          prefix: "AICL",
-          padding: 6,
-          next_number: 122,
+          prefix: "NEWCO",
         }),
       })
     )
     expect(current).toEqual(
       expect.objectContaining({
-        prefix: "AICL",
-        padding: 5,
+        prefix: "OLDCO",
+        next_number: "10000",
       })
     )
     expect(updated).toEqual(
       expect.objectContaining({
-        prefix: "AICL",
-        padding: 6,
+        prefix: "NEWCO",
+        next_number: "10000",
       })
     )
   })

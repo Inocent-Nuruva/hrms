@@ -41,7 +41,7 @@ import {
   createEmployeePosition,
   cancelEmployeeMovement,
   deleteEmployeePosition,
-  getEmployeeById,
+  getEmployeeByNumber,
   listBranches,
   listCostCenters,
   listDepartmentPositions,
@@ -2705,18 +2705,7 @@ export function EmployeeProfilePage({
       setError(null)
       try {
         const decodedNo = decodeURIComponent(employeeNo)
-        const result = await listEmployees(token, {
-          page: 1,
-          limit: 100,
-          sortBy: "created_at",
-          sortOrder: "DESC",
-          search: decodedNo,
-        })
-
-        const matched = result.rows.find(
-          (row) =>
-            readString(row, ["employee_no", "employeeNo", "user_no", "employee_number", "employeeNumber"]) === decodedNo
-        )
+        const matched = await getEmployeeByNumber(decodedNo, token)
         if (!matched) {
           setError("Employee not found.")
           setEmployee(null)
@@ -2725,8 +2714,7 @@ export function EmployeeProfilePage({
           if (employeeId === null) {
             setEmployee(mergeEmployeeProfileRecord(matched))
           } else {
-            const [detailedEmployee, assignmentResult, movementResult] = await Promise.all([
-              getEmployeeById(employeeId, token).catch(() => null),
+            const [assignmentResult, movementResult] = await Promise.all([
               listEmployeePositions(token, {
                 employee_id: employeeId,
                 page: 1,
@@ -2734,7 +2722,7 @@ export function EmployeeProfilePage({
               }).catch(() => null),
               listEmployeeMovements(token).catch(() => null),
             ])
-            const mergedEmployee = mergeEmployeeProfileRecord(detailedEmployee ?? matched)
+            const mergedEmployee = mergeEmployeeProfileRecord(matched)
             const movementRows =
               movementResult?.filter((row) => movementBelongsToEmployee(row, employeeId)) ??
               firstRecordArray(mergedEmployee?.employee_movements, mergedEmployee?.employeeMovements)

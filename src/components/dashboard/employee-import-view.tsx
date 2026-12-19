@@ -18,7 +18,6 @@ import {
   type EmployeeImportActivationMode,
   type EmployeeImportExecutionMode,
   type EmployeeImportMode,
-  type EmployeeImportNumberMode,
   type EmployeeImportResultResponse,
 } from "@/lib/admin-api";
 import { getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store";
@@ -75,23 +74,6 @@ const ACTIVATION_MODES: Array<{
     value: "MIGRATE_AS_ACTIVE",
     label: "Existing staff (Active)",
     hint: "Employees are created as Active. Annual Leave Balance is imported.",
-  },
-];
-
-const NUMBER_MODES: Array<{
-  value: EmployeeImportNumberMode;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: "GENERATE",
-    label: "Generate new numbers",
-    hint: "Numbers follow the company numbering format.",
-  },
-  {
-    value: "PRESERVE_SOURCE",
-    label: "Keep numbers from the file",
-    hint: "Uses the Employee Number column, for migrating staff.",
   },
 ];
 
@@ -1994,8 +1976,6 @@ export function EmployeeImportView() {
   const [processValidRowsOnly, setProcessValidRowsOnly] = React.useState(true);
   const [activationMode, setActivationMode] =
     React.useState<EmployeeImportActivationMode>("CREATE_ONBOARDING");
-  const [numberMode, setNumberMode] =
-    React.useState<EmployeeImportNumberMode>("GENERATE");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [wizardStep, setWizardStep] =
     React.useState<ImportWizardStep>("upload");
@@ -2429,7 +2409,6 @@ export function EmployeeImportView() {
           import_mode: importMode,
           process_valid_rows_only: processValidRowsOnly,
           activation_mode: activationMode,
-          employee_number_mode: numberMode,
         },
         selectedFile,
         selectedFile.name,
@@ -2462,7 +2441,6 @@ export function EmployeeImportView() {
   }, [
     activationMode,
     importMode,
-    numberMode,
     processValidRowsOnly,
     selectedFile,
     token,
@@ -2562,9 +2540,6 @@ export function EmployeeImportView() {
   const selectedMode = IMPORT_MODES.find((mode) => mode.value === importMode);
   const selectedActivationMode = ACTIVATION_MODES.find(
     (mode) => mode.value === activationMode,
-  );
-  const selectedNumberMode = NUMBER_MODES.find(
-    (mode) => mode.value === numberMode,
   );
   const selectedExecutionMode = IMPORT_EXECUTION_MODES.find(
     (mode) => mode.value === executionMode,
@@ -2943,24 +2918,6 @@ export function EmployeeImportView() {
                     </SelectTrigger>
                     <SelectContent>
                       {ACTIVATION_MODES.map((mode) => (
-                        <SelectItem key={mode.value} value={mode.value}>
-                          {mode.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FormField>
-
-                <FormField label="Employee numbers" htmlFor="employee-import-number-mode" hint={selectedNumberMode?.hint}>
-                  <Select
-                    value={numberMode}
-                    onValueChange={(value) => setNumberMode(value as EmployeeImportNumberMode)}
-                  >
-                    <SelectTrigger id="employee-import-number-mode" className="w-full">
-                      <SelectValue placeholder="Choose">{selectedNumberMode?.label}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {NUMBER_MODES.map((mode) => (
                         <SelectItem key={mode.value} value={mode.value}>
                           {mode.label}
                         </SelectItem>

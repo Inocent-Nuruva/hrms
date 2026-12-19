@@ -4195,23 +4195,11 @@ export function OnboardingView() {
     setSaving(true);
     setError(null);
     try {
-      const selectedEmployee =
-        employees.find(
-          (row) =>
-            readNumber(row, ["id", "employee_id", "user_id"]) ===
-            Number(requestForm.employee_id),
-        ) ?? null;
-      const fallbackEmployeeNo = readString(selectedEmployee ?? {}, [
-        "employee_no",
-        "employee_number",
-        "employee_code",
-        "user_no",
-      ]);
+      const selectedEmployee = employees.find(
+        (row) => readNumber(row, ["id", "employee_id", "user_id"]) === Number(requestForm.employee_id),
+      ) ?? null;
       const provisioningResult = requestProvisioningEnabled
-        ? buildOnboardingProvisioningPayload(requestProvisioning, {
-            fallbackEmployeeNo:
-              fallbackEmployeeNo !== "-" ? fallbackEmployeeNo : undefined,
-          })
+        ? buildOnboardingProvisioningPayload(requestProvisioning)
         : {};
       if (provisioningResult.error) {
         throw new Error(provisioningResult.error);

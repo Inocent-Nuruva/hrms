@@ -254,7 +254,7 @@ export function StructureOperationsView({ activeTab }: { activeTab: StructureOps
       <PageShell>
         <PageShellHeader
           title="Employee numbering"
-          description="Set the prefix, digit width, and next ID assigned when someone joins."
+          description="Configure the company prefix for automatically assigned employee numbers."
           icon={HashIcon}
         />
         <PageShellBody>

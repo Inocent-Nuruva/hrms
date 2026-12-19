@@ -1396,7 +1396,6 @@ export function EmployeeRegisterForm() {
   const [, setRolesError] = React.useState<string | null>(null)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
   const [submitConflicts, setSubmitConflicts] = React.useState<RoleConflict[]>([])
-  const [employeeNoTouched, setEmployeeNoTouched] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [createdEmployeeResult, setCreatedEmployeeResult] = React.useState<CreateEmployeeResponse | null>(null)
   const [initializedFields, setInitializedFields] =
@@ -2614,7 +2613,6 @@ export function EmployeeRegisterForm() {
       setSelfRegistrationStatus((employeeStatus ?? "").toLowerCase())
       if (isRegisteringOthers) {
         setInitializedFields(EMPTY_INITIALIZED_FIELDS)
-        setEmployeeNoTouched(false)
         setForm((previous) => ({
           ...previous,
           employeeNo: "",
@@ -2640,7 +2638,6 @@ export function EmployeeRegisterForm() {
         ...nextInitializedFields,
         roleId: nextRoleId,
       })
-      setEmployeeNoTouched(false)
 
       setForm((previous) => ({
         ...previous,
@@ -2865,8 +2862,6 @@ export function EmployeeRegisterForm() {
       return
     }
 
-    const normalizedEmployeeNo = form.employeeNo.trim()
-    const employeeNoForCreate = employeeNoTouched && normalizedEmployeeNo ? normalizedEmployeeNo : undefined
 
     if (isRegisteringOthers && !form.branch.trim()) {
       setCurrentStep("details")
@@ -3121,7 +3116,6 @@ export function EmployeeRegisterForm() {
       plannedStartDate: onboarding.plannedStartDate,
       plannedCompletionDate: onboarding.plannedCompletionDate,
       submit: onboarding.submit,
-      fallbackEmployeeNo: employeeNoForCreate,
       provisioningDraft,
     })
     if (onboardingError) {
@@ -3132,7 +3126,6 @@ export function EmployeeRegisterForm() {
     setIsSubmitting(true)
     try {
       const employeePayload: CreateEmployeePayload = {
-        employee_no: employeeNoForCreate,
         primary_branch_id: selectedBranchId ?? undefined,
         primary_department_id: selectedDepartmentId ?? undefined,
         primary_position_id: selectedPositionId ?? undefined,
@@ -3351,7 +3344,6 @@ export function EmployeeRegisterForm() {
     setOnboarding(createEmptyOnboardingForm())
     setPendingDelete(null)
     setSubmitError(null)
-    setEmployeeNoTouched(false)
     setSavedRegisterDraft(null)
     if (typeof window !== "undefined") {
       window.sessionStorage.removeItem(REGISTER_DRAFT_STORAGE_KEY)
@@ -3594,28 +3586,6 @@ export function EmployeeRegisterForm() {
             <TabsContents className="[&_[data-slot=input]]:h-9 [&_[data-slot=input]]:px-3 [&_[data-slot=select-trigger]]:h-9 [&_[data-slot=select-trigger]]:px-3 [&_[data-slot=select-content]]:p-1 [&_[data-slot=select-item]]:px-2.5 [&_[data-slot=select-item]]:py-1.5">
               <TabsContent value="details" className={getStepTransitionClass("details")}>
                 <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
-                  <Field
-                    label="Employee Number (Optional)"
-                    htmlFor="employeeNo"
-                    delayMs={30}
-                    hint="Leave blank to auto-assign the next unused number."
-                  >
-                    <Input
-                      id="employeeNo"
-                      name="hrms-new-employee-number"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={form.employeeNo}
-                      onChange={(event) => {
-                        setEmployeeNoTouched(true)
-                        updateField("employeeNo", event.target.value)
-                      }}
-                      placeholder="Leave blank to auto-assign"
-                      disabled={lockedFields.employeeNo}
-                    />
-                  </Field>
-
                   <Field label="First Name" htmlFor="firstName" required={requiredFields.firstName} error={fieldErrors.firstName} delayMs={40}>
                     <Input
                       id="firstName"

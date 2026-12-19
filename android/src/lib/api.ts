@@ -23,6 +23,7 @@ export interface AuthUser {
   fullName: string;
   email: string;
   employeeId?: string;
+  employeeNumber?: string;
   role?: string;
   companyId?: number;
   companyName?: string;
@@ -1279,17 +1280,6 @@ async function resolveMobileEmployeeId(): Promise<number | undefined> {
   } catch {}
 
   try {
-    const storedUser = await SecureStore.getItemAsync('hrms.user');
-    if (storedUser) {
-      const parsed = JSON.parse(storedUser) as Record<string, unknown>;
-      const employeeId = readNumericCandidate(parsed.employeeId ?? parsed.employee_id ?? parsed.id);
-      if (employeeId) {
-        return employeeId;
-      }
-    }
-  } catch {}
-
-  try {
     const employeePayload = await api.getCurrentEmployee();
     const employee = await normalizeSingle(employeePayload);
     const employeeId = readNumericCandidate(employee?.id ?? employee?.employee_id ?? employee?.employeeId);
@@ -1302,7 +1292,7 @@ async function resolveMobileEmployeeId(): Promise<number | undefined> {
   try {
     const userPayload = await api.getCurrentUser();
     const user = await normalizeSingle(userPayload);
-    const employeeId = readNumericCandidate(user?.employeeId ?? user?.employee_id ?? user?.id);
+    const employeeId = readNumericCandidate(user?.employee_id ?? user?.employeeId);
     if (employeeId && user) {
       await SecureStore.setItemAsync('hrms.user', JSON.stringify(user)).catch(() => {});
       return employeeId;

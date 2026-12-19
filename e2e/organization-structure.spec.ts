@@ -104,11 +104,11 @@ for (const [size, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844
         if (req.method() === "PATCH") strict = req.postDataJSON().enforce_staffing_limit
         json = {enforce_staffing_limit:strict}
       } else if (path === "/api/departments") json = {data:[department],meta:{totalItems:1,totalPages:1,currentPage:1,itemsPerPage:20,itemCount:1}}
-      else if (path === "/api/departments/manager-options") json = [{id:43,employee_no:"HR/0003",first_name:"Asha",last_name:"Rashid"}]
+      else if (path === "/api/departments/manager-options") json = [{id:43,employee_no:"HR-0003",first_name:"Asha",last_name:"Rashid"}]
       else if (path === "/api/departments/22") {
         if (req.method() === "PATCH") department.manager_employee_id=req.postDataJSON().manager_employee_id
         json = department
-      } else if (path === "/api/employee-numbering") json = {id:1,prefix:"HR",padding:4,next_number:7}
+      } else if (path === "/api/employee-numbering") json = {id:1,prefix:"HR",next_number:"10001"}
       await route.fulfill({json})
     })
     await page.goto("/dashboard/departments")
@@ -124,17 +124,11 @@ for (const [size, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844
     expect((await policySaved).ok()).toBe(true)
     await expect(page.getByText(/unexpired pending invitations take up seats/)).toBeVisible()
     await page.goto("/dashboard/structure/numbering")
-    const preview = page.getByLabel("Employee number preview")
-    await expect(preview).toHaveText("HR/0007")
-    await expect(page.getByText("HR/",{exact:true})).toBeVisible()
+    await expect(page.getByText("HR-10001", { exact: true })).toBeVisible()
     if (size === "desktop") {
-      await page.getByText("Next employee number",{exact:true}).locator("../../..").screenshot({path:info.outputPath("employee-number-preview.png")})
+      await page.getByText("Next employee number preview",{exact:true}).locator("..").screenshot({path:info.outputPath("employee-number-preview.png")})
     }
-    await page.getByLabel("Next",{exact:true}).fill("10001")
-    await expect(preview).toHaveText("HR/10001")
-    await page.getByLabel("Prefix",{exact:true}).fill("")
-    await expect(preview).toHaveText("10001")
-    await page.getByLabel("Digits",{exact:true}).fill("0")
-    await expect(preview).toHaveText(/Enter a valid/)
+    await page.getByLabel("Employee Number Prefix", { exact: true }).fill("OPS")
+    await expect(page.getByText("OPS-10001", { exact: true })).toBeVisible()
   })
 }

@@ -665,7 +665,7 @@ const adminSearchIndex = [
   { title: "Departments", url: "/dashboard/departments", section: "Organization", keywords: ["department", "org"] },
   { title: "Branches", url: "/dashboard/branches", section: "Organization", keywords: ["branch", "location"] },
   { title: "Positions", url: "/dashboard/positions", section: "Organization", keywords: ["position", "job title"] },
-  { title: "Structure / Numbering", url: "/dashboard/structure/numbering", section: "Structure", keywords: ["employee number", "prefix"] },
+  { title: "Structure / Employee numbering", url: "/dashboard/structure/numbering", section: "Structure", keywords: ["employee number", "prefix", "company setup"] },
   { title: "Insights / Sales field", url: "/dashboard/insights/sales-field", section: "Insights", keywords: ["sales", "field", "analytics"] },
   { title: "Help", url: "/dashboard/help", section: "General", keywords: ["help", "support", "sso", "shortcuts"] },
   { title: "Finance / Payroll / Setup", url: "/dashboard/payroll/setup", section: "Finance", keywords: ["payroll", "setup", "salary structures", "salary components", "grades", "statutory", "calendar"] },
