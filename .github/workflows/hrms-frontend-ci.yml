@@ -405,6 +405,7 @@ jobs:
             exit 1
           fi
           echo "NEXT_PUBLIC_API_BASE_URL=${current}" >> "$GITHUB_ENV"
+          echo "BACKEND_PORT=${port}" >> "$GITHUB_ENV"
           echo "Using API origin ${current} (UAT=9999, production=8888)"
       - name: Download validated release
         uses: actions/download-artifact@v4
@@ -456,6 +457,20 @@ jobs:
           [[ "$(id -u)" -ne 0 && -w "$BASE_DIR/releases" && -w "$BASE_DIR/shared" && -w "$BASE_DIR/tmp" ]]
           echo "HEALTH_URL=http://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >> "$GITHUB_ENV"
           cd "$RUNNER_TEMP/hrms-frontend-artifact-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; sha256sum --check hrms-frontend-release.tar.gz.sha256
+      - name: Require the matching backend APIs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          backend="http://127.0.0.1:${BACKEND_PORT}"
+          curl --noproxy '*' --fail --silent --show-error --max-time 10 "$backend/api/health/ready" >/dev/null
+          # Registered routes reject unauthenticated requests before reading employee or payroll data.
+          for path in /api/employees/by-number/release-preflight /api/opening-balances/obligations; do
+            status="$(curl --noproxy '*' --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$backend$path")"
+            if [[ "$status" != 401 ]]; then
+              echo "The $TARGET_ENV backend does not have the required API $path (HTTP $status). Deploy the matching backend release first." >&2
+              exit 1
+            fi
+          done
       - name: Deploy release locally
         shell: bash
         run: |
