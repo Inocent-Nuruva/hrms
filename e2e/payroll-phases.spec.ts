@@ -1129,8 +1129,7 @@ test("the salary and payroll tab starts enrollment without leaving the employee 
   await page.route("**/api/**", (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
-    if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
-    if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    if (path === `/api/employees/by-number/${encodeURIComponent(profile.employee_no)}`) return route.fulfill({ json: profile })
     if (path === "/api/payroll/employees/125/source-data") return route.fulfill({ json: {
       taxDetails: [], memberships: membership ? [membership] : [], schemes: [{ code: "NSSF", name: "National Social Security Fund" }],
       maskedTin: "••••6789", payrollNumber: employee.employeeNumber, externalPayrollNumber: null,
@@ -1220,11 +1219,11 @@ test("the salary and payroll tab is hidden without payroll access", async ({ pag
   })
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
-    if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    if (path === `/api/employees/by-number/${encodeURIComponent(profile.employee_no)}`) return route.fulfill({ json: profile })
     return route.fallback()
   })
   await page.goto("/dashboard/employees/profile/AICL%2F125#payroll-compensation", { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("heading", { name: employee.fullName, exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole("tab", { name: "Salary & Payroll", exact: true })).toHaveCount(0)
   expect(salaryRequests).toEqual([])
@@ -1252,8 +1251,7 @@ test("salary adjustment drafts show the legacy structure issue and preview autom
   await page.route("**/api/**", (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
-    if (path === "/api/employees") return route.fulfill({ json: { data: [profile] } })
-    if (path === "/api/employees/125") return route.fulfill({ json: profile })
+    if (path === `/api/employees/by-number/${encodeURIComponent(profile.employee_no)}`) return route.fulfill({ json: profile })
     if (path === "/api/payroll/employees/125/salary") return route.fulfill({ json: {
       as_of: effectiveFrom, compensation, pending_compensation: null, scheduled_compensation: [],
       salary_structure: null, breakdown: null, warnings: ["SALARY_STRUCTURE_NOT_EFFECTIVE"],

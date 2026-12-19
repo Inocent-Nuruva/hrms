@@ -94,8 +94,7 @@ async function signIn(page: Page, { pendingContact = true, hr = false }: { pendi
     if (path.includes("auth/me")) return route.fulfill({ json: { ...sessionUser, dashboard_type: sessionUser.dashboardType } })
     if (path.endsWith("/api/users/me")) return route.fulfill({ json: { ...sessionUser, employee } })
     if (path.endsWith("/api/employees/me")) return route.fulfill({ json: employee })
-    if (hr && path.endsWith("/api/employees")) return route.fulfill({ json: { data: [employee], meta: { total: 1, page: 1, limit: 100 } } })
-    if (hr && path.endsWith("/api/employees/15")) return route.fulfill({ json: employee })
+    if (hr && path.endsWith(`/api/employees/by-number/${encodeURIComponent(employee.employee_no)}`)) return route.fulfill({ json: employee })
     if (path.endsWith("/api/me/profile-records/changes")) return route.fulfill({ json: changes })
     if (path.endsWith("/api/me/family-contacts/8") && route.request().method() === "PATCH") {
       const body = route.request().postDataJSON()
@@ -228,7 +227,7 @@ test("HR selects identification types and saves optional PDF copies", async ({ p
   const pdfUpload = { fileSize: pdf.length, mimeType: "application/pdf", fileString: pdf.toString("base64") }
   const created: Array<Record<string, unknown>> = []
   const updated: Array<Record<string, unknown>> = []
-  await page.route("**/api/employees/15", async (route) => {
+  await page.route(`**/api/employees/by-number/${encodeURIComponent(employee.employee_no)}`, async (route) => {
     await route.fulfill({ json: {
       ...employee,
       identifications: employee.identifications.map((id) => id.id === 22
