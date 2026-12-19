@@ -8,39 +8,44 @@ import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
 
-test("Finance validates and stages a payroll cutover file", async ({ page }) => {
+test("Finance validates and stages an opening obligations file", async ({ page }) => {
   await mockPayroll(page, ["payroll:accounting"], () => detail("ACTIVE"))
   const control = { kind: "HOLD", currency: "TZS", count: 1, amount: "50.00" }
-  const uploaded = { reference: "CUTOVER-FIXTURE", cutover_on: "2026-11-01", source_evidence: "Fictional approved register",
+  const uploaded = { reference: "OBLIGATIONS-FIXTURE", cutover_on: "2026-11-01", source_evidence: "Fictional approved register",
     lines: [{ kind: "HOLD", source_reference: "LEGACY-HOLD", currency: "TZS", amount: "50.00", source_on: "2026-10-31" }], controls: [control] }
   let staged = false
   const batch = { id: 79, reference: uploaded.reference, cutover_on: uploaded.cutover_on, source_evidence: uploaded.source_evidence,
     prepared_by: 1, status: "STAGED", controls: [control] }
-  await page.route("**/api/payroll/cutover", (route) => route.fulfill({ json: { membership_id: 1, batches: staged ? [batch] : [], periods: [], accounts: [] } }))
-  await page.route("**/api/payroll/cutover/validate", (route) => {
+  await page.route("**/api/opening-balances/obligations", (route) => route.fulfill({ json: { membership_id: 1, batches: staged ? [batch] : [], periods: [], accounts: [] } }))
+  await page.route("**/api/opening-balances/obligations/validate", (route) => {
     expect(route.request().postDataJSON()).toEqual(uploaded)
     return route.fulfill({ status: 201, json: { issues: [], totals: [control] } })
   })
-  await page.route("**/api/payroll/cutover/batches", (route) => {
+  await page.route("**/api/opening-balances/obligations/batches", (route) => {
     staged = true
     return route.fulfill({ status: 201, json: { id: 79, status: "STAGED" } })
   })
-  await page.route("**/api/payroll/cutover/batches/79", (route) => route.fulfill({ json: { batch,
+  await page.route("**/api/opening-balances/obligations/batches/79", (route) => route.fulfill({ json: { batch,
     lines: [{ id: 81, detail: uploaded.lines[0], remittances: [] }], next_after_id: null } }))
-  await page.route("**/api/payroll/cutover/batches/79/evidence", (route) => route.fulfill({ json: { batch, lines: uploaded.lines } }))
-  await page.goto("/dashboard/payroll/cutover", { waitUntil: "domcontentloaded" })
-  await expect(page.getByRole("heading", { name: "Opening balances and migration" })).toBeVisible()
+  await page.route("**/api/opening-balances/obligations/batches/79/evidence", (route) => route.fulfill({ json: { batch, lines: uploaded.lines } }))
+  const bookmark = await page.request.get("/dashboard/payroll/cutover?batch=79", { maxRedirects: 0 })
+  expect(bookmark.status()).toBe(307)
+  expect(bookmark.headers().location).toMatch(/\/dashboard\/payroll\/opening-balances\/obligations\?batch=79$/)
+  await page.goto("/dashboard/payroll/opening-balances", { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("link", { name: "Legacy payroll cutover" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Opening obligations", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Opening obligations" })).toBeVisible({ timeout: 45_000 })
   await expect(page.getByRole("button", { name: "Send for review" })).toBeDisabled()
-  await page.getByLabel("Cutover JSON file").setInputFiles({ name: "cutover.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(uploaded)) })
+  await page.getByLabel("Opening obligations JSON file").setInputFiles({ name: "obligations.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(uploaded)) })
   await page.getByRole("button", { name: "Validate file" }).click()
-  await expect(page.getByText("cutover.json matches the control totals.")).toBeVisible()
+  await expect(page.getByText("obligations.json matches the control totals.")).toBeVisible()
   await page.getByRole("button", { name: "Send for review" }).click()
-  await expect(page.getByRole("button", { name: "CUTOVER-FIXTURE · Awaiting review" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "OBLIGATIONS-FIXTURE · Awaiting review" })).toBeVisible()
   await expect(page.getByRole("cell", { name: /^LEGACY-HOLD/ })).toBeVisible()
   await expect(page.getByRole("button", { name: "Approve and post" })).toHaveCount(0)
   const download = page.waitForEvent("download")
   await page.getByRole("button", { name: "Download reconciliation evidence" }).click()
-  expect((await download).suggestedFilename()).toBe("payroll-cutover-79.json")
+  expect((await download).suggestedFilename()).toBe("payroll-opening-obligations-79.json")
 })
 
 test("Payroll configures the payslip template and release policy", async ({ page }) => {

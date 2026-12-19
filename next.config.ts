@@ -57,6 +57,7 @@ const nextConfig: NextConfig = {
       { source: "/me/probation", destination: "/dashboard/me/probation", permanent: false },
       { source: "/me/finance/:view*", destination: "/dashboard/me/finance/:view*", permanent: false },
       { source: "/dashboard/me/payroll", destination: "/dashboard/me/finance", permanent: false },
+      { source: "/dashboard/payroll/cutover", destination: "/dashboard/payroll/opening-balances/obligations", permanent: false },
     ];
   },
   async rewrites() {

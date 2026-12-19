@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest, downloadAdminBlob } from "@/lib/admin-api"
 import { saveBlob } from "@/lib/contracts-api"
-import { canPerformPermission } from "@/lib/dashboard-permissions"
+import { canPerformPermission, PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION } from "@/lib/dashboard-permissions"
 
 export const route = "/dashboard/payroll/opening-balances"
 export const api = "/api/opening-balances"
@@ -64,9 +64,11 @@ export function OpeningStatus({ status }: { status?: string | null }) {
 
 export function useOpeningAccess() {
   const actor = useDashboardActor()
-  const can = (permission: string) => canPerformPermission(actor.companyWidePermissionLabels ?? [],permission)
+  const permissions = actor.companyWidePermissionLabels ?? []
+  const can = (permission: string) => canPerformPermission(permissions,permission)
   return { ready:actor.ready,canPrepare:can(prepare),canReview:can(review),canApprove:can(approve),canAdmin:can(admin),
-    canRead:can(prepare)||can(review)||can(approve) }
+    canRead:can(prepare)||can(review)||can(approve),
+    canReadObligations:canPerformPermission(permissions,PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION) }
 }
 
 export function OpeningPage({ title,children,error,loading=false }: { title: string; children?: ReactNode; error?: string | null; loading?: boolean }) {

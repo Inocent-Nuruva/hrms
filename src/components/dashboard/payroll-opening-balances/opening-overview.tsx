@@ -104,8 +104,9 @@ export function OpeningOverview() {
     { key:"status",header:"Status",cell:(row) => <OpeningStatus status={row.validation_status} /> },
     { key:"open",header:"Action",cell:(row) => <OpeningLink href={`${route}/${batch?.id}/employees/${row.id}`}>{row.validation_status ? "Open" : "Add"}</OpeningLink> },
   ]
-  return <OpeningPage title="Payroll opening balances" error={workspace.error ?? (access.ready && !access.canRead ? "You do not have permission to view opening balances." : undefined)}
+  return <OpeningPage title="Payroll opening balances" error={workspace.error ?? (access.ready && !access.canRead && !access.canReadObligations ? "You do not have permission to view opening balances." : undefined)}
     loading={!access.ready || (access.canRead && workspace.loading && !workspace.data)}>
+    {access.canReadObligations && <OpeningLink href={`${route}/obligations`}>Opening obligations</OpeningLink>}
     {access.canRead && <>
       <div className="flex flex-wrap items-center gap-3">
         <DownloadTemplate batch={batch?.id} />
@@ -116,7 +117,6 @@ export function OpeningOverview() {
           <Button variant="ghost" onClick={() => setCreating(!creating)}>New batch</Button>
         </>}
         {access.canAdmin && <Button variant="ghost" onClick={() => setAdminOpen(!adminOpen)}>Go-live settings</Button>}
-        <OpeningLink href="/dashboard/payroll/cutover">Legacy cutover and liabilities</OpeningLink>
       </div>
       {creating && <OpeningPanel title="Create opening balance batch">
         <form onSubmit={(event) => void create(event)} className="grid gap-4 sm:grid-cols-3">

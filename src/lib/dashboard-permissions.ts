@@ -99,13 +99,18 @@ export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
   mode: "any",
 }
 
-export const PAYROLL_CUTOVER_ROUTE_PERMISSION: PermissionRequirement = {
+export const PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION: PermissionRequirement = {
   permissions: ["payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm"],
   mode: "any",
 }
 
 export const PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION: PermissionRequirement = {
   permissions: ["payroll:ob-prepare", "payroll:ob-review", "payroll:ob-approve"],
+  mode: "any",
+}
+
+export const PAYROLL_OPENING_BALANCE_SECTION_PERMISSION: PermissionRequirement = {
+  permissions: [...PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION.permissions, ...PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION.permissions],
   mode: "any",
 }
 
@@ -646,7 +651,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/structure",
   "/dashboard/insights/hr",
   "/dashboard/payroll/setup",
-  "/dashboard/payroll/cutover",
+  "/dashboard/payroll/opening-balances",
   "/dashboard/payroll/enrollment",
   "/dashboard/payroll/activation",
   "/dashboard/payroll/arrears",
@@ -1036,8 +1041,8 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
   "/dashboard/payroll": PAYROLL_LANDING_ROUTE_PERMISSION,
   "/dashboard/payroll/setup": PAYROLL_ROUTE_PERMISSION,
-  "/dashboard/payroll/cutover": PAYROLL_CUTOVER_ROUTE_PERMISSION,
-  "/dashboard/payroll/opening-balances": PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION,
+  "/dashboard/payroll/opening-balances": PAYROLL_OPENING_BALANCE_SECTION_PERMISSION,
+  "/dashboard/payroll/opening-balances/obligations": PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION,
   "/dashboard/payroll/enrollment": PAYROLL_ENROLLMENT_ROUTE_PERMISSION,
   // The backend scopes both the approval queue and its detail to the workflow assignee.
   "/dashboard/payroll/approvals": null,
