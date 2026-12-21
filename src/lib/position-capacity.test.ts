@@ -11,8 +11,8 @@ const base = {
 }
 
 describe("positionCapacityWarning", () => {
-  it("explains why an enforced full position blocks an invitation", () => {
-    expect(positionCapacityWarning({...base,enforced:true,will_overfill:true,available:0,pending_invitations:1})).toContain("A seat must be available")
+  it("warns about headcount even when an older API response marks the limit as enforced", () => {
+    expect(positionCapacityWarning({...base,enforced:true,will_overfill:true,available:0,pending_invitations:1})).toContain("above its planned headcount")
   })
   it("stays quiet while there is room or capacity is unknown", () => {
     expect(positionCapacityWarning(base)).toBeNull()
@@ -29,7 +29,7 @@ describe("positionCapacityWarning", () => {
         will_overfill: true,
       }),
     ).toBe(
-      "This position is full in the selected department: 1 of 2 seats filled and 1 pending invitation. Accepting this invitation will exceed that department's staffing limit.",
+      "This position is full in the selected department. 1 of 2 seats filled and 1 pending invitation. Accepting this invitation will take the department above its planned headcount.",
     )
   })
 
@@ -43,7 +43,7 @@ describe("positionCapacityWarning", () => {
         will_overfill: true,
       }),
     ).toBe(
-      "This position is full in the selected department: 1 of 1 seat filled. Accepting this invitation will exceed that department's staffing limit.",
+      "This position is full in the selected department. 1 of 1 seat filled. Accepting this invitation will take the department above its planned headcount.",
     )
   })
 })

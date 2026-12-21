@@ -876,7 +876,6 @@ export function EmployeeInviteView() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (positionCapacity?.enforced && capacityWarning) { toast.error(capacityWarning); return }
     if (!token) {
       toast.error("Authentication required. Please log in again.")
       return
@@ -994,7 +993,7 @@ export function EmployeeInviteView() {
     })),
     { label: "Hire date", value: hireDate },
   ]
-  const sendDisabled = submitting || loading || Boolean(positionCapacity?.enforced && capacityWarning)
+  const sendDisabled = submitting || loading
   const sendLabel = submitting
     ? "Sending…"
     : sendSmsReminder
