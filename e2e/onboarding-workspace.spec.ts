@@ -109,6 +109,11 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
 
   test("derives the preferred name and lets HR select probation independently of employment classification", async ({ page }) => {
     await prepareWorkspace(page, true, ["employees:create"])
+    let selfProfileRequests = 0
+    await page.route("**/api/employees/me", async (route) => {
+      selfProfileRequests += 1
+      await route.fulfill({ status: 404, json: { message: "Employee not found" } })
+    })
     await page.addInitScript(() => {
       sessionStorage.setItem("hrms.employee.register.draft.v3", JSON.stringify({
         form: { firstName: "Amina", lastName: "Juma", employeeCategory: "REGULAR", workingArrangement: "FULL_TIME" },
@@ -153,6 +158,7 @@ test.describe("onboarding HR workspace with isolated API fixtures", () => {
     await probationPeriod.click()
     await page.getByRole("option", { name: "No probation" }).click()
     await expect(probationEnd).toHaveCount(0)
+    expect(selfProfileRequests).toBe(0)
   })
 
   for (const viewport of [{ width: 2560, height: 1440 }, { width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {

@@ -2586,6 +2586,24 @@ export function EmployeeRegisterForm() {
       return
     }
 
+    if (isRegisteringOthers) {
+      setInitializedFields(EMPTY_INITIALIZED_FIELDS)
+      setSelfRegistrationStatus("")
+      setForm((previous) => ({
+        ...previous,
+        employeeNo: "",
+        firstName: "",
+        middleName: "",
+        lastName: "",
+        branch: "",
+        department: "",
+        position: "",
+        roleId: previous.roleId || resolveDefaultRoleId(roles),
+      }))
+      setRegistrationContextResolved(true)
+      return
+    }
+
     let isActive = true
 
     const hydrateInitializedFields = async () => {
@@ -2611,23 +2629,6 @@ export function EmployeeRegisterForm() {
         readString(currentEmployee, ["employment_status", "status", "employmentStatus"]) ||
         readString(storedUser, ["employment_status", "status", "employmentStatus"])
       setSelfRegistrationStatus((employeeStatus ?? "").toLowerCase())
-      if (isRegisteringOthers) {
-        setInitializedFields(EMPTY_INITIALIZED_FIELDS)
-        setForm((previous) => ({
-          ...previous,
-          employeeNo: "",
-          firstName: "",
-          middleName: "",
-          lastName: "",
-          branch: "",
-          department: "",
-          position: "",
-          roleId: previous.roleId || resolveDefaultRoleId(roles),
-        }))
-        setRegistrationContextResolved(true)
-        return
-      }
-
       setIsInviteMode(false)
 
       const nextInitializedFields = resolveInitializedRegistrationFields(initializationSources)
