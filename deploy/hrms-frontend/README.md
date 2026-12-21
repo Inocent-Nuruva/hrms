@@ -20,7 +20,8 @@ The frontend mirrors the backend's immutable release layout at
   not run `npm install` or compile source.
 - Deployment atomically switches `current`, reloads PM2, checks
   `/api/health/ready`, verifies the JavaScript/CSS referenced by `/login` and
-  `/offline` plus public images, and restores the prior symlink on failure.
+  `/offline` plus public images, and checks protected profile media and the
+  same-origin Socket.IO handshake. It restores the prior symlink on failure.
   Set the optional GitHub Environment variable `DEPLOY_PUBLIC_URL` to the frontend
   origin (for example `https://hrms.example.com`) to also test reverse-proxy routing.
 

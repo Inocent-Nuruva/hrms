@@ -471,12 +471,12 @@ export function NotificationCenter({
     try {
       await deleteNotification(id);
       setPendingDelete(null);
-      showSuccessAlert("Notification permanently deleted.");
+      showSuccessAlert("Notification archived.");
     } catch (errorObject) {
       showErrorAlert(
         errorObject instanceof Error
           ? errorObject.message
-          : "Failed to delete notification.",
+          : "Failed to archive notification.",
       );
     } finally {
       markBusy(id, false);
@@ -877,7 +877,7 @@ export function NotificationCenter({
                               size="icon-sm"
                               className="!size-8 !min-w-8 !p-0 rounded-md hover:bg-destructive/10"
                               disabled={busy}
-                              title="Delete permanently"
+                              title="Archive notification"
                               aria-label={`Delete ${title}`}
                               onClick={() => setPendingDelete(row)}
                             >
@@ -936,7 +936,7 @@ export function NotificationCenter({
             <AlertDialogTitle>
               {pendingDismissAll
                 ? "Dismiss all notifications"
-                : "Delete notification permanently?"}
+                : "Archive notification?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDismissAll ? (
@@ -962,7 +962,7 @@ export function NotificationCenter({
                 void (pendingDismissAll ? handleDismissAll() : handleDelete())
               }
             >
-              {pendingDismissAll ? "Dismiss all" : "Delete permanently"}
+              {pendingDismissAll ? "Dismiss all" : "Archive"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

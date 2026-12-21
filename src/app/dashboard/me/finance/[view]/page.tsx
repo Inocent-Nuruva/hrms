@@ -1,9 +1,7 @@
 import { redirect } from "next/navigation"
 
-import { EmployeePayrollView } from "@/components/dashboard/employee-self-service-view"
 import { FinanceSelfView } from "@/components/dashboard/finance-self-view"
-
-const ALLOWED_VIEWS = new Set(["applications", "payroll"])
+import { MyFinanceWorkspace } from "@/components/dashboard/my-finance/my-finance-workspace"
 
 interface SelfFinanceViewPageProps {
   params: Promise<{
@@ -15,13 +13,17 @@ export default async function SelfFinanceViewPage({ params }: SelfFinanceViewPag
   const { view } = await params
   const normalized = view?.toLowerCase() ?? ""
 
-  if (!ALLOWED_VIEWS.has(normalized)) {
-    redirect("/dashboard/me/finance/payroll")
+  switch (normalized) {
+    case "loans":
+      return <FinanceSelfView />
+    case "applications":
+      redirect("/dashboard/me/finance/loans")
+    case "payslips":
+    case "earnings":
+    case "deductions":
+    case "history":
+      return <MyFinanceWorkspace view={normalized} />
+    default:
+      redirect("/dashboard/me/finance")
   }
-
-  if (normalized === "payroll") {
-    return <EmployeePayrollView />
-  }
-
-  return <FinanceSelfView />
 }

@@ -68,7 +68,6 @@ type BuildEmployeeOnboardingInputArgs = {
   plannedStartDate: string
   plannedCompletionDate: string
   submit: boolean
-  fallbackEmployeeNo?: string
   provisioningDraft: OnboardingProvisioningDraft
 }
 
@@ -83,7 +82,6 @@ function toOptionalNumber(value: string) {
 
 export function buildOnboardingProvisioningPayload(
   draft: OnboardingProvisioningDraft,
-  options: { fallbackEmployeeNo?: string } = {}
 ): BuildProvisioningResult {
   if (draft.attendanceMode === "shift" && !draft.shiftAssignment.shiftId) {
     return { error: "Shift assignment is required when attendance mode is shift." }
@@ -192,8 +190,7 @@ export function buildOnboardingProvisioningPayload(
     }
 
     provisioning.device_assignment = {
-      employee_no:
-        draft.deviceAssignment.employeeNo.trim() || options.fallbackEmployeeNo?.trim() || undefined,
+      employee_no: draft.deviceAssignment.employeeNo.trim() || undefined,
       access_group_id: accessGroupId!,
       organization_id: organizationId ?? undefined,
       valid_enabled: draft.deviceAssignment.validEnabled,
@@ -239,9 +236,7 @@ export function buildEmployeeOnboardingInput(
     return { error: "Select a valid onboarding workflow." }
   }
 
-  const { error, provisioning } = buildOnboardingProvisioningPayload(args.provisioningDraft, {
-    fallbackEmployeeNo: args.fallbackEmployeeNo,
-  })
+  const { error, provisioning } = buildOnboardingProvisioningPayload(args.provisioningDraft)
   if (error) {
     return { error }
   }

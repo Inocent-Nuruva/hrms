@@ -6,6 +6,9 @@ import { ActingEmployeePanel, type ActingDraft } from "@/components/leave/acting
 
 import { Button } from "@/components/ui/button";
 import { AppDrawer } from "@/components/ui/app-drawer";
+import { LeaveReturnPanel } from "@/components/dashboard/leave-return-panel";
+import type { LeaveRequestsQueryParams, LeaveRequestSummary } from "@/lib/admin-api";
+import { downloadLeaveRegister, reassignLeaveApproval } from "@/lib/admin-api";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import type { PageStat } from "@/components/ui/page-header";
 import {
@@ -38,6 +41,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { HistoricalSourcePayrollCorrection } from "./historical-source-payroll-correction";
 import { useDashboardIdentity } from "@/components/dashboard/dashboard-identity";
 import {
   LeaveWorkflowEditorSheet,
@@ -129,6 +133,7 @@ import {
   listLeaveEncashmentRequests,
   recordLeaveEncashmentPayment,
   recordLeaveEncashmentPayrollHandoff,
+  listLeaveEncashmentPayrollPeriods,
   listAllLeaveBalanceReconciliation,
   listLeaveOpeningPreviewReviews,
   recordLeaveOpeningPreviewReview,
@@ -140,7 +145,6 @@ import {
   listLeaveRequests,
   getLeaveRequestSummary,
   bulkLeaveApprovalAction,
-  listAllLeaveRequests,
   listAllLeaveTypes,
   listLeaveWorkflowSteps,
   listLeaveWorkflows,
@@ -445,7 +449,7 @@ function formatTransactionType(value: string) {
 
 const TAB_LOOKUP_REQUIREMENTS: Record<LeaveTab, LeaveLookupKey[]> = {
   types: [],
-  requests: ["employees", "types", "departments"],
+  requests: ["employees", "types", "departments", "branches", "positions"],
   "team-calendar": [],
   balances: ["employees", "types"],
   transactions: ["employees", "types"],
@@ -1380,7 +1384,12 @@ export function LeaveManagementView({
     ],
     mode: "any",
   });
-  const canReadLeaveReports = canReadBalances || canReadRequests;
+  const canRecordLeaveReturn = canPerformPermission(actor.permissionLabels, "leave_requests:record-return");
+  const canExportLeaveRegister = canPerformPermission(actor.permissionLabels, "leave_reports:export");
+  const canExportBalances = canPerformPermission(actor.permissionLabels, "leave_balances:export");
+  const canReadLeaveReports = canReadRequests || canExportLeaveRegister || canExportBalances;
+  const canReadLeaveRegister = canPerformPermission(actor.permissionLabels, "leave_requests:read");
+  const canReassignLeaveApproval = canPerformPermission(actor.permissionLabels, "leave_requests:reassign");
   const canBulkDecide = canPerformPermission(actor.permissionLabels, {
     permissions: ["leave_requests:approve"],
     mode: "any",
@@ -1397,6 +1406,9 @@ export function LeaveManagementView({
     ],
     mode: "any",
   });
+  const canGenerateBalances = canPerformPermission(actor.permissionLabels, "leave_balances:generate");
+  const canCarryForwardBalances = canPerformPermission(actor.permissionLabels, "leave_balances:carry-forward");
+  const canAdjustBalancesManually = canPerformPermission(actor.permissionLabels, "leave_balances:adjust-manually");
   const canUseBalanceBulkImport = canPerformPermission(actor.permissionLabels, {
     permissions: [
       LEAVE_BALANCE_IMPORT_PERMISSIONS.export,
@@ -1477,12 +1489,23 @@ export function LeaveManagementView({
   const [requestView, setRequestView] = React.useState<
     "all" | "pending_my_approval" | "my_approval_history"
   >("all");
+  const activeRequestView = requestView === "all" && !canReadLeaveRegister && canBulkDecide ? "pending_my_approval" : requestView;
   const [pendingMyApprovalCount, setPendingMyApprovalCount] = React.useState<
     number | null
   >(null);
+  const [requestSummary, setRequestSummary] = React.useState<LeaveRequestSummary | null>(null);
+  const [registerFormat, setRegisterFormat] = React.useState<"xlsx" | "csv" | "pdf">("xlsx");
   // Server-side request list: filters, paging and bulk selection.
   const [requestFilters, setRequestFilters] = React.useState({
     department_id: "",
+    branch_id: "",
+    position_id: "",
+    employee_id: "",
+    current_approver_company_user_id: "",
+    submitted_from: "",
+    submitted_to: "",
+    calendar_year: "",
+    execution_status: "" as "" | NonNullable<LeaveRequestsQueryParams["execution_status"]>,
     manager_employee_id: "",
     leave_type_id: "",
     from_date: "",
@@ -1502,14 +1525,22 @@ export function LeaveManagementView({
     view: "all" as "all" | "pending_my_approval" | "my_approval_history",
     status: "all",
     search: "",
-    filters: {
-      department_id: "",
-      manager_employee_id: "",
-      leave_type_id: "",
-      from_date: "",
-      to_date: "",
-    },
+    filters: requestFilters,
   });
+
+  async function exportRegister() {
+    const token = readStoredToken();
+    if (!token) return;
+    try {
+      const { filters, search, status } = requestQueryRef.current;
+      const ids = Object.fromEntries((["employee_id", "branch_id", "position_id", "department_id", "manager_employee_id", "leave_type_id", "current_approver_company_user_id", "calendar_year"] as const)
+        .filter((key) => filters[key]).map((key) => [key, Number(filters[key])]));
+      const file = await downloadLeaveRegister(token, registerFormat, { ...ids, search, status, from_date: filters.from_date, to_date: filters.to_date, submitted_from: filters.submitted_from, submitted_to: filters.submitted_to, execution_status: filters.execution_status || undefined });
+      downloadBlob(file.blob, file.filename);
+    } catch (failure) {
+      showErrorAlert(failure instanceof Error ? failure.message : "Unable to export leave records.");
+    }
+  }
   const [transactionSearch, setTransactionSearch] = React.useState("");
   const [transactionTypeFilter, setTransactionTypeFilter] =
     React.useState("all");
@@ -1539,17 +1570,10 @@ export function LeaveManagementView({
     React.useState(false);
   // Reconcile uses the same year as the balance list filter.
   const reconciliationYear = balanceYear;
-  const [leaveReportKind, setLeaveReportKind] = React.useState<
-    "balances" | "taken" | "pending" | "encashments"
-  >("taken");
   const [encashmentRows, setEncashmentRows] = React.useState<AdminRecord[]>([]);
   const [encashmentLoading, setEncashmentLoading] = React.useState(false);
-  const [leaveReportYear, setLeaveReportYear] = React.useState(
-    String(new Date().getFullYear()),
-  );
-  const [leaveReportFrom, setLeaveReportFrom] = React.useState("");
-  const [leaveReportTo, setLeaveReportTo] = React.useState("");
-  const [leaveReportLoading, setLeaveReportLoading] = React.useState(false);
+  const [encashmentFrom, setEncashmentFrom] = React.useState("");
+  const [encashmentTo, setEncashmentTo] = React.useState("");
   const [holidays, setHolidays] = React.useState<AdminRecord[]>([]);
   const [policies, setPolicies] = React.useState<AdminRecord[]>([]);
   const [workflows, setWorkflows] = React.useState<AdminRecord[]>([]);
@@ -1864,10 +1888,6 @@ export function LeaveManagementView({
   }, []);
 
   React.useEffect(() => {
-    if (!canReadRequests && canReadBalances) setLeaveReportKind("balances");
-  }, [canReadBalances, canReadRequests]);
-
-  React.useEffect(() => {
     if (!actor.ready || activeTab !== "requests" || canReadRequests) {
       return;
     }
@@ -2102,7 +2122,7 @@ export function LeaveManagementView({
 
   requestQueryRef.current = {
     page: requestPage,
-    view: requestView,
+    view: activeRequestView,
     status: requestStatusFilter,
     search: requestSearch,
     filters: requestFilters,
@@ -2135,35 +2155,39 @@ export function LeaveManagementView({
           }
           case "requests": {
             const query = requestQueryRef.current;
-            // Evidence and routing views filter the current page client-side.
-            const clientOnlyStatus = [
-              "all",
-              "evidence_overdue",
-              "evidence_pending",
-              "routing_required",
-            ].includes(query.status);
             const toId = (value: string) =>
               value ? Number(value) : undefined;
-            const result = await listLeaveRequests(token, {
+            const params: LeaveRequestsQueryParams = {
               view: query.view,
               page: query.page,
               limit: 25,
               sortBy: "created_at",
               sortOrder: "DESC",
-              status: clientOnlyStatus ? undefined : query.status,
+              status: query.status === "all" ? undefined : query.status,
               search: query.search.trim() || undefined,
               department_id: toId(query.filters.department_id),
+              branch_id: toId(query.filters.branch_id),
+              position_id: toId(query.filters.position_id),
+              employee_id: toId(query.filters.employee_id),
+              current_approver_company_user_id: toId(query.filters.current_approver_company_user_id),
+              calendar_year: toId(query.filters.calendar_year),
+              submitted_from: query.filters.submitted_from || undefined,
+              submitted_to: query.filters.submitted_to || undefined,
+              execution_status: query.filters.execution_status || undefined,
               manager_employee_id: toId(query.filters.manager_employee_id),
               leave_type_id: toId(query.filters.leave_type_id),
               from_date: query.filters.from_date || undefined,
               to_date: query.filters.to_date || undefined,
-            });
+            };
+            const result = await listLeaveRequests(token, params);
             setRequests(result.rows);
-            void getLeaveRequestSummary(token, { view: "pending_my_approval" })
-              .then((summary) =>
-                setPendingMyApprovalCount(summary.pending_my_approval),
-              )
-              .catch(() => setPendingMyApprovalCount(null));
+            void getLeaveRequestSummary(token, params).then((summary) => {
+              setRequestSummary(summary);
+              setPendingMyApprovalCount(summary.pending_my_approval);
+            }).catch(() => {
+              setRequestSummary(null);
+              setPendingMyApprovalCount(null);
+            });
             setRequestMeta({
               total: result.total ?? null,
               totalPages: result.totalPages ?? null,
@@ -3109,56 +3133,7 @@ export function LeaveManagementView({
   const canManageWorkflowSteps =
     editingWorkflowId === null ? canCreateWorkflows : canUpdateWorkflows;
 
-  const filteredRequests = requests.filter((row) => {
-    const status = readString(row, ["status"]).toLowerCase();
-    if (
-      requestStatusFilter === "evidence_overdue" &&
-      row.evidence_status !== "overdue"
-    )
-      return false;
-    if (
-      requestStatusFilter === "evidence_pending" &&
-      row.evidence_status !== "awaiting_evidence"
-    )
-      return false;
-    if (
-      requestStatusFilter === "routing_required" &&
-      row.routing_required !== true
-    )
-      return false;
-    if (
-      ![
-        "all",
-        "evidence_overdue",
-        "evidence_pending",
-        "routing_required",
-      ].includes(requestStatusFilter) &&
-      status !== requestStatusFilter
-    ) {
-      return false;
-    }
-    const query = requestSearch.trim().toLowerCase();
-    if (!query) {
-      return true;
-    }
-    const employee = employeeLabel(
-      readNumber(row, ["employee_id"]),
-    ).toLowerCase();
-    const leaveType = readString(row, [
-      "leave_type_name",
-      "leave_type",
-      "leave_type_id",
-    ]).toLowerCase();
-    const reason = readString(row, ["reason"]).toLowerCase();
-    const dateRange =
-      `${readString(row, ["start_date"])} ${readString(row, ["end_date"])}`.toLowerCase();
-    return (
-      employee.includes(query) ||
-      leaveType.includes(query) ||
-      reason.includes(query) ||
-      dateRange.includes(query)
-    );
-  });
+  const filteredRequests = requests;
 
   const transactionTypes = React.useMemo(
     () =>
@@ -3790,199 +3765,28 @@ export function LeaveManagementView({
     }
   }
 
-  async function downloadLeaveReport() {
-    const token = readStoredToken();
-    if (!token) {
-      showErrorAlert("Authentication required. Please log in again.");
-      return;
-    }
-    if (
-      leaveReportKind === "balances" &&
-      !/^\d{4}$/.test(leaveReportYear.trim())
-    ) {
-      showErrorAlert("Enter a valid four-digit fiscal year.");
-      return;
-    }
-    if (
-      leaveReportKind !== "balances" &&
-      leaveReportFrom &&
-      leaveReportTo &&
-      leaveReportFrom > leaveReportTo
-    ) {
-      showErrorAlert("The start date must be before or equal to the end date.");
-      return;
-    }
-
-    setLeaveReportLoading(true);
-    try {
-      let headers: string[];
-      let records: string[][];
-      let filename: string;
-      if (leaveReportKind === "balances") {
-        const result = await listAllLeaveBalances(token, {
-          fiscal_year: leaveReportYear.trim(),
-        });
-        headers = [
-          "Employee number",
-          "Employee",
-          "Leave type",
-          "Fiscal year",
-          "Entitlement days",
-          "Accrued days",
-          "Used days",
-          "Pending days",
-          "Adjusted days",
-          "Available days",
-        ];
-        records = result.rows.map((row) => [
-          readString(asRecord(row.employee) ?? {}, ["employee_no"]),
-          employeeLabelFromRow(row),
-          leaveTypeLabelFromRow(row),
-          readString(row, ["fiscal_year"]),
-          readString(row, ["entitlement_days", "allocated_days"]),
-          readString(row, ["accrued_days"]),
-          readString(row, ["used_days"]),
-          readString(row, ["pending_days"]),
-          readString(row, ["adjusted_days"]),
-          readString(row, ["available_days", "remaining_days"]),
-        ]);
-        filename = `leave-balances-${leaveReportYear.trim()}.csv`;
-      } else if (leaveReportKind === "encashments") {
-        const result = await listLeaveEncashmentRequests(token, {
-          page: 1,
-          limit: 100,
-          from_date: leaveReportFrom || undefined,
-          to_date: leaveReportTo || undefined,
-        });
-        const selectedRows = result.rows;
-        headers = [
-          "Employee number",
-          "Employee",
-          "Leave type",
-          "Leave year",
-          "Requested days",
-          "Approved days",
-          "Status",
-          "Payroll handoff reference",
-          "Payroll handoff date",
-          "Payroll period",
-          "Amount",
-          "Currency",
-          "Payment status",
-          "Payment reference",
-          "Paid at",
-        ];
-        records = selectedRows.map((row) => {
-          const employee = asRecord(row.employee) ?? {};
-          const type = asRecord(row.leave_type) ?? {};
-          return [
-            readString(employee, ["employee_no"]),
-            employeeLabelFromRow(row),
-            readString(type, ["name", "code"]),
-            readString(row, ["fiscal_year"]),
-            readString(row, ["requested_days"]),
-            readString(row, ["approved_days"]),
-            readString(row, ["status"]),
-            readString(row, ["payroll_handoff_reference"]),
-            readString(row, ["payroll_handed_off_at"]),
-            readString(row, ["payroll_period_code"]),
-            readString(row, ["payable_amount"]),
-            readString(row, ["currency"]),
-            readString(row, ["payment_status"]),
-            readString(row, ["payment_reference"]),
-            readString(row, ["paid_at"]),
-          ];
-        });
-        filename = `leave-encashments-${leaveReportFrom || "all"}-to-${leaveReportTo || "all"}.csv`;
-      } else {
-        const result = await listAllLeaveRequests(token, {
-          ...(leaveReportFrom ? { from_date: leaveReportFrom } : {}),
-          ...(leaveReportTo ? { to_date: leaveReportTo } : {}),
-          sortBy: "start_date",
-          sortOrder: "ASC",
-        });
-        const pendingStatuses = new Set([
-          "pending_department_manager",
-          "pending_hr",
-          "in_review",
-        ]);
-        const selectedRows = result.rows.filter((row) => {
-          const status = readString(row, ["status"]).toLowerCase();
-          return leaveReportKind === "taken"
-            ? status === "approved"
-            : pendingStatuses.has(status);
-        });
-        headers = [
-          "Leave number",
-          "Employee number",
-          "Employee",
-          "Leave type",
-          "Start date",
-          "End date",
-          "Days",
-          "Status",
-          "Submitted at",
-        ];
-        records = selectedRows.map((row) => {
-          const employee = asRecord(row.employee) ?? {};
-          const type = asRecord(row.leave_type) ?? {};
-          return [
-            readString(row, ["leave_no"]),
-            readString(employee, ["employee_no"]),
-            employeeLabelFromRow(row),
-            readString(type, ["name", "code"]) || leaveTypeLabelFromRow(row),
-            readString(row, ["start_date"]),
-            readString(row, ["end_date"]),
-            readString(row, ["total_days"]),
-            readString(row, ["status"]),
-            readString(row, ["applied_at", "created_at"]),
-          ];
-        });
-        filename = `leave-${leaveReportKind}-${leaveReportFrom || "all"}-to-${leaveReportTo || "all"}.csv`;
-      }
-      const csvCell = (value: string) => {
-        const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-        return `"${safe.replaceAll('"', '""')}"`;
-      };
-      const csv = [headers, ...records]
-        .map((row) => row.map(csvCell).join(","))
-        .join("\r\n");
-      const url = URL.createObjectURL(
-        new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      showSuccessAlert(
-        `Downloaded ${records.length} leave report row${records.length === 1 ? "" : "s"}.`,
-      );
-    } catch (errorObject) {
-      showErrorAlert(
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Could not prepare the leave report.",
-      );
-    } finally {
-      setLeaveReportLoading(false);
-    }
-  }
-
   async function sendEncashmentToPayroll(row: AdminRecord) {
     const token = readStoredToken();
     const id = readNumber(row, ["id"]);
     if (!token || id === null) return;
+    const periods = await listLeaveEncashmentPayrollPeriods(token, id).catch((error: unknown) => {
+      showErrorAlert(error instanceof Error ? error.message : "Could not load eligible payroll periods.");
+      return null;
+    });
+    if (!periods) return;
+    if (!periods.length) {
+      showErrorAlert("The employee has no payroll period that accepts encashments.");
+      return;
+    }
     const form = await fluentForm(
       [
         {
-          name: "periodCode",
-          label: "Payroll period code",
-          defaultValue: new Date().toISOString().slice(0, 7),
+          name: "periodId",
+          label: "Payroll period",
+          type: "select",
+          defaultValue: periods.length === 1 ? String(periods[0].id) : "",
+          options: periods.map((period) => ({ value: String(period.id), label: `${period.name} · ${period.calendar} · ${period.payDate}` })),
           required: true,
-          hint: "An open payroll period, e.g. 2026-11.",
         },
         {
           name: "amount",
@@ -4019,7 +3823,6 @@ export function LeaveManagementView({
       { title: "Send encashment to payroll", confirmLabel: "Send to payroll" },
     );
     if (!form) return;
-    const periodCode = form.periodCode;
     const amount = Number(form.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       showErrorAlert("Enter an amount greater than zero.");
@@ -4042,7 +3845,7 @@ export function LeaveManagementView({
     }
     try {
       await recordLeaveEncashmentPayrollHandoff(token, id, {
-        payroll_period_code: periodCode.trim(),
+        payroll_period_id: Number(form.periodId),
         currency,
         ...(isOverride
           ? {
@@ -4052,7 +3855,7 @@ export function LeaveManagementView({
           : {}),
       });
       showSuccessAlert(
-        "Sent to payroll as a draft input. Payroll must approve it before the run.",
+        "The approved encashment is linked to the selected payroll period.",
       );
       await loadEncashmentRows();
     } catch (errorObject) {
@@ -4215,8 +4018,8 @@ export function LeaveManagementView({
       const result = await listLeaveEncashmentRequests(token, {
         page: 1,
         limit: 100,
-        from_date: leaveReportFrom || undefined,
-        to_date: leaveReportTo || undefined,
+        from_date: encashmentFrom || undefined,
+        to_date: encashmentTo || undefined,
       });
       setEncashmentRows(result.rows);
     } catch (errorObject) {
@@ -5880,13 +5683,28 @@ export function LeaveManagementView({
           description="Review, approve and track leave requests across the company."
           error={error}
           stats={[
-            { label: "Requests", value: requests.length },
+            { label: "Requests", value: requestMeta.total ?? requests.length },
+            ...(requestSummary ? [
+              { label: "Awaiting decision", value: requestSummary.awaiting_decision },
+              { label: "Approved", value: requestSummary.approved },
+              { label: "Rejected", value: requestSummary.rejected },
+              { label: "Cancelled", value: requestSummary.cancelled },
+              { label: "Upcoming", value: requestSummary.execution?.upcoming ?? 0 },
+              { label: "On leave", value: requestSummary.execution_employees?.ongoing ?? requestSummary.execution?.ongoing ?? 0 },
+              { label: "Return due today", value: requestSummary.execution_employees?.due_today ?? requestSummary.execution?.due_today ?? 0 },
+              { label: "Unconfirmed returns", value: requestSummary.execution?.overdue_return ?? 0 },
+              { label: "Completed", value: requestSummary.execution?.completed ?? 0 },
+            ] : []),
             ...(pendingMyApprovalCount !== null
               ? [{ label: "Awaiting me", value: pendingMyApprovalCount, tone: "warning" as const }]
               : []),
           ]}
         >
         <div className="space-y-2">
+          {canExportLeaveRegister && requestView === "all" ? <div className="flex flex-wrap items-center gap-2">
+            <FluentSelect ariaLabel="Leave register export format" size="small" value={registerFormat} onChange={(value) => setRegisterFormat(value as typeof registerFormat)} options={[{ value: "xlsx", label: "Excel" }, { value: "csv", label: "CSV" }, { value: "pdf", label: "PDF" }]} />
+            <button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => void exportRegister()}>Export register</button>
+          </div> : null}
           <div
             role="tablist"
             aria-label="Leave request views"
@@ -5903,7 +5721,8 @@ export function LeaveManagementView({
                 key={key}
                 type="button"
                 role="tab"
-                aria-selected={requestView === key}
+                aria-selected={activeRequestView === key}
+                disabled={(key === "all" && !canReadLeaveRegister) || (key !== "all" && !canBulkDecide)}
                 onClick={() => setRequestView(key)}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
@@ -5953,7 +5772,8 @@ export function LeaveManagementView({
                   { value: "approved", label: "approved" },
                   { value: "rejected", label: "rejected" },
                   { value: "cancelled", label: "cancelled" },
-                  { value: "completed", label: "completed" },
+                  { value: "withdrawn", label: "Withdrawn" },
+                  { value: "expired", label: "Expired" },
                 ]}
               />
             </div>
@@ -6204,7 +6024,8 @@ export function LeaveManagementView({
                       { value: "approved", label: "approved" },
                       { value: "rejected", label: "rejected" },
                       { value: "cancelled", label: "cancelled" },
-                      { value: "completed", label: "completed" },
+                      { value: "withdrawn", label: "Withdrawn" },
+                      { value: "expired", label: "Expired" },
                     ]}
                   />
                 </>
@@ -6238,7 +6059,7 @@ export function LeaveManagementView({
                   {refreshButton}
                 </>
               }
-              data={filteredRequests}
+              data={requests}
               getRowId={(row) => String(readNumber(row, ["id"]) ?? "")}
               page={requestPage}
               totalPages={requestMeta.totalPages}
@@ -6252,6 +6073,49 @@ export function LeaveManagementView({
               }
               filterContent={
                 <div className="grid w-72 gap-2 text-xs">
+                  <label className="grid gap-1">
+                    <span className="font-medium">Execution status</span>
+                    <FluentSelect ariaLabel="Filter by execution status" size="small" value={requestFilters.execution_status}
+                      onChange={(value) => setRequestFilters((prev) => ({ ...prev, execution_status: value as typeof prev.execution_status }))}
+                      options={[
+                        { value: "", label: "All execution states" },
+                        { value: "upcoming", label: "Upcoming" },
+                        { value: "ongoing", label: "On leave" },
+                        { value: "due_today", label: "Return due today" },
+                        { value: "overdue_return", label: "Unconfirmed return" },
+                        { value: "completed", label: "Completed" },
+                      ]} />
+                  </label>
+                  {([["branch_id", "Branch", branches], ["position_id", "Position", positions], ["employee_id", "Employee", employees]] as const).map(([key, label, rows]) => (
+                    <label className="grid gap-1" key={key}>
+                      <span className="font-medium">{label}</span>
+                      <FluentSelect ariaLabel={`Filter by ${label.toLowerCase()}`} size="small" value={requestFilters[key]}
+                        onChange={(value) => setRequestFilters((prev) => ({ ...prev, [key]: value }))}
+                        options={[{ value: "", label: `Any ${label.toLowerCase()}` }, ...rows.map((row) => ({
+                          value: String(row.id), label: key === "employee_id" ? employeeLabel(readNumber(row, ["id"])) : readString(row, ["name", "title"]),
+                        }))]} />
+                    </label>
+                  ))}
+                  <label className="grid gap-1">
+                    <span className="font-medium">Assigned approver</span>
+                    <FluentSelect ariaLabel="Filter by assigned approver" size="small" value={requestFilters.current_approver_company_user_id}
+                      onChange={(value) => setRequestFilters((prev) => ({ ...prev, current_approver_company_user_id: value }))}
+                      options={[{ value: "", label: "Any approver" }, ...employees.flatMap((row) => {
+                        const membership = readNumber(row, ["company_user_id"]);
+                        return membership ? [{ value: String(membership), label: employeeLabel(readNumber(row, ["id"])) }] : [];
+                      })]} />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([["submitted_from", "Submitted from"], ["submitted_to", "Submitted to"]] as const).map(([key, label]) => <label className="grid gap-1" key={key}>
+                      <span className="font-medium">{label}</span>
+                      <DateInput value={requestFilters[key]} onChange={(event) => setRequestFilters((prev) => ({ ...prev, [key]: event.target.value }))} />
+                    </label>)}
+                  </div>
+                  <label className="grid gap-1">
+                    <span className="font-medium">Calendar year</span>
+                    <input className="rounded-md border bg-background px-2 py-1" inputMode="numeric" maxLength={4} value={requestFilters.calendar_year}
+                      onChange={(event) => setRequestFilters((prev) => ({ ...prev, calendar_year: event.target.value.replace(/\D/g, "") }))} />
+                  </label>
                   <label className="grid gap-1">
                     <span className="font-medium">Department</span>
                     <FluentSelect
@@ -6326,6 +6190,14 @@ export function LeaveManagementView({
                     onClick={() =>
                       setRequestFilters({
                         department_id: "",
+                        branch_id: "",
+                        position_id: "",
+                        employee_id: "",
+                        current_approver_company_user_id: "",
+                        submitted_from: "",
+                        submitted_to: "",
+                        calendar_year: "",
+                        execution_status: "",
                         manager_employee_id: "",
                         leave_type_id: "",
                         from_date: "",
@@ -6772,6 +6644,8 @@ export function LeaveManagementView({
                   const totalDays = readNumber(row, ["total_days", "days"]);
                   const durationType = readString(row, ["duration_type"]);
                   const reasonText = readString(row, ["reason"]);
+                  const sourceEmployeeId = readNumber(row, ["employee_id"]);
+                  const sourceRequestId = readNumber(row, ["id"]);
                   const applied = readString(row, ["submitted_at", "applied_at", "created_at"]);
                   const docCount = leaveRequestDocuments.length;
                   const tabs: Array<{ key: typeof requestDetailTab; label: string; badge?: number }> = [
@@ -6792,6 +6666,9 @@ export function LeaveManagementView({
                   return (
                     <>
                       <div className="space-y-3 border-b border-border px-4 pb-3 pt-4 sm:px-6">
+                        {sourceEmployeeId && sourceRequestId && ["approved", "cancelled"].includes(readString(row, ["status"]).toLowerCase()) ? (
+                          <HistoricalSourcePayrollCorrection source={{ kind: "LEAVE", employeeId: sourceEmployeeId, requestId: sourceRequestId }} />
+                        ) : null}
                         <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 px-3 py-2.5 sm:grid-cols-4">
                           {fact(
                             "Period",
@@ -6843,6 +6720,14 @@ export function LeaveManagementView({
                                 {reasonText && reasonText !== "-" ? reasonText : "No reason given."}
                               </p>
                             </section>
+                            {row.status === "approved" && !row.return_superseded_by_id && typeof row.id === "number" ? (
+                              <LeaveReturnPanel key={`${row.id}:${row.expected_return_date}:${row.actual_return_date}`} requestId={row.id} token={readStoredToken()}
+                                expected={typeof row.expected_return_date === "string" ? row.expected_return_date : ""}
+                                actual={typeof row.actual_return_date === "string" ? row.actual_return_date : ""}
+                                editable={canRecordLeaveReturn}
+                                extendable={canCreateRequests && String(row.duration_type).toUpperCase() === "FULL_DAY"}
+                                onSaved={async () => { await openLeaveRequestDetails(row); await reloadAll("requests", true); }} />
+                            ) : null}
                             {(() => {
                               const requestId = readNumber(row, ["id"]);
                               if (requestId === null) return null;
@@ -6949,6 +6834,27 @@ export function LeaveManagementView({
                             row={selectedLeaveRequestRow}
                             actor={currentActor}
                           />
+                          {canReassignLeaveApproval ? getLeaveApprovals(row).filter((approval) => approval.status === "pending" && approval.level === Number(row.current_approval_level)).map((approval) => (
+                            <button key={String(approval.id)} type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={async () => {
+                              const form = await fluentForm([{ name: "member", label: "New approver's company membership ID", required: true }, { name: "reason", label: "Reason", required: true }], { title: "Reassign pending approval", confirmLabel: "Reassign" });
+                              if (!form || !approval.id) return;
+                              try {
+                                await reassignLeaveApproval(readStoredToken(), Number(row.id), Number(approval.id), { company_user_id: Number(form.member), reason: form.reason });
+                                await openLeaveRequestDetails(row);
+                                await reloadAll("requests", true);
+                              } catch (failure) { showErrorAlert(failure instanceof Error ? failure.message : "Unable to reassign this approval."); }
+                            }}>Reassign level {approval.level}</button>
+                          )) : null}
+                          {Array.isArray(row.activity) && row.activity.length ? (
+                            <section aria-label="Activity history" className="rounded-lg border border-border p-3">
+                              <h3 className="mb-2 text-sm font-semibold">Activity history</h3>
+                              <ol className="divide-y divide-border">
+                                {(row.activity as AdminRecord[]).map((event) => <li key={String(event.id)} className="flex flex-wrap justify-between gap-2 py-1.5 text-xs">
+                                  <span>{String(event.action).split(".").at(-1)?.replaceAll("_", " ")}</span><time>{formatLeaveDateTime(String(event.created_at))}</time>
+                                </li>)}
+                              </ol>
+                            </section>
+                          ) : null}
 
                           {readNumber(selectedLeaveRequestRow, ["id"]) ? (
                             <LeaveSignaturesPanel
@@ -8389,7 +8295,7 @@ export function LeaveManagementView({
                 <div
                   className={cn(
                     "grid gap-2 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500",
-                    canAdjustBalances
+                    canAdjustBalancesManually
                       ? "grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_4.5rem_2rem]"
                       : "grid-cols-[minmax(0,1fr)_4.5rem_3.5rem_4.5rem]",
                   )}
@@ -8398,7 +8304,7 @@ export function LeaveManagementView({
                   <span className="text-right">Allocated</span>
                   <span className="text-right">Used</span>
                   <span className="text-right">Available</span>
-                  {canAdjustBalances ? (
+                  {canAdjustBalancesManually ? (
                     <span className="sr-only">Actions</span>
                   ) : null}
                 </div>
@@ -8414,7 +8320,7 @@ export function LeaveManagementView({
                       className={cn(
                         "grid items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-xs last:border-b-0",
                         index % 2 === 1 ? "bg-primary/[0.08]" : "bg-background",
-                        canAdjustBalances
+                        canAdjustBalancesManually
                           ? "grid-cols-[minmax(0,1fr)_4.25rem_3.5rem_3.5rem_2rem]"
                           : "grid-cols-[minmax(0,1fr)_4.25rem_3.5rem_3.5rem]",
                       )}
@@ -8487,7 +8393,7 @@ export function LeaveManagementView({
                           ]),
                         )}
                       </span>
-                      {canAdjustBalances ? (
+                      {canAdjustBalancesManually ? (
                         <button
                           type="button"
                           className="admin-table-icon-button justify-self-end"
@@ -8861,113 +8767,18 @@ export function LeaveManagementView({
           error={error}
         >
         <div className="flex flex-col gap-6">
-        <LeaveReportDownloads token={readStoredToken()} />
-        <section className="space-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm md:p-6">
-          <div>
-            <h2 className="text-lg font-semibold">CSV exports</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Download filtered leave data as CSV for review and spreadsheet
-              analysis.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-1">
-              <span className="block text-xs font-medium text-muted-foreground">
-                Report
-              </span>
-              <WorkflowSelect
-                value={leaveReportKind}
-                options={[
-                  ...(canReadBalances
-                    ? [
-                        {
-                          value: "balances",
-                          label: "Balances by employee and type",
-                        },
-                      ]
-                    : []),
-                  ...(canReadRequests
-                    ? [
-                        { value: "taken", label: "Approved leave taken" },
-                        { value: "pending", label: "Pending approvals" },
-                        { value: "encashments", label: "Leave encashments" },
-                      ]
-                    : []),
-                ]}
-                placeholder="Choose report"
-                onValueChange={(next) => {
-                  if (
-                    next === "balances" ||
-                    next === "taken" ||
-                    next === "pending" ||
-                    next === "encashments"
-                  )
-                    setLeaveReportKind(next);
-                }}
-              />
-            </label>
-            {leaveReportKind === "balances" ? (
-              <label className="space-y-1">
-                <span className="block text-xs font-medium text-muted-foreground">
-                  Fiscal year
-                </span>
-                <Input className="w-full"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={leaveReportYear}
-                  onChange={(event) =>
-                    setLeaveReportYear(
-                      event.target.value.replace(/[^\d]/g, "").slice(0, 4),
-                    )
-                  }
-                />
-              </label>
-            ) : (
-              <>
-                <label className="space-y-1">
-                  <span className="block text-xs font-medium text-muted-foreground">
-                    From
-                  </span>
-                  <DateInput className="w-full"
-                    value={leaveReportFrom}
-                    onChange={(event) => setLeaveReportFrom(event.target.value)}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-xs font-medium text-muted-foreground">
-                    To
-                  </span>
-                  <DateInput className="w-full"
-                    value={leaveReportTo}
-                    onChange={(event) => setLeaveReportTo(event.target.value)}
-                  />
-                </label>
-              </>
-            )}
-            <div className="flex items-end">
-              <button
-                type="button"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold !text-white disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={
-                  leaveReportLoading ||
-                  (leaveReportKind === "balances"
-                    ? !canReadBalances
-                    : !canReadRequests)
-                }
-                onClick={() => void downloadLeaveReport()}
-              >
-                <Download className="size-4" />
-                {leaveReportLoading ? "Preparing report..." : "Download CSV"}
-              </button>
+        <LeaveReportDownloads
+          token={readStoredToken()}
+          canExport={canExportLeaveRegister}
+          canExportBalances={canExportBalances}
+          canReadRequests={canReadLeaveRegister}
+        />
+        {canReadRequests || canBulkDecide ? (
+          <section className="space-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm md:p-6">
+            <div className="flex flex-wrap items-end gap-3">
+              <DateInput aria-label="Encashment from" value={encashmentFrom} onChange={(event) => setEncashmentFrom(event.target.value)} />
+              <DateInput aria-label="Encashment to" value={encashmentTo} onChange={(event) => setEncashmentTo(event.target.value)} />
             </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Balance reports use the selected leave year. Request and encashment
-            reports use the selected date filters; leave taken includes approved
-            requests, pending approvals includes requests awaiting review, and
-            encashments show the recorded payroll handoff and payment details.
-          </p>
-          {leaveReportKind === "encashments" ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">Encashment requests</h3>
@@ -9000,8 +8811,8 @@ export function LeaveManagementView({
                       .filter((row) => {
                         const created = readString(row, ["created_at"]).slice(0, 10);
                         return (
-                          (!leaveReportFrom || created >= leaveReportFrom) &&
-                          (!leaveReportTo || created <= leaveReportTo)
+                          (!encashmentFrom || created >= encashmentFrom) &&
+                          (!encashmentTo || created <= encashmentTo)
                         );
                       })
                       .map((row) => {
@@ -9100,8 +8911,8 @@ export function LeaveManagementView({
                     {!encashmentRows.filter((row) => {
                       const created = readString(row, ["created_at"]).slice(0, 10);
                       return (
-                        (!leaveReportFrom || created >= leaveReportFrom) &&
-                        (!leaveReportTo || created <= leaveReportTo)
+                        (!encashmentFrom || created >= encashmentFrom) &&
+                        (!encashmentTo || created <= encashmentTo)
                       );
                     }).length ? (
                       <StandardTableRow>
@@ -9114,8 +8925,8 @@ export function LeaveManagementView({
                 </StandardTable>
               </div>
             </div>
-          ) : null}
-        </section>
+          </section>
+        ) : null}
         </div>
         </LeaveTabPage>
       ) : null}
@@ -9148,7 +8959,7 @@ export function LeaveManagementView({
                     : "Reconcile balances"}
                 </button>
                 <RecalculateLeaveBalanceButton token={readStoredToken() || null} />
-                {canAdjustBalances ? (
+                {canGenerateBalances ? (
                   <button
                     type="button"
                     className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60"
@@ -9158,7 +8969,7 @@ export function LeaveManagementView({
                     Generate
                   </button>
                 ) : null}
-                {canAdjustBalances ? (
+                {canCarryForwardBalances ? (
                   <button
                     type="button"
                     className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60"
@@ -9168,7 +8979,7 @@ export function LeaveManagementView({
                     Carry forward
                   </button>
                 ) : null}
-                {canAdjustBalances ? (
+                {canAdjustBalancesManually ? (
                   <button
                     type="button"
                     className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold !text-white"
@@ -9257,10 +9068,14 @@ export function LeaveManagementView({
                 {
                   key: "source",
                   label: "Source",
-                  render: (r) =>
-                    readString(r, ["source"]) === "BULK_IMPORT"
-                      ? `Bulk import · ${readString(r, ["import_batch_id"]) || "—"}`
-                      : "Manual",
+                  render: (r) => {
+                    const source = readString(r, ["source"])
+                    if (source === "BULK_IMPORT")
+                      return `Bulk import · ${readString(r, ["import_batch_id"]) || "—"}`
+                    if (source === "EMPLOYEE_IMPORT")
+                      return `Employee import · ${readString(r, ["reference"]) || "—"}`
+                    return "Manual"
+                  },
                 },
                 {
                   key: "reason",

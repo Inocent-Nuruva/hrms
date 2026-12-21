@@ -1,16 +1,17 @@
 "use client"
 
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   ArrowSync20Regular,
   ArrowExit20Regular,
   Building20Regular,
   CalendarLtr20Regular,
+  ChevronDown20Regular,
   ClipboardTask20Regular,
   DeviceEq20Regular,
   DocumentAdd20Regular,
   DocumentEdit20Regular,
-  Door20Regular,
   DoorArrowRight20Regular,
   Document20Regular,
   History20Regular,
@@ -36,14 +37,15 @@ import {
   type SelectTabData,
 } from "@fluentui/react-components"
 
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { DashboardSectionTabGroup } from "@/lib/dashboard-sections"
 import { useNotificationAttentionRoutes } from "@/hooks/use-notification-attention"
+import { useScrollSelectedTab } from "@/hooks/use-scroll-selected-tab"
 import { routesNeedAttention } from "@/lib/notification-attention"
 import { cn } from "@/lib/utils"
 
 const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/access-control/devices": [DeviceEq20Regular, ""],
-  "/dashboard/access-control/doors": [Door20Regular, ""],
   "/dashboard/access-control/templates": [Document20Regular, ""],
   "/dashboard/access-control/week-plans": [CalendarLtr20Regular, ""],
   "/dashboard/access-control/organizations": [Building20Regular, ""],
@@ -54,6 +56,7 @@ const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/access-control/hikvision-sync-logs": [ArrowSync20Regular, ""],
   "/dashboard/roles": [PeopleTeam20Regular, ""],
   "/dashboard/permissions": [ShieldKeyhole20Regular, ""],
+  "/dashboard/users": [Person20Regular, ""],
   "/dashboard/employees/all": [PeopleTeam20Regular, ""],
   "/dashboard/employees/inactive": [PersonProhibited20Regular, ""],
   "/dashboard/employees/registration": [PersonAdd20Regular, ""],
@@ -76,6 +79,8 @@ const ACCESS_CONTROL_TAB_ICONS = {
   "/dashboard/me/team/members": [PeopleTeam20Regular, ""],
   "/dashboard/me/team/attendance": [CalendarLtr20Regular, ""],
   "/dashboard/me/team/actions": [ClipboardTask20Regular, ""],
+  "/dashboard/official-duty/activities": [Document20Regular, ""],
+  "/dashboard/official-duty/approvals": [DocumentEdit20Regular, ""],
   "/dashboard/official-duty/daily-activities": [ClipboardTask20Regular, ""],
   "/dashboard/official-duty/team-activities": [PeopleTeam20Regular, ""],
   "/dashboard/activities/overview": [ChartMultiple20Regular, ""],
@@ -90,6 +95,8 @@ type Tabs2Props = {
   currentPath: string
   className?: string
   showGroupNavigation?: boolean
+  ariaLabel?: string
+  counts?: Record<string, number>
 }
 
 function isActivePath(currentPath: string, url: string) {
@@ -119,7 +126,7 @@ const useStyles = makeStyles({
   },
 })
 
-export function Tabs2({ groups, currentPath, className, showGroupNavigation = false }: Tabs2Props) {
+export function Tabs2({ groups, currentPath, className, showGroupNavigation = false, ariaLabel = "Section pages", counts }: Tabs2Props) {
   const router = useRouter()
   const styles = useStyles()
   const attentionUrls = useNotificationAttentionRoutes()
@@ -131,9 +138,13 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
     groups[0] ??
     null
   const tabs = activeGroup?.items ?? []
-  const selectedValue = tabs
-    .filter((item) => isActivePath(currentPath, item.url))
-    .sort((left, right) => right.url.length - left.url.length)[0]?.url ?? ""
+  // A user with access only to secondary pages still gets a visible first tab.
+  const firstTab = tabs.find((item) => !item.overflow) ?? tabs[0]
+  const primaryTabs = tabs.filter((item) => !item.overflow || item === firstTab)
+  const overflowTabs = tabs.filter((item) => item.overflow && item !== firstTab)
+  const activeOverflowTab = overflowTabs.find((item) => item.url === activeUrl)
+  const selectedValue = activeOverflowTab ? "" : activeUrl ?? ""
+  const railRef = useScrollSelectedTab(selectedValue || null)
 
   const navigateToTab = (_event: unknown, data: SelectTabData) => {
     const url = String(data.value)
@@ -147,7 +158,7 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
         className,
       )}
     >
-      <div className="tab-rail-scroll min-w-0 flex-1">
+      <div ref={railRef} className={cn("tab-rail-scroll min-w-0", overflowTabs.length === 0 && "flex-1")}>
         {showGroupNavigation && groups.length > 1 ? <TabList aria-label="Workspace areas" size="small" selectedValue={activeGroup?.items[0]?.url ?? ""} onTabSelect={navigateToTab} className={cn(styles.tabList, "border-b border-border/70")}>
           {groups.map((group) => {
             const first = group.items[0]
@@ -156,13 +167,13 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
           })}
         </TabList> : null}
         {(!showGroupNavigation || groups.length <= 1 || tabs.length > 1) && <TabList
-          aria-label="Section pages"
+          aria-label={ariaLabel}
           size="small"
           selectedValue={selectedValue}
           className={styles.tabList}
           onTabSelect={navigateToTab}
         >
-          {tabs.map((item) => (
+          {primaryTabs.map((item) => (
             <Tab key={item.url} value={item.url} className={styles.tab}>
               <span className={styles.tabLabel}>
                 {item.url in ACCESS_CONTROL_TAB_ICONS ? (() => {
@@ -170,6 +181,15 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
                   return <Icon className={cn("size-3.5 shrink-0", color)} aria-hidden="true" />
                 })() : null}
                 <span>{item.title}</span>
+                {counts?.[item.url] ? (
+                  <CounterBadge
+                    count={counts[item.url]}
+                    overflowCount={999}
+                    size="small"
+                    color="informative"
+                    aria-label={`${counts[item.url]} waiting`}
+                  />
+                ) : null}
                 {routesNeedAttention([item.url], attentionUrls) ? (
                   <CounterBadge
                     dot
@@ -184,6 +204,38 @@ export function Tabs2({ groups, currentPath, className, showGroupNavigation = fa
           ))}
         </TabList>}
       </div>
+      {overflowTabs.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={activeOverflowTab ? `More pages, ${activeOverflowTab.title} selected` : "More pages"}
+            className={cn(
+              "ml-1 flex h-8 shrink-0 items-center gap-1 rounded-sm border-b-2 border-transparent px-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+              activeOverflowTab && "border-primary font-semibold text-primary",
+            )}
+          >
+            <span className={styles.tabLabel}>More</span>
+            <ChevronDown20Regular className="size-3" aria-hidden="true" />
+            {routesNeedAttention(overflowTabs.map(({ url }) => url), attentionUrls) ? (
+              <CounterBadge dot size="tiny" color="danger" aria-label="More pages need attention" />
+            ) : null}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-max min-w-44">
+            {overflowTabs.map((item) => (
+              <DropdownMenuItem
+                key={item.url}
+                render={<Link href={item.url} />}
+                aria-current={item === activeOverflowTab ? "page" : undefined}
+                className="aria-[current=page]:font-semibold aria-[current=page]:text-primary"
+              >
+                {item.title}
+                {routesNeedAttention([item.url], attentionUrls) ? (
+                  <CounterBadge dot size="tiny" color="danger" aria-label={`${item.title} needs attention`} />
+                ) : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import type { AuthScope } from "@/types"
 export const DASHBOARD_ACTOR_EVENT = "hrms:dashboard-actor-changed"
 export const DASHBOARD_ACCESS_REFRESH_EVENT = "hrms:dashboard-access-refresh-requested"
 export const DASHBOARD_PERMISSION_STORAGE_KEY = "hrms.dashboard.actorPermissions"
+const DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY = "hrms.dashboard.companyWidePermissions"
 export const DASHBOARD_ACCESS_MODE_STORAGE_KEY = "hrms.dashboard.accessMode"
 export const DASHBOARD_IS_ADMIN_STORAGE_KEY = "hrms.dashboard.isAdmin"
 export const DASHBOARD_ROLES_STORAGE_KEY = "hrms.dashboard.actorRoles"
@@ -38,6 +39,7 @@ export type DashboardAccessMode = "admin" | "employee"
 
 export type DashboardActorSnapshot = {
   permissionLabels: string[]
+  companyWidePermissionLabels?: string[]
   roleNames: string[]
   scope: AuthScope | null
   accessMode: DashboardAccessMode
@@ -73,42 +75,47 @@ export const COMPANY_DASHBOARD_PERMISSION: PermissionRequirement = {
 }
 
 /**
- * Operations payroll (`/dashboard/operations/payroll`).
- * Company dashboard access is not enough — those users get
- * "You do not have permission to perform this action" from /api/payroll/*.
+ * Payroll → Setup (`/dashboard/payroll/setup`), the company payroll
+ * configuration. The rebuilt backend enforces these on /api/payroll/setup/*.
  */
 export const PAYROLL_ROUTE_PERMISSION: PermissionRequirement = {
-  permissions: [
-    "payroll_reports:read",
+  permissions: ["payroll:config-read", "payroll:config"],
+  mode: "any",
+}
 
-    // Labels seeded by the backend (001-permissions.seed.ts) and enforced by
-    // /api/payroll/*. `payroll:payslips-self` is self-service and stays out.
-    "payroll:config",
-    "payroll:config-read",
-    "payroll:profiles",
-    "payroll:profiles-read",
-    "payroll:periods",
-    "payroll:periods-read",
-    "payroll:inputs",
-    "payroll:inputs-read",
-    "payroll:inputs-approve",
-    "payroll:runs",
-    "payroll:runs-read",
-    "payroll:runs-process",
-    "payroll:runs-approve",
-    "payroll:runs-lock",
-    "payroll:runs-cancel",
-    "payroll:runs-reverse",
-    "payroll:payments-confirm",
-    "payroll:runs-close",
-    "payroll:payslips",
-    "payroll:payslips-read",
-    "payroll:banking",
-    "payroll:accounting",
-    "payroll:reports",
-    "payroll:final-settlements",
-    "payroll:final-settlements-approve",
-  ],
+/**
+ * Payroll → Enrollment (`/dashboard/payroll/enrollment`), backed by
+ * /api/payroll/enrollments. Workflow approvers are decided per level by the
+ * backend and can use the separate record-scoped approvals queue.
+ */
+export const PAYROLL_ENROLLMENT_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:profiles-read", "payroll:profiles"],
+  mode: "any",
+}
+
+/** Payroll → Activation (`/dashboard/payroll/activation`), backed by /api/payroll/activation. */
+export const PAYROLL_ACTIVATION_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:activate", "payroll:periods-read"],
+  mode: "any",
+}
+
+export const PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm"],
+  mode: "any",
+}
+
+export const PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:ob-prepare", "payroll:ob-review", "payroll:ob-approve"],
+  mode: "any",
+}
+
+export const PAYROLL_OPENING_BALANCE_SECTION_PERMISSION: PermissionRequirement = {
+  permissions: [...PAYROLL_OPENING_BALANCE_ROUTE_PERMISSION.permissions, ...PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION.permissions],
+  mode: "any",
+}
+
+const PAYROLL_LANDING_ROUTE_PERMISSION: PermissionRequirement = {
+  permissions: ["payroll:config-read", "payroll:config", "payroll:profiles-read", "payroll:profiles", "payroll:activate", "payroll:periods-read", "payroll:arrears-read", "payroll:deductions-read", "payroll:exit-settlement-read", "payroll:exit-settlement-policy", "payroll:accounting", "payroll:runs-approve", "payroll:workflow-manage", "payroll:payments-confirm", "payroll:ob-prepare", "payroll:ob-review", "payroll:ob-approve"],
   mode: "any",
 }
 
@@ -213,11 +220,6 @@ export const FINANCE_SERVICING_PERMISSION: PermissionRequirement = {
     "employee_finance:adjustments-approve",
     "employee_finance:reconciliation",
   ],
-  mode: "any",
-}
-
-export const FINANCE_PAYROLL_PERMISSION: PermissionRequirement = {
-  permissions: ["employee_finance:payroll"],
   mode: "any",
 }
 
@@ -542,6 +544,7 @@ export const ATTENDANCE_REPORTS_ROUTE_PERMISSION: PermissionRequirement = {
     "analytics:reports",
     "analytics:exports",
     "analytics:dashboards-hr",
+    "analytics:statutory-reports",
     "attendance_summaries:read",
     "attendance_processing:read",
     "company_data:read",
@@ -557,6 +560,10 @@ export const ATTENDANCE_REPORTS_ROUTE_PERMISSION: PermissionRequirement = {
 export const COMPANY_MANAGEMENT_ROUTE_PERMISSION: PermissionRequirement = {
   permissions: ["companies:read", "companies:update",  ],
   mode: "any",
+}
+
+export const PLATFORM_COMPANIES_LIST_PERMISSION: PermissionRequirement = {
+  permissions: ["companies:read"],
 }
 
 /**
@@ -585,6 +592,33 @@ export const ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION = {
   mode: "any",
 } satisfies PermissionRequirement
 
+export const WORK_FROM_HOME_TEAM_PERMISSION = {
+  permissions: ["manager_self_service:read", "manager:read", "manager_team:read"],
+  mode: "any",
+} satisfies PermissionRequirement
+
+export function canReviewDutyRequests(labels: string[]) {
+  return hasPermission(labels, {
+    permissions: ["attendance_business_trips:read", "attendance_business_trips:approve"],
+    mode: "all",
+  })
+}
+
+export function canReviewWorkFromHomeRequests(labels: string[]) {
+  return hasPermission(labels, WORK_FROM_HOME_TEAM_PERMISSION) ||
+    hasPermission(labels, {
+      permissions: ["attendance_processing:read", "attendance_processing:execute"],
+      mode: "all",
+    })
+}
+
+export function canReviewFieldVisitPlans(labels: string[]) {
+  return hasPermission(labels, {
+    permissions: ["field_visits:manager-read", "field_visits:manager-review"],
+    mode: "all",
+  })
+}
+
 const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/branches",
   "/dashboard/departments",
@@ -593,6 +627,7 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/employees/registration",
   "/dashboard/employees/onboarding",
   "/dashboard/employees/offboarding",
+  "/dashboard/employees/retirement",
   "/dashboard/employees/profile-update-approvals",
   "/dashboard/employees/profile-change-requests",
   "/dashboard/attendance/policies",
@@ -615,14 +650,19 @@ const ADMIN_DASHBOARD_LANDING_ROUTES = [
   "/dashboard/smtp",
   "/dashboard/structure",
   "/dashboard/insights/hr",
-  "/dashboard/operations/payroll",
+  "/dashboard/payroll/setup",
+  "/dashboard/payroll/opening-balances",
+  "/dashboard/payroll/enrollment",
+  "/dashboard/payroll/activation",
+  "/dashboard/payroll/arrears",
+  "/dashboard/payroll/deductions",
+  "/dashboard/payroll/final-settlements",
   "/dashboard/operations/recruitment",
   "/dashboard/operations/scheduled-reporting",
   "/dashboard/operations/notifications",
   "/dashboard/users",
   "/dashboard/roles",
   "/dashboard/permissions",
-  "/dashboard/access-review",
 ]
 
 const DASHBOARD_ROUTE_SHELLS: Record<string, DashboardAccessMode | null> = {
@@ -722,12 +762,17 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/kpi": null,
   "/dashboard/me/scorecards": null,
   "/dashboard/me/evaluations": null,
+  "/dashboard/me/engagement": "engagement:own",
+  "/dashboard/me/development": { permissions: ["kpi:self-service", "training:own", "engagement:own"], mode: "any" },
+  "/dashboard/engagement": { permissions: ["engagement:read", "engagement:finance", "engagement:schedule"], mode: "any" },
+  "/dashboard/me/training": "training:own",
+  "/dashboard/training": { permissions: ["training:manage", "training:approve", "training:verify", "training:read-feedback", "training:certify", "training:budget", "training:export"], mode: "any" },
+  "/dashboard/development": { permissions: ["kpi:administer", "kpi:manage", "kpi:read", "engagement:read", "engagement:finance", "training:manage", "training:approve", "training:verify", "training:certify", "training:budget", "training:export"], mode: "any" },
   "/dashboard/kpi": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
   "/dashboard/me/profile": null,
+  "/dashboard/me/documents": null,
   "/dashboard/me/organization": null,
   "/dashboard/me/promotion": null,
-  "/dashboard/me/payroll": null,
-  "/dashboard/me/finance/payroll": null,
   "/dashboard/me/probation": null,
   "/dashboard/me/field": null,
   "/dashboard/me/field/visits": null,
@@ -735,6 +780,12 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/me/field/follow-ups": null,
   "/dashboard/me/finance": null,
   "/dashboard/me/finance/applications": null,
+  "/dashboard/me/finance/loans": null,
+  "/dashboard/me/finance/payslips": "payroll:payslips-self",
+  "/dashboard/me/finance/earnings": "payroll:payslips-self",
+  "/dashboard/me/finance/deductions": "payroll:payslips-self",
+  "/dashboard/me/finance/arrears": "payroll:payslips-self",
+  "/dashboard/me/finance/history": "payroll:payslips-self",
   "/dashboard/me/activities": null,
   "/dashboard/me/activities/today": null,
   "/dashboard/me/data-requests": null,
@@ -809,10 +860,13 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
     mode: "any",
   },
   "/dashboard/employees/contracts": EMPLOYMENT_CONTRACT_READ_PERMISSION,
+  "/dashboard/employees/external-workers": { permissions: ["external_workers:read"], mode: "any" },
+  "/dashboard/employees/classification": { permissions: ["employment_classification:reports"], mode: "any" },
   "/dashboard/employees/salary-approvals": {
     permissions: ["payroll:salary-approve", "payroll:profiles-read", "employee_salary:read"],
     mode: "any",
   },
+  "/dashboard/employees/retirement": "offboarding_requests:read",
   "/dashboard/employees/offboarding": {
     permissions: ["offboarding_requests:read", "offboarding_workflows:read"],
     mode: "any",
@@ -841,7 +895,16 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
   "/dashboard/official-duty": null,
   "/dashboard/official-duty/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
-  "/dashboard/official-duty/activities": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
+  "/dashboard/official-duty/activities": null,
+  "/dashboard/official-duty/approvals": {
+    permissions: [
+      "attendance_business_trips:approve",
+      "attendance_processing:execute",
+      ...WORK_FROM_HOME_TEAM_PERMISSION.permissions,
+      "field_visits:manager-review",
+    ],
+    mode: "any",
+  },
   "/dashboard/official-duty/work-from-home": null,
   "/dashboard/official-duty/my-field": null,
   "/dashboard/official-duty/field": FIELD_ROUTE_PERMISSION,
@@ -855,13 +918,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
     permissions: ["work_activities:manager-read", "work_activities:manager-review"],
     mode: "any",
   },
-  "/dashboard/attendance/biometric-access": {
-    permissions: [
-      "employee_access_credentials:read",
-      "attendance_devices:update",
-    ],
-    mode: "any",
-  },
   "/dashboard/attendance/settings": "attendance_policies:read",
   "/dashboard/attendance/policies": "attendance_policies:read",
   "/dashboard/attendance/devices": "attendance_devices:read",
@@ -873,7 +929,16 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/attendance/holidays": "attendance_holidays:read",
   "/dashboard/attendance/device-sync-logs": "attendance_device_sync_logs:read",
   "/dashboard/attendance/daily-summaries": "attendance_summaries:read",
+  "/dashboard/attendance/working-time": "attendance_policies:read",
+  "/dashboard/attendance/extra-shifts": {
+    permissions: ["shift_schedules:read", "shift_schedules:create"], mode: "any",
+  },
   "/dashboard/attendance/exemptions": "attendance_summaries:read",
+  "/dashboard/attendance/periods": "attendance_processing:read",
+  "/dashboard/attendance/scope-assignments": "shift_assignments:read",
+  "/dashboard/attendance/rest-day-rotations": "shift_schedules:read",
+  "/dashboard/attendance/schedule-change-requests": "shift_change_requests:update",
+  "/dashboard/attendance/my-schedule-requests": "shift_change_requests:read",
   "/dashboard/attendance/processing-exceptions": "attendance_processing:read",
   "/dashboard/attendance/recalculation-jobs": {
     permissions: ["attendance_processing:read", "attendance_recalculation:execute"],
@@ -881,20 +946,24 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   },
   "/dashboard/attendance/unmatched-logs": "attendance_processing:read",
   "/dashboard/attendance/shifts": "shifts:read",
-  "/dashboard/attendance/shift-breaks": "shift_breaks:read",
-  "/dashboard/attendance/shift-assignments": "shift_assignments:read",
   "/dashboard/attendance/shift-schedules": "shift_schedules:read",
   "/dashboard/attendance/timetable-generated-schedules": "shift_schedules:read",
-  "/dashboard/attendance/shift-rotation-groups": "shift_rotation_groups:read",
-  "/dashboard/attendance/shift-rotation-rules": "shift_rotation_rules:read",
   "/dashboard/attendance/correction-requests": SELF_SERVICE_REVIEW_ROUTE_PERMISSION,
   "/dashboard/attendance/timetables": "timetables:read",
-  "/dashboard/attendance/timetable-days": "timetable_days:read",
-  "/dashboard/attendance/timetable-shift-rules": "timetable_days:read",
-  "/dashboard/attendance/timetable-holiday-rules": "timetable_holiday_rules:read",
-  "/dashboard/attendance/timetable-rotations": "timetable_rotations:read",
-  "/dashboard/attendance/timetable-rotation-rules": "timetable_rotation_rules:read",
-  "/dashboard/attendance/employee-timetables": "employee_timetables:read",
+  // Old addresses of merged pages ask for the page they now open.
+  "/dashboard/attendance/overview": "attendance_summaries:read",
+  "/dashboard/attendance/punch-imports": "attendance_summaries:read",
+  "/dashboard/attendance/shift-breaks": "shifts:read",
+  "/dashboard/attendance/configuration-versions": "shifts:read",
+  "/dashboard/attendance/shift-assignments": "shift_assignments:read",
+  "/dashboard/attendance/employee-timetables": "shift_assignments:read",
+  "/dashboard/attendance/shift-rotation-groups": "timetables:read",
+  "/dashboard/attendance/shift-rotation-rules": "timetables:read",
+  "/dashboard/attendance/timetable-days": "timetables:read",
+  "/dashboard/attendance/timetable-shift-rules": "timetables:read",
+  "/dashboard/attendance/timetable-holiday-rules": "timetables:read",
+  "/dashboard/attendance/timetable-rotations": "timetables:read",
+  "/dashboard/attendance/timetable-rotation-rules": "timetables:read",
   "/dashboard/departments": "departments:read",
   "/dashboard/branches": "branches:read",
   "/dashboard/positions": "positions:read",
@@ -951,7 +1020,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   },
   // Same set as backend leave-reports.controller (PermissionsAny).
   "/dashboard/leave-management/reports": {
-    permissions: ["leave_reports:read", "leave_balances:list", "leave_balances:export", "leave_requests:approve"],
+    permissions: ["leave_reports:read", "leave_reports:export", "leave_balances:list", "leave_balances:export", "leave_requests:approve"],
     mode: "any",
   },
   "/dashboard/leave-management/business-trips": ATTENDANCE_BUSINESS_TRIPS_ROUTE_PERMISSION,
@@ -964,19 +1033,26 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/leave-management/rollover": "leave_rollover:read",
   "/dashboard/leave-management/operations": "leave_operations:read",
   "/dashboard/leave-management/statutory": "leave_statutory:read",
-  "/dashboard/leave-management/payroll-integration": {
-    permissions: [
-      "leave_balances:manage",
-      "leave_balances:adjust-manually",
-      "leave_encashment:finance_confirm",
-    ],
-    mode: "any",
-  },
   // Any shell restriction is handled separately so this remains the permission source of truth.
   "/dashboard/company-overview": COMPANY_DASHBOARD_PERMISSION,
   "/dashboard/operations/promotion": MOVEMENT_ROUTE_PERMISSION,
-  "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "payroll:config"], mode: "any" },
+  "/dashboard/operations/recruitment": { permissions: ["recruitment:manage", "recruitment:request", "recruitment:finance-review"], mode: "any" },
+  // Old link; the page redirects to Payroll → Setup.
   "/dashboard/operations/payroll": PAYROLL_ROUTE_PERMISSION,
+  "/dashboard/payroll": PAYROLL_LANDING_ROUTE_PERMISSION,
+  "/dashboard/payroll/setup": PAYROLL_ROUTE_PERMISSION,
+  "/dashboard/payroll/opening-balances": PAYROLL_OPENING_BALANCE_SECTION_PERMISSION,
+  "/dashboard/payroll/opening-balances/obligations": PAYROLL_OPENING_OBLIGATIONS_ROUTE_PERMISSION,
+  "/dashboard/payroll/enrollment": PAYROLL_ENROLLMENT_ROUTE_PERMISSION,
+  // The backend scopes both the approval queue and its detail to the workflow assignee.
+  "/dashboard/payroll/approvals": null,
+  "/dashboard/payroll/activation": PAYROLL_ACTIVATION_ROUTE_PERMISSION,
+  "/dashboard/payroll/deductions": "payroll:deductions-read",
+  "/dashboard/payroll/arrears": "payroll:arrears-read",
+  "/dashboard/payroll/final-settlements": {
+    permissions: ["payroll:exit-settlement-read", "payroll:exit-settlement-policy"],
+    mode: "any",
+  },
   "/dashboard/operations/reports": ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   "/dashboard/operations/scheduled-reporting": SCHEDULED_REPORTING_ROUTE_PERMISSION,
   "/dashboard/operations/notifications": NOTIFICATIONS_ADMIN_ROUTE_PERMISSION,
@@ -999,7 +1075,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/finance/accounts": FINANCE_ACCOUNTS_PERMISSION,
   "/dashboard/finance/reports": FINANCE_ROUTE_PERMISSION,
   "/dashboard/finance/servicing": FINANCE_SERVICING_PERMISSION,
-  "/dashboard/finance/payroll": FINANCE_PAYROLL_PERMISSION,
   "/dashboard/finance/settings": FINANCE_SETTINGS_PERMISSION,
   "/dashboard/finance/integrations": FINANCE_INTEGRATIONS_PERMISSION,
   "/dashboard/activities": ACTIVITY_ROUTE_PERMISSION,
@@ -1017,6 +1092,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/movements/overview": MOVEMENT_ROUTE_PERMISSION,
   "/dashboard/movements/cases": MOVEMENT_ROUTE_PERMISSION,
   "/dashboard/movements/operations": MOVEMENT_OPERATIONS_PERMISSION,
+  "/dashboard/movements/intercompany": { permissions: ["employee_movements:intercompany-review", "employee_movements:intercompany-finance"], mode: "any" },
   "/dashboard/team/movements": { permissions: ["manager_team:read", "manager_self_service:read", "manager:read"], mode: "any" },
   "/dashboard/sms": SMS_ROUTE_PERMISSION,
   "/dashboard/sms/overview": SMS_ROUTE_PERMISSION,
@@ -1067,7 +1143,6 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/access-control/permissions": "permissions:read",
   "/dashboard/roles": "roles:read",
   "/dashboard/permissions": "permissions:read",
-  "/dashboard/access-review": "access_review:read",
   "/dashboard/settings": null,
   "/dashboard/settings/banks": "employees:update",
   "/dashboard/settings/public-policies": "companies:update",
@@ -1606,6 +1681,12 @@ export function canAccessDashboardRoute(
     return true
   }
 
+  if (path === "/dashboard/official-duty/approvals") {
+    return canReviewDutyRequests(permissionLabels) ||
+      canReviewWorkFromHomeRequests(permissionLabels) ||
+      canReviewFieldVisitPlans(permissionLabels)
+  }
+
   // Broad legacy read permissions also support personal screens. They must not
   // expose operational workspaces to users whose data scope is self only.
   const normalizedLabels = normalizePermissionLabels(permissionLabels)
@@ -1614,7 +1695,7 @@ export function canAccessDashboardRoute(
   // The shared Reports page also hosts personal KPI reports. Self-scoped
   // employees may enter it, while the page keeps operational data out of view.
   if (path === "/dashboard/operations/reports" && selfOnly && reportsEnabled) return true
-  const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests"]
+  const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests", "my-schedule-requests"]
   const personalBusinessTrip = path === "/dashboard/leave-management/business-trips" || path === "/dashboard/attendance/business-trips"
   if (selfOnly && !personalBusinessTrip && (path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
     return false
@@ -1735,9 +1816,14 @@ export function buildDashboardActorSnapshotFromSources(
 ): DashboardActorSnapshot {
   const { permissionLabels, roleNames, scope, accessMode, isAdmin } =
     resolveDashboardActorIdentity(...sources)
+  const companyWidePermissions = sources.map((source) => asRecord(source)?.companyWidePermissions).find(Array.isArray)
+  const companyWidePermissionLabels = companyWidePermissions
+    ? normalizePermissionLabels(companyWidePermissions.filter((entry): entry is string => typeof entry === "string"))
+    : undefined
 
   return {
     permissionLabels,
+    ...(companyWidePermissionLabels ? { companyWidePermissionLabels } : {}),
     roleNames,
     scope,
     accessMode,
@@ -1759,6 +1845,8 @@ export function publishDashboardActorSnapshot(snapshot: DashboardActorSnapshot) 
     DASHBOARD_ACCESS_MODE_STORAGE_KEY,
   )
   const previousScope = window.sessionStorage.getItem(DASHBOARD_SCOPE_STORAGE_KEY)
+  const previousCompanyWide = window.sessionStorage.getItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
+  const nextCompanyWide = snapshot.companyWidePermissionLabels ? JSON.stringify(snapshot.companyWidePermissionLabels) : null
   let previousPermissions: string[] = []
   try {
     const parsed = previousPermissionsRaw ? JSON.parse(previousPermissionsRaw) : []
@@ -1779,13 +1867,15 @@ export function publishDashboardActorSnapshot(snapshot: DashboardActorSnapshot) 
     snapshot.scope ?? "",
     ...normalizePermissionLabels(snapshot.permissionLabels).sort(),
   ].join("|")
-  const accessChanged = Boolean(previousPermissionsRaw) && previousFingerprint !== nextFingerprint
+  const accessChanged = Boolean(previousPermissionsRaw) && (previousFingerprint !== nextFingerprint || previousCompanyWide !== nextCompanyWide)
 
   dashboardActorVerifiedThisPage = true
   window.sessionStorage.setItem(
     DASHBOARD_PERMISSION_STORAGE_KEY,
     JSON.stringify(snapshot.permissionLabels)
   )
+  if (nextCompanyWide !== null) window.sessionStorage.setItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY, nextCompanyWide)
+  else window.sessionStorage.removeItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
   window.sessionStorage.setItem(DASHBOARD_ACCESS_MODE_STORAGE_KEY, snapshot.accessMode)
   if (snapshot.scope) {
     window.sessionStorage.setItem(DASHBOARD_SCOPE_STORAGE_KEY, snapshot.scope)
@@ -1832,6 +1922,7 @@ export function clearDashboardActorSnapshot() {
 
   dashboardActorVerifiedThisPage = false
   window.sessionStorage.removeItem(DASHBOARD_PERMISSION_STORAGE_KEY)
+  window.sessionStorage.removeItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_ACCESS_MODE_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_IS_ADMIN_STORAGE_KEY)
   window.sessionStorage.removeItem(DASHBOARD_ROLES_STORAGE_KEY)
@@ -1939,6 +2030,11 @@ export function readDashboardActorSnapshotFromBrowser(): DashboardActorSnapshot 
       const permissionLabels = normalizePermissionLabels(
         Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === "string") : []
       )
+      const rawCompanyWide = window.sessionStorage.getItem(DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY)
+      const companyWide = rawCompanyWide ? JSON.parse(rawCompanyWide) as unknown : undefined
+      const companyWidePermissionLabels = Array.isArray(companyWide)
+        ? normalizePermissionLabels(companyWide.filter((entry): entry is string => typeof entry === "string"))
+        : undefined
       const derivedSnapshot = buildDashboardActorSnapshotFromSources(
         ...readDashboardActorBrowserSources()
       )
@@ -1966,6 +2062,7 @@ export function readDashboardActorSnapshotFromBrowser(): DashboardActorSnapshot 
         // An empty list is a valid, authoritative revocation result. Never
         // refill it from a stale local user record or JWT.
         permissionLabels,
+        ...(companyWidePermissionLabels ? { companyWidePermissionLabels } : {}),
         roleNames,
         scope:
           storedScope === "platform" || storedScope === "company"
@@ -2051,6 +2148,7 @@ export function subscribeToDashboardActorSnapshot(
         "hrms.admin.accessToken",
         LEGACY_ADMIN_USER_STORAGE_KEY,
         DASHBOARD_PERMISSION_STORAGE_KEY,
+        DASHBOARD_COMPANY_WIDE_PERMISSIONS_STORAGE_KEY,
         DASHBOARD_ACCESS_MODE_STORAGE_KEY,
         DASHBOARD_IS_ADMIN_STORAGE_KEY,
         DASHBOARD_SCOPE_STORAGE_KEY,

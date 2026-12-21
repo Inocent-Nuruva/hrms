@@ -1,61 +1,80 @@
 import { describe, expect, it } from "vitest"
 
+import { resolveRequiredPermissions } from "@/lib/dashboard-permissions"
 import {
   activitySectionTabGroups,
+  attendanceLandingTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
-  employeeAttendanceSectionTabGroups,
   findFirstAccessibleSectionUrl,
   notificationSectionTabGroups,
   managementKpiSectionTabGroups,
+  mergedAttendanceViews,
   officialDutySectionTabGroups,
   operationsReportSectionTabGroups,
-  resolveAttendanceSectionTabGroups,
+  toDoQueues,
 } from "@/lib/dashboard-sections"
 
 describe("attendance section selection", () => {
+  const landingGroups = attendanceLandingTabGroups
+
   it("opens attendance operations for HR staff using the employee shell", () => {
     expect(
-      resolveAttendanceSectionTabGroups(
+      findFirstAccessibleSectionUrl(
+        landingGroups,
         ["attendance_summaries:read"],
         "employee",
-        false,
       ),
-    ).toBe(attendanceWorkspaceSectionTabGroups)
+    ).toBe("/dashboard/attendance/daily-summaries")
   })
 
   it("keeps ordinary employees in My Attendance", () => {
-    expect(resolveAttendanceSectionTabGroups([], "employee", false)).toBe(
-      employeeAttendanceSectionTabGroups,
-    )
-  })
-
-  it("preserves the attendance operations workspace for administrators", () => {
-    const groups = resolveAttendanceSectionTabGroups([], "admin", true)
-    expect(groups).toBe(attendanceWorkspaceSectionTabGroups)
-    expect(findFirstAccessibleSectionUrl(groups, [], "admin")).toBe(
+    expect(findFirstAccessibleSectionUrl(landingGroups, ["data_scope:self", "attendance_summaries:read"], "employee")).toBe(
       "/dashboard/attendance/attendance-history",
     )
   })
 
-  it("lists my correction requests under My attendance and keeps the review queue in To do", () => {
-    const urls = attendanceWorkspaceSectionTabGroups.flatMap((group) =>
-      group.items.map((item) => item.url),
-    )
-    // The reviewer queue lives under the sidebar "To do" approvals menu.
-    expect(urls).not.toContain("/dashboard/attendance/correction-requests")
+  it("keeps attendance to five workspaces besides My Attendance", () => {
+    expect(attendanceWorkspaceSectionTabGroups.map(({ title }) => title)).toEqual([
+      "My Attendance", "Daily Attendance", "To Review", "Schedules", "Month Close", "Settings",
+    ])
+    const settings = attendanceWorkspaceSectionTabGroups.find(({ title }) => title === "Settings")!
+    expect([...new Set(settings.items.map(({ tab, title }) => tab ?? title))]).toEqual([
+      "Shifts", "Work Schedules", "Rules", "Holidays", "Punch Locations", "System Logs",
+    ])
+  })
+
+  it("sends every merged page to a page that is still in the menu", () => {
+    const urls = attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url))
+    for (const [merged, target] of Object.entries(mergedAttendanceViews)) {
+      expect(urls, merged).toContain(`/dashboard/attendance/${target.split("?")[0]}`)
+      expect(urls, merged).not.toContain(`/dashboard/attendance/${merged}`)
+      expect(resolveRequiredPermissions(`/dashboard/attendance/${merged}`), merged).toEqual(
+        resolveRequiredPermissions(`/dashboard/attendance/${target.split("?")[0]}`),
+      )
+    }
+  })
+
+  it("links correction approvals from Attendance only and keeps personal requests in My Attendance", () => {
+    expect(toDoQueues.map(({ url }) => url)).not.toContain("/dashboard/attendance/correction-requests")
+    expect(attendanceWorkspaceSectionTabGroups.flatMap(({ items }) => items.map(({ url }) => url)))
+      .toContain("/dashboard/attendance/correction-requests")
     expect(attendanceWorkspaceSectionTabGroups[0]?.items).toContainEqual({
       title: "My Attendance Correction Requests",
       url: "/dashboard/attendance/corrections",
+      tab: "My Requests",
     })
   })
 })
 
 describe("activity section navigation", () => {
-  it("keeps daily reports together with field visits and duty requests", () => {
-    expect(officialDutySectionTabGroups.map((group) => group.title)).toEqual([
-      "Duty requests", "My field work", "Field management", "Daily activities",
+  it("groups the three workspace tabs and opens requests by default", () => {
+    expect(officialDutySectionTabGroups.flatMap((group) => group.items)).toEqual([
+      { title: "Requests", url: "/dashboard/official-duty/activities" },
+      { title: "Approvals", url: "/dashboard/official-duty/approvals" },
+      { title: "Daily Reports", url: "/dashboard/official-duty/daily-activities" },
     ])
+    expect(findFirstAccessibleSectionUrl(officialDutySectionTabGroups, [], "employee")).toBe("/dashboard/official-duty/activities")
     expect(activitySectionTabGroups[0]?.items).toEqual([
       { title: "My daily activities", url: "/dashboard/official-duty/daily-activities" },
       { title: "Team daily reports", url: "/dashboard/official-duty/team-activities" },
@@ -116,6 +135,7 @@ describe("employee section navigation", () => {
       { title: "Registration", url: "/dashboard/employees/registration" },
       { title: "Onboarding", url: "/dashboard/employees/onboarding" },
       { title: "Contracts", url: "/dashboard/employees/contracts" },
+      { title: "External workers", url: "/dashboard/employees/external-workers" },
       { title: "Letters", url: "/dashboard/employees/letters" },
       {
         title: "Salary approvals",

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 import { FormField } from "@/components/ui/form-field"
 import { AttendanceTodayPanel } from "@/components/dashboard/dashboard-attendance-actions"
+import { AttendancePunchImportDrawer } from "@/components/dashboard/attendance-punch-import-drawer"
 import { AttendanceCleanupSettingsPanel } from "@/components/dashboard/attendance-cleanup-settings"
 import type { AttendanceDailySummaryStatusCounts } from "@/lib/admin-api"
 import {
@@ -29,22 +30,24 @@ import {
 } from "@fluentui/react-components"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import {
-  Add20Regular,
+  Add16Regular,
+  ArrowDownload16Regular,
   ArrowReset20Regular,
+  ArrowUpload16Regular,
+  DocumentCsv16Regular,
+  DocumentPdf16Regular,
+  DocumentTable16Regular,
   ArrowSync20Regular,
-  Building20Regular,
   Calendar20Regular,
   CheckmarkCircle16Regular,
-  ChevronDown20Regular,
   CalendarClock20Regular,
+  Broom16Regular,
+  Broom20Regular,
+  ClockAlarm16Regular,
   ClockAlarm20Regular,
-  Code20Regular,
   DocumentEdit20Regular,
-  Desktop20Regular,
   DismissCircle16Regular,
   Edit20Regular,
-  Filter20Regular,
-  PersonQuestionMark20Regular,
   Warning20Regular,
 } from "@fluentui/react-icons"
 import {
@@ -52,6 +55,8 @@ import {
   motion,
   useReducedMotion,
 } from "framer-motion"
+import { useSearchParams } from "next/navigation"
+import { notifyAttendanceReviewChanged } from "@/lib/attendance-review"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useAuth } from "@/hooks/useAuth"
@@ -63,16 +68,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { toast } from "@/components/ui/fluent-toast-store"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import { RecordDetailsDialog } from "@/components/dashboard/admin-view-shared"
 import {
-  ATTENDANCE_PAGE_STACK,
   AttendanceEmployeeCell,
-  AttendanceExportButton,
+  ATTENDANCE_TABLE_PROPS,
+  AttendanceListError,
+  attendanceExportAction,
   AttendancePageHead,
   formatWorkedMinutes,
   downloadAttendanceCsv,
@@ -96,14 +97,12 @@ import {
   getMyAttendanceSchedule,
   getMyAttendanceToday,
   listAttendanceProcessingExceptionsPage,
-  listAttendanceUnmatchedLogsPage,
   listAttendanceProcessingJobsPage,
   getAttendanceProcessingExceptionStatusCounts,
   listMyAttendanceCorrectionRequests,
   refreshAttendanceDailySummaries,
   listAttendanceDailySummariesPage,
   getAttendanceDailySummaryStatusCounts,
-  listAttendanceDevices,
   listBranches,
   listEmployees,
   listMyAttendanceHistory,
@@ -126,13 +125,13 @@ import { useDashboardMotion } from "@/lib/dashboard-motion"
 import { AUTH_STORAGE_KEYS } from "@/utils/constants"
 import { notifySubmittedRequestApprovers } from "@/lib/request-notifications"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { PageShell, PageShellBody, PageShellField } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter, type PageShellToolbarAction } from "@/components/dashboard/page-shell-toolbar"
 
 type AttendanceActivitySectionKey =
   | "daily-summaries"
   | "processing-exceptions"
   | "recalculation-jobs"
-  | "unmatched-logs"
   | "today"
   | "punch-action"
   | "attendance-history"
@@ -220,24 +219,19 @@ function toTimeInputValue(value: unknown) {
 
 const SECTION_CONFIG: Record<AttendanceActivitySectionKey, SectionConfig> = {
   "daily-summaries": {
-    title: "Daily Summaries",
+    title: "Daily Attendance",
     groupTitle: "Attendance Operations",
     description: "Review processed daily attendance summaries returned by the attendance engine.",
   },
   "processing-exceptions": {
-    title: "Processing Exceptions",
+    title: "Punch Problems",
     groupTitle: "Attendance Operations",
-    description: "Review unresolved attendance processing exceptions and resolve or ignore them.",
+    description: "Missing or doubtful punches. Correct the day, or close the problem with a note.",
   },
   "recalculation-jobs": {
     title: "Recalculation Jobs",
     groupTitle: "Attendance Operations",
     description: "Review attendance processing jobs and run recalculation actions when data needs to be rebuilt.",
-  },
-  "unmatched-logs": {
-    title: "Unmatched Logs",
-    groupTitle: "Attendance Operations",
-    description: "Review processed events that could not be matched back to an employee cleanly.",
   },
   today: {
     title: "Today",
@@ -1525,17 +1519,6 @@ function resolveVisibleColumns(rows: AdminRecord[], section: AttendanceActivityS
           "dateTo",
           "employee_name",
         ]
-      : section === "unmatched-logs"
-      ? [
-          "id",
-          "attendanceDate",
-          "branch_name",
-          "companyName",
-          "createdAt",
-          "device_name",
-          "direction",
-          "employee_name",
-        ]
       : [
           "id",
           "employee_name",
@@ -1822,6 +1805,7 @@ function buildDailySummaryDetailsRecord(row: AdminRecord | null): AdminRecord | 
       ? String(resolveDailySummaryCellValue("attendance_date", row)).trim()
       : null
 
+  const dims = readAttendanceDimensions(row)
   const rawStatus = readFirstValue(row, [
     "attendance_status",
     "attendanceStatus",
@@ -1896,7 +1880,7 @@ function buildDailySummaryDetailsRecord(row: AdminRecord | null): AdminRecord | 
     employee_no: employeeLabel.number,
     branch: branchName || null,
     attendance_date: attendanceDate || null,
-    attendance_status: rawStatus ? prettifyLabel(rawStatus) : null,
+    attendance_status: dims ? primaryStatusLabel(dims) : rawStatus ? prettifyLabel(rawStatus) : null,
     timetable_used: timetableName && timetableName !== "—" ? timetableName : null,
     scheduled_hours: scheduleWindow || null,
     check_in_time: checkInTime && checkInTime !== "—" ? checkInTime : null,
@@ -2284,218 +2268,6 @@ function DailySummaryDetailsContent({
   )
 }
 
-function UnmatchedLogDetailsContent({
-  row,
-  detailsError,
-}: {
-  row: AdminRecord | null
-  detailsError: string | null
-}) {
-  const [technicalOpen, setTechnicalOpen] = React.useState(false)
-
-  if (!row) {
-    return <p className="text-sm text-muted-foreground">No unmatched log details are available.</p>
-  }
-
-  const humanizeCode = (value: string) => value
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-
-  const employeeName = readFirstValue(row, ["employee_name", "employeeName"]) ?? "Unmatched employee"
-  const employeeNo = readFirstValue(row, ATTENDANCE_EMPLOYEE_NO_KEYS) ?? "Not provided"
-  const companyName = readFirstValue(row, ["companyName", "company_name"]) ?? "Company unavailable"
-  const branchName = readFirstValue(row, ["branch_name", "branchName"]) ?? "Branch unavailable"
-  const deviceName = readFirstValue(row, ["device_name", "deviceName"]) ?? "Device unavailable"
-  const attendanceDate = readFirstValue(row, ["attendance_date", "attendanceDate"])
-  const receivedAt = readFirstValue(row, ["received_at", "receivedAt", "created_at", "createdAt"])
-  const status = humanizeCode(readFirstValue(row, ["processing_status", "processingStatus", "status"]) ?? "Unmatched")
-  const reason = humanizeCode(readFirstValue(row, ["processing_reason", "processingReason", "reason"]) ?? "Identity not found")
-  const direction = humanizeCode(readFirstValue(row, ["direction"]) ?? "Not determined")
-  const processingVersion = readFirstValue(row, ["processing_version", "processingVersion"])
-  const payloadHash = readFirstValue(row, ["payload_hash", "payloadHash"])
-  const payloadValue = ["raw_payload_snapshot", "rawPayloadSnapshot", "raw_payload", "rawPayload", "payload"]
-    .map((key) => row[key])
-    .find((value) => value !== null && value !== undefined)
-  let payloadRecord: AdminRecord | null = null
-  let payloadFallback = "Payload not available."
-  if (typeof payloadValue === "string" && payloadValue.trim()) {
-    try {
-      const parsedPayload = JSON.parse(payloadValue)
-      if (parsedPayload && typeof parsedPayload === "object" && !Array.isArray(parsedPayload)) {
-        payloadRecord = parsedPayload as AdminRecord
-      } else {
-        payloadFallback = String(parsedPayload)
-      }
-    } catch {
-      payloadFallback = payloadValue
-    }
-  } else if (payloadValue && typeof payloadValue === "object") {
-    payloadRecord = payloadValue as AdminRecord
-  }
-
-  const payloadLabelOverrides: Record<string, string> = {
-    time: "Event time",
-    employeeNoString: "Employee number",
-    serialNo: "Device serial number",
-    userType: "User type",
-    doorNo: "Door number",
-    cardReaderNo: "Card reader number",
-    cardNo: "Card number",
-    MACAddr: "MAC address",
-    RS485No: "RS-485 number",
-    remoteHostAddr: "Remote host",
-    attendanceStatus: "Attendance status",
-    verifyNo: "Verification number",
-    deviceNo: "Device number",
-    major: "Major event code",
-    minor: "Minor event code",
-    type: "Event type",
-  }
-  const payloadPriority = [
-    "time",
-    "employeeNoString",
-    "serialNo",
-    "userType",
-    "attendanceStatus",
-    "doorNo",
-    "cardReaderNo",
-    "remoteHostAddr",
-    "type",
-    "major",
-    "minor",
-  ]
-  const formatPayloadLabel = (key: string) => payloadLabelOverrides[key] ?? key
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  const formatPayloadValue = (key: string, value: unknown) => {
-    if (key === "time" && typeof value === "string") {
-      return formatPrettyDateTime(value)
-    }
-    if (typeof value === "boolean") return value ? "Yes" : "No"
-    if (value && typeof value === "object") return JSON.stringify(value)
-    if (value === "") return "Not provided"
-    return String(value)
-  }
-  const payloadEntries = payloadRecord
-    ? Object.entries(payloadRecord)
-        .sort(([firstKey], [secondKey]) => {
-          const firstPriority = payloadPriority.indexOf(firstKey)
-          const secondPriority = payloadPriority.indexOf(secondKey)
-          if (firstPriority === -1 && secondPriority === -1) return firstKey.localeCompare(secondKey)
-          if (firstPriority === -1) return 1
-          if (secondPriority === -1) return -1
-          return firstPriority - secondPriority
-        })
-        .map(([key, value]) => ({
-          key,
-          label: formatPayloadLabel(key),
-          value: formatPayloadValue(key, value),
-        }))
-    : []
-
-  const overviewItems = [
-    { label: "Company", value: companyName, icon: <Building20Regular /> },
-    { label: "Branch", value: branchName, icon: <Building20Regular /> },
-    { label: "Device", value: deviceName, icon: <Desktop20Regular /> },
-    { label: "Attendance date", value: formatPrettyDate(attendanceDate), icon: <Calendar20Regular /> },
-    { label: "Received", value: formatPrettyDateTime(receivedAt), icon: <ClockAlarm20Regular /> },
-    { label: "Direction", value: direction, icon: <ArrowSync20Regular /> },
-  ]
-
-  return (
-    <div className="space-y-5 pr-1">
-      {detailsError ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-          Showing the latest available details. {detailsError}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300" data-icon-unboxed="">
-            <PersonQuestionMark20Regular />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-foreground">{employeeName}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">Employee number {employeeNo}</p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          <Warning20Regular />
-          {status}
-        </span>
-      </div>
-
-      <section>
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Log context</h4>
-        <div className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-          {overviewItems.map((item) => (
-            <div key={item.label} className="flex min-w-0 items-start gap-2.5">
-              <span className="mt-0.5 text-primary">{item.icon}</span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                <p className="mt-0.5 break-words text-sm font-medium text-foreground">{item.value}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="border-y border-border/70 py-4">
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Processing result</h4>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Status</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{status}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Reason</p>
-            <p className="mt-1 text-sm font-semibold text-foreground">{reason}</p>
-          </div>
-        </div>
-      </section>
-
-      <div className="rounded-lg border border-border/70 bg-muted/20">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium text-foreground"
-          aria-expanded={technicalOpen}
-          onClick={() => setTechnicalOpen((current) => !current)}
-        >
-          <Code20Regular />
-          Technical payload
-          <span className="ml-auto text-xs font-normal text-muted-foreground">
-            {technicalOpen ? "Hide event details" : "Show event details"}
-          </span>
-          <ChevronDown20Regular className={cn("transition-transform", technicalOpen && "rotate-180")} />
-        </button>
-        {technicalOpen ? <div className="border-t border-border/70 p-4">
-          {payloadEntries.length > 0 ? (
-            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-              {payloadEntries.map((item) => (
-                <div key={item.key} className="min-w-0">
-                  <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
-                  <dd className="mt-1 break-words text-sm font-medium text-foreground">{item.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-muted-foreground">{payloadFallback}</p>
-          )}
-          {payloadHash || processingVersion ? (
-            <dl className="mt-5 grid gap-4 border-t border-border/70 pt-4 text-xs sm:grid-cols-2">
-              {processingVersion ? <div><dt className="font-medium text-muted-foreground">Processing version</dt><dd className="mt-1 text-sm font-medium text-foreground">{processingVersion}</dd></div> : null}
-              {payloadHash ? <div><dt className="font-medium text-muted-foreground">Payload reference</dt><dd className="mt-1 break-all font-mono text-[11px] text-foreground">{payloadHash}</dd></div> : null}
-            </dl>
-          ) : null}
-        </div> : null}
-      </div>
-    </div>
-  )
-}
-
 function resolveTableCellValue(section: AttendanceActivitySectionKey, column: string, row: AdminRecord): React.ReactNode {
   if (section === "daily-summaries") {
     if (column === "arrival_cutoff") {
@@ -2631,8 +2403,9 @@ function resolveTableCellValue(section: AttendanceActivitySectionKey, column: st
       return formatDisplayDate(val)
     }
     if (column === "attendanceStatus" || column === "attendance_status") {
-      const status = readFirstValue(row, ["attendanceStatus", "attendance_status", "status"]) || "-"
-      const tone = statusTone(status)
+      const dims = readAttendanceDimensions(row)
+      const status = dims ? primaryStatusLabel(dims) : readFirstValue(row, ["attendanceStatus", "attendance_status", "status"]) || "-"
+      const tone = statusTone(dims?.primary ?? status)
       // color only, no chip/pill
       const textClass = tone.badge.split(" ").find(c => c.startsWith("text-")) || "text-foreground"
       return <span className={`text-xs font-medium ${textClass}`}>{status}</span>
@@ -2812,11 +2585,10 @@ function AttendanceViewLoader({
 }
 
 function TableBlock({
+  title,
   rows,
   section,
   loading = false,
-  toolbarStart,
-  toolbarActions,
   itemsPerPage = 20,
   page,
   totalPages,
@@ -2824,11 +2596,10 @@ function TableBlock({
   onPageChange,
   onRowSelect,
 }: {
+  title: string
   rows: AdminRecord[]
   section: AttendanceActivitySectionKey
   loading?: boolean
-  toolbarStart?: React.ReactNode
-  toolbarActions?: React.ReactNode
   itemsPerPage?: number
   page?: number
   totalPages?: number | null
@@ -2839,9 +2610,9 @@ function TableBlock({
   const columns = React.useMemo(() => resolveVisibleColumns(rows, section), [rows, section])
 
   return (
-    <div>
       <ResizableTable
-        title="Attendance Activity"
+        {...ATTENDANCE_TABLE_PROPS}
+        title={title}
         data={rows}
         columns={columns.map((c: string) => ({
           key: c,
@@ -2868,30 +2639,51 @@ function TableBlock({
           sortable: !["shift_timeline", "arrival_cutoff", "punch_status", "arrival_status", "departure_status"].includes(c),
           defaultWidth:
             section === "daily-summaries"
-              ? c === "employee_name" ? 250 : c === "shift_timeline" ? 190 : c === "attendance_status" ? 150 : 120
+              ? c === "employee_name" ? 240 : c === "shift_timeline" ? 190 : c === "attendance_status" ? 150 : 120
               : 75,
           render: (row: AdminRecord) => resolveTableCellValue(section, c, row),
         }))}
         itemsPerPage={itemsPerPage}
         loading={loading}
-        showExport={false}
-        toolbarStart={toolbarStart}
-        toolbarActions={toolbarActions}
-        sortIconOnly={section === "unmatched-logs"}
         storageKey={section === "daily-summaries" ? "attendance-daily-summaries-v2" : "attendance-activity"}
-        variant="card"
-        itemLabel={section === "daily-summaries" ? "people" : "records"}
         page={page}
         totalPages={totalPages}
         totalItems={totalItems}
         onPageChange={onPageChange}
         onRowSelect={onRowSelect}
       />
-    </div>
   )
 }
 
-/** Rows per page for Unmatched logs and Recalculation jobs (paged on the server). */
+function formatFilterRange(from: string, to: string) {
+  return from === to ? from || "Any date" : `${from || "…"} → ${to || "…"}`
+}
+
+/** "2026-12-15" → "15 Dec 2026"; read as a calendar day, so no time zone shift. */
+function formatDayLabel(isoDate: string) {
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  if (!isoDate || Number.isNaN(date.getTime())) return isoDate || "Any date"
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date)
+}
+
+/** "Late arrival" → "late_arrival", for file names. */
+function toFileSlug(label: string) {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "all"
+}
+
+/** Label of a status-dimension filter; several raw values can share one option. */
+function dimensionFilterLabel(options: Record<string, { label: string }>, value: string) {
+  if (value === MISSING_PUNCH_VALUES) return "Missing punches"
+  if (value === IN_PROGRESS_PUNCH_VALUES) return PUNCH_STATUS.IN_PROGRESS.label
+  return options[value]?.label ?? prettifyLabel(value)
+}
+
+function exceptionEmployeeLabel(employees: AdminRecord[], id: string) {
+  const employee = employees.find((row) => String(readNumberFromRow(row, ["id", "employee_id", "employeeId"])) === id)
+  return employee ? getEmployeeOptionLabel(employee) : `Employee #${id}`
+}
+
+/** Rows per page for Recalculation jobs (paged on the server). */
 const OPS_PAGE_SIZE = 50
 const DAILY_SUMMARY_PAGE_SIZE_OPTIONS = [20, 50, 100, 130, 200] as const
 const DEFAULT_DAILY_SUMMARY_PAGE_SIZE = 130
@@ -3063,7 +2855,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [dailySummaryFetchedAt, setDailySummaryFetchedAt] = React.useState<Date | null>(null)
   const [dailySummaryPage, setDailySummaryPage] = React.useState(1)
   const [exceptionPage, setExceptionPage] = React.useState(1)
-  // Server paging for Unmatched logs and Recalculation jobs.
+  // Server paging for Recalculation jobs.
   const [opsPage, setOpsPage] = React.useState(1)
   const [opsTotal, setOpsTotal] = React.useState<number | null>(null)
   const [opsTotalPages, setOpsTotalPages] = React.useState<number | null>(null)
@@ -3097,7 +2889,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
   )
   const [exceptionStatus, setExceptionStatus] = React.useState("RESOLVED")
   const [exceptionResolutionNote, setExceptionResolutionNote] = React.useState("")
-  const [processingExceptionFiltersOpen, setProcessingExceptionFiltersOpen] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
   const [message, setMessage] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
@@ -3108,7 +2899,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
   const branchesRef = React.useRef<AdminRecord[]>([])
   const employeesRef = React.useRef<AdminRecord[]>([])
-  const devicesRef = React.useRef<AdminRecord[]>([])
   /** Free-text search — sent to GET /api/attendance/daily-summaries after a short debounce. */
   const [recordSearch, setRecordSearch] = React.useState("")
   const debouncedRecordSearch = useDebouncedValue(recordSearch, 300)
@@ -3193,8 +2983,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
   }, [appliedDailySummaryFilters, debouncedRecordSearch])
 
   const [hasAppliedDailySummaryFilters, setHasAppliedDailySummaryFilters] = React.useState(true)
-  const [dailySummaryFiltersOpen, setDailySummaryFiltersOpen] = React.useState(false)
   const [rebuildFormOpen, setRebuildFormOpen] = React.useState(false)
+  // Old links to the import page open the drawer here.
+  const importRequested = useSearchParams()?.get("action") === "import"
+  const [importOpen, setImportOpen] = React.useState(importRequested)
+  const [cleanupOpen, setCleanupOpen] = React.useState(false)
   const [recalcActionBusy, setRecalcActionBusy] = React.useState(false)
   const [historyFilters, setHistoryFilters] = React.useState<Record<string, string>>(() => ({
     from_date: "",
@@ -3224,41 +3017,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
     status: string
     reviewerNote: string
   } | null>(null)
-  const dailySummaryActiveFilterCount = React.useMemo(() => {
-    const today = getTodayDateInputValue()
-    let count = 0
-    if (
-      appliedDailySummaryFilters.from_date !== today ||
-      appliedDailySummaryFilters.to_date !== today
-    ) {
-      count += 1
-    }
-    if (appliedDailySummaryFilters.employee_id) count += 1
-    if (appliedDailySummaryFilters.branch_id) count += 1
-    if (appliedDailySummaryFilters.status) count += 1
-    if (appliedDailySummaryFilters.check_in_after) count += 1
-    if (appliedDailySummaryFilters.check_in_before) count += 1
-    if (dailySummaryPageSize !== DEFAULT_DAILY_SUMMARY_PAGE_SIZE) count += 1
-    return count
-  }, [appliedDailySummaryFilters, dailySummaryPageSize])
-
-  const processingExceptionActiveFilterCount = React.useMemo(() => {
-    const today = getTodayDateInputValue()
-    let count = 0
-    if (
-      appliedProcessingExceptionFilters.from_date !== today ||
-      appliedProcessingExceptionFilters.to_date !== today
-    ) {
-      count += 1
-    }
-    if (appliedProcessingExceptionFilters.employee_id) count += 1
-    if (appliedProcessingExceptionFilters.search.trim()) count += 1
-    if (appliedProcessingExceptionFilters.status && appliedProcessingExceptionFilters.status !== "OPEN") count += 1
-    if (appliedProcessingExceptionFilters.exception_type) count += 1
-    if (appliedProcessingExceptionFilters.limit !== String(DEFAULT_PROCESSING_EXCEPTION_PAGE_SIZE)) count += 1
-    return count
-  }, [appliedProcessingExceptionFilters])
-
   const branchNameById = React.useMemo(() => {
     const map = new Map<string, string>()
     branches.forEach((branch) => {
@@ -3275,7 +3033,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
     setAppliedDailySummaryFilters({ ...dailySummaryFilters })
     setMessage(null)
     setError(null)
-    setDailySummaryFiltersOpen(false)
   }, [dailySummaryFilters])
 
   const resetDailySummaryFiltersToToday = React.useCallback(() => {
@@ -3296,7 +3053,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
     setHasAppliedDailySummaryFilters(true)
     setError(null)
     setMessage(null)
-    setDailySummaryFiltersOpen(false)
   }, [])
 
   const applyProcessingExceptionDraftFilters = React.useCallback(() => {
@@ -3304,7 +3060,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
     setExceptionPage(1)
     setMessage(null)
     setError(null)
-    setProcessingExceptionFiltersOpen(false)
   }, [processingExceptionFilters])
 
   const resetProcessingExceptionFiltersToToday = React.useCallback(() => {
@@ -3323,8 +3078,73 @@ export function AttendanceActivityView({ section }: { section: string }) {
     setExceptionPage(1)
     setError(null)
     setMessage(null)
-    setProcessingExceptionFiltersOpen(false)
   }, [])
+
+  /** Changes some applied filters at once (toolbar search, chips); drafts stay in step. */
+  const patchDailySummaryFilters = (patch: Record<string, string>) => {
+    setDailySummaryFilters((current) => ({ ...current, ...patch }))
+    setAppliedDailySummaryFilters((current) => ({ ...current, ...patch }))
+    setDailySummaryPage(1)
+  }
+  const patchProcessingExceptionFilters = (patch: Record<string, string>) => {
+    setProcessingExceptionFilters((current) => ({ ...current, ...patch }))
+    setAppliedProcessingExceptionFilters((current) => ({ ...current, ...patch }))
+    setExceptionPage(1)
+  }
+
+  const today = getTodayDateInputValue()
+  const dailySummaryActiveFilters: PageShellActiveFilter[] = activeSection === "daily-summaries" ? [
+    ...(appliedDailySummaryFilters.from_date !== today || appliedDailySummaryFilters.to_date !== today
+      ? [{
+          key: "dates",
+          label: appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
+            ? `Date: ${formatDayLabel(appliedDailySummaryFilters.from_date)}`
+            : formatFilterRange(appliedDailySummaryFilters.from_date, appliedDailySummaryFilters.to_date),
+          clear: () => patchDailySummaryFilters({ from_date: today, to_date: today }),
+        }]
+      : []),
+    ...(appliedDailySummaryFilters.employee_id
+      ? [{ key: "employee", label: `Employee #${appliedDailySummaryFilters.employee_id}`, clear: () => patchDailySummaryFilters({ employee_id: "" }) }]
+      : []),
+    ...(appliedDailySummaryFilters.branch_id
+      ? [{ key: "branch", label: `Branch: ${branchNameById.get(appliedDailySummaryFilters.branch_id) || `#${appliedDailySummaryFilters.branch_id}`}`, clear: () => patchDailySummaryFilters({ branch_id: "" }) }]
+      : []),
+    ...(appliedDailySummaryFilters.status
+      ? [{ key: "status", label: `Status: ${prettifyLabel(appliedDailySummaryFilters.status)}`, clear: () => patchDailySummaryFilters({ status: "" }) }]
+      : []),
+    ...DIMENSION_FILTERS.flatMap((filter) => {
+      const value = appliedDailySummaryFilters[filter.param]
+      return value
+        ? [{ key: filter.param, label: `${filter.label}: ${dimensionFilterLabel(filter.options, value)}`, clear: () => patchDailySummaryFilters({ [filter.param]: "" }) }]
+        : []
+    }),
+    ...(appliedDailySummaryFilters.check_in_after
+      ? [{ key: "after", label: `Check-in after ${appliedDailySummaryFilters.check_in_after}`, clear: () => patchDailySummaryFilters({ check_in_after: "" }) }]
+      : []),
+    ...(appliedDailySummaryFilters.check_in_before
+      ? [{ key: "before", label: `Check-in before ${appliedDailySummaryFilters.check_in_before}`, clear: () => patchDailySummaryFilters({ check_in_before: "" }) }]
+      : []),
+    ...(dailySummaryPageSize !== DEFAULT_DAILY_SUMMARY_PAGE_SIZE
+      ? [{ key: "rows", label: `${dailySummaryPageSize} per page`, clear: () => { setDailySummaryPageSize(DEFAULT_DAILY_SUMMARY_PAGE_SIZE); setDailySummaryPage(1) } }]
+      : []),
+  ] : []
+  const processingExceptionActiveFilters: PageShellActiveFilter[] = activeSection === "processing-exceptions" ? [
+    ...(appliedProcessingExceptionFilters.from_date !== today || appliedProcessingExceptionFilters.to_date !== today
+      ? [{ key: "dates", label: formatFilterRange(appliedProcessingExceptionFilters.from_date, appliedProcessingExceptionFilters.to_date), clear: () => patchProcessingExceptionFilters({ from_date: today, to_date: today }) }]
+      : []),
+    ...(appliedProcessingExceptionFilters.employee_id
+      ? [{ key: "employee", label: exceptionEmployeeLabel(employees, appliedProcessingExceptionFilters.employee_id), clear: () => patchProcessingExceptionFilters({ employee_id: "" }) }]
+      : []),
+    ...(appliedProcessingExceptionFilters.status && appliedProcessingExceptionFilters.status !== "OPEN"
+      ? [{ key: "status", label: `Status: ${prettifyLabel(appliedProcessingExceptionFilters.status)}`, clear: () => patchProcessingExceptionFilters({ status: "OPEN" }) }]
+      : []),
+    ...(appliedProcessingExceptionFilters.exception_type
+      ? [{ key: "type", label: `Type: ${prettifyLabel(appliedProcessingExceptionFilters.exception_type)}`, clear: () => patchProcessingExceptionFilters({ exception_type: "" }) }]
+      : []),
+    ...(appliedProcessingExceptionFilters.limit !== String(DEFAULT_PROCESSING_EXCEPTION_PAGE_SIZE)
+      ? [{ key: "rows", label: `${appliedProcessingExceptionFilters.limit} per page`, clear: () => patchProcessingExceptionFilters({ limit: String(DEFAULT_PROCESSING_EXCEPTION_PAGE_SIZE) }) }]
+      : []),
+  ] : []
 
   /** Form state for POST /api/attendance/daily-summaries/refresh */
   const [recalculateValues, setRecalculateValues] = React.useState<Record<string, string>>({
@@ -3435,9 +3255,14 @@ export function AttendanceActivityView({ section }: { section: string }) {
     })
   }, [activeSection, branches, employees])
 
-  const loadSectionData = React.useCallback(async () => {
+  const sectionRequest = React.useRef({ version: 0, pending: false })
+  const loadSectionData = React.useCallback(async (background = false) => {
+    if (background && sectionRequest.current.pending) return
+    const version = sectionRequest.current.version + 1
+    sectionRequest.current = { version, pending: false }
     const token = readStoredToken()
     if (!token) {
+      if (background) return
       setRows([])
       setSingleRecord(null)
       setDailySummaryRows([])
@@ -3447,11 +3272,16 @@ export function AttendanceActivityView({ section }: { section: string }) {
       return
     }
 
-    setLoading(true)
-    setError(null)
+    sectionRequest.current.pending = true
+    if (!background) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       if (activeSection === "today") {
         const payload = await getMyAttendanceToday(token)
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryRows([])
         setDailySummaryTotal(null)
         setDailySummaryTotalPages(null)
@@ -3486,6 +3316,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
           }),
           getMyAttendanceToday(token).catch(() => null),
         ])
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryRows([])
         setDailySummaryTotal(null)
         setDailySummaryTotalPages(null)
@@ -3532,6 +3364,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
           }),
           getAttendanceDailySummaryStatusCounts(token, listParams).catch(() => null),
         ])
+        if (version !== sectionRequest.current.version) return
+        setError(null)
         setDailySummaryStatusCounts(statusCounts)
         const resultRows = result.rows
         const resultTotal = result.total
@@ -3620,6 +3454,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
           search: appliedProcessingExceptionFilters.search.trim() || undefined,
           status: appliedProcessingExceptionFilters.status || undefined,
           exception_type: appliedProcessingExceptionFilters.exception_type || undefined,
+          exclude_unlinked: true,
         } as const
         const [result, statusCounts] = await Promise.all([
           listAttendanceProcessingExceptionsPage(token, serverExceptionParams),
@@ -3642,111 +3477,6 @@ export function AttendanceActivityView({ section }: { section: string }) {
         return
       }
 
-      if (activeSection === "unmatched-logs") {
-        // One page from the server; name lookups run alongside instead of
-        // one after another, and devices are only fetched once per visit.
-        const lookupParams = { page: 1, limit: 200, sortBy: "created_at", sortOrder: "DESC" } as const
-        const [result, devicesResult, branchesResult, employeesResult] = await Promise.all([
-          listAttendanceUnmatchedLogsPage(token, {
-            page: opsPage,
-            limit: OPS_PAGE_SIZE,
-            sortBy: "event_time",
-            sortOrder: "DESC",
-          }),
-          devicesRef.current.length
-            ? Promise.resolve(null)
-            : listAttendanceDevices(token, lookupParams).catch(() => null),
-          branchesRef.current.length ? Promise.resolve(null) : listBranches(token, lookupParams).catch(() => null),
-          employeesRef.current.length ? Promise.resolve(null) : listEmployees(token, lookupParams).catch(() => null),
-        ])
-        if (devicesResult) devicesRef.current = devicesResult.rows
-        const deviceDirectory = devicesRef.current
-        let branchDirectory = branchesRef.current
-        if (branchesResult) {
-          branchDirectory = branchesResult.rows
-          setBranches(branchDirectory)
-        }
-        let employeeDirectory = employeesRef.current
-        if (employeesResult) {
-          employeeDirectory = employeesResult.rows
-          setEmployees(employeeDirectory)
-        }
-        setOpsTotal(result.total)
-        setOpsTotalPages(result.totalPages)
-        const branchNameById = new Map(
-          branchDirectory.flatMap((branch) => {
-            const id = readNumberFromRow(branch, ["id", "branch_id", "branchId"])
-            const name = readStringFromRow(branch, ["name", "branch_name", "branchName"])
-            return id !== null && name ? [[id, name] as const] : []
-          })
-        )
-        const deviceNameById = new Map(
-          deviceDirectory.flatMap((device) => {
-            const id = readNumberFromRow(device, ["id", "device_id", "deviceId", "attendance_device_id"])
-            const name = readStringFromRow(device, ["device_name", "deviceName", "name", "device_code"])
-            return id !== null && name ? [[id, name] as const] : []
-          })
-        )
-        const employeeNameByNumber = new Map(
-          employeeDirectory.flatMap((employee) => {
-            const employeeNo = readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NO_KEYS)
-            const employeeName =
-              readStringFromRow(employee, ATTENDANCE_EMPLOYEE_NAME_KEYS) ||
-              [
-                readStringFromRow(employee, ["preferred_name", "preferredName", "first_name", "firstName"]),
-                readStringFromRow(employee, ["middle_name", "middleName"]),
-                readStringFromRow(employee, ["last_name", "lastName"]),
-              ]
-                .filter(Boolean)
-                .join(" ")
-                .trim()
-            return employeeNo && employeeName
-              ? [[employeeNo.trim().toLowerCase(), employeeName] as const]
-              : []
-          })
-        )
-        const readableRows = result.rows.map((row) => {
-          const branchId = readNumberFromRow(row, ["branch_id", "branchId"])
-          const deviceId = readNumberFromRow(row, ["device_id", "deviceId"])
-          const employeeNo = readStringFromRow(row, ATTENDANCE_EMPLOYEE_NO_KEYS)
-          const source = readStringFromRow(row, ["source"])
-          const sourceLabel = source
-            ? `${source.charAt(0).toUpperCase()}${source.slice(1).toLowerCase()}`
-            : null
-          const direction = readStringFromRow(row, ["direction"])
-          return {
-            ...row,
-            branch_name:
-              readStringFromRow(row, ["branch_name", "branchName"]) ||
-              (branchId !== null ? branchNameById.get(branchId) : null) ||
-              "Unknown branch",
-            companyName:
-              readStringFromRow(row, ["companyName", "company_name"]) ||
-              user?.companyName ||
-              "Company",
-            device_name:
-              readStringFromRow(row, ["device_name", "deviceName"]) ||
-              (deviceId !== null ? deviceNameById.get(deviceId) : null) ||
-              (sourceLabel ? `${sourceLabel} attendance device` : "Attendance device"),
-            direction:
-              !direction || direction.toUpperCase() === "UNKNOWN"
-                ? "Not determined"
-                : prettifyLabel(direction),
-            employee_name:
-              readStringFromRow(row, ["employee_name", "employeeName"]) ||
-              (employeeNo ? employeeNameByNumber.get(employeeNo.trim().toLowerCase()) : null) ||
-              "Unmatched employee",
-          }
-        })
-        setDailySummaryRows([])
-        setDailySummaryTotal(null)
-        setDailySummaryTotalPages(null)
-        setRows(readableRows)
-        setSingleRecord(null)
-        setCorrectionRequests([])
-        return
-      }
-
       setDailySummaryRows([])
       setDailySummaryTotal(null)
       setDailySummaryTotalPages(null)
@@ -3754,6 +3484,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
       setSingleRecord(null)
       setCorrectionRequests([])
     } catch (errorObject) {
+      if (background || version !== sectionRequest.current.version) return
       setDailySummaryRows([])
       setDailySummaryTotal(null)
       setDailySummaryTotalPages(null)
@@ -3762,7 +3493,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
       setCorrectionRequests([])
       setError(formatLoadError(errorObject, `Failed to load ${config.title.toLowerCase()}.`))
     } finally {
-      setLoading(false)
+      if (version === sectionRequest.current.version) {
+        sectionRequest.current.pending = false
+        if (!background) setLoading(false)
+      }
     }
   }, [
     activeSection,
@@ -3832,9 +3566,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   const detailsTitle = React.useMemo(() => {
     if (activeSection === "daily-summaries") return "Daily summary details"
-    if (activeSection === "processing-exceptions") return "Processing exception details"
+    if (activeSection === "processing-exceptions") return "Punch problem details"
     if (activeSection === "recalculation-jobs") return "Recalculation job details"
-    if (activeSection === "unmatched-logs") return "Unmatched log details"
     return "Attendance record details"
   }, [activeSection])
 
@@ -3847,21 +3580,15 @@ export function AttendanceActivityView({ section }: { section: string }) {
     }
     if (activeSection === "processing-exceptions") {
       if (detailsError) {
-        return `Review the selected attendance processing exception. ${detailsError}`
+        return `Review the selected punch problem. ${detailsError}`
       }
-      return "Review the selected attendance processing exception and update its status."
+      return "Review the selected punch problem and update its status."
     }
     if (activeSection === "recalculation-jobs") {
       if (detailsError) {
         return `Review the selected attendance processing job. ${detailsError}`
       }
       return "Review the selected attendance processing job."
-    }
-    if (activeSection === "unmatched-logs") {
-      if (detailsError) {
-        return `Review the selected unmatched attendance log. ${detailsError}`
-      }
-      return "Review the selected unmatched attendance log."
     }
     return "Selected attendance record details."
   }, [activeSection, detailsError, detailsLoading])
@@ -3912,6 +3639,22 @@ export function AttendanceActivityView({ section }: { section: string }) {
   }, [fetchSectionData])
 
   React.useEffect(() => {
+    if (activeSection === "daily-summaries") {
+      if (!hasAppliedDailySummaryFilters) return
+      if (appliedDailySummaryFilters.from_date && appliedDailySummaryFilters.from_date > today) return
+      if (appliedDailySummaryFilters.to_date && appliedDailySummaryFilters.to_date < today) return
+    } else if (activeSection !== "today" && activeSection !== "attendance-history") {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadSectionData(true)
+    }, 30_000)
+
+    return () => window.clearInterval(timer)
+  }, [activeSection, appliedDailySummaryFilters, hasAppliedDailySummaryFilters, loadSectionData, today])
+
+  React.useEffect(() => {
     if (activeSection !== "daily-summaries") return
     setDailySummaryPage((current) => (current === 1 ? current : 1))
   }, [activeSection, debouncedRecordSearch])
@@ -3931,8 +3674,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const isOpsSection =
     activeSection === "daily-summaries" ||
     activeSection === "processing-exceptions" ||
-    activeSection === "recalculation-jobs" ||
-    activeSection === "unmatched-logs"
+    activeSection === "recalculation-jobs"
   const [opsStatusFilter, setOpsStatusFilter] = React.useState("")
   React.useEffect(() => {
     setOpsStatusFilter("")
@@ -3947,9 +3689,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
   const opsBaseRows = activeSection === "daily-summaries" ? displayedDailySummaryRows : rows
   const opsCounters = React.useMemo(
     () =>
-      activeSection === "unmatched-logs"
-        ? []
-        : activeSection === "processing-exceptions" && exceptionStatusCounts
+      activeSection === "processing-exceptions" && exceptionStatusCounts
           ? [
               { key: "", label: "All", count: exceptionStatusCounts.total },
               ...["OPEN", "RESOLVED", "IGNORED"].map((key) => ({
@@ -4154,7 +3894,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
     const exceptionId = getProcessingExceptionId(detailsRow)
     if (exceptionId === null) {
-      setError("The selected processing exception is missing its id.")
+      setError("The selected punch problem is missing its id.")
       return
     }
 
@@ -4170,10 +3910,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
       if (updatedRecord) {
         setDetailsRow((current) => ({ ...(current ?? {}), ...updatedRecord }))
       }
-      setMessage(`Processing exception marked as ${exceptionStatus.toLowerCase()}.`)
+      setMessage(`Marked as ${exceptionStatus.toLowerCase()}.`)
+      notifyAttendanceReviewChanged()
       await fetchSectionData(true)
     } catch (errorObject) {
-      setError(formatLoadError(errorObject, "Could not update the processing exception."))
+      setError(formatLoadError(errorObject, "Could not update the punch problem."))
     } finally {
       setDetailsActionBusy("")
     }
@@ -4395,16 +4136,23 @@ export function AttendanceActivityView({ section }: { section: string }) {
         format,
       })
 
+      // attendance_<date>_<status tab>.<ext>; a range keeps both ends.
+      const { from_date: from, to_date: to } = appliedDailySummaryFilters
+      const datePart = from && to && from !== to ? `${from}_to_${to}` : from || to || today
+      const statusTab = opsCounters.find(({ key }) => key === opsStatusValue)
+      const statusPart = toFileSlug(opsStatusValue ? statusTab?.label ?? opsStatusValue : "all")
+      const filename = `attendance_${datePart}_${statusPart}.${format}`
+
       const url = URL.createObjectURL(blobResult.blob)
       const link = document.createElement("a")
       link.href = url
-      link.download = blobResult.filename
+      link.download = filename
       document.body.appendChild(link)
       link.click()
       link.remove()
       URL.revokeObjectURL(url)
 
-      toast.success(`Attendance report downloaded as ${format.toUpperCase()}.`)
+      toast.success(`Downloaded ${filename}`)
     } catch (errorObject) {
       toast.error(formatLoadError(errorObject, "Could not download the attendance report."))
     } finally {
@@ -4414,418 +4162,335 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   if (activeSection === 'punch-action') {
     return (
-      <AttendanceTodayPanel />
+      <PageShell spacing="tight-top">
+        <AttendancePageHead title={config.title} description={config.description} icon={ClockAlarm20Regular} />
+        <PageShellBody className="!py-4">
+          <AttendanceTodayPanel />
+        </PageShellBody>
+      </PageShell>
     )
   }
 
-  const dailySummaryFilterControlClass =
-    "h-6 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-[10px] leading-none text-slate-900 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100"
-  const dailySummaryFilterLabelClass =
-    "grid min-w-0 gap-0.5 text-[9px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400"
-
-  const dailySummaryFilterPopover = activeSection === "daily-summaries" ? (
-    <Popover open={dailySummaryFiltersOpen} onOpenChange={setDailySummaryFiltersOpen}>
-      <PopoverTrigger
-        className={cn(
-          "relative inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-xs font-medium text-foreground transition hover:bg-muted",
-          dailySummaryActiveFilterCount > 0 && "border-primary/40 bg-primary/5"
-        )}
-        aria-label="Open filters"
-        title="Filters"
-      >
-        <Filter20Regular className="size-3 text-primary" />
-        {dailySummaryActiveFilterCount > 0 ? (
-          <span className="absolute -right-1 -top-1 inline-flex h-3 min-w-3 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-semibold text-primary-foreground">
-            {dailySummaryActiveFilterCount}
-          </span>
-        ) : null}
-      </PopoverTrigger>
-      <PopoverContent
-        className="w-[min(22rem,calc(100vw-1rem))] p-3"
-        align="end"
-        sideOffset={6}
-      >
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Filters
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="inline-flex h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                onClick={resetDailySummaryFiltersToToday}
-              >
-                Reset
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-semibold !text-white transition hover:brightness-95 disabled:opacity-60"
-                disabled={loading}
-                onClick={applyDailySummaryDraftFilters}
-              >
-                Apply
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-            <label className={dailySummaryFilterLabelClass}>
-              <span>From</span>
-              <DatePickerPresets
-                value={dailySummaryFilters.from_date}
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({ ...current, from_date: value }))
-                }
-                placeholder="From"
-                className="h-8 w-full min-w-0 gap-1 border-slate-300 bg-white px-2 text-[11px] text-slate-900 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 [&_svg]:size-3"
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>To</span>
-              <DatePickerPresets
-                value={dailySummaryFilters.to_date}
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({ ...current, to_date: value }))
-                }
-                placeholder="To"
-                className="h-8 w-full min-w-0 gap-1 border-slate-300 bg-white px-2 text-[11px] text-slate-900 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 [&_svg]:size-3"
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Employee name or number</span>
-              <Input
-                type="text"
-                value={recordSearch}
-                onChange={(event) => setRecordSearch(event.target.value)}
-                placeholder="e.g. Amina or AIC-EMP-1001"
-                aria-label="Employee name or employee number"
-                className="w-full min-w-0"
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Branch</span>
-              <FluentSelect
-                ariaLabel="Branch"
-                size="small"
-                className="w-full min-w-0"
-                value={dailySummaryFilters.branch_id}
-                placeholder="All"
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({
-                    ...current,
-                    branch_id: value,
-                  }))
-                }
-                options={[
-                  { value: "", label: "All" },
-                  ...branches.flatMap((branch) => {
-                    const branchId = readNumberFromRow(branch, ["id", "branch_id", "branchId"])
-                    if (branchId === null) return []
-                    return [{ value: String(branchId), label: getBranchOptionLabel(branch) }]
-                  }),
-                ]}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Status</span>
-              <FluentSelect
-                ariaLabel="Status"
-                size="small"
-                className="w-full min-w-0"
-                value={dailySummaryFilters.status}
-                placeholder="All"
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({
-                    ...current,
-                    status: value,
-                  }))
-                }
-                options={DAILY_SUMMARY_STATUS_FILTER_OPTIONS}
-              />
-            </label>
-            {DIMENSION_FILTERS.map((filter) => (
-              <label key={filter.param} className={dailySummaryFilterLabelClass}>
-                <span>{filter.label}</span>
-                <FluentSelect
-                  ariaLabel={filter.label}
-                  size="small"
-                  className="w-full min-w-0"
-                  value={dailySummaryFilters[filter.param] ?? ""}
-                  placeholder="All"
-                  onChange={(value) =>
-                    setDailySummaryFilters((current) => ({ ...current, [filter.param]: value }))
-                  }
-                  options={[
-                    { value: "", label: "All" },
-                    ...Object.entries(filter.options)
-                      .filter(([value]) => filter.param !== "punch_status" || value !== "INVALID")
-                      .map(([value, def]) => ({ value: filter.param === "punch_status" && value === "IN_PROGRESS" ? IN_PROGRESS_PUNCH_VALUES : value, label: def.label })),
-                  ]}
-                />
-              </label>
-            ))}
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Rows</span>
-              <FluentSelect
-                ariaLabel="Number of records to display"
-                size="small"
-                className="w-full min-w-0"
-                value={String(dailySummaryPageSize)}
-                onChange={(value) => {
-                  const next = Number(value)
-                  setDailySummaryPageSize(
-                    Number.isFinite(next) && next > 0 ? next : DEFAULT_DAILY_SUMMARY_PAGE_SIZE
-                  )
-                  setDailySummaryPage(1)
-                }}
-                options={DAILY_SUMMARY_PAGE_SIZE_OPTIONS.map((size) => ({
-                  value: String(size),
-                  label: String(size),
-                }))}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>After</span>
-              <TimeClockPicker
-                value={dailySummaryFilters.check_in_after}
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({
-                    ...current,
-                    check_in_after: value,
-                  }))
-                }
-                placeholder="Any"
-                aria-label="Only show check-ins after this time"
-                className={dailySummaryFilterControlClass}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Before</span>
-              <TimeClockPicker
-                value={dailySummaryFilters.check_in_before}
-                onChange={(value) =>
-                  setDailySummaryFilters((current) => ({
-                    ...current,
-                    check_in_before: value,
-                  }))
-                }
-                placeholder="Any"
-                aria-label="Only show check-ins before this time"
-                className={dailySummaryFilterControlClass}
-              />
-            </label>
-          </div>
-
-          <div className="flex items-center gap-1.5 border-t border-border/70 pt-2">
-            <span className="mr-auto text-[10px] font-medium text-muted-foreground">Export</span>
-            <button
-              type="button"
-              className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 dark:hover:bg-[#303030]"
-              onClick={() => void exportDailySummaryReport("xlsx")}
-              disabled={attendanceExporting}
-            >
-              {attendanceExporting ? "…" : "XLSX"}
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 dark:hover:bg-[#303030]"
-              onClick={() => void exportDailySummaryReport("csv")}
-              disabled={attendanceExporting}
-            >
-              CSV
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 dark:hover:bg-[#303030]"
-              onClick={() => void exportDailySummaryReport("pdf")}
-              disabled={attendanceExporting}
-            >
-              PDF
-            </button>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  ) : null
-
-  const processingExceptionFilterPopover = activeSection === "processing-exceptions" ? (
-    <Popover open={processingExceptionFiltersOpen} onOpenChange={setProcessingExceptionFiltersOpen}>
-      <PopoverTrigger
-        className={cn(
-          "relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-xs font-medium text-foreground transition hover:bg-muted",
-          processingExceptionActiveFilterCount > 0 && "border-primary/40 bg-primary/5"
-        )}
-        aria-label="Filter processing exceptions"
-        title="Filter processing exceptions"
-      >
-        <Filter20Regular className="size-3.5 text-primary" />
-        {processingExceptionActiveFilterCount > 0 ? (
-          <span className="absolute -right-1 -top-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-semibold text-primary-foreground">
-            {processingExceptionActiveFilterCount}
-          </span>
-        ) : null}
-      </PopoverTrigger>
-      <PopoverContent className="w-[min(100vw-1rem,20rem)] p-3" align="end" sideOffset={6}>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Exception filters
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="inline-flex h-6 items-center rounded px-2 text-[10px] font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                onClick={resetProcessingExceptionFiltersToToday}
-              >
-                Reset
-              </button>
-              <button
-                type="button"
-                className="inline-flex h-6 items-center rounded bg-primary px-2 text-[10px] font-semibold !text-white transition hover:brightness-95 disabled:opacity-60"
-                disabled={loading}
-                onClick={applyProcessingExceptionDraftFilters}
-              >
-                Apply
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className={dailySummaryFilterLabelClass}>
-              <span>From</span>
-              <DatePickerPresets
-                value={processingExceptionFilters.from_date}
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, from_date: value }))
-                }
-                placeholder="From"
-                className="h-7 gap-1 border-slate-300 bg-white px-2 text-[11px] text-slate-900 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 [&_svg]:size-3"
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>To</span>
-              <DatePickerPresets
-                value={processingExceptionFilters.to_date}
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, to_date: value }))
-                }
-                placeholder="To"
-                className="h-7 gap-1 border-slate-300 bg-white px-2 text-[11px] text-slate-900 dark:border-[#3a3a3a] dark:bg-[#262626] dark:text-slate-100 [&_svg]:size-3"
-              />
-            </label>
-            <label className={`${dailySummaryFilterLabelClass} col-span-2`}>
-              <span>Search name or number</span>
-              <Input
-                value={processingExceptionFilters.search}
-                onChange={(event) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, search: event.target.value }))
-                }
-                placeholder="Example: Mwaija or 00000010"
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Employee</span>
-              <FluentSelect
-                ariaLabel="Employee"
-                size="small"
-                className="w-full min-w-0"
-                value={processingExceptionFilters.employee_id}
-                placeholder="All"
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, employee_id: value }))
-                }
-                options={[
-                  { value: "", label: "All" },
-                  ...employees.flatMap((employee) => {
-                    const employeeId = readNumberFromRow(employee, ["id", "employee_id", "employeeId"])
-                    if (employeeId === null) return []
-                    return [{ value: String(employeeId), label: getEmployeeOptionLabel(employee) }]
-                  }),
-                ]}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Status</span>
-              <FluentSelect
-                ariaLabel="Status"
-                size="small"
-                className="w-full min-w-0"
-                value={processingExceptionFilters.status}
-                placeholder="All"
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, status: value }))
-                }
-                options={[
-                  { value: "", label: "All" },
-                  ...PROCESSING_EXCEPTION_STATUS_OPTIONS.map((status) => ({
-                    value: status,
-                    label: prettifyLabel(status),
-                  })),
-                ]}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Type</span>
-              <FluentSelect
-                ariaLabel="Type"
-                size="small"
-                className="w-full min-w-0"
-                value={processingExceptionFilters.exception_type}
-                placeholder="All"
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, exception_type: value }))
-                }
-                options={[
-                  { value: "", label: "All" },
-                  ...PROCESSING_EXCEPTION_TYPE_OPTIONS.map((type) => ({
-                    value: type,
-                    label: prettifyLabel(type),
-                  })),
-                ]}
-              />
-            </label>
-            <label className={dailySummaryFilterLabelClass}>
-              <span>Rows</span>
-              <FluentSelect
-                ariaLabel="Rows"
-                size="small"
-                className="w-full min-w-0"
-                value={processingExceptionFilters.limit}
-                onChange={(value) =>
-                  setProcessingExceptionFilters((current) => ({ ...current, limit: value }))
-                }
-                options={PROCESSING_EXCEPTION_PAGE_SIZE_OPTIONS.map((size) => ({
-                  value: String(size),
-                  label: String(size),
-                }))}
-              />
-            </label>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
-  ) : null
-
-  const refreshButton = (
-    <Button
-      appearance="subtle"
-      className="!min-h-8 !min-w-8"
-      type="button"
-      disabled={loading}
-      aria-label="Refresh"
-      title="Refresh"
-      icon={
-        <ArrowSync20Regular
-          className={cn("text-primary", loading && "animate-spin")}
+  const dailySummaryFilterFields = (
+    <>
+      <PageShellField label="Date">
+        <DatePickerPresets
+          value={dailySummaryFilters.from_date}
+          onChange={(value) => {
+            const day = value || today
+            setDailySummaryFilters((current) => ({ ...current, from_date: day, to_date: day }))
+          }}
+          placeholder="Attendance date"
         />
-      }
-      onClick={() => {
-        setMessage(null)
-        void fetchSectionData(true)
-      }}
-    />
+      </PageShellField>
+      <PageShellField label="Branch">
+        <FluentSelect
+          ariaLabel="Branch"
+          size="small"
+          value={dailySummaryFilters.branch_id}
+          placeholder="All"
+          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, branch_id: value }))}
+          options={[
+            { value: "", label: "All" },
+            ...branches.flatMap((branch) => {
+              const branchId = readNumberFromRow(branch, ["id", "branch_id", "branchId"])
+              if (branchId === null) return []
+              return [{ value: String(branchId), label: getBranchOptionLabel(branch) }]
+            }),
+          ]}
+        />
+      </PageShellField>
+      <PageShellField label="Status">
+        <FluentSelect
+          ariaLabel="Status"
+          size="small"
+          value={dailySummaryFilters.status}
+          placeholder="All"
+          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, status: value }))}
+          options={DAILY_SUMMARY_STATUS_FILTER_OPTIONS}
+        />
+      </PageShellField>
+      {DIMENSION_FILTERS.map((filter) => (
+        <PageShellField key={filter.param} label={filter.label}>
+          <FluentSelect
+            ariaLabel={filter.label}
+            size="small"
+            value={dailySummaryFilters[filter.param] ?? ""}
+            placeholder="All"
+            onChange={(value) => setDailySummaryFilters((current) => ({ ...current, [filter.param]: value }))}
+            options={[
+              { value: "", label: "All" },
+              ...Object.entries(filter.options)
+                .filter(([value]) => filter.param !== "punch_status" || value !== "INVALID")
+                .map(([value, def]) => ({ value: filter.param === "punch_status" && value === "IN_PROGRESS" ? IN_PROGRESS_PUNCH_VALUES : value, label: def.label })),
+            ]}
+          />
+        </PageShellField>
+      ))}
+      <PageShellField label="Check-in after">
+        <TimeClockPicker
+          value={dailySummaryFilters.check_in_after}
+          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, check_in_after: value }))}
+          placeholder="Any"
+          aria-label="Only show check-ins after this time"
+        />
+      </PageShellField>
+      <PageShellField label="Check-in before">
+        <TimeClockPicker
+          value={dailySummaryFilters.check_in_before}
+          onChange={(value) => setDailySummaryFilters((current) => ({ ...current, check_in_before: value }))}
+          placeholder="Any"
+          aria-label="Only show check-ins before this time"
+        />
+      </PageShellField>
+      <PageShellField label="Rows per page">
+        <FluentSelect
+          ariaLabel="Rows per page"
+          size="small"
+          value={String(dailySummaryPageSize)}
+          onChange={(value) => {
+            const next = Number(value)
+            setDailySummaryPageSize(Number.isFinite(next) && next > 0 ? next : DEFAULT_DAILY_SUMMARY_PAGE_SIZE)
+            setDailySummaryPage(1)
+          }}
+          options={DAILY_SUMMARY_PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}
+        />
+      </PageShellField>
+    </>
   )
+
+  const processingExceptionFilterFields = (
+    <>
+      <PageShellField label="From">
+        <DatePickerPresets
+          value={processingExceptionFilters.from_date}
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, from_date: value }))}
+          placeholder="From"
+        />
+      </PageShellField>
+      <PageShellField label="To">
+        <DatePickerPresets
+          value={processingExceptionFilters.to_date}
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, to_date: value }))}
+          placeholder="To"
+        />
+      </PageShellField>
+      <PageShellField label="Employee">
+        <FluentSelect
+          ariaLabel="Employee"
+          size="small"
+          value={processingExceptionFilters.employee_id}
+          placeholder="All"
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, employee_id: value }))}
+          options={[
+            { value: "", label: "All" },
+            ...employees.flatMap((employee) => {
+              const employeeId = readNumberFromRow(employee, ["id", "employee_id", "employeeId"])
+              if (employeeId === null) return []
+              return [{ value: String(employeeId), label: getEmployeeOptionLabel(employee) }]
+            }),
+          ]}
+        />
+      </PageShellField>
+      <PageShellField label="Status">
+        <FluentSelect
+          ariaLabel="Status"
+          size="small"
+          value={processingExceptionFilters.status}
+          placeholder="All"
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, status: value }))}
+          options={[
+            { value: "", label: "All" },
+            ...PROCESSING_EXCEPTION_STATUS_OPTIONS.map((status) => ({ value: status, label: prettifyLabel(status) })),
+          ]}
+        />
+      </PageShellField>
+      <PageShellField label="Type">
+        <FluentSelect
+          ariaLabel="Type"
+          size="small"
+          value={processingExceptionFilters.exception_type}
+          placeholder="All"
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, exception_type: value }))}
+          options={[
+            { value: "", label: "All" },
+            ...PROCESSING_EXCEPTION_TYPE_OPTIONS.map((type) => ({ value: type, label: prettifyLabel(type) })),
+          ]}
+        />
+      </PageShellField>
+      <PageShellField label="Rows per page">
+        <FluentSelect
+          ariaLabel="Rows per page"
+          size="small"
+          value={processingExceptionFilters.limit}
+          onChange={(value) => setProcessingExceptionFilters((current) => ({ ...current, limit: value }))}
+          options={PROCESSING_EXCEPTION_PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: String(size) }))}
+        />
+      </PageShellField>
+    </>
+  )
+
+  const refreshSection = () => {
+    setMessage(null)
+    void fetchSectionData(true)
+  }
+  const canManageCleanup = actor.permissionLabels.includes("attendance_processing:update")
+  const cleanupAction: PageShellToolbarAction = {
+    id: "cleanup",
+    label: "Cleanup settings",
+    icon: <Broom16Regular />,
+    onClick: () => setCleanupOpen(true),
+    showFrom: "extra-wide",
+  }
+  const exportOpsRows = () => {
+    const keys = resolveVisibleColumns(opsRows, activeSection).filter((key) => key !== "shift_timeline")
+    downloadAttendanceCsv(
+      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+      keys.map((key) => ({
+        label: prettifyLabel(key),
+        value: (row: AdminRecord) => {
+          const value = row[key]
+          return typeof value === "string" || typeof value === "number" ? value : stringifyValue(value)
+        },
+      })),
+      opsRows,
+    )
+  }
+  const countLabel = (count: number, singular: string, plural = `${singular}s`) =>
+    loading && count === 0 ? "Loading…" : `${count.toLocaleString()} ${count === 1 ? singular : plural}`
+
+  const refreshProps = { onRefresh: refreshSection, refreshing: loading }
+  const canRebuildSummaries = actor.permissionLabels.includes("attendance_recalculation:execute")
+  const toolbar =
+    activeSection === "daily-summaries" ? (
+      <PageShellToolbar
+        search={
+          <FluentSearchBox
+            size="small"
+            className="w-full !max-w-none"
+            value={recordSearch}
+            onChange={(_event, data) => setRecordSearch(data.value)}
+            placeholder="Search name or employee number"
+            aria-label="Search daily summaries by employee name"
+          />
+        }
+        appearance="field"
+        inlineFilterChips
+        filters={dailySummaryFilterFields}
+        activeFilters={dailySummaryActiveFilters}
+        onClearFilters={resetDailySummaryFiltersToToday}
+        onApplyFilters={applyDailySummaryDraftFilters}
+        onResetFilters={resetDailySummaryFiltersToToday}
+        applyDisabled={loading}
+        summary={
+          <>
+            {countLabel(recordSearch.trim() && displayedDailySummaryRows.length === 0 ? 0 : dailySummaryTotal ?? opsRows.length, "record")}
+            {dailySummaryFetchedAt ? ` · fetched ${dailySummaryFetchedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : null}
+          </>
+        }
+        actions={[
+          {
+            id: "export",
+            label: attendanceExporting ? "Exporting…" : "Export",
+            title: "Download the rows shown, with the current date, filters, status tab and search",
+            icon: <ArrowDownload16Regular />,
+            onClick: () => undefined,
+            busy: attendanceExporting,
+            showFrom: "medium",
+            items: [
+              { id: "xlsx", label: "Excel (.xlsx)", icon: <DocumentTable16Regular />, onClick: () => void exportDailySummaryReport("xlsx") },
+              { id: "csv", label: "CSV (.csv)", icon: <DocumentCsv16Regular />, onClick: () => void exportDailySummaryReport("csv") },
+              { id: "pdf", label: "PDF (.pdf)", icon: <DocumentPdf16Regular />, onClick: () => void exportDailySummaryReport("pdf") },
+            ],
+          },
+          ...(canResolveExceptions
+            ? [{ id: "import", label: "Import punches", icon: <ArrowUpload16Regular />, onClick: () => setImportOpen(true), showFrom: "wide" as const }]
+            : []),
+          ...(canRebuildSummaries
+            ? [{ id: "rebuild", label: "Rebuild a date range…", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), menuOnly: true }]
+            : []),
+        ]}
+        {...refreshProps}
+      />
+    ) : activeSection === "processing-exceptions" ? (
+      <PageShellToolbar
+        search={
+          <FluentSearchBox
+            size="small"
+            className="w-full !max-w-none"
+            value={processingExceptionFilters.search}
+            onChange={(_event, data) => {
+              setProcessingExceptionFilters((current) => ({ ...current, search: data.value }))
+              if (!data.value && appliedProcessingExceptionFilters.search) patchProcessingExceptionFilters({ search: "" })
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") patchProcessingExceptionFilters({ search: processingExceptionFilters.search })
+            }}
+            placeholder="Search name or number, then Enter"
+            aria-label="Search punch problems by employee name or number"
+          />
+        }
+        filters={processingExceptionFilterFields}
+        activeFilters={processingExceptionActiveFilters}
+        onClearFilters={resetProcessingExceptionFiltersToToday}
+        onApplyFilters={applyProcessingExceptionDraftFilters}
+        onResetFilters={resetProcessingExceptionFiltersToToday}
+        applyDisabled={loading}
+        summary={countLabel(exceptionTotal ?? opsRows.length, "problem")}
+        actions={[attendanceExportAction(exportOpsRows, opsRows.length, loading)]}
+        {...refreshProps}
+      />
+    ) : activeSection === "recalculation-jobs" ? (
+      <PageShellToolbar
+        summary={countLabel(opsStatusFilter ? opsRows.length : opsTotal ?? opsRows.length, "job")}
+        actions={[
+          { id: "rebuild", label: "Rebuild", title: "Refresh daily summaries", icon: <ArrowReset20Regular className="size-4" />, onClick: () => setRebuildFormOpen(true), showFrom: "medium" },
+          attendanceExportAction(exportOpsRows, opsRows.length, loading),
+          ...(canManageCleanup ? [cleanupAction] : []),
+        ]}
+        {...refreshProps}
+      />
+    ) : activeSection === "attendance-history" ? (
+      <PageShellToolbar
+        filters={
+          <>
+            <PageShellField label="From date">
+              <DatePickerPresets
+                value={historyFilters.from_date}
+                onChange={(value) => setHistoryFilters((current) => ({ ...current, from_date: value }))}
+                placeholder="From date"
+              />
+            </PageShellField>
+            <PageShellField label="To date">
+              <DatePickerPresets
+                value={historyFilters.to_date}
+                onChange={(value) => setHistoryFilters((current) => ({ ...current, to_date: value }))}
+                placeholder="To date"
+              />
+            </PageShellField>
+          </>
+        }
+        activeFilters={[
+          ...(historyFilters.from_date
+            ? [{ key: "from", label: `From ${historyFilters.from_date}`, clear: () => setHistoryFilters((current) => ({ ...current, from_date: "" })) }]
+            : []),
+          ...(historyFilters.to_date
+            ? [{ key: "to", label: `To ${historyFilters.to_date}`, clear: () => setHistoryFilters((current) => ({ ...current, to_date: "" })) }]
+            : []),
+        ]}
+        onClearFilters={() => {
+          setHistoryFilters({ from_date: "", to_date: "" })
+          setHistoryStatusFilter(null)
+        }}
+        summary={countLabel(rows.length, "day")}
+        {...refreshProps}
+      />
+    ) : (
+      <PageShellToolbar
+        summary={activeSection === "corrections" ? countLabel(correctionRequests.length, "request") : countLabel(rows.length, activeSection === "schedule-preview" ? "day" : "record")}
+        {...refreshProps}
+      />
+    )
 
   const sectionIcon =
     activeSection === "daily-summaries"
@@ -4834,181 +4499,74 @@ export function AttendanceActivityView({ section }: { section: string }) {
         ? Warning20Regular
         : activeSection === "recalculation-jobs"
           ? ArrowSync20Regular
-          : activeSection === "unmatched-logs"
-            ? PersonQuestionMark20Regular
-            : activeSection === "schedule-preview"
-              ? CalendarClock20Regular
-              : activeSection === "corrections"
-                ? DocumentEdit20Regular
-                : ClockAlarm20Regular
+          : activeSection === "schedule-preview"
+            ? CalendarClock20Regular
+            : activeSection === "corrections"
+              ? DocumentEdit20Regular
+              : ClockAlarm20Regular
 
   return (
-    <PageShell>
+    <PageShell spacing="tight-top">
       <DoodleSprites />
       <AttendancePageHead
         title={config.title}
         description={activeSection === "daily-summaries" ? undefined : config.description}
         icon={sectionIcon}
         actions={
-          isOpsSection ? (
-            <>
-                {activeSection === "daily-summaries" ? (
-                  <DatePickerPresets
-                    placeholder="Attendance date"
-                    className="h-9 min-w-[11rem] text-[13px]"
-                    value={
-                      appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
-                        ? appliedDailySummaryFilters.from_date || ""
-                        : ""
-                    }
-                    onChange={(value) => {
-                      if (!value) return
-                      setDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
-                      setAppliedDailySummaryFilters((current) => ({ ...current, from_date: value, to_date: value }))
-                      setDailySummaryPage(1)
-                    }}
-                  />
-                ) : null}
-                {activeSection === "daily-summaries" ? null : (
-                <AttendanceExportButton
-                  count={opsRows.length}
-                  disabled={loading}
-                  onExport={() => {
-                    const keys = resolveVisibleColumns(opsRows, activeSection).filter((key) => key !== "shift_timeline")
-                    downloadAttendanceCsv(
-                      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-                      keys.map((key) => ({
-                        label: prettifyLabel(key),
-                        value: (row: AdminRecord) => {
-                          const value =
-                            row[key]
-                          return typeof value === "string" || typeof value === "number" ? value : stringifyValue(value)
-                        },
-                      })),
-                      opsRows,
-                    )
-                  }}
-                />
-                )}
-            </>
-          ) : (
-            <>
-            {activeSection === "corrections" && (
-              <button
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground transition hover:bg-muted"
-                type="button"
-                onClick={() => setCorrectionDialogOpen(true)}
-              >
-                <Add20Regular className="size-4 text-primary" />
-                Request correction
-              </button>
-            )}
-            {activeSection === "attendance-history" && (
-              <>
-                <Popover>
-                  <PopoverTrigger
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label="Filter by date"
-                    title="Filter by date"
-                  >
-                    <Filter20Regular className="size-3.5 text-primary" />
-                  </PopoverTrigger>
-                  <PopoverContent className="w-72 p-4" align="end">
-                    <div className="space-y-3">
-                      <div className="text-sm font-medium text-foreground">Filter by date range</div>
-                      <div className="grid gap-3">
-                        <label className="grid gap-1 text-xs">
-                          <span className="font-medium text-muted-foreground">From date</span>
-                          <DatePickerPresets
-                            value={historyFilters.from_date}
-                            onChange={(value) =>
-                              setHistoryFilters((current) => ({ ...current, from_date: value }))
-                            }
-                            placeholder="From date"
-                            className="h-8 text-xs"
-                          />
-                        </label>
-                        <label className="grid gap-1 text-xs">
-                          <span className="font-medium text-muted-foreground">To date</span>
-                          <DatePickerPresets
-                            value={historyFilters.to_date}
-                            onChange={(value) =>
-                              setHistoryFilters((current) => ({ ...current, to_date: value }))
-                            }
-                            placeholder="To date"
-                            className="h-8 text-xs"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-                <button
-                  type="button"
-                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                  title="Reset filters"
-                  aria-label="Reset filters"
-                  disabled={
-                    !historyFilters.from_date &&
-                    !historyFilters.to_date &&
-                    !historyStatusFilter
-                  }
-                  onClick={() => {
-                    setHistoryFilters({ from_date: "", to_date: "" })
-                    setHistoryStatusFilter(null)
-                  }}
-                >
-                  <ArrowReset20Regular className="size-3.5 text-primary" />
-                  <span className="hidden sm:inline">Reset</span>
-                </button>
-              </>
-            )}
-            {processingExceptionFilterPopover}
-            {refreshButton}
-            </>
-          )
+          activeSection === "corrections" ? (
+            <Button
+              type="button"
+              appearance="primary"
+              size="small"
+              className="!min-h-8"
+              icon={<Add16Regular />}
+              onClick={() => setCorrectionDialogOpen(true)}
+            >
+              Request correction
+            </Button>
+          ) : activeSection === "recalculation-jobs" ? (
+            <Button
+              type="button"
+              appearance="primary"
+              size="small"
+              className="!min-h-8"
+              icon={<ClockAlarm16Regular />}
+              disabled={recalcActionBusy || loading}
+              onClick={() => void runPendingJobs()}
+              title="Run pending jobs"
+            >
+              Run pending
+            </Button>
+          ) : undefined
         }
       />
-      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
-      {isOpsSection ? (
-        <div>
-          {activeSection === "daily-summaries" ? (
-            <AttendanceDailySummaryRibbon
-              items={opsCounters}
-              value={opsStatusValue}
-              onChange={changeOpsStatus}
-              loading={loading}
-              available={dailySummaryStatusCounts != null}
-              hasPrimaryDimensions={Boolean(dailySummaryStatusCounts?.dimensions)}
-              note={!usesServerStatusFilter && (dailySummaryTotalPages ?? 1) > 1 ? "Counts cover the rows loaded on this page." : undefined}
-            />
-          ) : opsCounters.length > 1 ? (
-            <AttendanceStatusCounters
-              items={opsCounters}
-              value={opsStatusValue}
-              onChange={changeOpsStatus}
-            />
-          ) : null}
-        </div>
+      {activeSection === "daily-summaries" ? (
+        <AttendanceDailySummaryRibbon
+          items={opsCounters}
+          value={opsStatusValue}
+          onChange={changeOpsStatus}
+          loading={loading}
+          available={dailySummaryStatusCounts != null}
+          hasPrimaryDimensions={Boolean(dailySummaryStatusCounts?.dimensions)}
+          note={!usesServerStatusFilter && (dailySummaryTotalPages ?? 1) > 1 ? "Counts cover the rows loaded on this page." : undefined}
+        />
+      ) : isOpsSection && opsCounters.length > 1 ? (
+        <AttendanceStatusCounters items={opsCounters} value={opsStatusValue} onChange={changeOpsStatus} />
       ) : null}
-
-      <div>
-        {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
-
+      {toolbar}
+      <AttendanceListError>{error}</AttendanceListError>
+      <PageShellBody flush={isOpsSection} className={isOpsSection ? undefined : "!py-4"}>
         {loading &&
         activeSection !== "daily-summaries" &&
         activeSection !== "processing-exceptions" &&
         activeSection !== "recalculation-jobs" &&
-        activeSection !== "unmatched-logs" &&
         rows.length === 0 &&
         !singleRecord &&
         correctionRequests.length === 0 ? (
-          <div className="mt-4">
-            <AttendanceViewLoader
-              section={activeSection}
-              label={`Loading ${config.title.toLowerCase()}…`}
-            />
-          </div>
+          <AttendanceViewLoader
+            section={activeSection}
+            label={`Loading ${config.title.toLowerCase()}…`}
+          />
         ) : null}
 
         {!loading && activeSection === "today" ? <TodayOverview record={singleRecord} /> : null}
@@ -5380,11 +4938,27 @@ export function AttendanceActivityView({ section }: { section: string }) {
                             const endLabel = formatHistoryTimeLabel(endRaw ?? "—")
                             const missingStart = startLabel === "—"
                             const missingEnd = endLabel === "—"
+                            const intervals = Array.isArray(row.working_intervals)
+                              ? row.working_intervals as Record<string, unknown>[]
+                              : []
+                            const availability = Array.isArray(row.availability)
+                              ? row.availability as Record<string, unknown>[]
+                              : []
                             const expectedWork = isOffDay
                               ? "—"
                               : formatMinutesLabel(
-                                  readWithFallback(shift, ["expected_work_minutes"], row)
+                                  readWithFallback(row, ["expected_work_minutes"], shift ?? {})
                                 )
+                            const snapshot = readNestedRecord(row, ["schedule_snapshot"])
+                            const scheduled = snapshot ? readNestedRecord(snapshot, ["scheduled"]) : null
+                            const obligation = snapshot ? readNestedRecord(snapshot, ["attendanceObligation"]) : null
+                            const plannedMinutes = scheduled?.workingMinutes
+                            const requiredMinutes = obligation?.workingMinutes
+                            const attendanceNote = !isOffDay && typeof requiredMinutes === "number" && typeof plannedMinutes === "number" && requiredMinutes < plannedMinutes
+                              ? requiredMinutes === 0
+                                ? "Attendance excused"
+                                : `${formatMinutesLabel(requiredMinutes)} of attendance required`
+                              : null
                             const timetableName = timetable
                               ? readStringFromRow(timetable, ["name", "code"])
                               : null
@@ -5445,7 +5019,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                             : "text-primary"
                                         )}
                                       >
-                                        {startLabel}
+                                        {intervals.length > 1
+                                          ? intervals.map((interval, i) => <div key={i}>{formatHistoryTimeLabel(interval.start_time)}</div>)
+                                          : startLabel}
                                       </div>
                                     </div>
                                     <div className="text-muted-foreground/40" aria-hidden>
@@ -5463,7 +5039,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                             : "text-primary"
                                         )}
                                       >
-                                        {endLabel}
+                                        {intervals.length > 1
+                                          ? intervals.map((interval, i) => <div key={i}>{formatHistoryTimeLabel(interval.end_time)}</div>)
+                                          : endLabel}
                                       </div>
                                     </div>
                                     <div className="hidden min-w-[5.5rem] shrink-0 sm:block">
@@ -5473,6 +5051,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                       <div className="truncate text-sm font-semibold text-foreground">
                                         {shiftName}
                                       </div>
+                                      {Array.isArray(row.shift_sessions) && row.shift_sessions.length > 1 && <p className="text-xs text-muted-foreground">{row.shift_sessions.length} assigned shifts</p>}
+                                      {availability.map((item, index) => <div key={index} className="text-xs text-muted-foreground">
+                                        {item.kind === "ON_CALL" ? "On call" : "Standby"} {formatHistoryTimeLabel(item.start_time)} to {formatHistoryTimeLabel(item.end_time)}
+                                      </div>)}
                                     </div>
                                     <div className="hidden min-w-[4.5rem] shrink-0 text-right sm:block">
                                       <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -5481,6 +5063,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
                                       <div className="text-sm font-semibold tabular-nums text-foreground">
                                         {expectedWork}
                                       </div>
+                                      {attendanceNote ? <div className="text-xs text-muted-foreground">{attendanceNote}</div> : null}
                                     </div>
                                   </div>
 
@@ -5804,131 +5387,35 @@ export function AttendanceActivityView({ section }: { section: string }) {
         ) : null}
 
         {activeSection === "daily-summaries" ? (
-          <div className="space-y-2">
-            {dailySummaryActiveFilterCount > 0 ? (
-              <div className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
-                <span className="font-medium text-foreground">Active:</span>
-                {(() => {
-                  const today = getTodayDateInputValue()
-                  const customRange =
-                    appliedDailySummaryFilters.from_date !== today ||
-                    appliedDailySummaryFilters.to_date !== today
-                  if (!customRange) return null
-                  return (
-                    <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                      {appliedDailySummaryFilters.from_date || "…"}
-                      →
-                      {appliedDailySummaryFilters.to_date || "…"}
-                    </span>
-                  )
-                })()}
-                {appliedDailySummaryFilters.employee_id ? (
-                  <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                    Emp #{appliedDailySummaryFilters.employee_id}
-                  </span>
-                ) : null}
-                {appliedDailySummaryFilters.branch_id ? (
-                  <span className="max-w-[8rem] truncate rounded border border-border bg-muted/40 px-1.5 py-px">
-                    {branchNameById.get(appliedDailySummaryFilters.branch_id) ||
-                      `Br #${appliedDailySummaryFilters.branch_id}`}
-                  </span>
-                ) : null}
-                {appliedDailySummaryFilters.status ? (
-                  <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                    {prettifyLabel(appliedDailySummaryFilters.status)}
-                  </span>
-                ) : null}
-                {appliedDailySummaryFilters.check_in_after ? (
-                  <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                    ≥{appliedDailySummaryFilters.check_in_after}
-                  </span>
-                ) : null}
-                {appliedDailySummaryFilters.check_in_before ? (
-                  <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                    ≤{appliedDailySummaryFilters.check_in_before}
-                  </span>
-                ) : null}
-                {dailySummaryPageSize !== DEFAULT_DAILY_SUMMARY_PAGE_SIZE ? (
-                  <span className="rounded border border-border bg-muted/40 px-1.5 py-px">
-                    {dailySummaryPageSize}/pg
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  className="text-[10px] font-medium text-primary hover:underline"
-                  onClick={resetDailySummaryFiltersToToday}
-                >
-                  Clear
-                </button>
-              </div>
-            ) : null}
-            <TableBlock
-              rows={opsRows}
-              section={activeSection}
-              loading={loading}
-              itemsPerPage={dailySummaryPageSize}
-              page={dailySummaryPage}
-              totalPages={
-                recordSearch.trim() && displayedDailySummaryRows.length === 0
-                  ? 1
-                  : dailySummaryTotalPages
-              }
-              totalItems={
-                recordSearch.trim() && displayedDailySummaryRows.length === 0
-                  ? 0
-                  : dailySummaryTotal
-              }
-              onPageChange={setDailySummaryPage}
-              onRowSelect={(_, row) => {
-                void openRecordDetails(row)
-              }}
-              toolbarActions={
-                <>
-                  <FluentSearchBox
-                    size="small"
-                    className="min-w-[10rem] max-w-[16rem] flex-1 sm:min-w-[12rem]"
-                    value={recordSearch}
-                    onChange={(_event, data) => setRecordSearch(data.value)}
-                    placeholder="Search names…"
-                    aria-label="Search daily summaries by employee name"
-                  />
-                  <div className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-muted/40 px-2 text-[10px] font-medium text-muted-foreground">
-                    <span>Rows</span>
-                    <FluentSelect
-                      ariaLabel="Rows per page"
-                      size="small"
-                      className="max-w-[3.25rem]"
-                      value={String(dailySummaryPageSize)}
-                      onChange={(value) => {
-                        const next = Number(value)
-                        setDailySummaryPageSize(
-                          Number.isFinite(next) && next > 0
-                            ? next
-                            : DEFAULT_DAILY_SUMMARY_PAGE_SIZE
-                        )
-                        setDailySummaryPage(1)
-                      }}
-                      options={DAILY_SUMMARY_PAGE_SIZE_OPTIONS.map((size) => ({
-                        value: String(size),
-                        label: String(size),
-                      }))}
-                    />
-                  </div>
-                  {dailySummaryFilterPopover}
-                  {dailySummaryFetchedAt ? <span className="text-xs text-muted-foreground">Fetched {dailySummaryFetchedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : null}
-                  {refreshButton}
-                </>
-              }
-            />
-          </div>
+          <TableBlock
+            title={config.title}
+            rows={opsRows}
+            section={activeSection}
+            loading={loading}
+            itemsPerPage={dailySummaryPageSize}
+            page={dailySummaryPage}
+            totalPages={
+              recordSearch.trim() && displayedDailySummaryRows.length === 0
+                ? 1
+                : dailySummaryTotalPages
+            }
+            totalItems={
+              recordSearch.trim() && displayedDailySummaryRows.length === 0
+                ? 0
+                : dailySummaryTotal
+            }
+            onPageChange={setDailySummaryPage}
+            onRowSelect={(_, row) => {
+              void openRecordDetails(row)
+            }}
+          />
         ) : null}
-
-        {/* Date filter is now in the popover next to refresh icon for attendance-history */}
 
         {/* Punch Action is only available in the native mobile app (iOS/Android). No content shown in browser. */}
 
         {activeSection === "processing-exceptions" ? (
           <TableBlock
+            title={config.title}
             rows={opsRows}
             section={activeSection}
             loading={loading}
@@ -5938,20 +5425,13 @@ export function AttendanceActivityView({ section }: { section: string }) {
             totalItems={exceptionTotal}
             onPageChange={setExceptionPage}
             onRowSelect={(_, row) => void openRecordDetails(row)}
-            toolbarActions={
-              <>
-                {processingExceptionFilterPopover}
-                {refreshButton}
-              </>
-            }
           />
         ) : null}
 
-        {activeSection === "unmatched-logs" ? (
-          <>
-          {actor.permissionLabels.includes("attendance_processing:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
+        {activeSection === "recalculation-jobs" ? (
           <TableBlock
-            rows={rows}
+            title={config.title}
+            rows={opsRows}
             section={activeSection}
             loading={loading}
             itemsPerPage={OPS_PAGE_SIZE}
@@ -5959,178 +5439,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
             totalPages={opsTotalPages}
             totalItems={opsTotal}
             onPageChange={setOpsPage}
-            toolbarActions={refreshButton}
             onRowSelect={(_, row) => {
               void openRecordDetails(row)
             }}
           />
-          </>
-        ) : null}
-
-        {activeSection === "recalculation-jobs" ? (
-          <div>
-            {actor.permissionLabels.includes("attendance_processing:update") && <AttendanceCleanupSettingsPanel token={readStoredToken()} />}
-            <TableBlock
-              rows={opsRows}
-              section={activeSection}
-              loading={loading}
-              itemsPerPage={OPS_PAGE_SIZE}
-              page={opsPage}
-              totalPages={opsTotalPages}
-              totalItems={opsTotal}
-              onPageChange={setOpsPage}
-              onRowSelect={(_, row) => {
-                void openRecordDetails(row)
-              }}
-              toolbarActions={
-                <>
-                  <button
-                    type="button"
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-semibold !text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                    disabled={recalcActionBusy || loading}
-                    onClick={() => void runPendingJobs()}
-                    title="Run pending jobs"
-                  >
-                    <ClockAlarm20Regular className="size-4" />
-                    <span className="hidden sm:inline">Run pending</span>
-                  </button>
-
-                  <Popover open={rebuildFormOpen} onOpenChange={setRebuildFormOpen}>
-                    <PopoverTrigger
-                      className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-foreground transition hover:bg-muted"
-                      aria-label="Refresh daily summaries"
-                      title="Refresh daily summaries"
-                    >
-                      <ArrowReset20Regular className="size-4 text-primary" />
-                      <span className="hidden sm:inline">Rebuild</span>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[min(100vw-1.5rem,21rem)] p-3" align="end">
-                    <div className="space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Rebuild daily summaries
-                      </div>
-                      <div className="grid gap-2">
-                        <Field label="Start date" size="small">
-                          <DatePickerPresets
-                            value={recalculateValues.start_date}
-                            onChange={(value) =>
-                              setRecalculateValues((current) => ({ ...current, start_date: value }))
-                            }
-                            placeholder="Select start date"
-                            className="w-full [&_.fui-Input]:!w-full"
-                          />
-                        </Field>
-                        <Field label="End date" size="small">
-                          <DatePickerPresets
-                            value={recalculateValues.end_date}
-                            onChange={(value) =>
-                              setRecalculateValues((current) => ({ ...current, end_date: value }))
-                            }
-                            placeholder="Select end date"
-                            className="w-full [&_.fui-Input]:!w-full"
-                          />
-                        </Field>
-                      </div>
-                      <Field label="Employee ID" hint="Optional" size="small">
-                        <Input
-                          size="small"
-                          value={recalculateValues.employee_id}
-                          onChange={(_event, data) =>
-                            setRecalculateValues((current) => ({
-                              ...current,
-                              employee_id: data.value,
-                            }))
-                          }
-                        />
-                      </Field>
-                      <Field label="Device ID" hint="Optional" size="small">
-                        <Input
-                          size="small"
-                          value={recalculateValues.device_id}
-                          onChange={(_event, data) =>
-                            setRecalculateValues((current) => ({
-                              ...current,
-                              device_id: data.value,
-                            }))
-                          }
-                        />
-                      </Field>
-                      <FluentSelect
-                        label="Processing source"
-                        ariaLabel="Processing source"
-                        size="small"
-                        className="w-full"
-                        value={recalculateValues.processing_source}
-                        onChange={(processing_source) => {
-                          setRecalculateValues((current) => ({
-                            ...current,
-                            processing_source,
-                            // Keep legacy mode in sync with processing_source defaults from the API sample.
-                            mode:
-                              processing_source === "fetch_and_process"
-                                ? "from_raw_logs"
-                                : current.mode === "from_raw_logs"
-                                  ? "from_raw_logs"
-                                  : "summaries_only",
-                          }))
-                        }}
-                        options={[
-                          { value: "database_only", label: "Database only" },
-                          { value: "fetch_and_process", label: "Fetch from device & process" },
-                        ]}
-                      />
-                      <FluentSelect
-                        label="Refresh mode"
-                        ariaLabel="Refresh mode"
-                        size="small"
-                        className="w-full"
-                        value={recalculateValues.mode}
-                        onChange={(mode) =>
-                          setRecalculateValues((current) => ({
-                            ...current,
-                            mode,
-                          }))
-                        }
-                        options={[
-                          { value: "from_raw_logs", label: "From raw logs" },
-                          { value: "summaries_only", label: "Summaries only" },
-                        ]}
-                      />
-                      <FluentSelect
-                        label="Execution mode"
-                        ariaLabel="Execution mode"
-                        size="small"
-                        className="w-full"
-                        value={recalculateValues.execution_mode}
-                        onChange={(execution_mode) => {
-                          setRecalculateValues((current) => ({
-                            ...current,
-                            execution_mode,
-                            execution: execution_mode === "immediate" ? "sync" : "async",
-                          }))
-                        }}
-                        options={[
-                          { value: "background", label: "Background" },
-                          { value: "immediate", label: "Immediate" },
-                        ]}
-                      />
-                      <button
-                        type="button"
-                        className="inline-flex h-7 w-full items-center justify-center rounded-md bg-primary px-2 text-[11px] font-semibold !text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
-                        disabled={recalcActionBusy}
-                        onClick={() => void queueRecalculation()}
-                      >
-                        {recalcActionBusy ? "Starting…" : "Start rebuild"}
-                      </button>
-                    </div>
-                    </PopoverContent>
-                  </Popover>
-
-                  {refreshButton}
-                </>
-              }
-            />
-          </div>
         ) : null}
 
         {!loading &&
@@ -6140,27 +5452,165 @@ export function AttendanceActivityView({ section }: { section: string }) {
         activeSection !== "schedule-preview" &&
         activeSection !== "processing-exceptions" &&
         activeSection !== "recalculation-jobs" &&
-        activeSection !== "unmatched-logs" &&
         activeSection !== "corrections" ? (
-          <div className="mt-6">
+          <div className="-mx-4 sm:-mx-6">
             <TableBlock
+              title={config.title}
               rows={rows}
               section={activeSection}
               loading={loading}
-              onRowSelect={
-                activeSection === "unmatched-logs"
-                  ? (_, row) => {
-                      void openRecordDetails(row)
-                    }
-                  : undefined
-              }
             />
           </div>
         ) : null}
-
-
-      </div>
       </PageShellBody>
+
+      {importOpen && activeSection === "daily-summaries" && canResolveExceptions ? (
+        <AttendancePunchImportDrawer
+          onClose={() => {
+            setImportOpen(false)
+            if (importRequested) window.history.replaceState(null, "", window.location.pathname)
+          }}
+          onImported={() => void fetchSectionData(true)}
+        />
+      ) : null}
+
+      <AppDrawer
+        open={rebuildFormOpen}
+        onOpenChange={setRebuildFormOpen}
+        size="sm"
+        busy={recalcActionBusy}
+        icon={<ArrowReset20Regular />}
+        title="Rebuild daily summaries"
+        footer={
+          <Button
+            type="button"
+            appearance="primary"
+            disabled={recalcActionBusy}
+            onClick={() => void queueRecalculation()}
+          >
+            {recalcActionBusy ? "Starting…" : "Start rebuild"}
+          </Button>
+        }
+      >
+        <div className="grid gap-4">
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <div className="grid gap-2">
+            <Field label="Start date" size="small">
+              <DatePickerPresets
+                value={recalculateValues.start_date}
+                onChange={(value) =>
+                  setRecalculateValues((current) => ({ ...current, start_date: value }))
+                }
+                placeholder="Select start date"
+                className="w-full [&_.fui-Input]:!w-full"
+              />
+            </Field>
+            <Field label="End date" size="small">
+              <DatePickerPresets
+                value={recalculateValues.end_date}
+                onChange={(value) =>
+                  setRecalculateValues((current) => ({ ...current, end_date: value }))
+                }
+                placeholder="Select end date"
+                className="w-full [&_.fui-Input]:!w-full"
+              />
+            </Field>
+          </div>
+          <Field label="Employee ID" hint="Optional" size="small">
+            <Input
+              size="small"
+              value={recalculateValues.employee_id}
+              onChange={(_event, data) =>
+                setRecalculateValues((current) => ({
+                  ...current,
+                  employee_id: data.value,
+                }))
+              }
+            />
+          </Field>
+          <Field label="Device ID" hint="Optional" size="small">
+            <Input
+              size="small"
+              value={recalculateValues.device_id}
+              onChange={(_event, data) =>
+                setRecalculateValues((current) => ({
+                  ...current,
+                  device_id: data.value,
+                }))
+              }
+            />
+          </Field>
+          <FluentSelect
+            label="Processing source"
+            ariaLabel="Processing source"
+            size="small"
+            className="w-full"
+            value={recalculateValues.processing_source}
+            onChange={(processing_source) => {
+              setRecalculateValues((current) => ({
+                ...current,
+                processing_source,
+                // Keep legacy mode in sync with processing_source defaults from the API sample.
+                mode:
+                  processing_source === "fetch_and_process"
+                    ? "from_raw_logs"
+                    : current.mode === "from_raw_logs"
+                      ? "from_raw_logs"
+                      : "summaries_only",
+              }))
+            }}
+            options={[
+              { value: "database_only", label: "Database only" },
+              { value: "fetch_and_process", label: "Fetch from device & process" },
+            ]}
+          />
+          <FluentSelect
+            label="Refresh mode"
+            ariaLabel="Refresh mode"
+            size="small"
+            className="w-full"
+            value={recalculateValues.mode}
+            onChange={(mode) =>
+              setRecalculateValues((current) => ({
+                ...current,
+                mode,
+              }))
+            }
+            options={[
+              { value: "from_raw_logs", label: "From raw logs" },
+              { value: "summaries_only", label: "Summaries only" },
+            ]}
+          />
+          <FluentSelect
+            label="Execution mode"
+            ariaLabel="Execution mode"
+            size="small"
+            className="w-full"
+            value={recalculateValues.execution_mode}
+            onChange={(execution_mode) => {
+              setRecalculateValues((current) => ({
+                ...current,
+                execution_mode,
+                execution: execution_mode === "immediate" ? "sync" : "async",
+              }))
+            }}
+            options={[
+              { value: "background", label: "Background" },
+              { value: "immediate", label: "Immediate" },
+            ]}
+          />
+        </div>
+      </AppDrawer>
+
+      <AppDrawer
+        open={cleanupOpen}
+        onOpenChange={setCleanupOpen}
+        size="md"
+        icon={<Broom20Regular />}
+        title="Automatic cleanup and storage"
+      >
+        {cleanupOpen ? <AttendanceCleanupSettingsPanel token={readStoredToken()} /> : null}
+      </AppDrawer>
 
       <AppDrawer
         open={correctionDialogOpen}
@@ -6313,13 +5763,11 @@ export function AttendanceActivityView({ section }: { section: string }) {
         }}
         title={detailsTitle}
         description={detailsDescription}
-        popupClassName={activeSection === "daily-summaries" || activeSection === "unmatched-logs" ? "sm:max-w-3xl" : undefined}
+        popupClassName={activeSection === "daily-summaries" ? "sm:max-w-3xl" : undefined}
         row={detailsDisplayRow}
         content={
           activeSection === "daily-summaries" ? (
             <DailySummaryDetailsContent row={detailsRow} detailsError={detailsError} />
-          ) : activeSection === "unmatched-logs" ? (
-            <UnmatchedLogDetailsContent row={detailsRow} detailsError={detailsError} />
           ) : undefined
         }
         resolveLabel={(key) => prettifyLabel(key)}
@@ -6524,7 +5972,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
 const DIMENSION_FILTER_KEYS = ["status", "primary_status", "punch_status", "arrival_status", "departure_status"] as const
 const MISSING_PUNCH_VALUES = "MISSING_CHECK_IN,MISSING_CHECK_OUT,MISSING_BOTH"
-const IN_PROGRESS_PUNCH_VALUES = "IN_PROGRESS,INVALID"
+const IN_PROGRESS_PUNCH_VALUES = "IN_PROGRESS"
 
 /** Counter keys: "" (all), "primary:X", "arrival:LATE", "departure:EARLY_DEPARTURE", "punch:missing". */
 function dimensionCounterFilterPatch(key: string): Record<string, string> {
@@ -6549,7 +5997,7 @@ function buildDimensionCounters(
   total: number,
   dims: { primary: Record<string, number>; punch: Record<string, number>; arrival: Record<string, number>; departure: Record<string, number> },
 ) {
-  const core = ["PRESENT", "ABSENT", "LEAVE", "NOT_YET_CHECKED_IN"]
+  const core = ["PRESENT", "ABSENT", "LEAVE", "PENDING", "NOT_YET_CHECKED_IN"]
   const primaryKeys = [...core, ...Object.keys(dims.primary).filter((k) => !core.includes(k) && dims.primary[k] > 0).sort()]
   const missing = (dims.punch.MISSING_CHECK_IN ?? 0) + (dims.punch.MISSING_CHECK_OUT ?? 0) + (dims.punch.MISSING_BOTH ?? 0)
   return [
@@ -6563,6 +6011,8 @@ function buildDimensionCounters(
     { key: "arrival:LATE", label: "Late arrival", count: dims.arrival.LATE ?? 0, tone: "warn" as const },
     { key: "departure:EARLY_DEPARTURE", label: "Early departure", count: dims.departure.EARLY_DEPARTURE ?? 0, tone: "warn" as const },
     { key: "punch:missing", label: "Missing punches", count: missing, tone: "bad" as const },
-    { key: "punch:in_progress", label: "In progress", count: (dims.punch.INVALID ?? 0) + (dims.punch.IN_PROGRESS ?? 0), tone: "info" as const },
+    { key: "punch:in_progress", label: PUNCH_STATUS.IN_PROGRESS.label, count: dims.punch.IN_PROGRESS ?? 0, tone: "info" as const },
+    { key: "punch:PENDING_REVIEW", label: "Punches pending review", count: dims.punch.PENDING_REVIEW ?? 0, tone: "warn" as const },
+    { key: "punch:INVALID", label: "Invalid punches", count: dims.punch.INVALID ?? 0, tone: "bad" as const },
   ]
 }

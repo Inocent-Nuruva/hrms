@@ -2,6 +2,7 @@ import { adminRequest, downloadAdminBlob } from "@/lib/admin-api";
 import type { AnalyticsFilters } from "@/lib/kpi-analytics-api";
 
 export type KpiReportKind = "individual" | "department" | "branch" | "hr" | "executive";
+export type KpiReportFormat = "pdf" | "xlsx" | "csv";
 export type KpiReportDocument = {
   kind: KpiReportKind;
   title: string;
@@ -16,7 +17,7 @@ export type KpiReportDocument = {
   limitations: string[];
 };
 
-function url(kind: KpiReportKind, filters: AnalyticsFilters, format?: "pdf" | "xlsx") {
+function url(kind: KpiReportKind, filters: AnalyticsFilters, format?: KpiReportFormat) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters))
     if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
@@ -27,6 +28,6 @@ function url(kind: KpiReportKind, filters: AnalyticsFilters, format?: "pdf" | "x
 export const kpiReportApi = {
   get: (token: string, kind: KpiReportKind, filters: AnalyticsFilters = {}) =>
     adminRequest<KpiReportDocument>(url(kind, filters), { token, dedupe: false }),
-  download: (token: string, kind: KpiReportKind, filters: AnalyticsFilters, format: "pdf" | "xlsx") =>
+  download: (token: string, kind: KpiReportKind, filters: AnalyticsFilters, format: KpiReportFormat) =>
     downloadAdminBlob(url(kind, filters, format), token, `kpi-${kind}-report.${format}`),
 };

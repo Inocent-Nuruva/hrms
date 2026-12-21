@@ -206,7 +206,7 @@ export type RatingDistribution = {
     rating: string;
     count: number;
   }>;
-  combined: null;
+  combined: Array<{ templateVersionId: number; rating: string; count: number }> | null;
   combinedStatus: string;
   note: string;
   refreshedAt: string;

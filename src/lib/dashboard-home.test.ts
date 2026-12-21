@@ -218,6 +218,18 @@ describe("canSeeHrLeaveRequestsQueue", () => {
     ).toBe(false)
   })
 
+  it("shows leave oversight to a company administrator with a dedicated grant", () => {
+    expect(
+      canSeeHrLeaveRequestsQueue({
+        accessMode: "admin",
+        homeDashboardKind: "company",
+        scope: "company",
+        permissionLabels: ["leave_requests:read", "leave_requests:record-return"],
+        roleNames: ["COMPANY_ADMIN"],
+      }),
+    ).toBe(true)
+  })
+
   it("uses an explicit home kind when department detection upgraded the person to HR", () => {
     expect(
       canSeeHrLeaveRequestsQueue({

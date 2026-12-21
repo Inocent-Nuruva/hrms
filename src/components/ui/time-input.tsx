@@ -72,7 +72,7 @@ const TimeInput = React.forwardRef<HTMLInputElement, NativeTimeInputProps>(funct
       {...(props as Omit<TimePickerProps, "onTimeChange">)}
       ref={ref}
       aria-label={props["aria-label"] ?? "Select time"}
-      className={cn("w-full min-w-0 max-w-none", className)}
+      className={cn("w-full !min-w-0 max-w-none [&>input]:!w-full [&>input]:!min-w-0", className)}
       clearable={!required}
       defaultSelectedTime={initialTime ?? undefined}
       disabled={disabled}

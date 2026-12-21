@@ -34,6 +34,8 @@ import {
   DataBarVerticalAscending24Color,
   DataTrending24Regular,
   DataTrending24Color,
+  DocumentFolder24Regular,
+  DocumentFolder24Color,
   PeopleCommunity24Regular,
   PeopleCommunity24Color,
   PeopleTeam24Regular,
@@ -53,20 +55,21 @@ import {
   canShowKpiNavigationRoute,
   isSelfServiceDashboardRoute,
   mergeUniqueNavItems,
+  PAYE_SETUP_PATH,
+  PENSION_SETUP_PATH,
 } from "@/lib/dashboard-nav"
 import { notificationAttentionIdsForRoute } from "@/lib/notification-attention"
 import { useNotifications } from "@/lib/notifications-store"
 import {
-  accessControlSectionTabGroups,
   attendanceWorkspaceSectionTabGroups,
   employeeSectionTabGroups,
   insightsSectionTabGroups,
   leaveManagementSectionTabGroups,
-  officialDutySectionTabGroups,
   movementSectionTabGroups,
   notificationSectionTabGroups,
   operationsReportSectionTabGroups,
   probationSectionTabGroups,
+  ROLES_AND_PERMISSIONS_TITLE,
   structureSectionTabGroups,
   type DashboardSectionTabGroup,
   toDoQueues,
@@ -96,17 +99,18 @@ type SidebarData = {
 
 function sidebarWorkspacesFromSections(
   groups: DashboardSectionTabGroup[],
-  includePageLinks = false,
 ): SidebarNavItem[] {
   return groups.flatMap((group) => {
-    const firstItem = group.items[0]
+    // A link into another module's page (it carries a query) must not light up
+    // this workspace when that page is open.
+    const items = group.items.filter((item) => !item.url.includes("?"))
+    const firstItem = items[0]
     if (!group.title || !firstItem) return []
 
     return [{
       title: group.title,
       url: firstItem.url,
-      matchUrls: group.items.map((item) => item.url),
-      ...(includePageLinks ? { items: group.items } : {}),
+      matchUrls: items.map((item) => item.url),
     }]
   })
 }
@@ -166,11 +170,18 @@ const adminData: SidebarData = {
         "/dashboard/me/kpi",
         "/dashboard/me/scorecards",
         "/dashboard/me/evaluations",
+        "/dashboard/me/engagement",
+        "/dashboard/me/development",
+        "/dashboard/engagement",
+        "/dashboard/me/training",
+        "/dashboard/training",
+        "/dashboard/development",
         "/dashboard/kpi",
       ],
       icon: ReportsIcon,
       activeIcon: ActiveReportsIcon,
       items: [
+        { title: "My Development", url: "/dashboard/me/development" },
         {
           title: "My KPI & Performance",
           url: "/dashboard/me/kpi",
@@ -181,6 +192,11 @@ const adminData: SidebarData = {
           ],
         },
         { title: "KPI Management", url: "/dashboard/kpi" },
+        { title: "People & Development", url: "/dashboard/development" },
+        { title: "My Recognition & Rewards", url: "/dashboard/me/engagement" },
+        { title: "Employee Engagement", url: "/dashboard/engagement" },
+        { title: "My Training", url: "/dashboard/me/training" },
+        { title: "Training & Development", url: "/dashboard/training" },
       ],
     },
     { title: "Forms & Feedback", url: "/dashboard/forms-feedback", icon: ReportsIcon, activeIcon: ActiveReportsIcon },
@@ -200,7 +216,6 @@ const adminData: SidebarData = {
         "/dashboard/access-control/roles",
         "/dashboard/access-control/permissions",
         "/dashboard/access-control/devices",
-        "/dashboard/access-control/doors",
         "/dashboard/access-control/templates",
         "/dashboard/access-control/week-plans",
         "/dashboard/access-control/organizations",
@@ -212,31 +227,13 @@ const adminData: SidebarData = {
         "/dashboard/users",
         "/dashboard/roles",
         "/dashboard/permissions",
-        "/dashboard/access-review",
       ],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
-      items: [
-        {
-          title: "Access Control workspace",
-          url: "/dashboard/access-control",
-          matchUrls: accessControlSectionTabGroups.flatMap((group) =>
-            group.items.map((item) => item.url).filter((url) => url !== "/dashboard/access-review"),
-          ),
-        },
-        { title: "Access review", url: "/dashboard/access-review" },
-      ],
     },
     {
       title: "Attendance",
-      url: "/dashboard/attendance",
-      matchUrls: [
-        "/dashboard/attendance/attendance-history",
-        "/dashboard/attendance/punch-action",
-        "/dashboard/attendance/schedule-preview",
-        "/dashboard/attendance/overtime",
-        "/dashboard/attendance/corrections",
-      ],
+      matchUrls: ["/dashboard/attendance/punch-action"],
       icon: AttendanceIcon,
       activeIcon: ActiveAttendanceIcon,
       items: sidebarWorkspacesFromSections(attendanceWorkspaceSectionTabGroups),
@@ -275,7 +272,10 @@ const adminData: SidebarData = {
         "/dashboard/employees/registration",
         "/dashboard/employees/invite",
         "/dashboard/employees/contracts",
+        "/dashboard/employees/external-workers",
+        "/dashboard/employees/classification",
         "/dashboard/employees/offboarding",
+        "/dashboard/employees/retirement",
         "/dashboard/employees/onboarding",
         "/dashboard/employees/profile-update-approvals",
         "/dashboard/employees/profile-change-requests",
@@ -313,6 +313,12 @@ const adminData: SidebarData = {
       ],
     },
     {
+      title: "My Documents",
+      url: "/dashboard/me/documents",
+      icon: DocumentFolder24Regular,
+      activeIcon: DocumentFolder24Color,
+    },
+    {
       title: "My Promotion",
       url: "/dashboard/me/promotion",
       icon: PromotionIcon,
@@ -321,10 +327,8 @@ const adminData: SidebarData = {
     {
       title: "Official Duty & Activities",
       url: "/dashboard/official-duty",
-      matchUrls: officialDutySectionTabGroups.flatMap((group) => group.items.map((item) => item.url)),
       icon: PositionsIcon,
       activeIcon: ActivePositionsIcon,
-      items: sidebarWorkspacesFromSections(officialDutySectionTabGroups, true),
     },
     {
       title: "Leave Management",
@@ -375,44 +379,70 @@ const adminData: SidebarData = {
         "/dashboard/finance/applications",
         "/dashboard/finance/accounts",
         "/dashboard/finance/servicing",
-        "/dashboard/finance/payroll",
         "/dashboard/finance/reports",
         "/dashboard/finance/settings",
         "/dashboard/finance/integrations",
-        "/dashboard/operations/payroll",
+        "/dashboard/payroll",
+        "/dashboard/payroll/setup",
+        "/dashboard/payroll/opening-balances",
+        "/dashboard/payroll/enrollment",
+        "/dashboard/payroll/activation",
+        "/dashboard/payroll/arrears",
+        "/dashboard/payroll/deductions",
+        "/dashboard/payroll/final-settlements",
         "/dashboard/me/finance",
-        "/dashboard/me/finance/applications",
-        "/dashboard/me/finance/payroll",
-        "/dashboard/me/payroll",
       ],
       icon: FinanceIcon,
       activeIcon: ActiveFinanceIcon,
       items: [
         {
           title: "Payroll",
-          url: "/dashboard/operations/payroll",
+          url: "/dashboard/payroll/setup",
           matchUrls: [
-            "/dashboard/operations/payroll",
-            "/dashboard/finance/payroll",
+            "/dashboard/payroll",
+            "/dashboard/payroll/setup",
+            "/dashboard/payroll/opening-balances",
+            "/dashboard/payroll/enrollment",
+            "/dashboard/payroll/activation",
+            "/dashboard/payroll/arrears",
+            "/dashboard/payroll/deductions",
+            "/dashboard/payroll/final-settlements",
           ],
           items: [
             {
-              title: "Payroll setup & operations",
-              url: "/dashboard/operations/payroll",
+              title: "Setup",
+              url: "/dashboard/payroll/setup",
             },
             {
-              title: "Payroll deductions",
-              url: "/dashboard/finance/payroll",
+              title: "Opening balances",
+              url: "/dashboard/payroll/opening-balances",
+            },
+            {
+              title: "Enrollment",
+              url: "/dashboard/payroll/enrollment",
+            },
+            {
+              title: "Activation",
+              url: "/dashboard/payroll/activation",
+            },
+            {
+              title: "Arrears & Recovery",
+              url: "/dashboard/payroll/arrears",
+            },
+            {
+              title: "Deductions",
+              url: "/dashboard/payroll/deductions",
+            },
+            {
+              title: "Final settlements",
+              url: "/dashboard/payroll/final-settlements",
             },
           ],
         },
         {
           title: "My finance",
-          url: "/dashboard/me/finance/payroll",
-          matchUrls: [
-            "/dashboard/me/finance/payroll",
-            "/dashboard/me/finance/applications",
-          ],
+          url: "/dashboard/me/finance",
+          matchUrls: ["/dashboard/me/finance"],
         },
         {
           title: "Finance management",
@@ -517,15 +547,14 @@ const platformData: SidebarData = {
       activeIcon: ActiveAccessControlIcon,
     },
     {
-      title: "Access Governance",
+      title: ROLES_AND_PERMISSIONS_TITLE,
       url: "/dashboard/roles",
-      matchUrls: ["/dashboard/roles", "/dashboard/permissions", "/dashboard/access-review"],
+      matchUrls: ["/dashboard/roles", "/dashboard/permissions"],
       icon: AccessControlIcon,
       activeIcon: ActiveAccessControlIcon,
       items: [
         { title: "Roles", url: "/dashboard/roles" },
         { title: "Permissions", url: "/dashboard/permissions" },
-        { title: "Access review", url: "/dashboard/access-review" },
       ],
     },
     {
@@ -543,13 +572,27 @@ const platformSearchIndex: SearchItem[] = [
   { title: "Dashboard", url: "/dashboard", section: "Platform", keywords: ["platform", "overview"] },
   { title: "Companies", url: "/dashboard/companies", section: "Platform", keywords: ["tenants", "organizations"] },
   { title: "Public policies", url: "/dashboard/settings/public-policies", section: "Platform", keywords: ["privacy policy", "terms", "publish"] },
-  { title: "Access Governance / Roles", url: "/dashboard/roles", section: "Governance", keywords: ["access", "roles"] },
-  { title: "Access Governance / Permissions", url: "/dashboard/permissions", section: "Governance", keywords: ["access", "permissions"] },
-  { title: "Access Governance / Access review", url: "/dashboard/access-review", section: "Governance", keywords: ["access", "review", "segregation", "conflicts", "who can"] },
+  { title: `${ROLES_AND_PERMISSIONS_TITLE} / Roles`, url: "/dashboard/roles", section: ROLES_AND_PERMISSIONS_TITLE, keywords: ["access", "roles"] },
+  { title: `${ROLES_AND_PERMISSIONS_TITLE} / Permissions`, url: "/dashboard/permissions", section: ROLES_AND_PERMISSIONS_TITLE, keywords: ["access", "permissions"] },
   { title: "Notifications / Current notifications", url: "/dashboard/operations/notifications", section: "Notifications", keywords: ["inbox", "alerts", "read", "seen", "archive"] },
   { title: "Notifications / Mail / SMTP configuration", url: "/dashboard/smtp", section: "Notifications", keywords: ["smtp", "email", "mail"] },
   { title: "Notifications / SMS configuration", url: "/dashboard/sms", section: "Notifications", keywords: ["sms", "registry", "logs"] },
 ]
+
+// Names people still search by for jobs that moved into another attendance page.
+const ATTENDANCE_SEARCH_WORDS: Record<string, string[]> = {
+  "daily-summaries": ["overview", "today", "import punches", "recalculate"],
+  "processing-exceptions": ["processing exceptions", "missing punch", "errors"],
+  "unmatched-logs": ["unmatched logs", "link employee", "device user"],
+  "mobile-punches": ["attendance logs"],
+  "shift-schedules": ["employee schedules", "roster"],
+  "timetable-generated-schedules": ["timetable", "publish roster"],
+  "extra-shifts": ["additional shift", "standby", "working time"],
+  "scope-assignments": ["shift assignment", "work schedule assignment", "timetable", "department", "group"],
+  shifts: ["shift breaks", "scheduled changes"],
+  timetables: ["timetable", "working days", "rotation", "shift rotation", "holiday rules"],
+  policies: ["late", "half day", "absent", "overtime rules"],
+}
 
 const adminSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
@@ -561,36 +604,15 @@ const adminSearchIndex = [
   { title: "Employees / Profile Changes", url: "/dashboard/employees/profile-change-requests", section: "Employees", keywords: ["employee", "profile", "change request"] },
   { title: "Employees / Offboarding", url: "/dashboard/employees/offboarding", section: "Employees", keywords: ["employee", "exit"] },
   { title: "Employees / Onboarding", url: "/dashboard/employees/onboarding", section: "Employees", keywords: ["employee", "workflow", "request", "approve"] },
-  { title: "Attendance / Biometric Access", url: "/dashboard/attendance/biometric-access", section: "Technical Access", keywords: ["employee", "device", "credential", "card", "fingerprint", "pin", "biometric"] },
-  { title: "Attendance / Attendance Setup / Policies", url: "/dashboard/attendance/policies", section: "Attendance Setup", keywords: ["attendance", "policies"] },
-  { title: "Attendance / Attendance Setup / Holiday Groups", url: "/dashboard/attendance/holiday-groups", section: "Attendance Setup", keywords: ["attendance", "holiday groups", "calendar"] },
-  { title: "Attendance / Attendance Setup / Holidays", url: "/dashboard/attendance/holidays", section: "Attendance Setup", keywords: ["attendance", "holidays"] },
-  { title: "Access Control / Devices", url: "/dashboard/access-control/devices", section: "Access Control", keywords: ["attendance", "devices", "terminal"] },
-  { title: "Attendance / Attendance Setup / Geofences", url: "/dashboard/attendance/geofences", section: "Attendance Setup", keywords: ["attendance", "geofence", "gps", "location"] },
-  { title: "Attendance / Attendance Setup / Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks", section: "Attendance Setup", keywords: ["attendance", "wifi", "network", "ssid"] },
-  { title: "Attendance / Attendance Setup / Checkpoints", url: "/dashboard/attendance/checkpoints", section: "Attendance Setup", keywords: ["attendance", "checkpoints"] },
-  { title: "Attendance / Shift Management / Shifts", url: "/dashboard/attendance/shifts", section: "Shift Management", keywords: ["attendance", "shift", "schedule"] },
-  { title: "Attendance / Shift Management / Shift Breaks", url: "/dashboard/attendance/shift-breaks", section: "Shift Management", keywords: ["attendance", "shift", "break"] },
-  { title: "Attendance / Shift Management / Shift Assignments", url: "/dashboard/attendance/shift-assignments", section: "Shift Management", keywords: ["attendance", "shift", "assignments"] },
-  { title: "Attendance / Shift Management / Shift Schedules", url: "/dashboard/attendance/shift-schedules", section: "Shift Management", keywords: ["attendance", "shift", "schedules"] },
-  { title: "Attendance / Timetable Management / Generated Schedules", url: "/dashboard/attendance/timetable-generated-schedules", section: "Timetable Management", keywords: ["attendance", "employee", "published", "schedules"] },
-  { title: "Attendance / Shift Management / Rotation Groups", url: "/dashboard/attendance/shift-rotation-groups", section: "Shift Management", keywords: ["attendance", "shift", "rotation", "groups"] },
-  { title: "Attendance / Shift Management / Rotation Rules", url: "/dashboard/attendance/shift-rotation-rules", section: "Shift Management", keywords: ["attendance", "shift", "rotation", "rules"] },
-  { title: "Attendance / Correction Requests", url: "/dashboard/attendance/correction-requests", section: "Correction Requests", keywords: ["attendance", "correction", "request", "approve", "hr"] },
-  { title: "Attendance / Timetable Management / Timetables", url: "/dashboard/attendance/timetables", section: "Timetable Management", keywords: ["attendance", "timetable"] },
-  { title: "Attendance / Timetable Management / Timetable Days", url: "/dashboard/attendance/timetable-days", section: "Timetable Management", keywords: ["attendance", "timetable", "days"] },
-  { title: "Attendance / Timetable Management / Timetable Shift Options", url: "/dashboard/attendance/timetable-shift-rules", section: "Timetable Management", keywords: ["attendance", "timetable", "shift", "options"] },
-  { title: "Attendance / Timetable Management / Timetable Holiday Rules", url: "/dashboard/attendance/timetable-holiday-rules", section: "Timetable Management", keywords: ["attendance", "timetable", "holiday rules"] },
-  { title: "Attendance / Timetable Management / Timetable Rotations", url: "/dashboard/attendance/timetable-rotations", section: "Timetable Management", keywords: ["attendance", "timetable", "rotation"] },
-  { title: "Attendance / Timetable Management / Timetable Rotation Rules", url: "/dashboard/attendance/timetable-rotation-rules", section: "Timetable Management", keywords: ["attendance", "timetable", "rotation", "rules", "cycle"] },
-  { title: "Attendance / Timetable Management / Employee Timetables", url: "/dashboard/attendance/employee-timetables", section: "Timetable Management", keywords: ["attendance", "employee", "timetable"] },
-  { title: "Attendance / Attendance Operations / Mobile Punch Review", url: "/dashboard/attendance/mobile-punches", section: "Attendance Operations", keywords: ["attendance", "mobile", "punches", "check in", "check out"] },
-  { title: "Attendance / Attendance Operations / Daily Summaries", url: "/dashboard/attendance/daily-summaries", section: "Attendance Operations", keywords: ["attendance", "daily", "summaries", "processed"] },
-  { title: "Attendance / Attendance Operations / Recalculation Jobs", url: "/dashboard/attendance/recalculation-jobs", section: "Attendance Operations", keywords: ["attendance", "recalculation", "jobs", "processing"] },
-  { title: "Attendance / Attendance Operations / Exemptions", url: "/dashboard/attendance/exemptions", section: "Attendance Operations", keywords: ["attendance", "exempt", "exemption", "not tracked", "no device"] },
-  { title: "Attendance / Attendance Operations / Unmatched Logs", url: "/dashboard/attendance/unmatched-logs", section: "Attendance Operations", keywords: ["attendance", "unmatched", "logs", "processing"] },
-  { title: "Attendance / Attendance Operations / Device Sync Logs", url: "/dashboard/attendance/device-sync-logs", section: "Attendance Operations", keywords: ["attendance", "sync logs"] },
-  { title: "Access Control / Doors", url: "/dashboard/access-control/doors", section: "Access Control", keywords: ["attendance", "doors", "access"] },
+  ...attendanceWorkspaceSectionTabGroups
+    .filter(({ title }) => title && title !== "My Attendance")
+    .flatMap(({ title: section, items }) => items.map(({ title, url }) => ({
+      title: section === title ? `Attendance / ${title}` : `Attendance / ${section} / ${title}`,
+      url,
+      section: section ?? "Attendance",
+      keywords: ["attendance", title.toLowerCase(), ...(ATTENDANCE_SEARCH_WORDS[url.split("/").pop() ?? ""] ?? [])],
+    }))),
+  { title: "Access Control / Devices", url: "/dashboard/access-control/devices", section: "Access Control", keywords: ["attendance", "devices", "terminal", "door inventory", "doors"] },
   { title: "Access Control / Templates", url: "/dashboard/access-control/templates", section: "Access Control", keywords: ["attendance", "templates", "schedule"] },
   { title: "Access Control / Week Plans", url: "/dashboard/access-control/week-plans", section: "Access Control", keywords: ["attendance", "week plan", "schedule"] },
   { title: "Access Control / Organization", url: "/dashboard/access-control/organizations", section: "Access Control", keywords: ["attendance", "organization", "access"] },
@@ -603,7 +625,8 @@ const adminSearchIndex = [
   { title: "Leave Management / Leave Requests", url: "/dashboard/leave-management/requests", section: "Leave", keywords: ["leave", "request", "approval"] },
   { title: "Leave Management / Leave Balances", url: "/dashboard/leave-management/balances", section: "Leave", keywords: ["leave", "balance", "quota"] },
   { title: "Leave Management / Balance Import", url: "/dashboard/leave-management/balance-import", section: "Leave", keywords: ["leave", "balance", "bulk", "import", "excel", "adjustment"] },
-  { title: "Official Duty & Activities / Activity Requests", url: "/dashboard/official-duty/activities", section: "Official Duty", keywords: ["official duty", "business trip", "field visit", "training", "conference", "travel", "activity requests"] },
+  { title: "Official Duty & Activities / Requests", url: "/dashboard/official-duty/activities", section: "Official Duty", keywords: ["official duty", "business trip", "field visit", "training", "conference", "travel", "activity requests"] },
+  { title: "Official Duty & Activities / Approvals", url: "/dashboard/official-duty/approvals", section: "Official Duty", keywords: ["official duty", "activity approvals", "pending requests", "review"] },
   { title: "Leave Management / Holidays", url: "/dashboard/leave-management/holidays", section: "Leave", keywords: ["leave", "holiday", "calendar"] },
   { title: "Leave Management / Policies", url: "/dashboard/leave-management/policies", section: "Leave", keywords: ["leave", "policy", "quota"] },
   { title: "Leave Management / Workflows", url: "/dashboard/leave-management/workflows", section: "Leave", keywords: ["leave", "workflow", "approval"] },
@@ -622,7 +645,6 @@ const adminSearchIndex = [
   { title: "Finance / Applications", url: "/dashboard/finance/applications", section: "Finance", keywords: ["loan", "advance", "application"] },
   { title: "Finance / Accounts", url: "/dashboard/finance/accounts", section: "Finance", keywords: ["loan", "repayment", "disbursement"] },
   { title: "Finance / Servicing", url: "/dashboard/finance/servicing", section: "Finance", keywords: ["deferment", "reschedule", "penalty", "waiver", "write-off", "exit recovery"] },
-  { title: "Finance / Payroll / Payroll deductions", url: "/dashboard/finance/payroll", section: "Finance", keywords: ["loan", "payroll", "deduction", "shortfall"] },
   { title: "Finance / Bank, ERP & migration", url: "/dashboard/finance/integrations", section: "Finance", keywords: ["bank", "erp", "journal", "payment file", "statement", "migration"] },
   { title: "Finance / Settings", url: "/dashboard/finance/settings", section: "Finance", keywords: ["sanction letter", "template", "delegation"] },
   { title: "Movements / Overview", url: "/dashboard/movements/overview", section: "Movements", keywords: ["movement", "transfer", "promotion"] },
@@ -643,17 +665,20 @@ const adminSearchIndex = [
   { title: "Departments", url: "/dashboard/departments", section: "Organization", keywords: ["department", "org"] },
   { title: "Branches", url: "/dashboard/branches", section: "Organization", keywords: ["branch", "location"] },
   { title: "Positions", url: "/dashboard/positions", section: "Organization", keywords: ["position", "job title"] },
-  { title: "Structure / Numbering", url: "/dashboard/structure/numbering", section: "Structure", keywords: ["employee number", "prefix"] },
+  { title: "Structure / Employee numbering", url: "/dashboard/structure/numbering", section: "Structure", keywords: ["employee number", "prefix", "company setup"] },
   { title: "Insights / Sales field", url: "/dashboard/insights/sales-field", section: "Insights", keywords: ["sales", "field", "analytics"] },
   { title: "Help", url: "/dashboard/help", section: "General", keywords: ["help", "support", "sso", "shortcuts"] },
-  { title: "Finance / Payroll / Payroll setup & operations", url: "/dashboard/operations/payroll", section: "Finance", keywords: ["payroll", "setup", "runs", "payslips", "salary", "banking"] },
+  { title: "Finance / Payroll / Setup", url: "/dashboard/payroll/setup", section: "Finance", keywords: ["payroll", "setup", "salary structures", "salary components", "grades", "statutory", "calendar"] },
+  { title: "Finance / Payroll / Setup / PAYE", url: PAYE_SETUP_PATH, section: "Finance", keywords: ["paye setup", "pay as you earn", "income tax", "tax bands", "residency", "statutory"] },
+  { title: "Finance / Payroll / Setup / Pension", url: PENSION_SETUP_PATH, section: "Finance", keywords: ["pension setup", "nssf", "psssf", "zssf", "social security", "contributions"] },
+  { title: "Finance / Payroll / Enrollment", url: "/dashboard/payroll/enrollment", section: "Finance", keywords: ["payroll", "enrollment", "enrol", "payroll number", "tin", "bank account", "nssf", "heslb", "membership", "approval"] },
+  { title: "Finance / Payroll / Activation", url: "/dashboard/payroll/activation", section: "Finance", keywords: ["payroll", "activation", "activate", "validation", "readiness", "period", "open period", "hold"] },
   { title: "Reports & Analytics", url: "/dashboard/operations/reports", section: "Operations", keywords: ["reports", "analytics", "attendance", "download", "xlsx", "csv", "pdf", "scheduled", "smtp", "templates"] },
   { title: "Reports & Analytics / Scheduled Reporting", url: "/dashboard/operations/scheduled-reporting", section: "Operations", keywords: ["scheduled reporting", "templates", "schedules", "executions", "smtp"] },
   { title: "Notifications / Current notifications", url: "/dashboard/operations/notifications", section: "Notifications", keywords: ["notifications", "inbox", "alerts", "read", "seen", "archive"] },
   { title: "Access Control / Roles", url: "/dashboard/roles", section: "Access Control", keywords: ["role", "access", "authorization"] },
   { title: "Access Control / Users", url: "/dashboard/users", section: "Access Control", keywords: ["users", "accounts", "members"] },
   { title: "Access Control / Permissions", url: "/dashboard/permissions", section: "Access Control", keywords: ["permission", "policy", "authorization"] },
-  { title: "Access Control / Access review", url: "/dashboard/access-review", section: "Access Control", keywords: ["access", "review", "conflicts", "who can"] },
   { title: "Settings", url: "/dashboard/settings", section: "General", keywords: ["preferences", "account"] },
   {
     title: "Settings / Default Avatars",
@@ -666,22 +691,24 @@ const adminSearchIndex = [
 const employeeSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
   { title: "Employees / My employee workspace / My Employee Profile", url: "/dashboard/me/profile", section: "Employees", keywords: ["profile", "my info", "my profile", "account"] },
+  { title: "Employees / My employee workspace / My Documents", url: "/dashboard/me/documents", section: "Employees", keywords: ["documents", "files", "letters", "upload", "certificates"] },
   { title: "My Promotion", url: "/dashboard/me/promotion", section: "Promotion", keywords: ["promotion", "career", "movement", "progression"] },
-  { title: "Attendance / Overtime requests", url: "/dashboard/attendance/overtime", section: "Attendance", keywords: ["overtime", "review", "approval"] },
-  { title: "Attendance / My attendance / My Attendance History", url: "/dashboard/attendance/attendance-history", section: "Employee Attendance", keywords: ["attendance", "history", "today", "my attendance", "punch", "timesheet"] },
-  { title: "Attendance / My attendance / My Schedule", url: "/dashboard/attendance/schedule-preview", section: "Employee Attendance", keywords: ["attendance", "schedule", "schedule preview"] },
-  { title: "Attendance / My attendance / My Attendance Correction Requests", url: "/dashboard/attendance/corrections", section: "Employee Attendance", keywords: ["attendance", "correction", "request"] },
+  { title: "Attendance / To Review / Overtime Requests", url: "/dashboard/attendance/overtime", section: "To Review", keywords: ["overtime", "review", "approval"] },
+  { title: "Attendance / My Attendance / My Attendance History", url: "/dashboard/attendance/attendance-history", section: "My Attendance", keywords: ["attendance", "history", "today", "my attendance", "punch", "timesheet"] },
+  { title: "Attendance / My Attendance / My Schedule", url: "/dashboard/attendance/schedule-preview", section: "My Attendance", keywords: ["attendance", "schedule", "schedule preview"] },
+  { title: "Attendance / My Attendance / My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests", section: "My Attendance", keywords: ["attendance", "schedule", "shift", "change", "request"] },
+  { title: "Attendance / My Attendance / My Attendance Correction Requests", url: "/dashboard/attendance/corrections", section: "My Attendance", keywords: ["attendance", "correction", "request"] },
   { title: "Leave Management / My leave / My Leave Requests", url: "/dashboard/me/leave/requests", section: "Leave", keywords: ["leave", "request"] },
   { title: "Leave Management / My leave / My Leave Balance", url: "/dashboard/me/leave/balances", section: "Leave", keywords: ["leave", "balance", "quota"] },
   { title: "Leave Management / My leave / Holiday Calendar", url: "/dashboard/me/leave/holidays", section: "Leave", keywords: ["leave", "holiday"] },
   { title: "Leave Management / My leave / Leave Policies", url: "/dashboard/me/leave/policies", section: "Leave", keywords: ["leave", "policy"] },
-  { title: "Finance / My finance / My Payroll", url: "/dashboard/me/finance/payroll", section: "Finance", keywords: ["my payroll", "payroll", "payslips", "salary", "earnings", "deductions"] },
   { title: "Probation / My probation", url: "/dashboard/me/probation", section: "Probation", keywords: ["my probation", "probation", "confirmation", "self assessment"] },
   { title: "Official Duty & Activities / My field work / My Field Visits", url: "/dashboard/official-duty/my-field/visits", section: "Official Duty", keywords: ["my field", "field", "trip", "visit", "check in", "plan"] },
-  { title: "Official Duty & Activities / Daily activities / My daily activities", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
-  { title: "Official Duty & Activities / Daily activities / Team daily reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
-  { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/work-from-home", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
-  { title: "Finance / My finance / My Loans & Advances", url: "/dashboard/me/finance/applications", section: "Finance", keywords: ["my finance", "loan", "advance", "application", "finance"] },
+  { title: "Official Duty & Activities / Daily Reports / My Reports", url: "/dashboard/official-duty/daily-activities", section: "Official Duty", keywords: ["daily", "activity", "report"] },
+  { title: "Official Duty & Activities / Daily Reports / Team Reports", url: "/dashboard/official-duty/team-activities", section: "Official Duty", keywords: ["team", "activity", "report", "review"] },
+  { title: "Official Duty & Activities / Work from Home", url: "/dashboard/official-duty/activities?type=WORK_FROM_HOME", section: "Official Duty", keywords: ["remote", "work from home", "wfh"] },
+  { title: "Finance / My Finance", url: "/dashboard/me/finance", section: "Finance", keywords: ["my finance", "salary", "payslip", "deduction", "finance"] },
+  { title: "Finance / My Finance / Loans & Advances", url: "/dashboard/me/finance/loans", section: "Finance", keywords: ["loan", "advance", "application"] },
   { title: "Movements / My movements", url: "/dashboard/me/movements", section: "Movements", keywords: ["my movements", "movement", "transfer", "acknowledge"] },
   { title: "Employees / My team / My Team Overview", url: "/dashboard/me/team/overview", section: "Team", keywords: ["my team", "team", "manager", "direct reports", "action items"] },
   { title: "Employees / My team / Movements", url: "/dashboard/team/movements", section: "Team", keywords: ["my team", "team", "movement", "transfer", "promotion", "manager"] },
@@ -710,6 +737,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   employeeLinked?: boolean
   /** False until the dashboard shell has read the signed-in identity. */
   identityReady?: boolean
+  notificationsEnabled?: boolean
   activeResource?: AdminResourceKey
   onSelectResource?: (resource: AdminResourceKey) => void
   searchItems?: HeaderSearchItem[]
@@ -753,9 +781,7 @@ function filterNavByPermissions(
 ): SidebarNavItem[] {
   return navMain
     .map((item) => {
-      // Module names are the same for every role. Roles and permissions decide
-      // which modules and pages are visible; personal pages live in their own
-      // groups inside each module (e.g. "My attendance", "My employee workspace").
+      // Roles and permissions decide which modules and pages are visible.
       const hasChildren = Array.isArray(item.items) && item.items.length > 0
       const accessibleUrl = firstAccessibleNavUrl(
         item.url,
@@ -788,6 +814,16 @@ function filterNavByPermissions(
       // Never show a section with zero visible children (no empty menus).
       if (filteredItems.length === 0) {
         return null
+      }
+      if (item.title === "Employees" && filteredItems.length === 1 && filteredItems[0].title === "My employee workspace") {
+        const personalWorkspace = filteredItems[0]
+        return {
+          ...item,
+          title: "My space",
+          url: personalWorkspace.url,
+          matchUrls: personalWorkspace.matchUrls,
+          items: undefined,
+        }
       }
       return {
         ...item,
@@ -834,13 +870,25 @@ export function resolveDashboardSearchItems({
       employeeLinked,
     )
   }
-  return filterAdminSearchByPermissions(
+  const visibleItems = filterAdminSearchByPermissions(
     mergeUniqueNavItems(employeeSearchIndex, adminSearchIndex),
     normalizedPermissions,
     accessMode,
     homeDashboardKind,
     employeeLinked,
   )
+  const hasEmployeeManagement = visibleItems.some((item) =>
+    item.url.startsWith("/dashboard/employees/") || item.url === "/dashboard/operations/recruitment"
+  )
+  if (hasEmployeeManagement) return visibleItems
+
+  return visibleItems.map((item) => item.title.startsWith("Employees / My employee workspace / ")
+    ? {
+        ...item,
+        title: item.title.replace("Employees / My employee workspace / ", "My space / "),
+        section: "My space",
+      }
+    : item)
 }
 
 export function AppSidebar({
@@ -851,6 +899,7 @@ export function AppSidebar({
   employeeLinked,
   permissionLabels = [],
   identityReady = false,
+  notificationsEnabled = scope !== "platform",
   activeResource,
   onSelectResource,
   searchItems = [],
@@ -858,8 +907,8 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
-  const attentionUrls = useNotificationAttentionRoutes()
-  const { attentionItems, markAsRead } = useNotifications()
+  const attentionUrls = useNotificationAttentionRoutes(notificationsEnabled)
+  const { attentionItems, markAsRead } = useNotifications(notificationsEnabled)
   const acknowledgingAttentionIds = React.useRef(new Set<number>())
   const normalizedPermissions = React.useMemo(
     () => normalizePermissionLabels(permissionLabels),
@@ -871,6 +920,7 @@ export function AppSidebar({
     normalizedPermissions,
     resolvedAccessMode,
     identityReady,
+    scope,
   )
   const [navReady, setNavReady] = React.useState(false)
   React.useEffect(() => {
@@ -888,7 +938,7 @@ export function AppSidebar({
   // Once that exact page is open, acknowledge only its notifications so the
   // page/tab dot disappears without clearing attention elsewhere.
   React.useEffect(() => {
-    if (!pathname) return
+    if (!pathname || !notificationsEnabled) return
 
     const ids = notificationAttentionIdsForRoute(attentionItems, pathname)
       .filter((id) => !acknowledgingAttentionIds.current.has(id))
@@ -899,7 +949,7 @@ export function AppSidebar({
     void Promise.allSettled(ids.map((id) => markAsRead(id))).finally(() => {
       ids.forEach((id) => acknowledgingAttentionIds.current.delete(id))
     })
-  }, [attentionItems, markAsRead, pathname])
+  }, [attentionItems, markAsRead, notificationsEnabled, pathname])
 
   const permissionsResolved = navReady && identityReady
 
@@ -951,12 +1001,13 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="offcanvas" className="app-sidebar" {...props}>
-      <SidebarContent className="gap-2 px-0 pb-2 pt-10">
+      <SidebarContent className="gap-2 px-0 pb-2 pt-14">
+        {isMobile && <button type="button" className="absolute left-3 top-2 z-10 flex size-10 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" className="size-5"><path d="M3 8h26M3 16h26M3 24h26" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>}
         {permissionsResolved && <div className="mx-3 mb-1 lg:hidden"><HeaderGlobalSearch items={searchItems} placement="sidebar" shortcutBreakpoint="small" /></div>}
         {permissionsResolved ? (
           <NavMain
             items={navData.navMain}
-            attentionUrls={attentionUrls}
+            attentionUrls={notificationsEnabled ? attentionUrls : undefined}
             activeResource={activeResource}
             onSelectResource={onSelectResource}
           />

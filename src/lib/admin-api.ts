@@ -1,4 +1,3 @@
-import { formatEmployeeNumber } from "./employee-number-format";
 import { extractBackupCodes } from "@/lib/backup-codes";
 import { env } from "@/lib/env";
 import { z } from "zod";
@@ -119,7 +118,10 @@ export interface EmployeesQueryParams extends UsersQueryParams {
     | "terminated"
     | "retired"
     | "deceased"
+    | "contract_expired"
     | "exited";
+  employee_category?: string;
+  working_arrangement?: string;
   branch_id?: number;
   department_id?: number;
   position_id?: number;
@@ -183,15 +185,23 @@ export type LeaveRequestView =
 export interface LeaveRequestsQueryParams extends UsersQueryParams {
   view?: LeaveRequestView;
   employee_id?: number;
+  employee_number?: string;
+  expected_return_from?: string;
+  expected_return_to?: string;
   leave_type_id?: number;
   department_id?: number;
   branch_id?: number;
+  position_id?: number;
   manager_employee_id?: number;
   approval_level?: number;
   current_approver_company_user_id?: number;
   status?: string;
   from_date?: string;
   to_date?: string;
+  execution_status?: "upcoming" | "ongoing" | "due_today" | "overdue_return" | "completed";
+  calendar_year?: number;
+  submitted_from?: string;
+  submitted_to?: string;
 }
 
 export interface LeaveTeamCalendarEntry {
@@ -269,6 +279,8 @@ export interface AttendanceQueryParams extends UsersQueryParams {
   status?: string;
   attendance_status?: string;
   exception_type?: string;
+  /** Leaves out punches of people who are not linked to an employee; they have their own page. */
+  exclude_unlinked?: boolean;
   /** Filter attendance policies by active flag (GET /api/attendance/config/policies). */
   is_active?: boolean;
 }
@@ -365,12 +377,14 @@ export type NotificationPreferenceType =
   | "PROBATION_CONFIRMATION_DUE"
   | "PROBATION_CONFIRMATION_OVERDUE"
   | "PAYROLL_PROCESSED"
+  | "PAYROLL_CONTRACT_WARNING"
   | "PAYSLIP_AVAILABLE"
   | "STAFF_LOAN_INSTALLMENT_DEDUCTED"
   | "APPROVAL_OVERDUE"
   | "SYSTEM_ALERT";
 export type NotificationDeliveryStatus =
-  "PENDING" | "DELIVERED" | "FAILED" | "SKIPPED";
+  "PENDING" | "SENDING" | "ACCEPTED" | "DELIVERED" | "FAILED" |
+  "RETRYING" | "PERMANENT_FAILURE" | "UNKNOWN" | "CANCELLED" | "SKIPPED" | "WAITING_FALLBACK";
 export type NotificationMailLogStatus =
   "PENDING" | "SENT" | "SKIPPED" | "FAILED";
 export type NotificationTemplateStatus = "ACTIVE" | "INACTIVE";
@@ -624,16 +638,7 @@ export type EmployeeProfileSection =
   | "experience-details";
 
 export interface EmployeeStatusPayload {
-  employment_status:
-    | "onboarding"
-    | "active"
-    | "suspended"
-    | "inactive"
-    | "resigned"
-    | "terminated"
-    | "retired"
-    | "deceased"
-    | "exited";
+  employment_status: EmployeeStatusValue;
   effective_date: string;
   exit_date?: string;
   exit_reason?: string;
@@ -721,6 +726,7 @@ export const EMPLOYEE_STATUS_VALUES = [
   "resigned",
   "terminated",
   "retired",
+  "contract_expired",
   "deceased",
   "exited",
 ] as const;
@@ -801,7 +807,6 @@ export interface CreateOnboardingRequestPayload {
 }
 
 export interface CreateEmployeePayload {
-  employee_no?: string;
   first_name: string;
   middle_name?: string;
   last_name: string;
@@ -816,6 +821,9 @@ export interface CreateEmployeePayload {
   primary_position_id?: number;
   position_id?: number;
   employment_status?: EmployeeStatusValue;
+  employee_category?: keyof typeof import("./employment-classification").EMPLOYEE_CATEGORIES | null;
+  working_arrangement?: keyof typeof import("./employment-classification").WORKING_ARRANGEMENTS | null;
+  classification_change_reason?: string;
   employment_type?:
     | "full_time"
     | "part_time"
@@ -825,6 +833,8 @@ export interface CreateEmployeePayload {
     | "consultant"
     | "temporary";
   hire_date?: string;
+  probation_required?: boolean;
+  probation_start_date?: string;
   probation_end_date?: string;
   confirmation_date?: string;
   exit_date?: string;
@@ -873,7 +883,10 @@ export interface CreateEmployeeInvitationPayload {
   primary_branch_id: number;
   primary_department_id: number;
   primary_position_id: number;
-  employment_type: NonNullable<CreateEmployeePayload["employment_type"]>;
+  employment_type?: NonNullable<CreateEmployeePayload["employment_type"]>;
+  employee_category?: import("./employment-classification").EmploymentProposalFields["employee_category"];
+  working_arrangement?: import("./employment-classification").EmploymentProposalFields["working_arrangement"];
+  proposed_contract_type?: import("./employment-classification").EmploymentProposalFields["proposed_contract_type"];
   reports_to?: number;
   hire_date?: string;
   onboarding_workflow_id?: number;
@@ -947,9 +960,16 @@ export type EmployeeImportMode =
   "CREATE_ONLY" | "UPDATE_EXISTING" | "CREATE_OR_UPDATE";
 export type EmployeeImportExecutionMode = "NORMAL" | "SYNC";
 
+export type EmployeeImportActivationMode =
+  | "CREATE_ONBOARDING"
+  | "MIGRATE_AS_ACTIVE";
+
 export type EmployeeImportRequest = {
   import_mode: EmployeeImportMode;
   process_valid_rows_only?: boolean;
+  /** GENERATE (default) or keep the Employee Number column. */
+  /** CREATE_ONBOARDING (default) or MIGRATE_AS_ACTIVE for existing staff. */
+  activation_mode?: EmployeeImportActivationMode;
 };
 
 export type EmployeeImportConfirmRequest = {
@@ -1948,6 +1968,8 @@ function buildAttendanceReportQuery(params: AttendanceReportDownloadParams) {
 
 function buildEmployeesQuery(params: EmployeesQueryParams) {
   const searchParams = new URLSearchParams();
+  if (params.employee_category) searchParams.set("employee_category", params.employee_category);
+  if (params.working_arrangement) searchParams.set("working_arrangement", params.working_arrangement);
   if (typeof params.page === "number" && params.page > 0) {
     searchParams.set("page", String(params.page));
   }
@@ -2131,6 +2153,8 @@ function buildLeaveRequestsQuery(params: LeaveRequestsQueryParams) {
   }
   for (const key of [
     "branch_id",
+    "position_id",
+    "calendar_year",
     "approval_level",
     "current_approver_company_user_id",
   ] as const) {
@@ -2138,6 +2162,10 @@ function buildLeaveRequestsQuery(params: LeaveRequestsQueryParams) {
     if (typeof value === "number" && value > 0) {
       searchParams.set(key, String(value));
     }
+  }
+  for (const key of ["execution_status", "submitted_from", "submitted_to", "employee_number", "expected_return_from", "expected_return_to"] as const) {
+    const value = params[key];
+    if (value?.trim()) searchParams.set(key, value.trim());
   }
   const query = searchParams.toString();
   return query ? `?${query}` : "";
@@ -2895,9 +2923,6 @@ function isBinaryContentType(contentType: string | null): boolean {
   );
 }
 
-const EMPLOYEE_NUMBER_CONFLICT_PATTERN =
-  /UQ_employee_company_employee_no|employee number already exists|employee number is already in use|duplicate key value violates unique constraint ["']?[^"']*employee_no/i;
-
 function humanizeConstraintMessage(text: string): string | null {
   if (
     /required workflow step at order \d+ has no eligible approver/i.test(text)
@@ -2913,7 +2938,7 @@ function humanizeConstraintMessage(text: string): string | null {
       text,
     )
   ) {
-    return "That employee number is already in use. Leave Employee Number blank to auto-assign the next number, or enter a unique number.";
+    return "The employee number could not be assigned because it is already in use. Contact your administrator to check the company numbering settings.";
   }
   if (
     /^UQ_[A-Za-z0-9_]+$/.test(text.trim()) ||
@@ -4179,6 +4204,9 @@ async function submitEmployeeImportRequest(
     "process_valid_rows_only",
     data.process_valid_rows_only === false ? "false" : "true",
   );
+  if (data.activation_mode) {
+    formData.set("activation_mode", data.activation_mode);
+  }
   if (file instanceof File) {
     formData.set("file", file);
   } else {
@@ -4518,8 +4546,9 @@ export async function listEmployeeImportHistory(
 
 export async function downloadEmployeeImportTemplate(
   token: string,
+  format: "xlsx" | "csv" = "xlsx",
 ): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(buildUrl("/api/employees/import/template"), {
+  const response = await fetch(buildUrl(`/api/employees/import/template?format=${format}`), {
     method: "GET",
     headers: {
       accept: "*/*",
@@ -4675,23 +4704,26 @@ export async function deleteEmployeeGrade(token: string, id: string | number) {
   });
 }
 
-export async function getEmployeeNumbering(token: string) {
-  const payload = await adminRequest<unknown>("/api/employee-numbering", {
+export async function getEmployeeNumbering(token: string, draftPrefix?: string) {
+  const path = draftPrefix === undefined
+    ? "/api/employee-numbering"
+    : `/api/employee-numbering?${new URLSearchParams({ prefix: draftPrefix })}`;
+  const payload = await adminRequest<unknown>(path, {
     token,
   });
-  return normalizeSingle(payload);
+  return normalizeSingle(payload) ?? asRecord(payload);
 }
 
 export async function updateEmployeeNumbering(
   token: string,
-  data: AdminRecord,
+  data: { prefix: string },
 ) {
   const payload = await adminRequest<unknown>("/api/employee-numbering", {
     method: "PUT",
     token,
     body: data,
   });
-  return normalizeSingle(payload);
+  return normalizeSingle(payload) ?? asRecord(payload);
 }
 
 export async function listCostCenters(token: string) {
@@ -4912,6 +4944,8 @@ export interface LeaveRequestSummary {
   cancelled: number;
   /** null when the caller is not an approver. */
   pending_my_approval: number | null;
+  execution?: Partial<Record<NonNullable<LeaveRequestsQueryParams["execution_status"]>, number>>;
+  execution_employees?: Partial<Record<NonNullable<LeaveRequestsQueryParams["execution_status"]>, number>>;
 }
 
 function normalizeLeaveRequestSummary(payload: unknown): LeaveRequestSummary {
@@ -4935,6 +4969,12 @@ function normalizeLeaveRequestSummary(payload: unknown): LeaveRequestSummary {
     cancelled: n("cancelled"),
     pending_my_approval:
       pending === null || pending === undefined ? null : Number(pending),
+    ...(record?.execution && typeof record.execution === "object"
+      ? { execution: record.execution as LeaveRequestSummary["execution"] }
+      : {}),
+    ...(record?.execution_employees && typeof record.execution_employees === "object"
+      ? { execution_employees: record.execution_employees as LeaveRequestSummary["execution_employees"] }
+      : {}),
   };
 }
 
@@ -5365,6 +5405,7 @@ function buildAttendanceQuery(params: AttendanceQueryParams) {
   if (params.exception_type && params.exception_type.trim()) {
     searchParams.set("exception_type", params.exception_type.trim());
   }
+  if (params.exclude_unlinked) searchParams.set("exclude_unlinked", "true");
   if (params.attendance_status && params.attendance_status.trim()) {
     searchParams.set("attendance_status", params.attendance_status.trim());
   }
@@ -5708,6 +5749,12 @@ export async function releaseAttendanceMobileDeviceRegistration(
     `/api/attendance/mobile-punches/devices/${id}/release`,
     { method: "PATCH", token, body: { reason } },
   );
+}
+
+export async function approveAttendanceMobileDeviceRegistration(token: string, id: string | number) {
+  return adminRequest<unknown>(`/api/attendance/mobile-punches/devices/${id}/approve`, {
+    method: "PATCH", token,
+  });
 }
 
 export async function getAttendanceRetentionGovernanceReadiness(token: string) {
@@ -6175,14 +6222,6 @@ export async function downloadAttendanceReport(
     filename,
     contentType: response.headers.get("content-type"),
   };
-}
-
-/** One page of unmatched logs (list pages page on the server). */
-export async function listAttendanceUnmatchedLogsPage(
-  token: string,
-  params: AttendanceQueryParams = {},
-): Promise<PaginatedUsersResult> {
-  return listAttendanceCollectionPage("/api/attendance/processing/unmatched-logs", token, params);
 }
 
 /** One page of recalculation / processing jobs. */
@@ -6718,10 +6757,13 @@ async function listGenericCollection(
   path: string,
   token: string,
   params: UsersQueryParams = {},
+  filter?: { key: string; value: number },
 ): Promise<PaginatedUsersResult> {
   const fallbackPage = params.page && params.page > 0 ? params.page : 1;
   const fallbackLimit = params.limit && params.limit > 0 ? params.limit : 20;
-  const query = buildUsersQuery(params);
+  const queryParams = new URLSearchParams(buildUsersQuery(params));
+  if (filter) queryParams.set(filter.key, String(filter.value));
+  const query = queryParams.size ? `?${queryParams}` : "";
   const payload = await adminRequest<unknown>(`${path}${query}`, { token });
   const rows = normalizeList(payload);
   const pagination = extractUsersPagination(
@@ -6729,10 +6771,11 @@ async function listGenericCollection(
     fallbackPage,
     fallbackLimit,
   );
-  return retryEmptyPagedCollection(path, token, params, {
+  const result = {
     rows,
     ...pagination,
-  });
+  };
+  return filter ? result : retryEmptyPagedCollection(path, token, params, result);
 }
 
 function shiftResourcePath(resource: ShiftResourceKey) {
@@ -6942,8 +6985,9 @@ export async function commandAccessControlDoor(
   token: string,
   id: string | number,
   command: AccessDoorLiveCommand,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`/api/access-control/doors/${id}/${command}`, {
+  return adminRequest<unknown>(`/api/access-control/doors/${id}/${command}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "POST",
     token,
   });
@@ -6952,9 +6996,10 @@ export async function commandAccessControlDoor(
 export async function getAccessControlDoorDeviceConfig(
   token: string,
   id: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/access-control/doors/${id}/device-config`,
+    `/api/access-control/doors/${id}/device-config${buildRecordQuery({ device_id: deviceId })}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -6963,9 +7008,10 @@ export async function getAccessControlDoorDeviceConfig(
 export async function syncAccessControlDoorToDevice(
   token: string,
   id: string | number,
+  deviceId?: string | number,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/doors/${id}/sync-to-device`,
+    `/api/access-control/doors/${id}/sync-to-device${buildRecordQuery({ device_id: deviceId })}`,
     {
       method: "POST",
       token,
@@ -7398,11 +7444,19 @@ export async function listHikvisionDeviceAttendanceLogs(
   deviceId: string | number,
   params: Record<string, string | number | undefined> = {},
 ) {
+  return (await listHikvisionDeviceAttendanceLogsPage(token, deviceId, params)).rows;
+}
+
+export async function listHikvisionDeviceAttendanceLogsPage(
+  token: string,
+  deviceId: string | number,
+  params: Record<string, string | number | undefined> = {},
+) {
   const payload = await adminRequest<unknown>(
     `/api/hikvision/devices/${deviceId}/attendance/logs${buildRecordQuery(params)}`,
     { token },
   );
-  return normalizeList(payload);
+  return { rows: normalizeList(payload), ...extractUsersPagination(payload, Number(params.page ?? 1), Number(params.limit ?? 20)) };
 }
 
 export async function getHikvisionAttendanceCapabilities(
@@ -7432,11 +7486,19 @@ export async function listHikvisionAttendanceSyncHistory(
   deviceId: string | number,
   params: Record<string, string | number | undefined> = {},
 ) {
+  return (await listHikvisionAttendanceSyncHistoryPage(token, deviceId, params)).rows;
+}
+
+export async function listHikvisionAttendanceSyncHistoryPage(
+  token: string,
+  deviceId: string | number,
+  params: Record<string, string | number | undefined> = {},
+) {
   const payload = await adminRequest<unknown>(
     `/api/hikvision/devices/${deviceId}/attendance/sync-history${buildRecordQuery(params)}`,
     { token },
   );
-  return normalizeList(payload);
+  return { rows: normalizeList(payload), ...extractUsersPagination(payload, Number(params.page ?? 1), Number(params.limit ?? 20)) };
 }
 
 export async function syncHikvisionAttendance(
@@ -7529,9 +7591,10 @@ export async function manageHikvisionDevice(
 export async function getHikvisionSyncJob(
   token: string,
   jobId: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/hikvision/sync-jobs/${jobId}`,
+    `/api/hikvision/sync-jobs/${jobId}${buildRecordQuery({ device_id: deviceId })}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -7573,9 +7636,11 @@ export async function listAccessCredentials(
 export async function getAccessCredentialById(
   token: string,
   id: string | number,
+  deviceId?: number,
 ) {
+  const query = buildRecordQuery({ device_id: deviceId });
   const payload = await adminRequest<unknown>(
-    `/api/access-control/access-credentials/${id}`,
+    `/api/access-control/access-credentials/${id}${query}`,
     { token },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -7599,9 +7664,11 @@ export async function updateAccessCredentialStatus(
   id: string | number,
   action: "block" | "disable" | "enable" | "lost" | "revoke",
   data: AdminRecord = {},
+  deviceId?: number,
 ) {
+  const query = buildRecordQuery({ device_id: deviceId });
   return adminRequest<unknown>(
-    `/api/access-control/access-credentials/${id}/${action}`,
+    `/api/access-control/access-credentials/${id}/${action}${query}`,
     {
       method: "PATCH",
       token,
@@ -7989,6 +8056,26 @@ export async function createEmployeeMovement(token: string, data: AdminRecord) {
   });
 }
 
+export async function recordMovementCaseDecision(token: string, id: string | number, payload: AdminRecord) {
+  return adminRequest(`/api/employee-movements/${id}/case-decisions`, { method: "POST", token, body: payload });
+}
+
+export async function appealMyMovement(token: string, id: string | number, reason: string) {
+  return adminRequest(`/api/me/movements/${id}/appeals`, { method: "POST", token, body: { reason } });
+}
+
+export async function createMovementRestoration(token: string, id: string | number, payload: AdminRecord) {
+  return adminRequest(`/api/employee-movements/${id}/restorations`, { method: "POST", token, body: payload });
+}
+
+export async function listIntercompanyHandoffs(token: string) {
+  return normalizeList(await adminRequest("/api/intercompany-employment-handoffs", { token }));
+}
+
+export async function saveIntercompanyHandoff(token: string, payload: AdminRecord, id?: number) {
+  return adminRequest(id ? `/api/intercompany-employment-handoffs/${id}/decisions` : "/api/intercompany-employment-handoffs", { method: "POST", token, body: payload });
+}
+
 export async function updateEmployeeMovement(
   token: string,
   id: string | number,
@@ -8041,6 +8128,28 @@ export async function approveEmployeeMovement(
     token,
     body: data,
   });
+}
+
+export async function overridePrimarySalaryApproval(
+  token: string,
+  id: string | number,
+  comments?: string,
+) {
+  return adminRequest<AdminRecord>(
+    `/api/employee-movements/${id}/approve-salary-primary-override`,
+    { method: "POST", token, body: { comments } },
+  );
+}
+
+export async function overrideSalaryApproval(
+  token: string,
+  id: string | number,
+  comments?: string,
+) {
+  return adminRequest<AdminRecord>(
+    `/api/employee-movements/${id}/approve-salary-override`,
+    { method: "POST", token, body: { comments } },
+  );
 }
 
 export async function rejectEmployeeMovement(
@@ -8132,11 +8241,13 @@ export async function listShiftResources(
   token: string,
   resource: ShiftResourceKey,
   params: UsersQueryParams = {},
+  filter?: { key: string; value: number },
 ) {
   const result = await listGenericCollection(
     shiftResourcePath(resource),
     token,
     params,
+    filter,
   );
   return {
     ...result,
@@ -8230,6 +8341,32 @@ export async function getEmployeeAttendanceAssignmentPresence(
   };
 }
 
+/** Every dated schedule change in a range, e.g. the week on screen. */
+export async function listDatedSchedules(
+  token: string,
+  from: string,
+  through: string,
+  signal?: AbortSignal,
+) {
+  const rows: AdminRecord[] = [];
+  const limit = 100;
+  for (let page = 1; ; page += 1) {
+    const query = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      from_date: from,
+      to_date: through,
+    });
+    const payload = await adminRequest<unknown>(
+      `${shiftResourcePath("shift-schedules")}?${query}`,
+      { token, signal, cacheTtlMs: 0 },
+    );
+    const found = normalizeList(payload);
+    rows.push(...found.map(normalizeScheduleResourceRecord));
+    if (found.length < limit) return rows;
+  }
+}
+
 export async function createShiftResource(
   token: string,
   resource: ShiftResourceKey,
@@ -8270,11 +8407,13 @@ export async function listTimetableResources(
   token: string,
   resource: TimetableResourceKey,
   params: UsersQueryParams = {},
+  filter?: { key: string; value: number },
 ) {
   const result = await listGenericCollection(
     timetableResourcePath(resource),
     token,
     params,
+    filter,
   );
   return {
     ...result,
@@ -8374,8 +8513,20 @@ export async function deleteTimetableResourceById(
 export async function listAccessControlResources(
   token: string,
   resource: AccessControlResourceKey,
-  params: UsersQueryParams = {},
+  params: UsersQueryParams & { device_id?: number; door_id?: number; employee_id?: number } = {},
 ) {
+  if (params.device_id !== undefined || params.door_id !== undefined || params.employee_id !== undefined) {
+    const query = buildUsersQuery(params);
+    const filters = new URLSearchParams(query);
+    for (const key of ["device_id", "door_id", "employee_id"] as const) {
+      if (params[key] !== undefined) filters.set(key, String(params[key]));
+    }
+    const payload = await adminRequest<unknown>(
+      `${accessControlResourcePath(resource)}?${filters}`,
+      { token },
+    );
+    return { rows: normalizeList(payload), ...extractUsersPagination(payload, params.page ?? 1, params.limit ?? 20) };
+  }
   return listGenericCollection(
     accessControlResourcePath(resource),
     token,
@@ -8414,8 +8565,9 @@ export async function updateAccessControlResourceById(
   resource: AccessControlResourceKey,
   id: string | number,
   data: AdminRecord,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}`, {
+  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "PATCH",
     token,
     body: data,
@@ -8426,8 +8578,9 @@ export async function deleteAccessControlResourceById(
   token: string,
   resource: AccessControlResourceKey,
   id: string | number,
+  deviceId?: string | number,
 ) {
-  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}`, {
+  return adminRequest<unknown>(`${accessControlResourcePath(resource)}/${id}${buildRecordQuery({ device_id: deviceId })}`, {
     method: "DELETE",
     token,
   });
@@ -8436,9 +8589,10 @@ export async function deleteAccessControlResourceById(
 export async function listAccessGroupDoors(
   token: string,
   groupId: string | number,
+  deviceId?: string | number,
 ) {
   const payload = await adminRequest<unknown>(
-    `/api/access-control/groups/${groupId}/doors`,
+    `/api/access-control/groups/${groupId}/doors${buildRecordQuery({ device_id: deviceId })}`,
     {
       token,
     },
@@ -8510,12 +8664,21 @@ export async function previewAccessGroup(token: string, groupId: string | number
   return adminRequest<AccessGroupPreview>(`/api/access-control/groups/${groupId}/preview`, { token });
 }
 
-export type AccessReconciliationOperation = { id: number; employee_id: number | null; unresolved_employee_no: string | null; effective_date: string | null; device_id: number; reason: string; status: string; created_at: string; last_error: string | null };
-export async function listAccessReconciliationOperations(token: string) {
-  return adminRequest<{ data: Array<AccessReconciliationOperation & { group_id: number | null }>; warning: string }>("/api/access-control/reconciliation-operations", { token });
+export type AccessReconciliationOperation = { id: number; employee_id: number | null; unresolved_employee_no: string | null; effective_date: string | null; device_id: number; reason: string; status: string; created_at: string; last_error: string | null; next_attempt_at?: string | null };
+export async function listAccessReconciliationOperations(token: string, deviceId?: string | number, page?: number, limit?: number) {
+  return adminRequest<{ data: Array<AccessReconciliationOperation & { group_id: number | null }>; warning: string }>(
+    `/api/access-control/reconciliation-operations${buildRecordQuery({ device_id: deviceId, page, limit })}`,
+    { token },
+  );
 }
-export async function listGroupReconciliationOperations(token: string, groupId: string | number) {
-  return adminRequest<{ group_id: number; data: AccessReconciliationOperation[]; warning: string }>(`/api/access-control/groups/${groupId}/reconciliation-operations`, { token });
+export async function retryDeviceReconciliationOperation(token: string, deviceId: string, operationId: number) {
+  return adminRequest<{ queued: boolean }>(
+    `/api/access-control/reconciliation-devices/${deviceId}/operations/${operationId}/retry`,
+    { method: "POST", token },
+  );
+}
+export async function listGroupReconciliationOperations(token: string, groupId: string | number, employeeId?: number) {
+  return adminRequest<{ group_id: number; data: AccessReconciliationOperation[]; warning: string }>(`/api/access-control/groups/${groupId}/reconciliation-operations${buildRecordQuery({ employee_id: employeeId })}`, { token });
 }
 
 export type AccessReconciliationInspection = {
@@ -8525,8 +8688,8 @@ export type AccessReconciliationInspection = {
   warning: string;
 };
 
-export async function inspectAccessReconciliationDevice(token: string, operationId: number) {
-  return adminRequest<AccessReconciliationInspection>(`/api/access-control/reconciliation-operations/${operationId}/inspect-device`, { token });
+export async function inspectAccessReconciliationDevice(token: string, operationId: number, deviceId?: string | number) {
+  return adminRequest<AccessReconciliationInspection>(`/api/access-control/reconciliation-operations/${operationId}/inspect-device${buildRecordQuery({ device_id: deviceId })}`, { token });
 }
 
 export type EffectiveDeviceAccess = {
@@ -8618,9 +8781,10 @@ export async function removeAccessGroupDoor(
   token: string,
   groupId: string | number,
   doorId: string | number,
+  deviceId?: string | number,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/groups/${groupId}/doors/${doorId}`,
+    `/api/access-control/groups/${groupId}/doors/${doorId}${buildRecordQuery({ device_id: deviceId })}`,
     {
       method: "DELETE",
       token,
@@ -8645,6 +8809,7 @@ export async function assignAccessGroupEmployees(
   token: string,
   groupId: string | number,
   employeeIds: Array<string | number>,
+  activeOnly?: boolean,
 ) {
   return adminRequest<unknown>(
     `/api/access-control/groups/${groupId}/employees`,
@@ -8655,6 +8820,7 @@ export async function assignAccessGroupEmployees(
         employee_ids: employeeIds
           .map((employeeId) => Number(employeeId))
           .filter((employeeId) => Number.isFinite(employeeId)),
+        ...(activeOnly && { active_only: true }),
       },
     },
   );
@@ -8892,6 +9058,33 @@ export async function updateEmployeeDevicePassword(
   );
 }
 
+export async function changeEmployeeDeviceVerifyMode(
+  token: string,
+  employeeId: string | number,
+  deviceId: string | number,
+  userVerifyMode: string,
+) {
+  return adminRequest<unknown>(
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/verify-mode`,
+    {
+      method: "PATCH",
+      token,
+      body: { user_verify_mode: userVerifyMode },
+    },
+  );
+}
+
+export async function deleteEmployeeDevicePassword(
+  token: string,
+  employeeId: string | number,
+  deviceId: string | number,
+) {
+  return adminRequest<unknown>(
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/password`,
+    { method: "DELETE", token, body: {} },
+  );
+}
+
 export async function captureEmployeeDeviceFingerprint(
   token: string,
   employeeId: string | number,
@@ -8926,11 +9119,13 @@ export async function listAttendanceDeviceAssignmentMatches(
   token: string,
   deviceId: string | number,
   employeeId: string | number,
+  deviceEmployeeNo?: string,
 ) {
   const query = new URLSearchParams({
     deviceId: String(deviceId),
     employeeId: String(employeeId),
   });
+  if (deviceEmployeeNo) query.set("deviceEmployeeNo", deviceEmployeeNo);
 
   const payload = await adminRequest<unknown>(
     `/api/access-control/attendance-devices/employee-device-assignment-matches?${query.toString()}`,
@@ -9051,9 +9246,10 @@ export async function deleteEmployeeDeviceCard(
   employeeId: string | number,
   deviceId: string | number,
   cardId: string | number,
+  deviceOnly = false,
 ) {
   return adminRequest<unknown>(
-    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/cards/${cardId}`,
+    `/api/access-control/employees/${employeeId}/devices/${deviceId}/users/cards/${cardId}${buildRecordQuery({ device_only: deviceOnly ? "true" : undefined })}`,
     { method: "DELETE", token },
   );
 }
@@ -10386,68 +10582,6 @@ export async function previewHrProfileChangeRequestFile(
   );
 }
 
-export async function listMyPayslips(token: string) {
-  const payload = await adminRequest<unknown>("/api/me/payslips", { token });
-  return normalizeList(payload);
-}
-
-export async function getMyPayslip(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/me/payslips/${id}`, {
-    token,
-  });
-  return normalizeSingle(payload);
-}
-
-export async function downloadMyPayslip(
-  token: string,
-  id: string | number,
-): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(buildUrl(`/api/me/payslips/${id}/download`), {
-    method: "GET",
-    headers: {
-      accept: "*/*",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        payload = { message: text };
-      }
-    }
-    const error = new Error(
-      extractMessage(payload, response.status),
-    ) as Error & {
-      status?: number;
-      payload?: unknown;
-    };
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
-  }
-
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filenameMatch = disposition.match(
-    /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
-  );
-  const rawFilename =
-    filenameMatch?.[1] ?? filenameMatch?.[2] ?? `my-payslip-${id}`;
-  const filename = decodeURIComponent(rawFilename);
-
-  return {
-    blob,
-    filename,
-    contentType: response.headers.get("content-type"),
-  };
-}
-
 export async function listMyLeaveRequests(
   token: string,
   params: LeaveRequestsQueryParams = {},
@@ -10545,15 +10679,14 @@ export async function decideLeaveEncashmentRequest(
 }
 
 /**
- * Sends an approved encashment to payroll: the server creates a draft payroll
- * input (component LEAVE_ENCASHMENT) in the given open period for payroll to
- * approve. `reference` is optional and defaults to PAYROLL-INPUT-<id>.
+ * Records an approved encashment handoff to the selected payroll period.
  */
 export async function recordLeaveEncashmentPayrollHandoff(
   token: string,
   id: string | number,
   data: {
-    payroll_period_code: string;
+    payroll_period_id?: number;
+    payroll_period_code?: string;
     /** Defaults to the calculated amount's currency. */
     currency?: string;
     /** Omit to use the policy-calculated amount; a different value is an override. */
@@ -10567,6 +10700,12 @@ export async function recordLeaveEncashmentPayrollHandoff(
     token,
     body: data,
   });
+}
+
+export function listLeaveEncashmentPayrollPeriods(token: string, id: number) {
+  return adminRequest<{ id: number; code: string; name: string; calendar: string; payDate: string }[]>(
+    `/api/leave/encashments/${id}/payroll-periods`, { token },
+  );
 }
 
 export async function recordLeaveEncashmentPayment(
@@ -10777,11 +10916,36 @@ export async function endLeaveEarly(
   });
 }
 
-/** Server-built leave report as an Excel or CSV file. */
+export async function recordLeaveReturn(token: string, id: number, payload: {
+  expected_return_date?: string;
+  actual_return_date?: string;
+  evidence_reference: string;
+}) {
+  return adminRequest(`/api/leave/requests/${id}/return-to-work`, { method: "POST", token, body: payload });
+}
+
+export async function proposeLeaveExtension(token: string, id: number, payload: { end_date: string; reason: string }) {
+  return adminRequest(`/api/leave/requests/${id}/extensions`, { method: "POST", token, body: payload });
+}
+
+export async function reassignLeaveApproval(token: string, id: number, approvalId: number, payload: { company_user_id: number; reason: string }) {
+  return adminRequest(`/api/leave/requests/${id}/approvals/${approvalId}/reassign`, { method: "POST", token, body: payload });
+}
+
+export async function downloadLeaveRegister(token: string, format: "xlsx" | "csv" | "pdf", params: LeaveRequestsQueryParams) {
+  const response = await fetch(buildUrl(`/api/leave/reports/request-register/${format}${buildLeaveRequestsQuery(params)}`), {
+    headers: { Authorization: `Bearer ${token}`, accept: "*/*" }, cache: "no-store",
+  });
+  if (!response.ok) throw new Error(extractMessage(await response.json().catch(() => null), response.status));
+  return { blob: await response.blob(), filename: `leave-request-register.${format}` };
+}
+
+export type LeaveReportType = "balances" | "taken" | "pending" | "by-department" | "by-company" | "utilization" | "unpaid" | "approval-history" | "adjustments" | "encashments" | "return-monitoring";
+
 export async function downloadLeaveReport(
   token: string,
-  type: "balances" | "taken" | "pending" | "by-department",
-  format: "xlsx" | "csv",
+  type: LeaveReportType,
+  format: "xlsx" | "csv" | "pdf",
   params: Record<string, string | number | undefined> = {},
 ): Promise<{ blob: Blob; filename: string }> {
   const query = new URLSearchParams({ format });
@@ -13367,7 +13531,7 @@ export async function getCompanyModules(token: string, id: string | number) {
 export async function updateCompanyModules(
   token: string,
   id: string | number,
-  modules: { roles: boolean; permissions: boolean },
+  modules: { roles: boolean; permissions: boolean; features?: Record<string, boolean> },
 ) {
   const payload = await adminRequest<unknown>(`/api/companies/${id}/modules`, {
     method: "PATCH",
@@ -13375,6 +13539,7 @@ export async function updateCompanyModules(
     body: {
       roles: modules.roles !== false,
       permissions: modules.permissions !== false,
+      ...(modules.features ? { features: modules.features } : {}),
     },
   });
   return extractCompanyModulesRecord(payload);
@@ -13437,77 +13602,6 @@ function readAdminRecordString(record: AdminRecord | null, keys: string[]) {
   return null;
 }
 
-const KNOWN_EMPLOYEE_NUMBER_KEYS = [
-  "employee_no",
-  "employeeNo",
-  "employee_number",
-  "employeeNumber",
-  "user_no",
-  "userNo",
-];
-
-function collectKnownEmployeeNumbersFromRecord(
-  record: AdminRecord | null,
-  into: Set<string>,
-  visited: Set<object>,
-) {
-  if (!record || visited.has(record)) {
-    return;
-  }
-  visited.add(record);
-
-  const direct = readAdminRecordString(record, KNOWN_EMPLOYEE_NUMBER_KEYS);
-  if (direct) {
-    into.add(direct.toLowerCase());
-  }
-
-  for (const key of [
-    "employee",
-    "active_employee",
-    "activeEmployee",
-    "company_user",
-    "companyUser",
-    "membership",
-    "user",
-  ]) {
-    collectKnownEmployeeNumbersFromRecord(asRecord(record[key]), into, visited);
-  }
-
-  for (const key of [
-    "employees",
-    "memberships",
-    "company_users",
-    "companyUsers",
-  ]) {
-    const value = record[key];
-    if (Array.isArray(value)) {
-      value.forEach((entry) =>
-        collectKnownEmployeeNumbersFromRecord(asRecord(entry), into, visited),
-      );
-    }
-  }
-}
-
-function collectKnownSessionEmployeeNumbers() {
-  const numbers = new Set<string>();
-  if (typeof window === "undefined") {
-    return numbers;
-  }
-
-  try {
-    const rawUser = window.localStorage.getItem(AUTH_STORAGE_KEYS.user);
-    collectKnownEmployeeNumbersFromRecord(
-      rawUser ? asRecord(JSON.parse(rawUser)) : null,
-      numbers,
-      new Set<object>(),
-    );
-  } catch {
-    // Ignore malformed session snapshots.
-  }
-
-  return numbers;
-}
-
 function cloneCreateEmployeePayload(
   data: CreateEmployeePayload,
 ): CreateEmployeePayload {
@@ -13528,48 +13622,6 @@ function cloneCreateEmployeePayload(
         }
       : undefined,
   };
-}
-
-function stripReservedEmployeeNumbers(body: CreateEmployeePayload) {
-  const reservedNumbers = collectKnownSessionEmployeeNumbers();
-  const candidateEmployeeNo = body.employee_no?.trim();
-  if (
-    !candidateEmployeeNo ||
-    reservedNumbers.has(candidateEmployeeNo.toLowerCase())
-  ) {
-    delete body.employee_no;
-  } else {
-    body.employee_no = candidateEmployeeNo;
-  }
-
-  const deviceAssignment = body.onboarding?.provisioning?.device_assignment;
-  const deviceEmployeeNo = deviceAssignment?.employee_no?.trim();
-  if (deviceAssignment) {
-    if (
-      !deviceEmployeeNo ||
-      reservedNumbers.has(deviceEmployeeNo.toLowerCase())
-    ) {
-      delete deviceAssignment.employee_no;
-    } else {
-      deviceAssignment.employee_no = deviceEmployeeNo;
-    }
-  }
-}
-
-function stripEmployeeNumbersFromCreatePayload(data: CreateEmployeePayload) {
-  const body = cloneCreateEmployeePayload(data);
-  delete body.employee_no;
-  if (body.onboarding?.provisioning?.device_assignment) {
-    delete body.onboarding.provisioning.device_assignment.employee_no;
-  }
-  return body;
-}
-
-function payloadHasExplicitEmployeeNumber(body: CreateEmployeePayload) {
-  return Boolean(
-    body.employee_no?.trim() ||
-    body.onboarding?.provisioning?.device_assignment?.employee_no?.trim(),
-  );
 }
 
 function errorMessageAndPayload(errorObject: unknown) {
@@ -14033,130 +14085,6 @@ async function createEmployeeDowngradingOnboarding(
   throw errorObject;
 }
 
-function isEmployeeNumberConflict(errorObject: unknown) {
-  const status =
-    typeof errorObject === "object" &&
-    errorObject !== null &&
-    "status" in errorObject &&
-    typeof (errorObject as { status?: unknown }).status === "number"
-      ? (errorObject as { status: number }).status
-      : null;
-  if (status === 400) {
-    return false;
-  }
-  const message =
-    errorObject instanceof Error ? errorObject.message : String(errorObject);
-  const payload =
-    typeof errorObject === "object" &&
-    errorObject !== null &&
-    "payload" in errorObject
-      ? JSON.stringify((errorObject as { payload?: unknown }).payload)
-      : "";
-  return EMPLOYEE_NUMBER_CONFLICT_PATTERN.test(`${message} ${payload}`);
-}
-
-function incrementEmployeeNumber(current: string): string | null {
-  const match = current.trim().match(/^(.*?)(\d+)$/);
-  if (!match) {
-    return null;
-  }
-  const nextValue = Number(match[2]) + 1;
-  if (!Number.isSafeInteger(nextValue) || nextValue < 1) {
-    return null;
-  }
-  return `${match[1]}${String(nextValue).padStart(match[2].length, "0")}`;
-}
-
-function formatEmployeeNumberFromSettings(record: AdminRecord | null) {
-  if (!record) {
-    return null;
-  }
-  const prefix = readAdminRecordString(record, ["prefix"]) ?? "";
-  const padding = Number(record.padding);
-  const nextNumber = Number(record.next_number ?? record.nextNumber);
-  if (!Number.isInteger(nextNumber) || nextNumber < 1) {
-    return null;
-  }
-  const width = Number.isInteger(padding) && padding > 0 ? padding : 5;
-  return formatEmployeeNumber(prefix, width, nextNumber);
-}
-
-async function employeeNumberExists(token: string, employeeNo: string) {
-  const existing = await listEmployees(token, {
-    page: 1,
-    limit: 5,
-    search: employeeNo,
-  });
-  return existing.rows.some((row) => {
-    const value = readAdminRecordString(row, [
-      "employee_no",
-      "employeeNo",
-      "employee_number",
-      "employeeNumber",
-    ]);
-    return value?.toLowerCase() === employeeNo.toLowerCase();
-  });
-}
-
-async function resolveUnusedEmployeeNumber(token: string) {
-  const [numberingResult, latestResult] = await Promise.allSettled([
-    getEmployeeNumbering(token),
-    listEmployees(token, {
-      page: 1,
-      limit: 1,
-      sortBy: "employee_no",
-      sortOrder: "DESC",
-    }),
-  ]);
-  const numbering =
-    numberingResult.status === "fulfilled" ? numberingResult.value : null;
-  const latestNo =
-    latestResult.status === "fulfilled"
-      ? readAdminRecordString(latestResult.value.rows[0] ?? null, [
-          "employee_no",
-          "employeeNo",
-          "employee_number",
-          "employeeNumber",
-        ])
-      : null;
-
-  const candidates: string[] = [];
-  if (latestNo) {
-    const incremented = incrementEmployeeNumber(latestNo);
-    if (incremented) {
-      candidates.push(incremented);
-    }
-  }
-  const fromSettings = formatEmployeeNumberFromSettings(numbering);
-  if (fromSettings) {
-    candidates.push(fromSettings);
-  }
-
-  const seen = new Set<string>();
-  const queue = candidates.filter((value) => {
-    const key = value.toLowerCase();
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
-
-  for (let i = 0; i < 25 && queue.length > 0; i += 1) {
-    const candidate = queue.shift()!;
-    if (!(await employeeNumberExists(token, candidate))) {
-      return candidate;
-    }
-    const next = incrementEmployeeNumber(candidate);
-    if (next && !seen.has(next.toLowerCase())) {
-      seen.add(next.toLowerCase());
-      queue.push(next);
-    }
-  }
-
-  return undefined;
-}
-
 async function postCreateEmployee(token: string, body: CreateEmployeePayload) {
   const payload = await adminRequest<unknown>("/api/employees", {
     method: "POST",
@@ -14182,7 +14110,6 @@ export async function createEmployeeProfile(
   data: CreateEmployeePayload,
 ) {
   const body = cloneCreateEmployeePayload(data);
-  stripReservedEmployeeNumbers(body);
   applySafeEmployeeOnboardingDefaults(body);
 
   try {
@@ -14208,51 +14135,6 @@ export async function createEmployeeProfile(
         return existing;
       }
     }
-    if (!isEmployeeNumberConflict(errorObject)) {
-      throw errorObject;
-    }
-
-    const stripped = stripEmployeeNumbersFromCreatePayload(body);
-    if (payloadHasExplicitEmployeeNumber(body)) {
-      try {
-        return await postCreateEmployee(token, stripped);
-      } catch (retryError) {
-        if (isMissingOnboardingApprover(retryError)) {
-          return await createEmployeeDowngradingOnboarding(
-            token,
-            stripped,
-            retryError,
-          );
-        }
-        if (!isEmployeeNumberConflict(retryError)) {
-          throw retryError;
-        }
-      }
-    }
-
-    let candidate = await resolveUnusedEmployeeNumber(token);
-    for (let attempt = 0; attempt < 5 && candidate; attempt += 1) {
-      const allocatedBody = {
-        ...stripped,
-        employee_no: candidate,
-      };
-      try {
-        return await postCreateEmployee(token, allocatedBody);
-      } catch (retryError) {
-        if (isMissingOnboardingApprover(retryError)) {
-          return await createEmployeeDowngradingOnboarding(
-            token,
-            allocatedBody,
-            retryError,
-          );
-        }
-        if (!isEmployeeNumberConflict(retryError)) {
-          throw retryError;
-        }
-        candidate = incrementEmployeeNumber(candidate) ?? undefined;
-      }
-    }
-
     throw errorObject;
   }
 }
@@ -14261,14 +14143,18 @@ export async function updateMyEmployeeProfile(
   token: string,
   data: Omit<
     CreateEmployeePayload,
-    | "employee_no"
     | "primary_branch_id"
     | "primary_department_id"
     | "primary_position_id"
     | "position_id"
     | "employment_status"
     | "employment_type"
+    | "employee_category"
+    | "working_arrangement"
+    | "classification_change_reason"
     | "hire_date"
+    | "probation_required"
+    | "probation_start_date"
     | "probation_end_date"
     | "reports_to"
     | "departments"
@@ -14382,7 +14268,7 @@ export async function acceptEmployeeInvitation(
   ) as unknown as AcceptEmployeeInvitationResponse;
 }
 
-export type PublicRecruitmentOffer = {
+export type PublicRecruitmentOffer = import("./employment-classification").EmploymentProposalFields & {
   candidate_name: string;
   job_title: string;
   salary: string;
@@ -14472,6 +14358,12 @@ export async function getEmployeeById(id: string | number, token: string) {
   return normalizeSingle(payload);
 }
 
+export async function getEmployeeByNumber(employeeNumber: string, token: string) {
+  const payload = await adminRequest<unknown>(`/api/employees/by-number/${encodeURIComponent(employeeNumber)}`, { token });
+  const root = asRecord(payload);
+  return looksLikeEmployeeRecord(root) ? root : normalizeSingle(payload);
+}
+
 export async function verifyEmployeeBankAccount(
   token: string,
   employeeId: string | number,
@@ -14482,6 +14374,23 @@ export async function verifyEmployeeBankAccount(
       `/api/employees/${employeeId}/bank-accounts/${bankAccountId}/verify`,
       { method: "POST", token, dedupe: false },
     ),
+  );
+}
+
+export function verifyEmployeeTaxIdentification(
+  token: string,
+  employeeId: number,
+  identificationId: number,
+  expectedUpdatedAt: string,
+) {
+  return adminRequest<AdminRecord>(
+    `/api/employees/${employeeId}/identifications/${identificationId}/verify`,
+    {
+      method: "POST",
+      token,
+      body: { expected_updated_at: expectedUpdatedAt },
+      dedupe: false,
+    },
   );
 }
 
@@ -16151,48 +16060,12 @@ export type AccessGrant = {
   departmentIds: number[] | null
 }
 
-export type AccessReviewRow = {
-  membership_id: number
-  user_id: number
-  name: string
-  email: string
-  employee_id: number | null
-  employee_no: string | null
-  via: "role" | "direct"
-  role: string | null
-  role_display_name: string | null
-  scope_type: RoleAssignmentScopeType | null
-  scope_ids: number[] | null
-  valid_from: string | null
-  valid_to: string | null
-  reaches_employee?: boolean
-}
-
 export type RoleConflictRow = {
   membership_id: number
   name: string
   email: string
   roles: string[]
   conflicts: Array<{ rule: string; severity: "blocking" | "warning"; roles: string[]; message: string }>
-}
-
-/** Who can perform `permission` (optionally on one employee), through which role and reach. */
-export async function getAccessReviewWhoCan(
-  token: string,
-  permission: string,
-  employeeId?: number | null,
-) {
-  const query = new URLSearchParams({ permission })
-  if (employeeId) query.set("employee_id", String(employeeId))
-  return adminRequest<{ permission: string; employee_id: number | null; rows: AccessReviewRow[] }>(
-    `/api/access-review/who-can?${query.toString()}`,
-    { token },
-  )
-}
-
-/** Members whose current roles break segregation of duties. */
-export async function getAccessReviewConflicts(token: string) {
-  return adminRequest<{ rows: RoleConflictRow[] }>(`/api/access-review/conflicts`, { token })
 }
 
 export async function assignRoleToCurrentCompanyUser(
@@ -17120,7 +16993,7 @@ export async function patchEmployeeStatus(
   };
 
   if (
-    ["resigned", "terminated", "retired", "deceased", "exited"].includes(
+    ["resigned", "terminated", "retired", "deceased", "contract_expired", "exited"].includes(
       normalizedStatus,
     )
   ) {
@@ -17344,6 +17217,22 @@ export async function downloadEmployeeDocument(
     token,
     `employee-${employeeId}-document-${documentId}`,
   );
+}
+
+export function downloadEmployeeIdentificationCopy(
+  token: string,
+  employeeId: string | number,
+  identificationId: number,
+) {
+  return downloadAdminBlob(
+    `/api/employees/${employeeId}/identifications/${identificationId}/download`,
+    token,
+    `identification-${identificationId}.pdf`,
+  );
+}
+
+export async function downloadMyEmployeeProfileDocument(token: string, documentId: number) {
+  return downloadAdminBlob(`/api/employees/me/documents/${documentId}/download`, token, `family-contact-document-${documentId}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -17998,373 +17887,6 @@ async function listPayrollCollection(
   return { rows, ...pagination };
 }
 
-export async function getPayrollDashboard(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/dashboard",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollFinalSettlements(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements", { token });
-  return normalizeList(payload);
-}
-
-export async function listEligiblePayrollSettlementOffboarding(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/final-settlements/eligible-offboarding", { token });
-  return normalizeList(payload);
-}
-
-export async function getPayrollFinalSettlement(token: string, id: string) {
-  const payload = await adminRequest<unknown>(`/api/payroll/reports/final-settlements/${id}`, { token });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function calculatePayrollFinalSettlement(
-  token: string,
-  offboardingRequestId: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/final-settlements/${offboardingRequestId}/calculate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function payrollFinalSettlementAction(
-  token: string,
-  settlementId: string | number,
-  action: "submit" | "decision" | "reconcile" | "close" | "payment-evidence" | "payment-evidence/decision",
-  body?: Record<string, unknown>,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/final-settlements/${settlementId}/${action}`,
-    { method: "POST", token, body },
-  );
-}
-
-export function downloadPayrollFinalSettlementEvidence(token: string, settlementId: number, documentId: number) {
-  return downloadAdminBlob(
-    `/api/payroll/reports/final-settlements/${settlementId}/payment-evidence/${documentId}`,
-    token,
-    "settlement-payment-evidence",
-  );
-}
-
-export async function downloadPayrollFinalSettlementStatement(
-  token: string,
-  settlementId: string | number,
-) {
-  const response = await fetch(
-    buildUrl(
-      `/api/payroll/reports/final-settlements/${settlementId}/statement`,
-    ),
-    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
-  );
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    try {
-      payload = text ? (JSON.parse(text) as unknown) : null;
-    } catch {
-      payload = { message: text };
-    }
-    throw new Error(extractMessage(payload, response.status));
-  }
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filename =
-    disposition.match(/filename="?([^";]+)"?/i)?.[1] ??
-    `DEMO-SETTLEMENT-${settlementId}.pdf`;
-  return { blob: await response.blob(), filename };
-}
-
-export async function runPayrollReconciliation(token: string) {
-  return adminRequest<unknown>("/api/payroll/reports/reconciliation/run", {
-    method: "POST",
-    token,
-  });
-}
-
-export async function runPayrollRunVariance(
-  token: string,
-  runId: string | number,
-  comparisonRunId: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/runs/${runId}/variance?comparison_run_id=${encodeURIComponent(String(comparisonRunId))}`,
-    { method: "POST", token },
-  );
-}
-
-export async function reviewPayrollVariance(
-  token: string,
-  runId: string | number,
-  varianceId: string | number,
-  employeeId: string | number,
-  explanation: string,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/reports/runs/${runId}/variance/${varianceId}/review`,
-    {
-      method: "POST",
-      token,
-      body: { employee_id: Number(employeeId), explanation },
-    },
-  );
-}
-
-export async function listPayrollRuns(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/runs", token, params);
-}
-
-export async function getPayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}`, {
-    token,
-  });
-  return normalizeSingle(payload);
-}
-
-export async function createPayrollRun(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/runs", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function processPayrollRun(
-  token: string,
-  id: string | number,
-  data?: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/process`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function approvePayrollRun(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/approve`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function rejectPayrollRun(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/reject`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function cancelPayrollRun(
-  token: string,
-  id: string | number,
-  data: { reason: string },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/cancel`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reversePayrollRun(
-  token: string,
-  id: string | number,
-  data: { reason: string; bank_file_withdrawn?: boolean },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/reverse`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollRunEligibility(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/eligibility`,
-    { token },
-  );
-  return asRecord(payload);
-}
-
-export async function lockPayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}/lock`, {
-    method: "POST",
-    token,
-  });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function validatePayrollRun(token: string, id: string | number) {
-  return adminRequest<unknown>(`/api/payroll/runs/${id}/validation`, {
-    token,
-  });
-}
-
-export async function markPayrollRunPaid(
-  token: string,
-  id: string | number,
-  data: {
-    payment_reference: string;
-    payment_date: string;
-    confirmation_note: string;
-  },
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/runs/${id}/mark-paid`,
-    { method: "POST", token, body: data },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function closePayrollRun(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/runs/${id}/close`, {
-    method: "POST",
-    token,
-  });
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollInputs(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/inputs", token, params);
-}
-
-export async function createPayrollInput(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/inputs", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollAdjustment(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/inputs/adjustments", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function approvePayrollInput(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/inputs/${id}/approve`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listPayrollSources(
-  token: string,
-  params: PayrollListParams = {},
-) {
-  return listPayrollCollection("/api/payroll/sources", token, params);
-}
-
-export async function createPayrollSource(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/sources", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollSourcesBatch(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/sources/batch", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function importPayrollSources(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/sources/import", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function approvePayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/approve`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function rejectPayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/reject`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function postPayrollSource(token: string, id: string | number) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/sources/${id}/post`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
 export async function listPayrollOvertimeApprovals(token: string) {
   return listPayrollCollection(
     "/api/payroll/overtime-requests/payroll",
@@ -18383,7 +17905,7 @@ export async function listMyOvertimeRequests(token: string) {
 
 export async function createMyOvertimeRequest(
   token: string,
-  data: { work_date: string; requested_minutes: number; reason: string },
+  data: { work_date: string; requested_minutes: number; reason: string; pay_kind?: "ORDINARY" | "CALL_OUT" },
 ) {
   const payload = await adminRequest<unknown>(
     "/api/payroll/overtime-requests/me",
@@ -18418,13 +17940,14 @@ export async function decideOvertimeRequest(
   id: string | number,
   decision: "approve" | "reject",
   comments?: string,
+  nightMinutes?: number,
 ) {
   const payload = await adminRequest<unknown>(
     `/api/payroll/overtime-requests/${stage}/${id}/${decision}`,
     {
       method: "POST",
       token,
-      body: comments ? { comments } : {},
+      body: { ...(comments && { comments }), ...(nightMinutes !== undefined && { approved_night_minutes: nightMinutes }) },
     },
   );
   return normalizeSingle(payload) ?? asRecord(payload);
@@ -18450,242 +17973,6 @@ export async function upsertEmployeePayrollProfile(
     token,
     body: data,
   });
-}
-
-export async function listPayrollPeriods(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/periods",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function generatePayrollPeriod(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/periods/generate", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollPeriodDates(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/periods/${id}/dates`,
-    {
-      method: "PATCH",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function getPayrollSecurityPolicy(token: string) {
-  return adminRequest<unknown>("/api/payroll/configuration/security-policy", {
-    token,
-  });
-}
-
-export async function updatePayrollSecurityPolicy(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/security-policy", {
-    method: "PATCH",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollComponents(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/components",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollComponent(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/components", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export type PayrollSetup = {
-  progress: { current_step: number; requires_activation: boolean; activated_at: string | null; activated_run_id: number | null } | null;
-  checks: { title: string; ok: boolean; detail: string }[];
-  rehearsal: { id: number; run_no: string; calculation_hash: string | null } | null;
-};
-
-export async function getPayrollSetup(token: string): Promise<PayrollSetup> {
-  const payload = await adminRequest<unknown>("/api/payroll/configuration/setup", { token });
-  const envelope = asRecord(payload);
-  const result = asRecord(envelope?.data) ?? envelope;
-  if (!Array.isArray(result?.checks)) throw new Error("Payroll setup could not be loaded.");
-  return result as unknown as PayrollSetup;
-}
-
-export function savePayrollSetup(token: string, step: number) {
-  return adminRequest("/api/payroll/configuration/setup", { token, method: "PATCH", body: { step } });
-}
-
-export function activatePayrollSetup(token: string, run_id: number, calculation_hash: string) {
-  return adminRequest("/api/payroll/configuration/setup/activate", { token, method: "POST", body: { run_id, calculation_hash } });
-}
-
-export async function listPayrollCalendars(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/calendars",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollCalendar(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/calendars", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollCalendar(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(`/api/payroll/configuration/calendars/${id}`, {
-    method: "PATCH",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollSalaryStructures(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/salary-structures",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function getPayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      token,
-    },
-  );
-  return unwrapRootRecord(payload, "components");
-}
-
-export async function createPayrollSalaryStructure(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/salary-structures", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function updatePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      method: "PATCH",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function deletePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}`,
-    {
-      method: "DELETE",
-      token,
-    },
-  );
-}
-
-export async function activatePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/activate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function retirePayrollSalaryStructure(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/retire`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-}
-
-export async function createPayrollSalaryStructureVersion(
-  token: string,
-  id: string | number,
-  data: { effective_from: string; name?: string },
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/versions`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function listPayrollSalaryStructureEmployees(
-  token: string,
-  id: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/configuration/salary-structures/${id}/employees`,
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
 }
 
 export async function getEmployeePayrollSalary(
@@ -18781,6 +18068,212 @@ export async function approveEmployeePayrollSalary(
   return unwrapRootRecord(payload, "employee");
 }
 
+// ---- Payroll → Setup: salary structures (read side used outside setup) ----
+
+export type PayrollSalaryStructureStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "ACTIVE"
+  | "RETIRED"
+  | "REJECTED";
+
+export type PayrollSalaryComponentCategory =
+  | "EARNING"
+  | "DEDUCTION"
+  | "EMPLOYER_CONTRIBUTION";
+
+/** A company salary component as nested in structure lines. */
+export type PayrollSalaryComponentSummary = {
+  id: number;
+  code: string;
+  name: string;
+  category: PayrollSalaryComponentCategory;
+  calculationMethod: string;
+  calculationBase: "BASIC" | "GROSS" | null;
+  defaultAmount: string | null;
+  defaultPercentage: string | null;
+  allowEmployeeOverride: boolean;
+  status: string;
+};
+
+export type PayrollSalaryStructureLine = {
+  id: number;
+  componentId: number;
+  calculationMethod: string;
+  calculationBase: "BASIC" | "GROSS" | null;
+  amount: string | null;
+  percentage: string | null;
+  applicability: "ALWAYS" | "IF_APPLICABLE";
+  displayOrder: number;
+  component: PayrollSalaryComponentSummary;
+};
+
+export type PayrollSalaryStructureSummary = {
+  id: number;
+  code: string;
+  name: string;
+  versionNumber: number;
+  status: PayrollSalaryStructureStatus;
+  currency: string;
+  frequency: string;
+  minimumBasic: string | null;
+  maximumBasic: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  targetEmployees: string | null;
+  salaryGradeId: number | null;
+  description: string | null;
+  component_count?: number;
+  is_current?: boolean;
+};
+
+export type PayrollSalaryStructureDetail = PayrollSalaryStructureSummary & {
+  lines: PayrollSalaryStructureLine[];
+  employee_count?: number;
+};
+
+export type PayrollSalaryBreakdownLine = {
+  component_code: string;
+  component_name: string;
+  category: PayrollSalaryComponentCategory;
+  calculation: string;
+  amount: string;
+  show_on_payslip: boolean;
+};
+
+/** Monthly salary breakdown returned for employee salaries and previews. */
+export type PayrollSalaryBreakdown = {
+  note: string;
+  earnings: PayrollSalaryBreakdownLine[];
+  deductions: PayrollSalaryBreakdownLine[];
+  employer_contributions: PayrollSalaryBreakdownLine[];
+  period_items: { component_code: string; component_name: string; calculation: string }[];
+  excluded_components: string[];
+  statutory_skipped: { scheme_code: string; reason: string }[];
+  warnings: string[];
+  gross_pay: string;
+  taxable_income: string;
+  total_deductions: string;
+  net_pay: string;
+  total_employer_contributions: string;
+  employer_cost: string;
+};
+
+export type PayrollSalaryStructurePreview = PayrollSalaryBreakdown & {
+  basic_salary: string;
+  as_of: string;
+};
+
+/** Employee overrides are accepted only on these structure lines. */
+export function isOverridableStructureLine(line: PayrollSalaryStructureLine) {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  return (
+    Boolean(line.component?.allowEmployeeOverride) &&
+    method !== "EMPLOYEE_SPECIFIC" &&
+    method !== "STATUTORY"
+  );
+}
+
+/**
+ * Which override value a structure line takes, as the server applies it:
+ * percentage lines take a rate, fixed lines an amount, and lines calculated
+ * per period (overtime, bonus…) can only be excluded.
+ */
+export function structureLineOverrideValue(
+  line: PayrollSalaryStructureLine,
+): "rate" | "amount" | null {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  if (method === "PERCENTAGE") return "rate";
+  if (method === "FIXED_AMOUNT") return "amount";
+  return null;
+}
+
+/** The line's default calculation in words, e.g. "10% of basic". */
+export function describeStructureLineDefault(line: PayrollSalaryStructureLine) {
+  const method = (line.calculationMethod ?? "").toUpperCase();
+  if (method === "PERCENTAGE") {
+    const rate = line.percentage ?? line.component?.defaultPercentage ?? "0";
+    const base = (line.calculationBase ?? line.component?.calculationBase) === "GROSS" ? "gross" : "basic";
+    return `${Number(rate)}% of ${base}`;
+  }
+  if (method === "FIXED_AMOUNT") {
+    const amount = Number(line.amount ?? line.component?.defaultAmount ?? 0);
+    return Number.isFinite(amount)
+      ? amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "—";
+  }
+  return "Calculated each payroll period";
+}
+
+/**
+ * Salary structures. `versions: "latest"` returns the newest version per code
+ * (any status); pass `"all"` to pick ACTIVE / effective versions yourself.
+ */
+export async function fetchPayrollSalaryStructures(
+  token: string,
+  options: { versions?: "latest" | "all" } = {},
+) {
+  const query = options.versions ? `?versions=${options.versions}` : "";
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures${query}`,
+    { token },
+  );
+  return normalizeList(payload) as PayrollSalaryStructureSummary[];
+}
+
+export async function fetchPayrollSalaryStructure(
+  token: string,
+  id: string | number,
+) {
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures/${id}`,
+    { token },
+  );
+  const record = unwrapRootRecord(payload, "lines");
+  return record ? (record as PayrollSalaryStructureDetail) : null;
+}
+
+export async function previewPayrollSalaryStructure(
+  token: string,
+  id: string | number,
+  basic?: string,
+) {
+  const query = basic?.trim() ? `?basic=${encodeURIComponent(basic.trim())}` : "";
+  const payload = await adminRequest<unknown>(
+    `/api/payroll/setup/salary-structures/${id}/preview${query}`,
+    { token },
+  );
+  const record = unwrapRootRecord(payload, "earnings");
+  return record ? (record as PayrollSalaryStructurePreview) : null;
+}
+
+/**
+ * ACTIVE structures an employee can be assigned to: the newest ACTIVE version
+ * per code. Needs the `versions: "all"` list.
+ */
+export function assignablePayrollSalaryStructures(
+  structures: PayrollSalaryStructureSummary[],
+  effectiveDate?: string,
+) {
+  const byCode = new Map<string, PayrollSalaryStructureSummary>();
+  for (const row of structures) {
+    if (String(row.status).toUpperCase() !== "ACTIVE") continue;
+    if (effectiveDate && (row.effectiveFrom > effectiveDate ||
+      (row.effectiveTo && row.effectiveTo < effectiveDate))) continue;
+    const existing = byCode.get(row.code);
+    if (!existing || Number(row.versionNumber) > Number(existing.versionNumber)) {
+      byCode.set(row.code, row);
+    }
+  }
+  return [...byCode.values()].sort((left, right) =>
+    left.code.localeCompare(right.code),
+  );
+}
+
+/** Where HR sets up salary structures (shown in empty states). */
+export const PAYROLL_SETUP_STRUCTURES_HREF =
+  "/dashboard/payroll/setup?step=structures";
+
 /**
  * For payloads whose root record holds nested objects, where normalizeSingle
  * would return a child record instead of the root.
@@ -18795,542 +18288,9 @@ function unwrapRootRecord(
   return data && markerKey in data ? data : record;
 }
 
-export async function listPayrollStatutorySchemes(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/statutory-schemes",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollStatutoryScheme(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/statutory-schemes", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function createPayrollStatutoryRule(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/statutory-rules", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollStatutoryRules(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/statutory-rules",
-    { token },
-  );
-  return normalizeList(payload);
-}
-
-export async function approvePayrollStatutoryRule(
-  token: string,
-  id: string | number,
-) {
-  return adminRequest<unknown>(
-    `/api/payroll/configuration/statutory-rules/${id}/approve`,
-    { method: "POST", token },
-  );
-}
-
-export async function listPayrollAccountingMappings(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/accounting-mappings",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollAccountingMapping(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(
-    "/api/payroll/configuration/accounting-mappings",
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-}
-
-export async function listPayrollGroupAssignments(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/group-assignments",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollGroupAssignment(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/group-assignments", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollLeaveRules(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/leave-rules",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollLeaveRule(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/leave-rules", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollPayslipsForRun(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/payslips/runs/${runId}`,
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function generatePayrollPayslipsForRun(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/payslips/runs/${runId}/generate`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function generatePayrollBankingBatch(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/banking/runs/${runId}/batches`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function generatePayrollBankReadyBatch(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/banking/runs/${runId}/batches/bank-ready`,
-    { method: "POST", token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollPaymentHistory(
-  token: string,
-  runId: string | number,
-) {
-  return adminRequest<unknown>(`/api/payroll/banking/runs/${runId}/history`, {
-    method: "GET",
-    token,
-  });
-}
-
-export async function downloadPayrollBankingBatch(
-  token: string,
-  batchId: string | number,
-): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
-  const response = await fetch(
-    buildUrl(`/api/payroll/banking/batches/${batchId}/download`),
-    {
-      method: "GET",
-      headers: {
-        accept: "*/*",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      cache: "no-store",
-    },
-  );
-
-  if (!response.ok) {
-    const text = await response.text();
-    let payload: unknown = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text) as unknown;
-      } catch {
-        payload = { message: text };
-      }
-    }
-    const error = new Error(
-      extractMessage(payload, response.status),
-    ) as Error & {
-      status?: number;
-      payload?: unknown;
-    };
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
-  }
-
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const filenameMatch = disposition.match(
-    /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
-  );
-  const rawFilename =
-    filenameMatch?.[1] ??
-    filenameMatch?.[2] ??
-    `payroll-banking-batch-${batchId}`;
-
-  return {
-    blob,
-    filename: decodeURIComponent(rawFilename),
-    contentType: response.headers.get("content-type"),
-  };
-}
-
-export async function generatePayrollAccountingJournals(
-  token: string,
-  runId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/runs/${runId}/journals`,
-    {
-      method: "POST",
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollInternalLedger(
-  token: string,
-  runId?: string | number,
-) {
-  const query = runId
-    ? `?payroll_run_id=${encodeURIComponent(String(runId))}`
-    : "";
-  return adminRequest<unknown>(`/api/payroll/accounting/ledger${query}`, {
-    method: "GET",
-    token,
-  });
-}
-
-export async function exportPayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  format = "csv",
-) {
-  const response = await fetch(
-    buildUrl(
-      `/api/payroll/accounting/journals/${batchId}/export?format=${encodeURIComponent(format)}`,
-    ),
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to export journal (${response.status})`);
-  }
-  const payload = (await response.json()) as AdminRecord;
-  const content = typeof payload.content === "string" ? payload.content : "";
-  return {
-    blob: new Blob([content], {
-      type:
-        typeof payload.mime_type === "string"
-          ? payload.mime_type
-          : "text/plain",
-    }),
-    filename:
-      typeof payload.file_name === "string"
-        ? payload.file_name
-        : `payroll-journal-${batchId}.${format}`,
-  };
-}
-
-export async function postPayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/journals/${batchId}/post`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reversePayrollAccountingJournal(
-  token: string,
-  batchId: string | number,
-  data: AdminRecord,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/accounting/journals/${batchId}/reverse`,
-    {
-      method: "POST",
-      token,
-      body: data,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function reconcilePayrollPayment(
-  token: string,
-  runId: string | number,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>(`/api/payroll/banking/runs/${runId}/reconcile`, {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function importPayrollBankStatement(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/banking/imports", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollReportCatalog(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/reports/catalog", {
-    token,
-  });
-  return normalizeList(payload);
-}
-
-export async function getPayrollIntegrationCatalog(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/integrations/catalog",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function getPayrollNotificationCatalog(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/notifications/catalog",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function getPayrollReadiness(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/reports/readiness",
-    {
-      token,
-    },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export function recordPayrollRemittance(token: string, runId: number, data: AdminRecord) {
-  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, {token, method:"POST", body:data});
-}
-
-export async function listPayrollRemittances(token: string, runId: number) {
-  const payload = await adminRequest<unknown>(`/api/payroll/accounting/runs/${runId}/statutory-remittances`, { token, dedupe: false });
-  return normalizeList(payload);
-}
-
-export async function listPayrollJournalBatches(token: string) {
-  const payload = await adminRequest<unknown>("/api/payroll/accounting/journals", { token, dedupe: false });
-  return normalizeList(payload);
-}
-
-export function reversePayrollRemittance(token: string, runId: number, receiptId: number, reason: string) {
-  return adminRequest(`/api/payroll/accounting/runs/${runId}/statutory-remittances/${receiptId}/reverse`, { token, method: "POST", body: { reason }, dedupe: false });
-}
-
-export function downloadPayrollReport(token: string, code: string, format: "xlsx" | "pdf", params: PayrollListParams & { payroll_run_id?: number; year?: number }) {
-  return downloadAdminBlob(`/api/payroll/reports/${encodeURIComponent(code)}/export/${format}${buildPayrollQuery(params)}`, token, `payroll-${code}.${format}`);
-}
-
-export async function getPayrollReport(
-  token: string,
-  code: string,
-  params: PayrollListParams & { payroll_run_id?: number; year?: number } = {},
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/payroll/reports/${encodeURIComponent(code)}${buildPayrollQuery(params)}`,
-    {
-      token,
-    },
-  );
-  const root = asRecord(payload);
-  return asRecord(root?.data) ?? asRecord(root?.result) ?? root;
-}
-
-export async function getPayrollRunReconciliation(
-  token: string,
-  runId: string | number,
-) {
-  return getPayrollReport(token, "payroll-run-reconciliation", {
-    payroll_run_id: Number(runId),
-  });
-}
-
-export async function getMyPayrollSummary(token: string, year?: number) {
-  const suffix = year ? `?year=${encodeURIComponent(String(year))}` : "";
-  return adminRequest<unknown>(`/api/me/payslips/summary/current${suffix}`, {
-    token,
-  });
-}
-
 function buildStatusQuery(status?: string) {
   const value = status?.trim();
   return value ? `?status=${encodeURIComponent(value)}` : "";
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-export async function listPayrollGroups(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/groups",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollGroup(token: string, data: AdminRecord) {
-  return adminRequest<unknown>("/api/payroll/configuration/groups", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollOvertimePolicies(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/overtime-policies",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollOvertimePolicy(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/overtime-policies", {
-    method: "POST",
-    token,
-    body: data,
-  });
-}
-
-export async function listPayrollBonusSchemes(token: string) {
-  const payload = await adminRequest<unknown>(
-    "/api/payroll/configuration/bonus-schemes",
-    {
-      token,
-    },
-  );
-  return normalizeList(payload);
-}
-
-export async function createPayrollBonusScheme(
-  token: string,
-  data: AdminRecord,
-) {
-  return adminRequest<unknown>("/api/payroll/configuration/bonus-schemes", {
-    method: "POST",
-    token,
-    body: data,
-  });
 }
 
 
@@ -19954,9 +18914,9 @@ export async function reviewManagerFieldVisit(
   });
 }
 
-export async function listManagerFieldVisitPlans(token: string) {
+export async function listManagerFieldVisitPlans(token: string, status?: string) {
   const payload = await adminRequest<unknown>(
-    "/api/manager/field-visits/plans",
+    `/api/manager/field-visits/plans${buildRecordQuery({ status })}`,
     {
       token,
     },
@@ -21163,22 +20123,6 @@ export async function backfillEmployeeFinanceInterest(
   );
 }
 
-export async function getEmployeeFinancePayrollPreview(
-  token: string,
-  payrollPeriodId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/employee-finance/payroll/preview?payroll_period_id=${payrollPeriodId}`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function searchEmployeeFinancePayrollOptions(token: string, kind: "periods" | "runs", search: string) {
-  const query = new URLSearchParams({ search });
-  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/payroll/${kind}/options?${query}`, { token }));
-}
-
 export async function searchPayrollEmployees(token: string, search: string) {
   const query = new URLSearchParams({ search });
   return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/options?${query}`, { token }));
@@ -21188,30 +20132,7 @@ export async function listPayrollEmployeeBankOptions(token: string, employeeId: 
   return normalizeList(await adminRequest<unknown>(`/api/payroll/employees/${employeeId}/bank-account-options`, { token }));
 }
 
-export async function getEmployeeFinancePayrollRunDeductions(
-  token: string,
-  payrollRunId: string | number,
-) {
-  const payload = await adminRequest<unknown>(
-    `/api/employee-finance/payroll/runs/${payrollRunId}/deductions`,
-    { token },
-  );
-  return normalizeSingle(payload) ?? asRecord(payload);
-}
-
-export async function listEmployeeFinancePayrollShortfalls(
-  token: string,
-  params: Record<string, string | number | undefined> = {},
-) {
-  return normalizeList(
-    await adminRequest<unknown>(
-      `/api/employee-finance/payroll/shortfalls${buildRecordQuery(params)}`,
-      { token },
-    ),
-  );
-}
-
-async function postAdminBlob(
+export async function postAdminBlob(
   path: string,
   token: string,
   body: AdminRecord,
@@ -21472,18 +20393,6 @@ export async function signOffEmployeeFinanceMigration(
   );
 }
 
-export async function resolveEmployeeFinancePayrollShortfall(
-  token: string,
-  instructionId: string | number,
-  data: AdminRecord,
-) {
-  return financePost(
-    `/api/employee-finance/payroll/shortfalls/${instructionId}/resolve`,
-    token,
-    data,
-  );
-}
-
 function normalizeActivityReport(payload: unknown) {
   const direct = asRecord(payload);
   if (
@@ -21518,16 +20427,18 @@ export async function getMyActivitiesToday(token: string) {
 }
 
 export async function listMyActivityKpiAssignments(token: string, activityDate: string) {
-  return adminRequest<Array<{ id: number; name: string; periodId: number; periodLabel: string; startDate: string; endDate: string }>>(
+  const payload = await adminRequest<unknown>(
     `/api/me/activities/kpi-assignments?activity_date=${encodeURIComponent(activityDate)}`,
     { token },
   );
+  return normalizeList(payload) as Array<{ id: number; name: string; periodId: number; periodLabel: string; startDate: string; endDate: string; activityAggregation?: 'manual' | 'sum' | 'ratio'; measurementUnit?: string }>;
 }
 
 export async function listMyKpiLinkedDailyActivities(token: string, assignmentId: number) {
-  return adminRequest<Array<{ id: number; title: string; description: string; status: string; reviewStatus: string; reportId: number; activityDate: string; reportStatus: string }>>(
+  const payload = await adminRequest<unknown>(
     `/api/me/activities/kpi-assignments/${assignmentId}/entries`, { token },
   );
+  return normalizeList(payload) as Array<{ id: number; title: string; description: string; status: string; reviewStatus: string; reportId: number; activityDate: string; reportStatus: string; kpiMeasurement?: { value?: number; numerator?: number; denominator?: number } | null }>;
 }
 
 export async function listMyActivityTasks(
@@ -21898,7 +20809,8 @@ export async function getPlatformSmsGlobalSetting(token: string) {
 export type SmsGatewaySettings = {
   enabled: boolean; endpoint: string; username: string; shortcode: string; channel: string;
   approved_endpoints: string[]; password_configured: boolean; password_storage_ready: boolean;
-  source: "platform" | "installation";
+  source: "platform" | "installation" | "company" | "inherited";
+  tariff?: { currency: string; per_segment: string } | null;
 };
 
 function readSmsGatewaySettings(payload: unknown) {
@@ -21910,14 +20822,18 @@ function readSmsGatewaySettings(payload: unknown) {
   return settings as SmsGatewaySettings;
 }
 
-export async function getSmsGateway(token: string) {
-  const payload = await adminRequest<unknown>("/api/sms/platform/gateway", { token });
+export async function getSmsGateway(token: string, company = false) {
+  const payload = await adminRequest<unknown>(company ? "/api/sms/gateway" : "/api/sms/platform/gateway", { token });
   return readSmsGatewaySettings(payload);
 }
 
-export async function saveSmsGateway(token: string, body: AdminRecord) {
-  const payload = await adminRequest<unknown>("/api/sms/platform/gateway", { method: "PATCH", token, body });
+export async function saveSmsGateway(token: string, body: AdminRecord, company = false) {
+  const payload = await adminRequest<unknown>(company ? "/api/sms/gateway" : "/api/sms/platform/gateway", { method: "PATCH", token, body });
   return readSmsGatewaySettings(payload);
+}
+
+export async function inheritSmsGateway(token: string) {
+  return readSmsGatewaySettings(await adminRequest<unknown>("/api/sms/gateway/inherit", { token, method: "POST" }));
 }
 
 export async function getMailRouting(token: string, platform: boolean) {
@@ -22037,9 +20953,88 @@ export interface AnalyticsRefreshPayload extends AnalyticsQueryParams {
   refresh_mode?: "INCREMENTAL" | "FULL_REFRESH" | "PERIOD_CLOSE" | "MANUAL";
 }
 
-export interface StatutoryReportRunPayload extends AnalyticsQueryParams {
-  report_code: string;
+export interface StatutoryReportRunPayload {
+  report_code: "PAYE" | "PENSION" | "PAYE_PENSION" | "CONTRIBUTIONS";
+  tax_year?: number;
+  month?: number;
+  date_from?: string;
+  date_to?: string;
 }
+
+export interface StatutoryFilingTotal {
+  payment_month: string | null;
+  scheme_code: string;
+  scheme_name: string;
+  currency: string;
+  employee_count: number;
+  employee_amount: string;
+  employer_amount: string;
+  total_amount: string;
+}
+
+export interface StatutoryFilingRun {
+  id: string;
+  runNo: string;
+  reportCode?: StatutoryReportRunPayload["report_code"];
+  status: "GENERATED" | "REVIEW_REQUIRED";
+  createdAt?: string;
+  snapshot: {
+    export_details_version?: number;
+    period: { dateFrom: string; dateTo: string };
+    opening_reconciliation?: Array<{
+      currency: string; openingEntries: number; partialOpening: boolean; paye: string | null;
+      nssf_employee: string | null; nssf_employer: string | null; psssf_employee: string | null;
+      psssf_employer: string | null; sdl: string | null; wcf: string | null; heslb_deducted: string | null;
+    }>;
+    tax_year: { year: number; from: string; to: string };
+    totals: StatutoryFilingTotal[];
+    monthly_totals: StatutoryFilingTotal[];
+    lines?: Array<{ payment_date: string; scheme_code: string; scheme_name: string; scheme_type: "INCOME_TAX" | "PENSION" | "HEALTH_INSURANCE" | "STUDENT_LOAN" | "EMPLOYER_LEVY" | "WORKERS_COMPENSATION" }>;
+    issues: Array<{
+      run_id: number | null;
+      final_settlement_id?: number;
+      period_id: number;
+      employee_id: number;
+      employee_number: string | null;
+      scheduled_payment_date: string;
+      actual_payment_dates: string[];
+      reason: string;
+    }>;
+  };
+}
+
+export type StatutoryReportHistory = {
+  items: Array<Pick<StatutoryFilingRun, "id" | "runNo" | "status"> & {
+    reportCode: StatutoryReportRunPayload["report_code"];
+    periodFrom: string;
+    periodTo: string;
+    createdAt: string;
+  }>;
+  next_cursor: string | null;
+};
+
+export type StatutoryFundRegistration = {
+  fund: "NSSF" | "PSSSF" | "ZSSF" | "NHIF" | "ZHSF" | "HESLB" | "SDL" | "SDL_ZNZ" | "WCF";
+  registration_number: string;
+  region_code?: string;
+  employer_vote_number?: string | null;
+};
+
+export type StatutoryFilingSetup = {
+  legal_name: string;
+  has_address: boolean;
+  has_tin: boolean;
+  registrations: Record<string, StatutoryFundRegistration | undefined>;
+};
+
+export type StatutoryFilingExportParams = {
+  archive?: "yes";
+  kind: "PAYE" | "PENSION" | "CONTRIBUTION";
+  month?: string;
+  year?: number;
+  scheme_code?: string;
+  layout?: "TEMPLATE";
+};
 
 function buildAnalyticsQuery(params: AnalyticsQueryParams = {}) {
   const searchParams = new URLSearchParams();
@@ -22386,10 +21381,6 @@ export async function runAnalyticsCustomReport(
     token,
     body: data,
   });
-  const list = normalizeList(payload);
-  if (list.length > 0) {
-    return list;
-  }
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 
@@ -22430,10 +21421,12 @@ export async function downloadOperationalAnalyticsReport(
   code: string,
   params: Record<string, string | number | undefined> = {},
 ): Promise<{ blob: Blob; filename: string; contentType: string | null }> {
+  return downloadAnalyticsFile(token, `/api/analytics/reports/operational/${encodeURIComponent(code)}/export${buildRecordQuery(params)}`, `${code.toLowerCase()}-report`);
+}
+
+async function downloadAnalyticsFile(token: string, path: string, fallbackFilename: string) {
   const response = await fetch(
-    buildUrl(
-      `/api/analytics/reports/operational/${encodeURIComponent(code)}/export${buildRecordQuery(params)}`,
-    ),
+    buildUrl(path),
     {
       method: "GET",
       headers: {
@@ -22471,7 +21464,7 @@ export async function downloadOperationalAnalyticsReport(
     /filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i,
   );
   const rawFilename =
-    filenameMatch?.[1] ?? filenameMatch?.[2] ?? `${code.toLowerCase()}-report`;
+    filenameMatch?.[1] ?? filenameMatch?.[2] ?? fallbackFilename;
 
   return {
     blob,
@@ -22532,10 +21525,6 @@ export async function runSavedAnalyticsReport(
       body: data,
     },
   );
-  const list = normalizeList(payload);
-  if (list.length > 0) {
-    return list;
-  }
   return normalizeSingle(payload) ?? asRecord(payload);
 }
 
@@ -22640,7 +21629,60 @@ export async function runStatutoryReport(
       body: data,
     },
   );
-  return normalizeSingle(payload) ?? asRecord(payload);
+  return normalizeSingle(payload) as unknown as StatutoryFilingRun | null;
+}
+
+export async function getStatutoryReportHistory(token: string, beforeId?: string, signal?: AbortSignal) {
+  const query = buildRecordQuery({ before_id: beforeId });
+  const payload = await adminRequest<StatutoryReportHistory | { data: StatutoryReportHistory }>(
+    `/api/analytics/statutory-reports${query}`,
+    { token, signal },
+  );
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function openStatutoryReport(token: string, id: string) {
+  const payload = await adminRequest<StatutoryFilingRun | { data: StatutoryFilingRun }>(
+    `/api/analytics/statutory-reports/${encodeURIComponent(id)}`,
+    { token },
+  );
+  return "data" in payload ? payload.data : payload;
+}
+
+export function downloadStatutoryFiling(token: string, id: string, params: StatutoryFilingExportParams) {
+  const filename = params.layout === "TEMPLATE" ? "statutory-filing-template.xlsx" : "statutory-supporting-schedule.xlsx";
+  return downloadAnalyticsFile(token, `/api/analytics/statutory-reports/${encodeURIComponent(id)}/export${buildRecordQuery(params)}`, filename);
+}
+
+export type StatutoryFilingReceipt = {
+  filing_period: string;
+  scheme_code: string;
+  authority: string;
+  authority_reference: string;
+  submitted_on: string;
+  outcome?: "SUBMITTED" | "ACCEPTED" | "REJECTED";
+  outcome_evidence?: string | null;
+  file_hash?: string | null;
+};
+
+export async function getStatutoryFilingReceipts(token: string, id: string) {
+  const payload = await adminRequest<StatutoryFilingReceipt[] | { data: StatutoryFilingReceipt[] }>(`/api/analytics/statutory-reports/${id}/receipts`, { token });
+  return Array.isArray(payload) ? payload : payload.data;
+}
+
+export async function recordStatutoryFilingReceipt(token: string, id: string, receipt: StatutoryFilingExportParams & Pick<StatutoryFilingReceipt, "submitted_on" | "authority_reference" | "outcome" | "outcome_evidence">) {
+  const payload = await adminRequest<StatutoryFilingReceipt | { data: StatutoryFilingReceipt }>(`/api/analytics/statutory-reports/${id}/receipts`, { token, method: "POST", body: receipt });
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function getStatutoryFilingSetup(token: string) {
+  const payload = await adminRequest<StatutoryFilingSetup | { data: StatutoryFilingSetup }>("/api/analytics/statutory-reports/filing-setup", { token });
+  return "data" in payload ? payload.data : payload;
+}
+
+export async function saveStatutoryFundRegistration(token: string, data: StatutoryFundRegistration & { scheme_code: string }) {
+  const payload = await adminRequest<StatutoryFundRegistration | { data: StatutoryFundRegistration }>("/api/analytics/statutory-reports/filing-setup", { method: "PUT", token, body: data });
+  return "data" in payload ? payload.data : payload;
 }
 
 // ── Default Avatars ──────────────────────────────────────────────────────────
@@ -23867,85 +22909,3 @@ export async function downloadLeaveRecalculationReport(token: string, id: number
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `recalculation-${id}.csv`;
   return { blob: await response.blob(), filename };
 }
-
-// ---- Payroll lifecycle controls (recoveries, workflows, attendance
-// deduction policies, payment progress and retries) ----
-
-async function payrollPost(token: string, path: string, body?: unknown) {
-  const payload = await adminRequest<unknown>(path, {
-    method: "POST",
-    token,
-    ...(body === undefined ? {} : { body: body as AdminRecord }),
-  });
-  return normalizeSingle(payload) ?? asRecord(payload) ?? {};
-}
-
-async function payrollGetList(token: string, path: string) {
-  return normalizeList(await adminRequest<unknown>(path, { token }));
-}
-
-export const listPayrollRecoveries = (token: string) =>
-  payrollGetList(token, "/api/payroll/recoveries");
-export const createPayrollRecovery = (token: string, data: AdminRecord) =>
-  payrollPost(token, "/api/payroll/recoveries", data);
-export const decidePayrollRecovery = (
-  token: string,
-  id: string | number,
-  decision: "approve" | "reject",
-  note?: string,
-) => payrollPost(token, `/api/payroll/recoveries/${id}/${decision}`, { note });
-export const cancelPayrollRecovery = (
-  token: string,
-  id: string | number,
-  reason: string,
-) => payrollPost(token, `/api/payroll/recoveries/${id}/cancel`, { reason });
-export const recordPayrollRecoverySettlement = (
-  token: string,
-  id: string | number,
-  kind: "refunds" | "accounting-adjustments",
-  data: { amount: string; reference: string; evidence: string },
-) => payrollPost(token, `/api/payroll/recoveries/${id}/${kind}`, data);
-
-export const listPayrollApprovalWorkflows = (token: string) =>
-  payrollGetList(token, "/api/payroll/approval-workflows");
-export const savePayrollApprovalWorkflow = (token: string, data: AdminRecord) =>
-  payrollPost(token, "/api/payroll/approval-workflows", data);
-
-export const listPayrollAttendanceDeductionPolicies = (token: string) =>
-  payrollGetList(token, "/api/payroll/attendance-deduction-policies");
-export const createPayrollAttendanceDeductionPolicy = (
-  token: string,
-  data: AdminRecord,
-) => payrollPost(token, "/api/payroll/attendance-deduction-policies", data);
-export const activatePayrollAttendanceDeductionPolicy = (
-  token: string,
-  id: string | number,
-  legalReviewReference: string,
-) =>
-  payrollPost(token, `/api/payroll/attendance-deduction-policies/${id}/activate`, {
-    legal_review_reference: legalReviewReference,
-  });
-export const retirePayrollAttendanceDeductionPolicy = (
-  token: string,
-  id: string | number,
-) => payrollPost(token, `/api/payroll/attendance-deduction-policies/${id}/retire`);
-
-export async function getPayrollPaymentProgress(
-  token: string,
-  runId: string | number,
-) {
-  return asRecord(
-    await adminRequest<unknown>(
-      `/api/payroll/banking/runs/${runId}/payment-progress`,
-      { token },
-    ),
-  ) ?? {};
-}
-export const generatePayrollPaymentRetry = (
-  token: string,
-  runId: string | number,
-  reason: string,
-) =>
-  payrollPost(token, `/api/payroll/banking/runs/${runId}/batches/retry`, {
-    reason,
-  });

@@ -7,12 +7,14 @@ export type AppToastOptions = {
   description?: React.ReactNode
   duration?: number
   id?: string | number
+  onDismiss?: () => void
 }
 
 export type AppToastEvent = {
   title: React.ReactNode
   intent: ToastIntent | "progress"
   options?: AppToastOptions
+  dismiss?: boolean
 }
 
 type ToastListener = (event: AppToastEvent) => void
@@ -45,6 +47,7 @@ export const toast = {
   info: (title: React.ReactNode, options?: AppToastOptions) => notify("info", title, options),
   message: (title: React.ReactNode, options?: AppToastOptions) => notify("info", title, options),
   loading: (title: React.ReactNode, options?: AppToastOptions) => notify("progress", title, options),
+  dismiss: (id: string | number) => publish({ title: "", intent: "info", options: { id }, dismiss: true }),
 }
 
 export function subscribeToAppToasts(listener: ToastListener) {

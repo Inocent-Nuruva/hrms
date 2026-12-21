@@ -29,6 +29,7 @@ import {
 } from "@/components/animate-ui/components/base/dialog";
 import { DashboardSectionTabs } from "@/components/dashboard/dashboard-section-tabs";
 import { KpiHomeWidget } from "@/components/dashboard/kpi/kpi-home-widget";
+import { HrContractAlerts } from "@/components/dashboard/payroll-enrollment/hr-contract-alerts";
 import { AccessSkeleton } from "@/components/ui/access-skeleton";
 import { SiteHeader } from "@/components/site-header";
 import {
@@ -133,10 +134,10 @@ import { authService } from "@/services/authService";
 import { asRecord, readString } from "@/utils/token-utils";
 import { env } from "@/lib/env";
 import { AUTH_STORAGE_KEYS, ROUTES } from "@/utils/constants";
-import { isSelfServiceDashboardRoute } from "@/lib/dashboard-nav";
 import {
   canOpenUsersAdminPage,
   firstVisibleSiblingOrHome,
+  isPlatformScopedDashboardRoute,
   isUsersAdminRoute,
   rememberForbiddenRoute,
 } from "@/lib/forbidden-routes";
@@ -424,7 +425,7 @@ export default function AdminDashboardView({
     currentPath === "/dashboard/roles" ||
     currentPath === "/dashboard/permissions" ||
     currentPath === "/dashboard/access-control" ||
-    currentPath.startsWith("/dashboard/access-control/");
+    (currentPath.startsWith("/dashboard/access-control/") && !/^\/dashboard\/access-control\/devices\/[^/]+/.test(currentPath));
   const accessControlTabGroups =
     actorSnapshot.scope === "platform"
       ? accessGovernanceSectionTabGroups
@@ -908,7 +909,9 @@ export default function AdminDashboardView({
     tokenPayload: null,
   });
   const [identityReady, setIdentityReady] = React.useState(false);
-  const [companyModulesReady, setCompanyModulesReady] = React.useState(false);
+  const [companyModuleSession, setCompanyModuleSession] = React.useState<string | null>(null);
+  const [companyModulesFailed, setCompanyModulesFailed] = React.useState(false);
+  const [companyModulesRetry, retryCompanyModules] = React.useReducer((value: number) => value + 1, 0);
 
   React.useEffect(() => {
     if (typeof window === "undefined") {
@@ -1087,28 +1090,30 @@ export default function AdminDashboardView({
   const accessMode = actorSnapshot.accessMode;
   const effectivePermissionLabels = actorSnapshot.permissionLabels;
   const accessIdentityReady = identityReady && actorSnapshot.ready;
+  const companyModuleIdentity = `${actorSnapshot.scope ?? ""}:${token ?? ""}`;
 
   React.useEffect(() => {
     if (!accessIdentityReady) {
-      setCompanyModulesReady(false);
+      setCompanyModuleSession(null);
       return;
     }
+    setCompanyModulesFailed(false);
 
     if (actorSnapshot.scope === "platform") {
       publishCompanyModules(PLATFORM_COMPANY_MODULES);
       setMyCompany(null);
-      setCompanyModulesReady(true);
+      setCompanyModuleSession(companyModuleIdentity);
       return;
     }
 
     if (!token) {
       publishCompanyModules(DEFAULT_COMPANY_MODULES);
-      setCompanyModulesReady(true);
+      setCompanyModuleSession(companyModuleIdentity);
       return;
     }
 
     let active = true;
-    setCompanyModulesReady(false);
+    setCompanyModuleSession(null);
     void loadAdminApi()
       .then(async (api) => {
         const company = await api.getMyCompany(token);
@@ -1117,14 +1122,12 @@ export default function AdminDashboardView({
         const modules = parseCompanyModulesFromCompany(company);
         if (!active) return;
         publishCompanyModules(modules);
+        setCompanyModuleSession(companyModuleIdentity);
       })
       .catch(() => {
         if (!active) return;
         setMyCompany(null);
-        publishCompanyModules(DEFAULT_COMPANY_MODULES);
-      })
-      .finally(() => {
-        if (active) setCompanyModulesReady(true);
+        setCompanyModulesFailed(true);
       });
 
     return () => {
@@ -1135,10 +1138,22 @@ export default function AdminDashboardView({
     actorSnapshot.scope,
     clientIdentity.rawUser,
     clientIdentity.tokenPayload,
+    companyModuleIdentity,
+    companyModulesRetry,
     token,
   ]);
 
-  const navigationReady = accessIdentityReady && companyModulesReady;
+  const navigationReady = accessIdentityReady && companyModuleSession === companyModuleIdentity;
+  const companyModules = readPublishedCompanyModules();
+  const notificationsEnabled = navigationReady && actorSnapshot.scope === "company" &&
+    isDashboardRouteEnabledForCompanyModules("/dashboard/notifications", companyModules);
+  const routeAllowed =
+    navigationReady &&
+    (!isPlatformScopedDashboardRoute(currentPath) || actorSnapshot.scope === "platform") &&
+    isDashboardRouteEnabledForCompanyModules(currentPath, companyModules) &&
+    canAccessDashboardRoute(currentPath, effectivePermissionLabels, accessMode) &&
+    (!isUsersAdminRoute(currentPath) ||
+      canOpenUsersAdminPage({ scope: actorSnapshot.scope, permissionLabels: effectivePermissionLabels }));
   const homeDashboardKind = resolveHomeDashboardKind({
     accessMode,
     scope: actorSnapshot.scope,
@@ -1246,7 +1261,7 @@ export default function AdminDashboardView({
     !employeeIdentityChecked;
 
   React.useEffect(() => {
-    if (!resolvedUseApis || !accessIdentityReady || !token) {
+    if (!resolvedUseApis || !routeAllowed || !token) {
       return;
     }
     void loadData(token);
@@ -1254,7 +1269,7 @@ export default function AdminDashboardView({
     accessMode,
     currentPath,
     effectivePermissionLabels,
-    accessIdentityReady,
+    routeAllowed,
     token,
     loadData,
     resolvedUseApis,
@@ -1266,8 +1281,11 @@ export default function AdminDashboardView({
     }
 
     if (
+      !routeAllowed ||
       accessMode !== "admin" ||
       actorSnapshot.scope === "platform" ||
+      !canAccessDashboardRoute("/dashboard/employees/all", effectivePermissionLabels, accessMode) ||
+      !isDashboardRouteEnabledForCompanyModules("/dashboard/employees/all", readPublishedCompanyModules()) ||
       !token
     ) {
       return;
@@ -1292,10 +1310,10 @@ export default function AdminDashboardView({
 
     const timeoutId = globalThis.setTimeout(prefetchEmployees, 600);
     return () => globalThis.clearTimeout(timeoutId);
-  }, [accessMode, actorSnapshot.scope, token]);
+  }, [accessMode, actorSnapshot.scope, effectivePermissionLabels, routeAllowed, token]);
 
   React.useEffect(() => {
-    if (!accessIdentityReady) {
+    if (!navigationReady) {
       return;
     }
 
@@ -1303,23 +1321,10 @@ export default function AdminDashboardView({
       return;
     }
 
-    if (isSelfServiceDashboardRoute(currentPath) && !currentPath.startsWith("/dashboard/me/team")) {
-      return;
-    }
-
-    if (
-      !canAccessDashboardRoute(
-        currentPath,
-        effectivePermissionLabels,
-        accessMode,
-      ) ||
-      (isUsersAdminRoute(currentPath) &&
-        !canOpenUsersAdminPage({
-          scope: actorSnapshot.scope,
-          permissionLabels: effectivePermissionLabels,
-        }))
-    ) {
-      rememberForbiddenRoute(currentPath);
+    if (!routeAllowed) {
+      if (isDashboardRouteEnabledForCompanyModules(currentPath, readPublishedCompanyModules())) {
+        rememberForbiddenRoute(currentPath);
+      }
       router.replace(
         firstVisibleSiblingOrHome(
           currentPath,
@@ -1334,7 +1339,8 @@ export default function AdminDashboardView({
     actorSnapshot.scope,
     currentPath,
     effectivePermissionLabels,
-    accessIdentityReady,
+    navigationReady,
+    routeAllowed,
     router,
   ]);
 
@@ -1350,8 +1356,8 @@ export default function AdminDashboardView({
       <SidebarProvider
         style={
           {
-            "--sidebar-width": "15.5rem",
-            "--header-height": "calc(var(--spacing) * 14)",
+            "--sidebar-width": "17.5rem",
+            "--header-height": "3.25rem",
           } as React.CSSProperties
         }
       >
@@ -1362,6 +1368,7 @@ export default function AdminDashboardView({
           homeDashboardKind={effectiveHomeDashboardKind}
           employeeLinked={authSession.user?.employeeLinked}
           identityReady={navigationReady}
+          notificationsEnabled={notificationsEnabled}
           permissionLabels={effectivePermissionLabels}
           roleNames={actorSnapshot.roleNames}
           activeResource={resolvedActiveResource}
@@ -1375,7 +1382,7 @@ export default function AdminDashboardView({
           }) : []}
         />
         <SidebarTrigger
-          className="fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] !hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-active-link-color)] md:!inline-flex [&_svg]:!size-5"
+          className="fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] !hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-foreground)] md:!inline-flex [&_svg]:!size-5"
           aria-label="Toggle navigation"
           title="Navigation"
         />
@@ -1392,6 +1399,9 @@ export default function AdminDashboardView({
             adminAvatar={adminAvatar}
             companyName={companyName}
             scope={actorSnapshot.scope}
+            notificationsEnabled={notificationsEnabled}
+            attendanceEnabled={navigationReady && actorSnapshot.scope === "company" &&
+              isDashboardRouteEnabledForCompanyModules("/dashboard/me/attendance", companyModules)}
             searchItems={
               navigationReady
                 ? resolveDashboardSearchItems({
@@ -1404,9 +1414,9 @@ export default function AdminDashboardView({
                 : []
             }
           />
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <div data-dashboard-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
             <div className="@container/main flex min-w-0 max-w-full flex-col">
-              {resolvedShowOverview && showWorkforceDashboard ? (
+              {routeAllowed && resolvedShowOverview && showWorkforceDashboard ? (
                 <>
                   <HrAnalyticsDashboard
                     refreshKey={overviewRefreshKey}
@@ -1415,20 +1425,23 @@ export default function AdminDashboardView({
                     assignedRoleNames={adminRoleNames}
                     userName={adminName}
                     profilePhotoUrl={adminAvatar}
-                    showLeaveRequests={effectiveHomeDashboardKind === "hr"}
-                    showHrAnalytics={effectiveHomeDashboardKind === "hr"}
+                    showLeaveRequests={effectiveHomeDashboardKind === "hr" && isDashboardRouteEnabledForCompanyModules("/dashboard/leave-management", companyModules)}
+                    showHrAnalytics={effectiveHomeDashboardKind === "hr" && isDashboardRouteEnabledForCompanyModules("/dashboard/insights", companyModules)}
                   />
-                  <KpiHomeWidget personal={false} />
+                  {effectivePermissionLabels.includes("employment_contracts:manage") && isDashboardRouteEnabledForCompanyModules("/dashboard/employees/contracts", companyModules) ? (
+                    <HrContractAlerts token={token} refreshKey={overviewRefreshKey} />
+                  ) : null}
+                  {isDashboardRouteEnabledForCompanyModules("/dashboard/kpi", companyModules) ? <KpiHomeWidget personal={false} /> : null}
                 </>
               ) : null}
               <div
                 className={`flex min-w-0 max-w-full flex-col pt-0 ${currentPath === "/dashboard/me/requests/actions" ? "px-0 pb-0" : `pb-3 md:pb-4 ${currentPath === "/dashboard/employees/onboarding" ? "px-1 sm:px-2" : "px-3 sm:px-4 md:px-4"}`} ${showAccessControlTabs ? "gap-2 md:gap-3" : "gap-3 md:gap-4"}`}
               >
-                {navigationReady && showAccessControlTabs ? (
-                  <DashboardSectionTabs groups={accessControlTabGroups} />
+                {routeAllowed && showAccessControlTabs ? (
+                  <DashboardSectionTabs groups={accessControlTabGroups} showGroupNavigation ariaLabel="Access Control pages" />
                 ) : null}
-                <div className="min-w-0">
-                  {accessIdentityReady ? (
+                <div className={showAccessControlTabs ? "min-w-0 empty:hidden" : "min-w-0"}>
+                  {routeAllowed ? (
                     resolvedShowOverview &&
                     (showWorkforceDashboard ||
                       checkingEmployeeDashboardIdentity) ? null : resolvedShowOverview && authSession.user?.employeeLinked === false && homeDashboardKind === "employee" ? (
@@ -1436,11 +1449,16 @@ export default function AdminDashboardView({
                     ) : (
                       children
                     )
+                  ) : companyModulesFailed ? (
+                    <div role="status" className="p-6">
+                      <p>Company access settings could not be loaded.</p>
+                      <button type="button" className="mt-2 underline" onClick={retryCompanyModules}>Try again</button>
+                    </div>
                   ) : (
                     <AccessSkeleton className="min-h-40" variant="dashboard" />
                   )}
                 </div>
-                {accessIdentityReady &&
+                {routeAllowed &&
                 resolvedActiveResource &&
                 resolvedUseApis &&
                 resolvedActiveResource !== "companies" &&
@@ -1483,7 +1501,7 @@ export default function AdminDashboardView({
                     onRefresh={refreshCurrentResource}
                   />
                 ) : null}
-                {accessIdentityReady && resolvedShowSettings ? (
+                {routeAllowed && resolvedShowSettings ? (
                   <AccountSettingsPanel
                     token={token}
                     loading={loading}

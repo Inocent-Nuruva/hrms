@@ -20,7 +20,6 @@ const ALLOWED_VIEWS = new Set<FinanceOpsTab>([
 
 const SERVICING_VIEWS = new Set<FinanceServicingTab>([
   "servicing",
-  "payroll",
   "settings",
 ])
 

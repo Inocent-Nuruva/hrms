@@ -31,6 +31,8 @@ import { clearStoredSession, persistSessionUser, readStoredSessionTokens } from 
 import { showSuccessAlert } from "@/lib/success-alert"
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state"
 import { AuthenticationSettings } from "./authentication-settings"
+import { FamilyContactPolicyDrawer } from "./employee-profile/family-contact-policy-drawer"
+import { FAMILY_CONTACT_POLICY_PERMISSION } from "@/lib/family-contacts"
 import { getSessionSnapshot } from "@/lib/auth-session-store"
 import { authService } from "@/services/authService"
 import type { AuthSessionRecord, TwoFactorSetupResponse } from "@/types"
@@ -70,7 +72,7 @@ interface AccountSettingsPanelProps {
 }
 
 type SecurityTab = "reset-password" | "two-factor" | "devices" | "email"
-type SettingsSection = "profile" | "security" | "notifications"
+type SettingsSection = "profile" | "security" | "notifications" | "family-contacts"
 
 const NOTIFICATION_PREFERENCE_CHANNELS: NotificationChannel[] = [
   "IN_APP",
@@ -322,6 +324,8 @@ function AccountSettingsPanelContent({
 }: AccountSettingsPanelProps) {
   const router = useRouter()
   const actor = useDashboardActor()
+  const canManageFamilyPolicy = hasPermission(actor.permissionLabels, FAMILY_CONTACT_POLICY_PERMISSION) && hasPermission(actor.permissionLabels, "data_scope:company")
+  const [familyPolicyOpen, setFamilyPolicyOpen] = React.useState(false)
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [hasHydrated, setHasHydrated] = React.useState(false)
@@ -329,6 +333,7 @@ function AccountSettingsPanelContent({
   const settingsSection = (() => {
     const section = searchParams?.get("section")?.toLowerCase()
     if (section === "security" || section === "notifications") return section
+    if (section === "family-contacts" && canManageFamilyPolicy) return section
     return "profile"
   })() satisfies SettingsSection
   const [requiresPasswordChange, setRequiresPasswordChange] = React.useState(false)
@@ -955,13 +960,18 @@ function AccountSettingsPanelContent({
     <PageShell surface="plain">
       <PageShellHeader title={SETTINGS_PAGE_TITLE} description={SETTINGS_PAGE_DESCRIPTION} icon={Settings2Icon} withTabs />
       <PageShellTabs
-        tabs={SETTINGS_SECTION_TABS}
+        tabs={canManageFamilyPolicy ? [...SETTINGS_SECTION_TABS, { id: "family-contacts", label: "Family & Contacts", icon: UserRoundIcon }] : SETTINGS_SECTION_TABS}
         active={settingsSection}
         onChange={handleSectionChange}
         ariaLabel="Settings pages"
         idPrefix="settings"
       />
       <PageShellBody idPrefix="settings" tabId={settingsSection} className="grid gap-6">
+      {settingsSection === "family-contacts" ? <Card>
+        <CardHeader><CardTitle>Family & Contacts requirements</CardTitle></CardHeader>
+        <CardContent><Button onClick={() => setFamilyPolicyOpen(true)}>Edit requirements</Button></CardContent>
+        {familyPolicyOpen ? <FamilyContactPolicyDrawer token={token} onClose={() => setFamilyPolicyOpen(false)} onSaved={() => toast.success("Family contact requirements saved.")} /> : null}
+      </Card> : null}
       {settingsSection === "profile" ? (
         <>
       {profilePictureHref ? (

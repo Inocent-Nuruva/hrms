@@ -12,16 +12,15 @@ import {
   Pressable,
   StyleSheet,
   View,
-  type ViewStyle,
-  type TextStyle,
 } from 'react-native';
-import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
+import { CheckmarkCircle20Regular, Dismiss20Regular, ErrorCircle20Regular, Info20Regular } from '@fluentui/react-native-icons';
 
 import { useThemePreference } from './useThemePreference';
 import { useAppAccent } from './useAppAccent';
-import { Text } from '../components/ui/text';
+import { COLORS } from '../lib/config';
+import { FluentText } from '../components/ui/fluent-text';
+import { ButtonV1 as FluentButtonV1 } from '@fluentui-react-native/button';
 
 export type ToastType = 'error' | 'success' | 'info';
 
@@ -96,7 +95,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const newToast: CurrentToast = {
         ...toastOptions,
         type: toastOptions.type ?? 'info',
-        duration: toastOptions.duration ?? 4500,
+        duration: toastOptions.duration ?? (toastOptions.type === 'error' ? 7000 : 4500),
         id: ++idCounter.current,
       };
 
@@ -165,17 +164,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      {current && (
-        <Portal>
+      <View style={styles.providerRoot}>
+        {children}
+        {current ? (
           <ToastRenderer
             toast={current}
             onHide={hide}
             translateY={translateY}
             opacity={opacity}
           />
-        </Portal>
-      )}
+        ) : null}
+      </View>
     </ToastContext.Provider>
   );
 }
@@ -197,24 +196,12 @@ function ToastRenderer({
 
   const type = toast.type ?? 'info';
 
-  // Use the shared app accent for success and informational toast markers.
-  let backgroundColor: string;
-  let textColor: string;
-  let accentColor: string;
-
-  if (type === 'error') {
-    backgroundColor = isDark ? '#292929' : '#F3F2F1';
-    textColor = isDark ? '#F3F2F1' : '#242424';
-    accentColor = isDark ? '#FF99A4' : '#C50F1F';
-  } else if (type === 'success') {
-    backgroundColor = isDark ? '#292929' : '#F3F2F1';
-    textColor = isDark ? '#F3F2F1' : '#242424';
-    accentColor = appAccent;
-  } else {
-    backgroundColor = isDark ? '#292929' : '#F3F2F1';
-    textColor = isDark ? '#F3F2F1' : '#242424';
-    accentColor = appAccent;
-  }
+  const backgroundColor = isDark ? COLORS.surfaceDark : COLORS.surface;
+  const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
+  const borderColor = isDark ? COLORS.outlineDark : COLORS.outline;
+  const accentColor = type === 'error' ? COLORS.error : type === 'success' ? COLORS.success : appAccent;
+  const title = type === 'error' ? 'Unable to continue' : type === 'success' ? 'Done' : 'Notice';
+  const Icon = type === 'error' ? ErrorCircle20Regular : type === 'success' ? CheckmarkCircle20Regular : Info20Regular;
 
   const handleActionPress = () => {
     if (toast.action) {
@@ -225,112 +212,79 @@ function ToastRenderer({
   };
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          top: insets.top + 8,
-          opacity,
-          transform: [{ translateY }],
-          backgroundColor,
-          borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-        },
-      ]}
-    >
-      {/* Left accent bar */}
-      <View style={[styles.accent, { backgroundColor: accentColor }]} />
-
-      <View style={styles.content}>
-        <Text style={[styles.message, { color: textColor }]} numberOfLines={3}>
-          {toast.message}
-        </Text>
-
-        <View style={styles.actions}>
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Animated.View
+        accessibilityRole="alert"
+        accessibilityLiveRegion={type === 'error' ? 'assertive' : 'polite'}
+        style={[styles.container, { top: insets.top + 8, opacity, transform: [{ translateY }], backgroundColor, borderColor }]}
+      >
+        <Icon primaryFill={accentColor} width={20} height={20} style={styles.icon} />
+        <View style={styles.content}>
+          <FluentText style={[styles.title, { color: textColor }]}>{title}</FluentText>
+          <FluentText style={[styles.message, { color: textColor }]}>{toast.message}</FluentText>
           {toast.action ? (
-            <Pressable
-              onPress={handleActionPress}
-              style={[styles.actionButton, { borderColor: accentColor }]}
-            >
-              <Text style={[styles.actionText, { color: accentColor }]}>
-                {toast.action.label}
-              </Text>
-            </Pressable>
+            <FluentButtonV1 appearance="subtle" onClick={handleActionPress} style={styles.actionButton}>
+              <FluentText style={[styles.actionText, { color: accentColor }]}>{toast.action.label}</FluentText>
+            </FluentButtonV1>
           ) : null}
-
-          <Pressable
-            onPress={onHide}
-            hitSlop={12}
-            style={styles.closeButton}
-            accessibilityLabel="Close notification"
-          >
-            <X size={18} color={textColor} />
-          </Pressable>
         </View>
-      </View>
-    </Animated.View>
+        <Pressable onPress={onHide} hitSlop={10} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Dismiss notification">
+          <Dismiss20Regular primaryFill={textColor} width={20} height={20} />
+        </Pressable>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 100,
+    elevation: 100,
+  },
+  providerRoot: { flex: 1 },
   container: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    borderRadius: 4,
+    left: 16,
+    right: 16,
+    maxWidth: 430,
+    alignSelf: 'center',
+    borderRadius: 8,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: 12,
-    paddingRight: 8,
-    paddingLeft: 4,
-    zIndex: 9999,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    paddingVertical: 16,
+    paddingRight: 12,
+    paddingLeft: 16,
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOpacity: 0.16,
     shadowRadius: 12,
-  } as ViewStyle,
-  accent: {
-    width: 4,
-    alignSelf: 'stretch',
-    borderRadius: 2,
-    marginVertical: 4,
-    marginRight: 10,
+    shadowOffset: { width: 0, height: 5 },
   },
+  icon: { marginTop: 2, marginRight: 12 },
   content: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    gap: 3,
   },
+  title: { fontSize: 16, fontWeight: '700' },
   message: {
-    flex: 1,
     fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 19,
-    paddingTop: 2,
-  } as TextStyle,
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingTop: 1,
+    lineHeight: 20,
   },
   actionButton: {
-    borderWidth: 1.5,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginRight: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 0,
   },
   actionText: {
     fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontWeight: '600',
   },
   closeButton: {
-    padding: 6,
-    marginLeft: 2,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

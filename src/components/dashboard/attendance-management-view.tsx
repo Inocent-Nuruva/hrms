@@ -9,7 +9,6 @@ import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import {
   CircleCheckIcon,
-  CircleHelpIcon,
   InfoIcon,
   QrCodeIcon,
 } from "lucide-react"
@@ -26,6 +25,7 @@ import {
   Delete16Regular,
   Delete20Regular,
   Desktop20Regular,
+  DeviceEq20Regular,
   DismissCircle16Regular,
   Edit16Regular,
   Edit20Color,
@@ -36,8 +36,12 @@ import {
   Wifi120Regular,
   QrCode20Regular,
   Phone20Regular,
+  PhoneKey20Regular,
+  Map20Regular,
+  ShieldLock20Regular,
+  CalendarClock16Regular,
   CalendarLtr20Regular,
-  Filter16Regular,
+  ArrowDownload16Regular,
   Info20Regular,
   LocationRipple24Color,
   ScanType24Color,
@@ -62,7 +66,13 @@ import {
   TeachingPopoverTrigger,
 } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { PendingScheduledChanges, ScheduledChangesDrawer, useCanScheduleChanges } from "@/components/dashboard/scheduled-changes"
+import { dateToday } from "@/lib/company-time"
+import { PageShell, PageShellBody, PageShellField, PageShellHeader, PageShellTabs, type PageShellTab } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { IconBadge } from "@/components/ui/icon-badge"
+import { formatStatusLabel, RecordStatusTag, type RecordTone } from "@/components/dashboard/employee-profile/profile-kit"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -97,20 +107,15 @@ const AttendanceGeofenceMapEditor = dynamic(
   { ssr: false, loading: () => <div className="h-72 animate-pulse rounded-lg bg-muted" /> },
 )
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { ResizableTable } from "@/components/ui/resizable-table"
 import {
-  ATTENDANCE_PAGE_STACK,
-  AttendanceExportButton,
+  ATTENDANCE_TABLE_PROPS,
+  AttendanceListError,
+  attendanceExportAction,
   AttendancePageHead,
   downloadAttendanceCsv,
   AttendanceStatusBadge,
@@ -216,10 +221,23 @@ const ATTENDANCE_POLICY_FIELDS: FieldConfig[] = [
   {
     key: "absent_after_minutes",
     label: "Mark Absent After (Minutes)",
-    description: "Minutes late after which the day counts as absent. A shift that sets its own value overrides this.",
+    description: "Minutes after the scheduled start and arrival grace before a no-show is marked absent. A shift can override this value.",
     type: "number",
     placeholder: "e.g 480",
     defaultValue: "480",
+  },
+  {
+    key: "no_show_grace_minutes",
+    label: "No-Show Grace After Shift (Minutes)",
+    description: "Used when Mark Absent After is set to 0. Wait this long after the scheduled end before marking a no-show absent.",
+    type: "number",
+    defaultValue: "0",
+  },
+  {
+    key: "missing_checkout_grace_minutes",
+    label: "Missing Check-Out Grace After Shift (Minutes)",
+    description: "Wait this long after the scheduled end before flagging a required check-out as missing. A shift’s explicit check-out window takes precedence.",
+    type: "number",
   },
   {
     key: "grace_period_minutes",
@@ -352,14 +370,7 @@ const ATTENDANCE_POLICY_FIELDS: FieldConfig[] = [
   {
     key: "allow_multi_device_login",
     label: "Allow Multiple Device Login",
-    description: "Allow the same employee account to remain signed in on more than one device.",
-    type: "boolean",
-    defaultValue: "false",
-  },
-  {
-    key: "prevent_mobile_device_sharing",
-    label: "Prevent Device Sharing Across Employees",
-    description: "When enabled, reject mobile punch submissions if the enrolled app installation has already been used by another employee in this company.",
+    description: "Allow the same employee account to remain signed in on more than one device. Attendance punches still require the single approved phone.",
     type: "boolean",
     defaultValue: "false",
   },
@@ -386,32 +397,24 @@ const ATTENDANCE_POLICY_FIELDS: FieldConfig[] = [
   },
   {
     key: "require_selfie_for_check_in",
-    label: "Require Selfie at Check-In",
-    description: "Require a private selfie attachment for each mobile or web check-in.",
+    label: "Require Selfie for Browser Check-In",
+    description: "Require a private selfie for browser attendance. Mobile attendance uses an approved personal phone and biometric prompt.",
     type: "boolean",
     defaultValue: "false",
   },
   {
     key: "require_selfie_for_check_out",
-    label: "Require Selfie at Check-Out",
-    description: "Require a private selfie attachment for each mobile or web check-out.",
+    label: "Require Selfie for Browser Check-Out",
+    description: "Require a private selfie for browser attendance. Mobile attendance uses an approved personal phone and biometric prompt.",
     type: "boolean",
     defaultValue: "false",
   },
   {
     key: "auto_calculate_attendance",
     label: "Calculate Attendance Automatically",
-    description: "Run daily attendance calculations automatically at the configured calculation time.",
+    description: "Build scheduled entries and update attendance statuses on each processing run.",
     type: "boolean",
     defaultValue: "true",
-  },
-  {
-    key: "calculation_time",
-    label: "Daily Calculation Time",
-    description: "Time of day attendance totals are processed (HH:mm:ss).",
-    type: "text",
-    placeholder: "e.g 23:59:00",
-    defaultValue: "23:59:00",
   },
   {
     key: "requires_manager_approval_for_overtime",
@@ -823,6 +826,15 @@ function readStoredToken() {
 
 /** Rows per page for the paged sections (mobile punches, device sync logs). */
 const PAGED_SECTION_SIZE = 50
+
+type MobilePunchTab = "punches" | "map" | "phones" | "retention"
+
+const MOBILE_PUNCH_COLUMN_LABELS: Record<string, string> = {
+  employee_name: "Employee",
+  attendanceDate: "Date",
+  punchType: "Punch",
+  validationStatus: "Status",
+}
 const PAGED_SECTIONS = new Set<AttendanceSectionKey>(["mobile-punches", "device-sync-logs"])
 
 function listRowsForSection(key: AttendanceSectionKey, token: string, page = 1) {
@@ -1018,6 +1030,110 @@ function resolveVisibleColumns(section: AttendanceSectionKey, rows: AdminRecord[
     return ["name", "is_active", "grace_period_minutes", "late_after_minutes"]
   }
   return [...ordered, ...extras].slice(0, Math.max(ordered.length, 6))
+}
+
+export function DeviceConfigurationDrawer({
+  device, deviceId, onClose, onSaved,
+}: {
+  device: AdminRecord
+  deviceId: string
+  onClose: () => void
+  onSaved: (message: string) => void
+}) {
+  const fields = SECTION_FIELDS.devices
+  const [values, setValues] = React.useState(() => buildEditState(fields, device))
+  const [branches, setBranches] = React.useState<AdminRecord[]>([])
+  const [branchesLoading, setBranchesLoading] = React.useState(true)
+  const [saving, setSaving] = React.useState(false)
+  const [error, setError] = React.useState("")
+  React.useEffect(() => {
+    let current = true
+    const token = readStoredToken()
+    if (!token) return
+    void listBranches(token, { page: 1, limit: 100 })
+      .then((result) => { if (current) setBranches(result.rows) })
+      .catch(() => { if (current) setError("Could not load branches. The current branch can still be kept.") })
+      .finally(() => { if (current) setBranchesLoading(false) })
+    return () => { current = false }
+  }, [])
+
+  async function save() {
+    const token = readStoredToken()
+    if (!token) { setError("Please sign in again."); return }
+    setSaving(true)
+    setError("")
+    try {
+      const original = buildEditState(fields, device)
+      const changed = fields.filter((field) => values[field.key] !== original[field.key])
+      if (changed.length === 0) { onClose(); return }
+      const payload = toPayload(changed, values, true)
+      for (const key of ["device_name", "device_code", "device_serial_number", "device_model", "location_description"]) {
+        if (changed.some((field) => field.key === key) && !values[key].trim()) payload[key] = ""
+      }
+      const result = await updateAttendanceResourceById(token, "devices", deviceId, payload) as AdminRecord | null
+      onSaved(["OFFLINE", "AUTHENTICATION_FAILED"].includes(String(result?.connection_health))
+        ? "Settings saved. The device connection could not be verified."
+        : "Device settings saved.")
+    } catch (errorObject) {
+      setError(errorObject instanceof Error ? errorObject.message : "Could not save device settings.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <AppDrawer
+      open
+      onOpenChange={(open) => { if (!open && !saving) onClose() }}
+      title="Edit device settings"
+      description="Update this device’s identity, network and communication settings."
+      busy={saving}
+      footer={<><Button appearance="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button appearance="primary" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save settings"}</Button></>}
+    >
+      {error ? <p role="alert" className="mb-4 text-sm text-destructive">{error}</p> : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {fields.map((field) => (
+          <Field key={field.key} label={field.label} hint={field.type === "password" ? "Leave blank to keep the current password." : field.description}>
+            <FieldInput
+              field={field}
+              value={values[field.key]}
+              branches={branches}
+              branchesLoading={branchesLoading}
+              disabled={saving}
+              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
+            />
+          </Field>
+        ))}
+      </div>
+    </AppDrawer>
+  )
+}
+
+const DEVICE_COLUMN_LABELS: Record<string, string> = {
+  device_name: "Device",
+  device_code: "Code",
+  device_serial_number: "Serial number",
+  device_model: "Model",
+  branch_id: "Branch",
+  vendor_name: "Vendor",
+  integration_type: "Integration",
+  status: "Status",
+  connection_health: "Connection",
+  ip_address: "IP address",
+}
+
+const DEVICE_COLUMN_WIDTHS: Record<string, number> = {
+  device_name: 240,
+  status: 110,
+  connection_health: 140,
+  ip_address: 130,
+}
+
+function deviceConnectionTone(value: string): RecordTone {
+  const key = value.toUpperCase()
+  if (key === "ONLINE") return "success"
+  if (key === "OFFLINE" || key === "AUTHENTICATION_FAILED") return "danger"
+  return "neutral"
 }
 
 function getAttendanceDeviceLink(row: AdminRecord) {
@@ -1485,25 +1601,42 @@ function buildAttendanceLookupLabelMaps({
   } satisfies Record<string, Map<string, string>>
 }
 
+function resolveAttendanceEmployeeName(
+  row: AdminRecord,
+  lookupMaps: Record<string, Map<string, string>>
+) {
+  const nameKeys = ["employee_name", "employeeName", "full_name", "fullName", "display_name", "displayName", "name"]
+  const directName = readStringFromRecord(row, nameKeys)
+  if (directName) return directName
+
+  if (row.employee && typeof row.employee === "object" && !Array.isArray(row.employee)) {
+    const employee = row.employee as AdminRecord
+    const fullName = readStringFromRecord(employee, nameKeys) ?? [
+      readStringFromRecord(employee, ["first_name", "firstName"]),
+      readStringFromRecord(employee, ["middle_name", "middleName"]),
+      readStringFromRecord(employee, ["last_name", "lastName"]),
+    ].filter(Boolean).join(" ")
+    if (fullName) return fullName
+  }
+
+  const employeeId = row.employeeId ?? row.employee_id
+  if (typeof employeeId === "string" || typeof employeeId === "number") {
+    return lookupMaps.employeeId?.get(String(employeeId)) ?? lookupMaps.employee_id?.get(String(employeeId))
+  }
+}
+
 function resolveAttendanceCellValue(
   column: string,
   row: AdminRecord,
   lookupMaps: Record<string, Map<string, string>>
 ) {
   if (column === "employee_name") {
-    const directName =
-      readStringFromRecord(row, ["employee_name", "employeeName", "full_name", "fullName", "display_name", "displayName", "name"])
-    if (directName) {
-      return directName
-    }
+    const name = resolveAttendanceEmployeeName(row, lookupMaps)
+    if (name) return name
 
     const rawEmployeeId = row.employeeId ?? row.employee_id
     if (typeof rawEmployeeId === "string" || typeof rawEmployeeId === "number") {
-      return (
-        lookupMaps.employeeId?.get(String(rawEmployeeId)) ??
-        lookupMaps.employee_id?.get(String(rawEmployeeId)) ??
-        formatAdminValue(rawEmployeeId)
-      )
+      return formatAdminValue(rawEmployeeId)
     }
   }
 
@@ -2238,7 +2371,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const actor = useDashboardActor()
   const router = useRouter()
   const activeSection = ROUTE_TO_SECTION[section] ?? "settings"
+  const isDevicesSection = activeSection === "devices"
   const isDeviceSyncLogsSection = activeSection === "device-sync-logs"
+  const isMobilePunchesSection = activeSection === "mobile-punches"
   const usesCompactSingleColumnForm = COMPACT_SINGLE_COLUMN_FORM_SECTIONS.has(activeSection)
   const canOpenAccessControlDevices =
     actor.ready &&
@@ -2348,6 +2483,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [wifiScanMessage, setWifiScanMessage] = React.useState<string | null>(null)
   const [editOpen, setEditOpen] = React.useState(false)
+  const [policyStartsOn, setPolicyStartsOn] = React.useState("")
+  const [policyChangesOpen, setPolicyChangesOpen] = React.useState(false)
+  const canSchedulePolicyChanges = useCanScheduleChanges("POLICY")
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   const [selectedRow, setSelectedRow] = React.useState<AdminRecord | null>(null)
@@ -2423,7 +2561,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     setCurrentCompanyName(readStoredCompanyName())
   }, [])
 
-  const supportsEditDelete = !isReadOnlySection && canMutateSection
+  const supportsEditDelete = activeSection !== "devices" && !isReadOnlySection && canMutateSection
   const supportsCreate = !isReadOnlySection && canMutateSection
 
   const fetchRows = React.useCallback(async () => {
@@ -2718,10 +2856,17 @@ export function AttendanceManagementView({ section }: { section: string }) {
     [lookupMaps]
   )
   const [opsStatusFilter, setOpsStatusFilter] = React.useState("")
+  const [mobilePunchTab, setMobilePunchTab] = React.useState<MobilePunchTab>("punches")
   React.useEffect(() => {
     setOpsStatusFilter("")
   }, [activeSection])
   const filteredRows = React.useMemo(() => {
+    if (activeSection === "mobile-punches") {
+      return rows.map((row) => {
+        const name = resolveAttendanceEmployeeName(row, lookupMaps)
+        return name ? { ...row, employee_name: name } : row
+      })
+    }
     if (activeSection !== "devices") {
       return rows
     }
@@ -2752,6 +2897,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     deviceIntegrationFilter,
     deviceSearch,
     deviceVendorFilter,
+    lookupMaps,
     resolveBranchName,
     rows,
   ])
@@ -2760,6 +2906,10 @@ export function AttendanceManagementView({ section }: { section: string }) {
     [activeSection, filteredRows]
   )
   const showDeviceContextColumn = isDeviceSyncLogsSection
+  // Devices lead with an identity column (name over code/model); export keeps `columns`.
+  const tableColumnKeys = isDevicesSection
+    ? ["device_name", ...columns.filter((column) => column !== "device_name")]
+    : columns
   const sectionGuidance = React.useMemo(() => getSectionSetupGuidance(activeSection), [activeSection])
   const deviceVendorOptions = React.useMemo(
     () =>
@@ -2788,8 +2938,20 @@ export function AttendanceManagementView({ section }: { section: string }) {
     if (deviceBranchFilter !== "all") count += 1
     if (deviceVendorFilter !== "all") count += 1
     if (deviceIntegrationFilter !== "all") count += 1
+    if (opsStatusFilter) count += 1
     return count
-  }, [deviceBranchFilter, deviceIntegrationFilter, deviceVendorFilter])
+  }, [deviceBranchFilter, deviceIntegrationFilter, deviceVendorFilter, opsStatusFilter])
+  const deviceStats = React.useMemo(() => {
+    if (!isDevicesSection) return { online: 0, offline: 0 }
+    let online = 0
+    let offline = 0
+    rows.forEach((row) => {
+      const health = String(row.connection_health ?? "").toUpperCase()
+      if (health === "ONLINE") online += 1
+      else if (health === "OFFLINE" || health === "AUTHENTICATION_FAILED") offline += 1
+    })
+    return { online, offline }
+  }, [isDevicesSection, rows])
 
   const onCreate = async () => {
     const token = readStoredToken()
@@ -2852,6 +3014,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     }
   }
 
+  const isPoliciesSection = activeSection === "policies" || activeSection === "settings"
   const onEdit = async () => {
     if (!supportsEditDelete || activeSection === "device-sync-logs" || activeSection === "mobile-punches") return
     const token = readStoredToken()
@@ -2866,10 +3029,10 @@ export function AttendanceManagementView({ section }: { section: string }) {
     try {
       const payload = toPayload(fields, editValues, true)
       validateAttendancePayload(activeSection, payload)
-      const updated = await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload)
-      const updatedRecord = updated && typeof updated === "object" ? updated as AdminRecord : null
-      setMessage(activeSection === "devices" && ["OFFLINE", "AUTHENTICATION_FAILED"].includes(String(updatedRecord?.connection_health))
-        ? "Device settings saved, but the connection could not be verified. Open the device details to review the error."
+      if (isPoliciesSection && policyStartsOn) payload.effective_on = policyStartsOn
+      const saved = await updateAttendanceResourceById(token, activeSection, editingId.trim(), payload) as { scheduled_change?: { effective_on: string } } | null
+      setMessage(saved?.scheduled_change
+        ? `Scheduled. The new values start on ${saved.scheduled_change.effective_on}; the current ones stay until then.`
         : "Updated successfully.")
       setError(null)
       setFormError(null)
@@ -3099,6 +3262,7 @@ export function AttendanceManagementView({ section }: { section: string }) {
     }
 
     setEditingId(String(recordId))
+    setPolicyStartsOn("")
     const initialEditState = buildEditState(fields, row)
     const initialDraftKey = buildFormDraftStorageKey(`attendance:${activeSection}:edit:${String(recordId)}`)
     setEditValues(readSafeAttendanceDraft(initialDraftKey, initialEditState, fields))
@@ -3227,6 +3391,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   const sectionDialogHeader = (mode: "Create" | "Edit") => {
+    if (isDevicesSection && mode === "Create") {
+      return { title: "Add device", description: undefined, headerAside: undefined }
+    }
     const description = getSectionFormDescription(activeSection)
     const useInfoTooltip = activeSection === "geofences"
 
@@ -3268,12 +3435,18 @@ export function AttendanceManagementView({ section }: { section: string }) {
 
   const isOpsSection = true
   const readOpsStatus = (row: AdminRecord) =>
-    readStringFromRecord(row, ["review_status", "reviewStatus", "status", "sync_status", "syncStatus"])
+    readStringFromRecord(
+      row,
+      isMobilePunchesSection
+        ? ["validationStatus", "validation_status", "review_status", "reviewStatus", "status"]
+        : ["review_status", "reviewStatus", "status", "sync_status", "syncStatus"],
+    )
   const opsCounters = isOpsSection
-    ? buildStatusCounters(filteredRows, readOpsStatus, {
+    ? buildStatusCounters(isDevicesSection ? rows : filteredRows, readOpsStatus, {
+        allLabel: isDevicesSection ? "All statuses" : undefined,
         order:
           activeSection === "mobile-punches"
-            ? ["PENDING", "APPROVED", "REJECTED"]
+            ? ["APPROVED", "PENDING_OVERRIDE", "REJECTED", "OVERRIDE_APPROVED", "OVERRIDE_REJECTED"]
             : activeSection === "device-sync-logs"
               ? ["SUCCESS", "FAILED"]
               : [],
@@ -3283,6 +3456,25 @@ export function AttendanceManagementView({ section }: { section: string }) {
     isOpsSection && opsStatusFilter
       ? filteredRows.filter((row) => normalizeStatusKey(readOpsStatus(row)) === opsStatusFilter)
       : filteredRows
+
+  const mobilePunchLocationMarkers = isMobilePunchesSection
+    ? tableRows.flatMap((row) => {
+        const latitude = readNumberFromRecord(row, ["latitude"])
+        const longitude = readNumberFromRecord(row, ["longitude"])
+        if (latitude === null || longitude === null) return []
+        const employee = readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "Attendance punch"
+        const captured = readStringFromRecord(row, ["punchTime", "punch_time"]) ?? ""
+        return [{ latitude, longitude, label: `${employee}${captured ? ` · ${captured}` : ""}` }]
+      })
+    : []
+  const canSeeMobilePunchRetention = canManageAttendanceRetention || canReviewAttendancePurge || canReadFieldLocations
+  const mobilePunchTabs: PageShellTab<MobilePunchTab>[] = [
+    { id: "punches", label: "Punches", icon: Phone20Regular, count: sectionTotal ?? undefined },
+    { id: "map", label: "Map", icon: Map20Regular, count: mobilePunchLocationMarkers.length },
+    ...(canReadMobilePunches ? [{ id: "phones" as const, label: "Phones", icon: PhoneKey20Regular }] : []),
+    ...(canSeeMobilePunchRetention ? [{ id: "retention" as const, label: "Retention", icon: ShieldLock20Regular }] : []),
+  ]
+  const activeMobilePunchTab: MobilePunchTab = mobilePunchTabs.some((tab) => tab.id === mobilePunchTab) ? mobilePunchTab : "punches"
 
   const sectionIcon =
     activeSection === "policies"
@@ -3297,44 +3489,34 @@ export function AttendanceManagementView({ section }: { section: string }) {
               ? QrCode20Regular
               : activeSection === "mobile-punches"
                 ? Phone20Regular
-                : activeSection === "devices"
-                  ? Desktop20Regular
-                  : activeSection === "device-sync-logs"
-                    ? ArrowSync20Regular
-                    : Location20Regular
-  const sectionTitleBlock = (
-    <div className="inline-flex items-center">
-      {activeSection === "devices" ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                className="inline-flex h-5 w-5 items-center justify-center rounded-full text-slate-400 transition hover:text-slate-700"
-                aria-label="About device sync"
-              />
-            }
-          >
-            <CircleHelpIcon className="h-3.5 w-3.5" />
-          </TooltipTrigger>
-          <TooltipContent side="top" align="start" className="max-w-72 text-left leading-relaxed">
-            Click a device row to open its device page, where you can sync it and manage assigned
-            employees.
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-    </div>
-  )
+                : isDeviceSyncLogsSection
+                  ? ArrowSync20Regular
+                  : Location20Regular
+  const exportRows = () =>
+    downloadAttendanceCsv(
+      `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
+      columns.map((column: string) => ({
+        label: column.replaceAll("_", " "),
+        value: (row: AdminRecord) =>
+          column === "branch_id"
+            ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
+            : formatAdminValue(row[column]),
+      })),
+      tableRows,
+    )
 
   const setupGuidanceControl = sectionGuidance.length ? (
     <TeachingPopover positioning="below-start">
       <TeachingPopoverTrigger>
         <Button
           appearance="subtle"
+          size="small"
           icon={<Info20Regular />}
-          className="w-full self-start justify-start sm:w-auto sm:justify-center"
+          className="!min-h-8 !min-w-8"
+          aria-label="Setup guidance"
+          title="Setup guidance"
         >
-          Setup guidance
+          <span className="hidden @4xl/main:inline">Setup guidance</span>
         </Button>
       </TeachingPopoverTrigger>
       <TeachingPopoverSurface>
@@ -3351,6 +3533,45 @@ export function AttendanceManagementView({ section }: { section: string }) {
       </TeachingPopoverSurface>
     </TeachingPopover>
   ) : null
+
+  const syncLogsGuide = (
+    <TeachingPopover appearance="brand" positioning="below-start">
+      <TeachingPopoverTrigger>
+        <Button
+          appearance="subtle"
+          size="small"
+          icon={<Info20Regular />}
+          className="!min-h-8 !min-w-8"
+          aria-label="About sync logs"
+          title="About sync logs"
+        >
+          <span className="hidden @4xl/main:inline">About sync logs</span>
+        </Button>
+      </TeachingPopoverTrigger>
+      <TeachingPopoverSurface className="!w-[min(26rem,calc(100vw-1.5rem))] !max-w-[26rem]">
+        <TeachingPopoverHeader>Review guidance</TeachingPopoverHeader>
+        <TeachingPopoverBody>
+          <TeachingPopoverTitle>Device sync logs are read-only</TeachingPopoverTitle>
+          <div className="grid gap-3 text-sm leading-relaxed">
+            <p>
+              Review sync failures, record counts, and timestamps here. Open the related
+              device to retry sync, confirm connectivity and credentials, or inspect the
+              employees assigned to that terminal.
+            </p>
+            {canOpenAccessControlDevices ? (
+              <Link
+                href="/dashboard/access-control/devices"
+                className="font-semibold text-inherit underline underline-offset-4"
+              >
+                Go to devices
+              </Link>
+            ) : null}
+          </div>
+        </TeachingPopoverBody>
+        <TeachingPopoverFooter primary="Got it" />
+      </TeachingPopoverSurface>
+    </TeachingPopover>
+  )
 
   const scanCurrentWifi = React.useCallback(async () => {
     setWifiScanMessage(null)
@@ -3391,105 +3612,129 @@ export function AttendanceManagementView({ section }: { section: string }) {
     </section>
   ) : null
 
+  const deviceFiltersActive = activeDeviceFilterCount > 0 || Boolean(deviceSearch.trim())
+  const resetDeviceFilters = () => {
+    setDeviceSearch("")
+    setDeviceBranchFilter("all")
+    setDeviceVendorFilter("all")
+    setDeviceIntegrationFilter("all")
+    setOpsStatusFilter("")
+  }
+  const deviceFilterField = (label: string, control: React.ReactNode) => (
+    <PageShellField label={label}>{control}</PageShellField>
+  )
+  const deviceActiveFilters: PageShellActiveFilter[] = []
+  if (isDevicesSection && opsStatusFilter) {
+    deviceActiveFilters.push({
+      key: "status",
+      label: `Status: ${opsCounters.find((item) => item.key === opsStatusFilter)?.label ?? opsStatusFilter}`,
+      clear: () => setOpsStatusFilter(""),
+    })
+  }
+  if (isDevicesSection && deviceBranchFilter !== "all") {
+    deviceActiveFilters.push({
+      key: "branch",
+      label: `Branch: ${resolveBranchName(Number(deviceBranchFilter))}`,
+      clear: () => setDeviceBranchFilter("all"),
+    })
+  }
+  if (isDevicesSection && deviceVendorFilter !== "all") {
+    deviceActiveFilters.push({ key: "vendor", label: `Vendor: ${deviceVendorFilter}`, clear: () => setDeviceVendorFilter("all") })
+  }
+  if (isDevicesSection && deviceIntegrationFilter !== "all") {
+    deviceActiveFilters.push({ key: "integration", label: `Integration: ${deviceIntegrationFilter}`, clear: () => setDeviceIntegrationFilter("all") })
+  }
   const deviceFiltersControl =
-    activeSection === "devices" ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          className="relative inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-foreground transition hover:bg-muted"
-          aria-label="Filter devices"
-          title="Filters"
-        >
-          <Filter16Regular className="size-4 text-blue-600 dark:text-blue-400" />
-          <span className="hidden sm:inline">Filters</span>
-          {activeDeviceFilterCount > 0 || deviceSearch.trim() ? (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-              {activeDeviceFilterCount + (deviceSearch.trim() ? 1 : 0)}
-            </span>
-          ) : null}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72 p-2.5">
-          <div className="space-y-1.5">
-            <DropdownMenuLabel className="px-0 py-0 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Filters
-            </DropdownMenuLabel>
-            <Input
+    isDevicesSection ? (
+      <PageShellToolbar
+        search={
+          <FluentSearchBox
+            size="small"
+            aria-label="Search devices"
+            className="w-full !max-w-none"
+            placeholder="Name, code, serial, IP…"
+            value={deviceSearch}
+            onChange={(_event, data) => setDeviceSearch(data.value)}
+          />
+        }
+        summary={loading ? "Loading…" : `${tableRows.length} of ${rows.length} devices`}
+        activeFilters={deviceActiveFilters}
+        onClearFilters={resetDeviceFilters}
+        actions={[
+          {
+            id: "export",
+            label: "Export",
+            icon: <ArrowDownload16Regular />,
+            title: `Export ${tableRows.length} row${tableRows.length === 1 ? "" : "s"} to CSV`,
+            disabled: loading || tableRows.length === 0,
+            onClick: exportRows,
+            showFrom: "wide",
+          },
+        ]}
+        onRefresh={() => void fetchRows()}
+        refreshing={loading}
+        filters={<>
+          {deviceFilterField("Status", (
+            <FluentSelect
+              ariaLabel="Status"
               size="small"
               className="w-full"
-              value={deviceSearch}
-              onChange={(event) => setDeviceSearch(event.target.value)}
-              placeholder="Search code, serial, model…"
+              value={opsStatusFilter}
+              onChange={setOpsStatusFilter}
+              options={opsCounters.map(({ key, label }) => ({ value: key, label }))}
             />
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Branch</span>
-              <FluentSelect
-                ariaLabel="Branch"
-                size="small"
-                className="w-full"
-                value={deviceBranchFilter}
-                placeholder="All branches"
-                onChange={setDeviceBranchFilter}
-                options={[
-                  { value: "all", label: "All branches" },
-                  ...branches.flatMap((branch) => {
-                    const branchId = readNumberFromRecord(branch, ["id", "branch_id"])
-                    if (branchId === null) return []
-                    return [{ value: String(branchId), label: resolveBranchName(branchId) }]
-                  }),
-                ]}
-              />
-            </label>
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Vendor</span>
-              <FluentSelect
-                ariaLabel="Vendor"
-                size="small"
-                className="w-full"
-                value={deviceVendorFilter}
-                placeholder="All vendors"
-                onChange={setDeviceVendorFilter}
-                options={[
-                  { value: "all", label: "All vendors" },
-                  ...deviceVendorOptions.map((vendor) => ({ value: vendor, label: vendor })),
-                ]}
-              />
-            </label>
-            <label className="grid gap-0.5 text-[10px]">
-              <span className="font-medium text-slate-600 dark:text-slate-300">Integration</span>
-              <FluentSelect
-                ariaLabel="Integration"
-                size="small"
-                className="w-full"
-                value={deviceIntegrationFilter}
-                placeholder="All integrations"
-                onChange={setDeviceIntegrationFilter}
-                options={[
-                  { value: "all", label: "All integrations" },
-                  ...deviceIntegrationOptions.map((integration) => ({
-                    value: integration,
-                    label: integration,
-                  })),
-                ]}
-              />
-            </label>
-            <button
-              type="button"
-              className="inline-flex h-7 w-full items-center justify-center rounded-md border border-slate-300 px-2 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-900"
-              disabled={activeDeviceFilterCount === 0 && !deviceSearch.trim()}
-              onClick={() => {
-                setDeviceSearch("")
-                setDeviceBranchFilter("all")
-                setDeviceVendorFilter("all")
-                setDeviceIntegrationFilter("all")
-              }}
-            >
-              Reset filters
-            </button>
-            <p className="text-[10px] text-muted-foreground">
-              {filteredRows.length}/{rows.length} devices
-            </p>
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          ))}
+          {deviceFilterField("Branch", (
+            <FluentSelect
+              ariaLabel="Branch"
+              size="small"
+              className="w-full"
+              value={deviceBranchFilter}
+              placeholder="All branches"
+              onChange={setDeviceBranchFilter}
+              options={[
+                { value: "all", label: "All branches" },
+                ...branches.flatMap((branch) => {
+                  const branchId = readNumberFromRecord(branch, ["id", "branch_id"])
+                  if (branchId === null) return []
+                  return [{ value: String(branchId), label: resolveBranchName(branchId) }]
+                }),
+              ]}
+            />
+          ))}
+          {deviceFilterField("Vendor", (
+            <FluentSelect
+              ariaLabel="Vendor"
+              size="small"
+              className="w-full"
+              value={deviceVendorFilter}
+              placeholder="All vendors"
+              onChange={setDeviceVendorFilter}
+              options={[
+                { value: "all", label: "All vendors" },
+                ...deviceVendorOptions.map((vendor) => ({ value: vendor, label: vendor })),
+              ]}
+            />
+          ))}
+          {deviceFilterField("Integration", (
+            <FluentSelect
+              ariaLabel="Integration"
+              size="small"
+              className="w-full"
+              value={deviceIntegrationFilter}
+              placeholder="All integrations"
+              onChange={setDeviceIntegrationFilter}
+              options={[
+                { value: "all", label: "All integrations" },
+                ...deviceIntegrationOptions.map((integration) => ({
+                  value: integration,
+                  label: integration,
+                })),
+              ]}
+            />
+          ))}
+        </>}
+      />
     ) : null
 
   const renderMissingPrerequisites = (
@@ -3578,35 +3823,69 @@ export function AttendanceManagementView({ section }: { section: string }) {
   }
 
   return (
-    <PageShell>
-      <AttendancePageHead
-        title={sectionDisplayTitle}
-        icon={sectionIcon}
-        actions={
-          <>
-            {activeSection === "devices" ? sectionTitleBlock : null}
-            {setupGuidanceControl}
-            {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
-            <AttendanceExportButton
-              count={tableRows.length}
-              disabled={loading}
-              onExport={() =>
-                downloadAttendanceCsv(
-                  `${activeSection}-${new Date().toISOString().slice(0, 10)}`,
-                  columns.map((column: string) => ({
-                    label: column.replaceAll("_", " "),
-                    value: (row: AdminRecord) =>
-                      column === "branch_id"
-                        ? resolveBranchName(readNumberFromRecord(row, ["branch_id", "branchId"]))
-                        : formatAdminValue(row[column]),
-                  })),
-                  tableRows,
-                )
-              }
-            />
-          </>
-        }
-      />
+    <PageShell className={isDevicesSection ? "overflow-hidden" : undefined} spacing={isDevicesSection ? "tight" : "tight-top"}>
+      {isDevicesSection ? (
+        <PageShellHeader
+          title="Devices"
+          description="Attendance and access terminals."
+          icon={DeviceEq20Regular}
+          dense
+          actions={supportsCreate ? (
+            <Button
+              type="button"
+              appearance="primary"
+              size="small"
+              className="!min-h-8"
+              icon={<Add16Regular />}
+              onClick={() => setCreateOpen(true)}
+            >
+              Add device
+            </Button>
+          ) : null}
+          stats={[
+            { label: "Total", value: rows.length },
+            { label: "Online", value: deviceStats.online, tone: "success" },
+            { label: "Offline", value: deviceStats.offline, tone: deviceStats.offline > 0 ? "danger" : "default" },
+          ]}
+        />
+      ) : null}
+      {!isDevicesSection && (
+        <AttendancePageHead
+          title={sectionDisplayTitle}
+          icon={sectionIcon}
+          withTabs={isMobilePunchesSection}
+          actions={
+            <>
+              {setupGuidanceControl}
+              {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
+              {isDeviceSyncLogsSection ? syncLogsGuide : null}
+              {supportsCreate ? (
+                <Button
+                  type="button"
+                  appearance="primary"
+                  size="small"
+                  className="!min-h-8"
+                  icon={<Add16Regular />}
+                  onClick={() => setCreateOpen(true)}
+                  aria-label={`Create ${activeSection.replaceAll("-", " ")}`}
+                >
+                  Create
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+      )}
+      {isMobilePunchesSection ? (
+        <PageShellTabs
+          idPrefix="mobile-punches"
+          ariaLabel="Mobile punch areas"
+          tabs={mobilePunchTabs}
+          active={activeMobilePunchTab}
+          onChange={setMobilePunchTab}
+          dense
+        />
+      ) : null}
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
       {supportsCreate ? (
         <AppDrawer
@@ -3682,6 +3961,9 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   </div>
         </AppDrawer>
           ) : null}
+          {policyChangesOpen ? (
+            <ScheduledChangesDrawer kind="POLICY" onClose={() => { setPolicyChangesOpen(false); void fetchRows() }} />
+          ) : null}
           <AppDrawer
             open={editOpen}
             onOpenChange={setEditOpen}
@@ -3720,6 +4002,21 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   ? "grid grid-cols-1 content-start items-start gap-3"
                   : "grid grid-cols-1 content-start items-start gap-3 sm:grid-cols-2"}
               >
+                {isPoliciesSection && editingId ? (
+                  <div className="grid gap-3 sm:col-span-2">
+                    <PendingScheduledChanges kind="POLICY" configurationId={Number(editingId)} />
+                    {canSchedulePolicyChanges ? (
+                      <Field
+                        label="Effective from"
+                        hint={policyStartsOn > dateToday()
+                          ? "The current values stay in use until this date. The name and active status can only change today."
+                          : "Today. Choose a later date to schedule the change."}
+                      >
+                        <DatePickerPresets value={policyStartsOn} min={dateToday()} onChange={setPolicyStartsOn} placeholder="Today" />
+                      </Field>
+                    ) : null}
+                  </div>
+                ) : null}
                 {renderMissingPrerequisites(editValues, () => setEditOpen(false))}
                 {activeSection === "geofences" ? (
                   <AttendanceGeofenceMapEditor
@@ -4099,42 +4396,14 @@ export function AttendanceManagementView({ section }: { section: string }) {
             }
           />
 
-      <PageShellBody className={ATTENDANCE_PAGE_STACK}>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {isDeviceSyncLogsSection ? (
-        <div>
-          <TeachingPopover appearance="brand" positioning="below-start">
-            <TeachingPopoverTrigger>
-              <Button appearance="subtle" icon={<Info20Regular />}>
-                About sync logs
-              </Button>
-            </TeachingPopoverTrigger>
-            <TeachingPopoverSurface className="!w-[min(26rem,calc(100vw-1.5rem))] !max-w-[26rem]">
-              <TeachingPopoverHeader>Review guidance</TeachingPopoverHeader>
-              <TeachingPopoverBody>
-                <TeachingPopoverTitle>Device sync logs are read-only</TeachingPopoverTitle>
-                <div className="grid gap-3 text-sm leading-relaxed">
-                  <p>
-                    Review sync failures, record counts, and timestamps here. Open the related
-                    device to retry sync, confirm connectivity and credentials, or inspect the
-                    employees assigned to that terminal.
-                  </p>
-                  {canOpenAccessControlDevices ? (
-                    <Link
-                      href="/dashboard/access-control/devices"
-                      className="font-semibold text-inherit underline underline-offset-4"
-                    >
-                      Go to devices
-                    </Link>
-                  ) : null}
-                </div>
-              </TeachingPopoverBody>
-              <TeachingPopoverFooter primary="Got it" />
-            </TeachingPopoverSurface>
-          </TeachingPopover>
-        </div>
-      ) : null}
-
+      <PageShellBody
+        flush
+        idPrefix={isMobilePunchesSection ? "mobile-punches" : undefined}
+        tabId={isMobilePunchesSection ? activeMobilePunchTab : undefined}
+        className="flex min-w-0 flex-col"
+      >
+      {!isMobilePunchesSection || activeMobilePunchTab === "punches" ? <AttendanceListError>{error}</AttendanceListError> : null}
+      {deviceFiltersControl}
       {isDeviceSyncLogsSection && canReadAttendanceSyncAlerts ? (
         <AttendanceSyncAlertReadiness
           token={readStoredToken()}
@@ -4142,33 +4411,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {activeSection === "mobile-punches" ? (() => {
-        const locationMarkers = filteredRows.flatMap((row) => {
-          const latitude = readNumberFromRecord(row, ["latitude"])
-          const longitude = readNumberFromRecord(row, ["longitude"])
-          if (latitude === null || longitude === null) return []
-          const employee = readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "Attendance punch"
-          const captured = readStringFromRecord(row, ["punchTime", "punch_time"]) ?? ""
-          return [{ latitude, longitude, label: `${employee}${captured ? ` · ${captured}` : ""}` }]
-        })
-        if (!locationMarkers.length) return null
-        return (
-          <details className="rounded-xl border border-border bg-card p-4">
-            <summary className="cursor-pointer text-sm font-semibold">Map punch locations ({locationMarkers.length})</summary>
-            <div className="mt-3">
-              <AttendanceLocationMap center={locationMarkers[0]} markers={locationMarkers} height={380} />
+      {isMobilePunchesSection && activeMobilePunchTab === "map" ? (
+        <div className="px-4 py-4 sm:px-6">
+          {mobilePunchLocationMarkers.length ? (
+            <AttendanceLocationMap center={mobilePunchLocationMarkers[0]} markers={mobilePunchLocationMarkers} height={460} />
+          ) : (
+            <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
+              <IconBadge icon={Map20Regular} size="empty" tone="muted" />
+              <p className="text-sm font-semibold text-foreground">No punch locations on this page</p>
             </div>
-          </details>
-        )
-      })() : null}
+          )}
+        </div>
+      ) : null}
 
-      {activeSection === "mobile-punches" && canReadMobilePunches ? (
+      {isMobilePunchesSection && activeMobilePunchTab === "phones" && canReadMobilePunches ? (
         <AttendanceMobileDeviceRegistrations
           token={readStoredToken()}
           canRelease={canReleaseMobileDevices}
         />
       ) : null}
-      {activeSection === "mobile-punches" && (canManageAttendanceRetention || canReviewAttendancePurge || canReadFieldLocations) ? (
+      {isMobilePunchesSection && activeMobilePunchTab === "retention" && canSeeMobilePunchRetention ? (
         <AttendanceRetentionGovernance
           token={readStoredToken()}
           canManage={canManageAttendanceRetention}
@@ -4178,13 +4440,44 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
 
-      {isOpsSection && opsCounters.length > 1 ? (
+      {!isDevicesSection && !isMobilePunchesSection && opsCounters.length > 1 ? (
         <AttendanceStatusCounters items={opsCounters} value={opsStatusFilter} onChange={setOpsStatusFilter} />
       ) : null}
 
+      {!isDevicesSection && (!isMobilePunchesSection || activeMobilePunchTab === "punches") ? (
+        <PageShellToolbar
+          filters={isMobilePunchesSection ? (
+            <PageShellField label="Status">
+              <FluentSelect
+                ariaLabel="Punch status"
+                size="small"
+                value={opsStatusFilter}
+                onChange={setOpsStatusFilter}
+                options={opsCounters.map(({ key, label, count }) => ({ value: key, label: `${label} (${count})` }))}
+              />
+            </PageShellField>
+          ) : undefined}
+          activeFilters={isMobilePunchesSection && opsStatusFilter
+            ? [{ key: "status", label: `Status: ${opsCounters.find(({ key }) => key === opsStatusFilter)?.label ?? opsStatusFilter}`, clear: () => setOpsStatusFilter("") }]
+            : []}
+          summary={loading
+            ? "Loading…"
+            : `${tableRows.length} ${isMobilePunchesSection ? (tableRows.length === 1 ? "punch" : "punches") : tableRows.length === 1 ? "record" : "records"}${sectionTotal != null && sectionTotal > rows.length ? ` on this page · ${sectionTotal} total` : ""}`}
+          actions={[
+            attendanceExportAction(exportRows, tableRows.length, loading),
+            ...(isPoliciesSection && canSchedulePolicyChanges
+              ? [{ id: "scheduled-changes", label: "Scheduled changes", icon: <CalendarClock16Regular />, onClick: () => setPolicyChangesOpen(true), showFrom: "wide" as const }]
+              : []),
+          ]}
+          onRefresh={() => void fetchRows()}
+          refreshing={loading}
+        />
+      ) : null}
+
+      {!isMobilePunchesSection || activeMobilePunchTab === "punches" ? (
       <ResizableTable
+        {...ATTENDANCE_TABLE_PROPS}
         title={sectionDisplayTitle || "Attendance"}
-        variant="card"
         data={tableRows}
         {...(PAGED_SECTIONS.has(activeSection)
           ? {
@@ -4201,10 +4494,14 @@ export function AttendanceManagementView({ section }: { section: string }) {
           }
         }}
         columns={[
-          ...columns.map((column: string) => ({
+          ...tableColumnKeys.map((column: string) => ({
             key: column,
             label:
-              activeSection === "holidays" && column === "branch_id"
+              isMobilePunchesSection
+                ? MOBILE_PUNCH_COLUMN_LABELS[column] ?? formatStatusLabel(column)
+              : isDevicesSection
+                ? DEVICE_COLUMN_LABELS[column] ?? formatStatusLabel(column)
+              : activeSection === "holidays" && column === "branch_id"
                 ? "Branch"
                 : activeSection === "holidays" && (column === "company_id" || column === "companyId")
                   ? "Company"
@@ -4217,12 +4514,62 @@ export function AttendanceManagementView({ section }: { section: string }) {
                 : ATTENDANCE_SETUP_SECTIONS.has(activeSection)
                   ? column.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
                   : column.replaceAll("_", " "),
-            defaultWidth: activeSection === "holidays"
+            defaultWidth: isMobilePunchesSection
+              ? column === "employee_name" ? 240 : 140
+              : isDevicesSection
+              ? DEVICE_COLUMN_WIDTHS[column] ?? 140
+              : activeSection === "holidays"
               ? column === "name" ? 280 : column === "company_id" || column === "companyId" ? 260 : 150
               : 75,
             sortable: true,
             render:
-              isOpsSection && (column === "status" || column === "review_status" || column === "sync_status")
+              isMobilePunchesSection && column === "employee_name"
+                ? (row: AdminRecord) => {
+                    const punchedAt = readStringFromRecord(row, ["punchTime", "punch_time"])
+                    return (
+                      <div className="flex min-w-0 items-center gap-2.5 py-0.5">
+                        <IconBadge icon={Phone20Regular} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-foreground">{readStringFromRecord(row, ["employee_name", "employeeName"]) ?? "—"}</div>
+                          {punchedAt ? <div className="truncate text-xs text-muted-foreground">{formatAdminValue(punchedAt)}</div> : null}
+                        </div>
+                      </div>
+                    )
+                  }
+              : isMobilePunchesSection && column === "punchType"
+                ? (row: AdminRecord) => {
+                    const value = readStringFromRecord(row, ["punchType", "punch_type"])
+                    return value ? <span className="whitespace-nowrap">{formatStatusLabel(value)}</span> : <span className="text-muted-foreground">—</span>
+                  }
+              : isMobilePunchesSection && column === "validationStatus"
+                ? (row: AdminRecord) => {
+                    const value = readStringFromRecord(row, ["validationStatus", "validation_status"])
+                    return value ? <RecordStatusTag status={value} /> : <span className="text-muted-foreground">—</span>
+                  }
+              : isDevicesSection && column === "device_name"
+                ? (row: AdminRecord) => {
+                    const identity = buildAttendanceDeviceIdentity(row)
+                    const name = identity.name ?? identity.code ?? identity.serial ?? (identity.id != null ? `Device ${identity.id}` : "Device")
+                    const detail = [identity.code, identity.model].filter((part) => part && part !== name).join(" · ")
+                    return (
+                      <div className="flex min-w-0 items-center gap-2.5 py-0.5">
+                        <IconBadge icon={Desktop20Regular} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-foreground">{name}</div>
+                          {detail ? <div className="truncate text-xs text-muted-foreground">{detail}</div> : null}
+                        </div>
+                      </div>
+                    )
+                  }
+              : isDevicesSection && (column === "status" || column === "connection_health")
+                ? (row: AdminRecord) => {
+                    const value = String(row[column] ?? "").trim()
+                    if (!value) return <span className="text-muted-foreground">—</span>
+                    return column === "connection_health"
+                      ? <RecordStatusTag status={value} tone={deviceConnectionTone(value)} />
+                      : <RecordStatusTag status={value} />
+                  }
+              : isOpsSection && (column === "status" || column === "review_status" || column === "sync_status")
                 ? (row: AdminRecord) => <AttendanceStatusBadge status={row[column]} />
               : activeSection === "holidays" && column === "name"
                 ? (row: AdminRecord) => (
@@ -4313,10 +4660,26 @@ export function AttendanceManagementView({ section }: { section: string }) {
         ]}
         itemsPerPage={20}
         loading={loading}
-        compact
-        showExport={false}
-        sortIconOnly={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection)}
-        emptyContent={isDeviceSyncLogsSection ? (
+        emptyContent={isMobilePunchesSection ? (
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
+            <IconBadge icon={Phone20Regular} size="empty" tone="muted" />
+            <p className="text-sm font-semibold text-foreground">
+              {opsStatusFilter ? "No punches match this status" : "No mobile punches yet"}
+            </p>
+          </div>
+        ) : isDevicesSection ? (
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 whitespace-normal px-6 py-8 text-center">
+            <IconBadge icon={Desktop20Regular} size="empty" tone="muted" />
+            <p className="text-sm font-semibold text-foreground">
+              {deviceFiltersActive ? "No devices match these filters" : "No devices yet"}
+            </p>
+            {deviceFiltersActive ? (
+              <Button type="button" appearance="secondary" size="small" onClick={resetDeviceFilters}>
+                Reset filters
+              </Button>
+            ) : null}
+          </div>
+        ) : isDeviceSyncLogsSection ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 whitespace-normal px-6 py-8 text-center">
             <span className="inline-flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
               <ArrowSync20Regular />
@@ -4337,42 +4700,11 @@ export function AttendanceManagementView({ section }: { section: string }) {
             </p>
           </div>
         ) : undefined}
-        toolbarStart={undefined}
-        toolbarActions={
-          <>
-            {supportsCreate ? (
-              <Button
-                type="button"
-                appearance="primary"
-                size="small"
-                className="!min-h-8"
-                icon={<Add16Regular />}
-                onClick={() => setCreateOpen(true)}
-                aria-label={`Create ${activeSection.replaceAll("-", " ")}`}
-                title="Create"
-              >
-                Create
-              </Button>
-            ) : null}
-            {deviceFiltersControl}
-            <Button
-              type="button"
-              appearance={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "subtle" : "outline"}
-              size="small"
-              className={isDeviceSyncLogsSection || ATTENDANCE_SETUP_SECTIONS.has(activeSection) ? "!h-8 !min-h-8 !min-w-8" : "!h-8 !min-h-8 !px-[14px]"}
-              onClick={() => void fetchRows()}
-              disabled={loading}
-              aria-label="Refresh"
-              title="Refresh"
-              icon={<ArrowSync20Regular className={loading ? "animate-spin" : undefined} />}
-            >
-            </Button>
-          </>
-        }
         enableColumnVisibility={activeSection === "devices"}
         hiddenColumnKeys={activeSection === "devices" ? ["device_code"] : []}
         storageKey={`attendance-${activeSection}`}
       />
+      ) : null}
       </PageShellBody>
     </PageShell>
   )

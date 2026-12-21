@@ -22,11 +22,11 @@ import {
   TableRow,
 } from "@fluentui/react-components";
 import { Resizable } from "react-resizable";
-import "react-resizable/css/styles.css";
 import React from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/components/theme-provider";
 import { useRenderDiagnostics } from "@/hooks/use-render-diagnostics";
+import { useFillHeight } from "@/hooks/use-fill-height";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export interface Column<T = Record<string, unknown>> {
   label: string;
   defaultWidth?: number;
   sortable?: boolean;
+  numeric?: boolean;
   render?: (item: T) => React.ReactNode;
   /** Optional explicit sort value. Prefer this when `key` does not match the API field. */
   sortValue?: (item: T) => unknown;
@@ -505,6 +506,8 @@ interface ResizableTableProps<T = Record<string, unknown>> {
   storageKey?: string;
   /** Render the data surface with Fluent UI table primitives. */
   fluent?: boolean;
+  /** Wrap record text within its column and keep column widths in a scroll area. */
+  wrapCells?: boolean;
   /** Roomier rows, muted uppercase header and rounded frame (employees section look). */
   modern?: boolean;
   /** Use a borderless Fluent icon button for the standalone Sort action. */
@@ -524,7 +527,20 @@ interface ResizableTableProps<T = Record<string, unknown>> {
   layout?: "auto" | "cards";
   /** Plural noun for the pager in the card variant, e.g. "people". */
   itemLabel?: string;
+  /**
+   * Keep the table inside the visible page: rows scroll under a fixed header
+   * and the pager stays in view. Fluent tables only; phones keep page scroll.
+   */
+  fillHeight?: boolean;
+  /** Keep the first column in place while the rest scrolls sideways. Fluent tables only. */
+  pinFirstColumn?: boolean;
 }
+
+/** A filled table never gets shorter than this; the page scrolls instead. */
+/** The pinned column may not cover more of the table than this. */
+const MAX_PINNED_SHARE = 0.55;
+/** Opaque version of the translucent `bg-muted/50` header, so rows never show through. */
+const SOLID_HEADER_BG = "!bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 
 type SortOrder = "asc" | "desc";
 
@@ -617,12 +633,15 @@ export function ResizableTable<T = Record<string, unknown>>({
   hiddenColumnKeys = [],
   storageKey,
   fluent = true,
+  wrapCells = false,
   modern = false,
   variant = "default",
   itemLabel,
   sortIconOnly = false,
   sortContainer,
   layout = "auto",
+  fillHeight = false,
+  pinFirstColumn = false,
 }: ResizableTableProps<T> = {}) {
   const [internalSelectedIds, setInternalSelectedIds] = useState<string[]>([]);
   const selectedIds = controlledSelectedRowIds ?? internalSelectedIds;
@@ -930,6 +949,9 @@ export function ResizableTable<T = Record<string, unknown>>({
       window.removeEventListener("resize", update);
     };
   }, []);
+
+  const fills = fillHeight && fluent && !showCards;
+  const { maxHeight: fillMaxHeight, scrolls: fillScrolls } = useFillHeight(overflowRef, fills);
 
   const getRowIdentifier = useCallback(
     (item: T, index: number): string => {
@@ -1414,6 +1436,17 @@ export function ResizableTable<T = Record<string, unknown>>({
     (c) => c.sortable !== false,
   );
 
+  const firstColumn = visibleTableColumns[0];
+  const pinnedKey =
+    pinFirstColumn &&
+    !showCheckboxes &&
+    firstColumn &&
+    containerWidth > 0 &&
+    tableContentWidth > containerWidth + 1 &&
+    getColumnWidth(firstColumn) <= containerWidth * MAX_PINNED_SHARE
+      ? firstColumn.key
+      : null;
+
   return (
     <div className={`w-full min-w-0 max-w-full ${className}`}>
       {showToolbar ? (
@@ -1423,7 +1456,7 @@ export function ResizableTable<T = Record<string, unknown>>({
             toolbarClassName,
           )}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", wrapCells ? "flex-wrap" : "overflow-x-auto")}>
             {filterContent ? (
               <Popover open={showFilterMenu} onOpenChange={setShowFilterMenu}>
                 <PopoverTrigger
@@ -1692,7 +1725,7 @@ export function ResizableTable<T = Record<string, unknown>>({
       ) : null}
 
       {showCards ? (
-        <ul aria-label={`${title} list`} className={cn("flex flex-col gap-2", forceCards && "px-4 py-4 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-6 xl:grid-cols-3 2xl:grid-cols-4")}>
+        <ul aria-label={`${title} list`} className={cn("flex flex-col gap-2", fillHeight && !forceCards && "px-4 py-3", forceCards && "px-4 py-4 sm:grid sm:grid-cols-2 sm:gap-3 sm:px-6 xl:grid-cols-3 2xl:grid-cols-4")}>
           {paginatedData.map((item, index) => {
             const rowId = getRowIdentifier(item, index);
             const isSelected = selectedIds.includes(rowId);
@@ -1704,6 +1737,7 @@ export function ResizableTable<T = Record<string, unknown>>({
                 key={rowId}
                 className={cn(
                   "cursor-pointer rounded-xl border border-border bg-background p-3 shadow-sm transition-colors active:bg-muted/40",
+                  wrapCells && "min-w-0 wrap-anywhere",
                   isSelected && "border-primary/50 bg-primary/5",
                 )}
                 onClick={(event) => {
@@ -1763,13 +1797,22 @@ export function ResizableTable<T = Record<string, unknown>>({
       >
         {fluent ? (
           <div
-            className="max-w-full overflow-x-auto overflow-y-clip overscroll-x-contain"
+            className={cn(
+              "max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+              fills ? "overflow-y-auto" : "overflow-y-clip",
+              // No pager below: let the last row scroll clear of the floating support button.
+              fills && fillScrolls && totalPages <= 1 && "pb-14",
+            )}
+            style={fills && fillMaxHeight !== null ? { maxHeight: fillMaxHeight } : undefined}
+            role={wrapCells ? "region" : undefined}
+            aria-label={wrapCells ? `${title} scroll area` : undefined}
+            tabIndex={wrapCells ? 0 : undefined}
             ref={overflowRef}
           >
             <Table
               sortable
               aria-label={`${title} table`}
-              className="min-w-full"
+              className={wrapCells ? "[&_th]:wrap-anywhere [&_td]:wrap-anywhere" : "min-w-full"}
               style={{
                 minWidth: Math.max(tableContentWidth, 640),
                 width: "100%",
@@ -1809,9 +1852,13 @@ export function ResizableTable<T = Record<string, unknown>>({
                         key={col.key}
                         className={cn(
                           isActions && "text-right",
+                          (col.numeric || (wrapCells && isActions)) && "[&_.fui-TableHeaderCell__button]:!justify-end",
                           compact &&
                             "!h-8 !px-2 !py-1 !text-[10px] !font-semibold uppercase tracking-[0.08em]",
                           modern && "!h-10 !bg-muted/50 !px-3 !text-[11px] !text-muted-foreground",
+                          (fills || pinnedKey === col.key) && SOLID_HEADER_BG,
+                          fills && "!sticky top-0 !z-10 shadow-[inset_0_-1px_0_0_var(--border)]",
+                          pinnedKey === col.key && "!sticky left-0 !z-20 border-r border-border",
                         )}
                         style={{ width: getColumnWidth(col) }}
                         sortDirection={
@@ -1844,6 +1891,10 @@ export function ResizableTable<T = Record<string, unknown>>({
                         compact && "!h-9",
                         modern && "!h-12",
                         isSelected && "bg-muted/30",
+                        pinnedKey !== null &&
+                          (isSelected
+                            ? "!bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
+                            : "!bg-background hover:!bg-muted"),
                       )}
                       onClick={() => handleRowSelect(rowId, item)}
                     >
@@ -1879,6 +1930,9 @@ export function ResizableTable<T = Record<string, unknown>>({
                                 "!h-9 !px-2 !py-1 !text-[11px] !leading-4",
                               modern && "!h-12 !px-3 !text-[13px] !leading-5",
                               isActions && "overflow-visible text-right",
+                              wrapCells && isActions && "[&>div]:justify-end",
+                              col.numeric && "text-right tabular-nums",
+                              pinnedKey === col.key && "!sticky left-0 !z-[5] border-r border-border !bg-inherit",
                             )}
                             style={{ width: getColumnWidth(col) }}
                             onClick={(event) => {
@@ -2185,11 +2239,15 @@ export function ResizableTable<T = Record<string, unknown>>({
       {isCard && showCards ? cardPager : null}
 
       {!isCard && totalPages > 1 && (
-        <div className="mt-1 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-1 text-xs">
+        <div className={cn(
+          "mt-1 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-1 text-xs",
+          // The pager stays at the bottom of the screen: keep it clear of the floating support button.
+          fills && "[&>div:last-child]:mr-14",
+        )}>
           <div className="min-w-0 text-muted-foreground/70">
             Page {activePage} of {totalPages} • {totalCountLabel}{" "}
             {title.toLowerCase()}
-            {totalCountLabel === 1 ? "" : "s"}
+            {totalCountLabel === 1 || /s$/i.test(title) ? "" : "s"}
           </div>
 
           <div className="flex shrink-0 gap-1">

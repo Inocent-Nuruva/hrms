@@ -1,5 +1,8 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FluentInput } from '../components/ui/fluent-input';
+import { FluentDateField } from '../components/ui/fluent-date-field';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -39,8 +42,6 @@ export default function FieldScreen() {
   const [opportunityType, setOpportunityType] = useState('LEAD');
   const [description, setDescription] = useState('');
   const [expectedCloseDate, setExpectedCloseDate] = useState('');
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calendarMonth, setCalendarMonth] = useState(() => { const date = new Date(); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const [sourceSystem, setSourceSystem] = useState('');
   const [externalReference, setExternalReference] = useState('');
   const [potential, setPotential] = useState('');
@@ -124,7 +125,7 @@ export default function FieldScreen() {
       const id = visitId(row);
       if (!id) throw new Error('Visit ID is missing.');
       if (queuedActions.some((action) => action.status === 'QUEUED' && action.operation === 'VISIT_CHECK_IN' && Number(action.payload.visit_id) === Number(id))) {
-        Alert.alert('Field visit', 'A check-in for this visit is already waiting to sync.'); return;
+        showFluentDialog('Field visit', 'A check-in for this visit is already waiting to sync.'); return;
       }
       const location = await readMobilePunchContext();
       const payload = {
@@ -135,9 +136,9 @@ export default function FieldScreen() {
       const queued = await submitOrQueue('VISIT_CHECK_IN', payload);
       await refresh();
       await refreshQueue();
-      Alert.alert('Field visit', queued ? 'Check-in saved securely and will sync when you are online.' : 'Checked in successfully.');
+      showFluentDialog('Field visit', queued ? 'Check-in saved securely and will sync when you are online.' : 'Checked in successfully.');
     } catch (error) {
-      Alert.alert('Check-in failed', error instanceof Error ? error.message : 'Could not check in.');
+      showFluentDialog('Check-in failed', error instanceof Error ? error.message : 'Could not check in.');
     }
   }
 
@@ -152,8 +153,8 @@ export default function FieldScreen() {
       const fileString = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
       await api.uploadMyFieldAttachment(String(id), { file: { fileName: file.name, fileSize: file.size, mimeType: file.mimeType || 'application/octet-stream', fileString } });
       await refresh();
-      Alert.alert('Field evidence', 'File uploaded successfully.');
-    } catch (error) { Alert.alert('Upload failed', error instanceof Error ? error.message : 'Connect to upload the file and try again.'); }
+      showFluentDialog('Field evidence', 'File uploaded successfully.');
+    } catch (error) { showFluentDialog('Upload failed', error instanceof Error ? error.message : 'Connect to upload the file and try again.'); }
   }
 
   function openForm(row: Visit, nextMode: FormMode, refresh: () => Promise<void>) {
@@ -194,14 +195,14 @@ export default function FieldScreen() {
     const id = visitId(selected);
     if (!id && mode !== 'manager-policy' && mode !== 'manager-opportunity') return;
     if (mode === 'opportunity' && !title.trim()) {
-      Alert.alert('Required', 'Enter an opportunity title.'); return;
+      showFluentDialog('Required', 'Enter an opportunity title.'); return;
     }
     if (mode === 'checkout' && (!notes.trim() || !outcome.trim())) {
-      Alert.alert('Required', 'Discussion notes and outcome are required.'); return;
+      showFluentDialog('Required', 'Discussion notes and outcome are required.'); return;
     }
-    if (mode === 'checkout' && followUpRequired && !isValidDate(followUpDate)) { Alert.alert('Invalid date', 'Enter a follow-up date in YYYY-MM-DD format.'); return; }
-    if (mode === 'checkin-exception' && !gpsReason.trim()) { Alert.alert('Required', 'Enter a reason for the GPS exception.'); return; }
-    if (mode === 'opportunity' && expectedCloseDate && !isValidDate(expectedCloseDate)) { Alert.alert('Invalid date', 'Enter a real date in YYYY-MM-DD format.'); return; }
+    if (mode === 'checkout' && followUpRequired && !isValidDate(followUpDate)) { showFluentDialog('Invalid date', 'Enter a follow-up date in YYYY-MM-DD format.'); return; }
+    if (mode === 'checkin-exception' && !gpsReason.trim()) { showFluentDialog('Required', 'Enter a reason for the GPS exception.'); return; }
+    if (mode === 'opportunity' && expectedCloseDate && !isValidDate(expectedCloseDate)) { showFluentDialog('Invalid date', 'Enter a real date in YYYY-MM-DD format.'); return; }
     setSaving(true);
     try {
       if (mode === 'manager-policy') {
@@ -246,16 +247,16 @@ export default function FieldScreen() {
       }
       setSelected(null);
       await refresh();
-      Alert.alert('Field visit', mode === 'manager-policy' || mode === 'manager-opportunity' ? 'Manager update saved and audited.' : 'Saved successfully. If you were offline, the action is queued and will sync when connected.');
+      showFluentDialog('Field visit', mode === 'manager-policy' || mode === 'manager-opportunity' ? 'Manager update saved and audited.' : 'Saved successfully. If you were offline, the action is queued and will sync when connected.');
     } catch (error) {
-      Alert.alert('Could not save', error instanceof Error ? error.message : 'Please try again.');
+      showFluentDialog('Could not save', error instanceof Error ? error.message : 'Please try again.');
     } finally { setSaving(false); }
   }
 
   return <>
     {attendanceNotice ? <View style={styles.queueBanner}><Text style={styles.hint}>{attendanceNotice}</Text></View> : null}
     {queuedActions.length > 0 ? <View style={styles.queueBanner}><Text style={styles.hint}>{queuedActions.filter((item) => item.status === 'QUEUED').length} saved action(s) waiting to sync; {queuedActions.filter((item) => item.status === 'NEEDS_REVIEW').length} need review.</Text>{queuedActions.some((item) => item.status === 'QUEUED') ? <Action label="Sync now" onPress={() => void flushQueue()} /> : null}{queueMessage ? <Text style={styles.hint}>{queueMessage}</Text> : null}{queuedActions.filter((item) => item.status === 'NEEDS_REVIEW').map((item) => <View key={item.id} style={styles.actions}><Text style={styles.error}>{item.lastError}</Text><Action label="Retry action" onPress={() => void retryNeedsReview(item.id)} /><Action label="Discard rejected action" onPress={() => void discardNeedsReview(item.id)} /></View>)}</View> : null}
-    <View style={styles.viewToggle}><Action label={managerView ? '✓ My visits' : 'My visits'} onPress={() => setManagerView(false)} /><Action label={managerView ? '✓ Manager tools' : 'Manager tools'} onPress={() => setManagerView(true)} />{managerView ? <Action label="Company policy" onPress={() => { void api.getManagerFieldVisitCommercialPolicy().then((policy) => { setPolicyDefaultCurrency(String(policy.defaultCurrency ?? 'TZS')); setPolicyCurrencies(Array.isArray(policy.supportedCurrencies) ? policy.supportedCurrencies.join(', ') : 'TZS'); setAllowOpportunityValues(policy.allowEmployeeOpportunityValues !== false); setMode('manager-policy'); setSelected({}); }).catch((error) => Alert.alert('Company policy unavailable', error instanceof Error ? error.message : 'Your account may not have field visit configuration access.')); }} /> : null}</View>
+    <View style={styles.viewToggle}><Action label={managerView ? '✓ My visits' : 'My visits'} onPress={() => setManagerView(false)} /><Action label={managerView ? '✓ Manager tools' : 'Manager tools'} onPress={() => setManagerView(true)} />{managerView ? <Action label="Company policy" onPress={() => { void api.getManagerFieldVisitCommercialPolicy().then((policy) => { setPolicyDefaultCurrency(String(policy.defaultCurrency ?? 'TZS')); setPolicyCurrencies(Array.isArray(policy.supportedCurrencies) ? policy.supportedCurrencies.join(', ') : 'TZS'); setAllowOpportunityValues(policy.allowEmployeeOpportunityValues !== false); setMode('manager-policy'); setSelected({}); }).catch((error) => showFluentDialog('Company policy unavailable', error instanceof Error ? error.message : 'Your account may not have field visit configuration access.')); }} /> : null}</View>
     <MeListScreen
       title={managerView ? 'Team field visits' : 'My field visits'}
       empty={managerView ? 'No team visits available.' : 'No field visits assigned to you.'}
@@ -271,7 +272,7 @@ export default function FieldScreen() {
           {status === 'PLANNED' && gpsExceptionsAllowed ? <Action label="GPS exception" onPress={() => openForm(row, 'checkin-exception', refresh)} /> : null}
           {status === 'CHECKED_IN' || status === 'IN_PROGRESS' ? <Action label="Check out" onPress={() => openForm(row, 'checkout', refresh)} /> : null}
           <Action label="Upload evidence" onPress={() => void uploadEvidence(row, refresh)} />
-          {(Array.isArray(row.location_events) ? row.location_events as Visit[] : []).filter((event) => (event.attendanceSyncStatus ?? event.attendance_sync_status) === 'FAILED').map((event) => <Action key={String(event.id)} label={`Retry attendance ${String(event.eventType ?? event.event_type)}`} onPress={() => { const type = String(event.eventType ?? event.event_type) as 'CHECK_IN' | 'CHECK_OUT'; void api.retryMyFieldAttendance(String(visitId(row)), type).then((result) => { setAttendanceNotice(String(result.message ?? 'Attendance retry completed.')); return refresh(); }).catch((error) => Alert.alert('Attendance retry failed', error instanceof Error ? error.message : 'Please try again.')); }} />)}
+          {(Array.isArray(row.location_events) ? row.location_events as Visit[] : []).filter((event) => (event.attendanceSyncStatus ?? event.attendance_sync_status) === 'FAILED').map((event) => <Action key={String(event.id)} label={`Retry attendance ${String(event.eventType ?? event.event_type)}`} onPress={() => { const type = String(event.eventType ?? event.event_type) as 'CHECK_IN' | 'CHECK_OUT'; void api.retryMyFieldAttendance(String(visitId(row)), type).then((result) => { setAttendanceNotice(String(result.message ?? 'Attendance retry completed.')); return refresh(); }).catch((error) => showFluentDialog('Attendance retry failed', error instanceof Error ? error.message : 'Please try again.')); }} />)}
           {allowOpportunityValues && status !== 'CANCELLED' && status !== 'REJECTED' ? <Action label="Add opportunity" onPress={() => openForm(row, 'opportunity', refresh)} /> : null}
           {opportunityValues.map((opportunity, index) => <Text key={`${String(opportunity.id ?? index)}`} style={styles.detail}>
             {String(opportunity.title ?? 'Opportunity')} · {String(opportunity.status ?? 'IDENTIFIED')} · {String(opportunity.currency ?? 'TZS')} {String(opportunity.potentialValue ?? opportunity.potential_value ?? '—')} · Premium {String(opportunity.premiumCurrency ?? opportunity.premium_currency ?? opportunity.currency ?? 'TZS')} {String(opportunity.premiumValue ?? opportunity.premium_value ?? '—')}
@@ -290,7 +291,7 @@ export default function FieldScreen() {
           <Input label="Premium value (optional)" value={premium} onChangeText={setPremium} keyboardType="decimal-pad" />
           <Text style={styles.label}>Sales currency</Text><View style={styles.actions}>{supportedCurrencies.map((item) => <Action key={`sales-${item}`} label={currency === item ? `✓ ${item}` : item} onPress={() => setCurrency(item)} />)}</View>
           {premium ? <><Text style={styles.label}>Premium currency</Text><View style={styles.actions}>{supportedCurrencies.map((item) => <Action key={`premium-${item}`} label={premiumCurrency === item ? `✓ ${item}` : item} onPress={() => setPremiumCurrency(item)} />)}</View></> : null}
-          <View style={styles.inputWrap}><Text style={styles.label}>Expected close date</Text><Action label={expectedCloseDate || 'Choose date (optional)'} onPress={() => setCalendarOpen(true)} />{expectedCloseDate ? <Action label="Clear date" onPress={() => setExpectedCloseDate('')} /> : null}</View>
+          <FluentDateField label="Expected close date" value={expectedCloseDate} onChange={setExpectedCloseDate} clearable />
           <Input label="Source system (optional)" value={sourceSystem} onChangeText={setSourceSystem} />
           <Input label="External reference (optional)" value={externalReference} onChangeText={setExternalReference} />
           <Text style={styles.hint}>Currency must be allowed by the HRMS company Field Visit policy.</Text>
@@ -298,7 +299,7 @@ export default function FieldScreen() {
           <Input label="Discussion notes" value={notes} onChangeText={setNotes} multiline />
           <Input label="Outcome" value={outcome} onChangeText={setOutcome} />
           <Action label={followUpRequired ? 'Follow-up required: Yes' : 'Follow-up required: No'} onPress={() => setFollowUpRequired(!followUpRequired)} />
-          {followUpRequired ? <Input label="Follow-up due date (YYYY-MM-DD)" value={followUpDate} onChangeText={setFollowUpDate} /> : null}
+          {followUpRequired ? <FluentDateField label="Follow-up due date" value={followUpDate} onChange={setFollowUpDate} /> : null}
           {attendanceMode === 'START_AND_END' ? <Action label={endWorkday ? 'End attendance workday: Yes' : 'End attendance workday: No'} onPress={() => setEndWorkday(!endWorkday)} /> : null}
           {gpsExceptionsAllowed ? <Input label="Reason if GPS accuracy is poor (optional)" value={gpsReason} onChangeText={setGpsReason} multiline /> : null}
         </> : mode === 'checkin-exception' ? <>
@@ -320,9 +321,7 @@ export default function FieldScreen() {
         </View>
       </View></View>
     </Modal>
-    <Modal visible={calendarOpen} transparent animationType="fade" onRequestClose={() => setCalendarOpen(false)}>
-      <View style={styles.dateScrim}><View style={styles.dateCard}><Text style={styles.heading}>Expected close date</Text><View style={styles.monthBar}><Action label="‹" onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} /><Text style={styles.monthTitle}>{calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text><Action label="›" onPress={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} /></View><View style={styles.calendarGrid}>{['S','M','T','W','T','F','S'].map((day, index) => <Text key={`${day}-${index}`} style={styles.weekday}>{day}</Text>)}{Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() }, (_, index) => <View key={`blank-${index}`} style={styles.dayCell} />)}{Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() }, (_, index) => { const day = index + 1; const value = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`; const active = expectedCloseDate === value; return <Pressable key={value} accessibilityRole="button" accessibilityLabel={value} onPress={() => { setExpectedCloseDate(value); setCalendarOpen(false); }} style={[styles.dayCell, active && styles.daySelected]}><Text style={[styles.dayText, active && styles.daySelectedText]}>{day}</Text></Pressable>; })}</View><Action label="Cancel" onPress={() => setCalendarOpen(false)} /></View></View>
-    </Modal>
+
   </>;
 }
 
@@ -332,7 +331,7 @@ function Action({ label, onPress, disabled = false }: { label: string; onPress: 
 
 function Input(props: { label: string; value: string; onChangeText: (value: string) => void; keyboardType?: 'default' | 'decimal-pad'; multiline?: boolean; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters' }) {
   const { label, ...inputProps } = props;
-  return <View style={styles.inputWrap}><Text style={styles.label}>{label}</Text><TextInput {...inputProps} style={[styles.input, props.multiline && styles.multiline]} /></View>;
+  return <View style={styles.inputWrap}><Text style={styles.label}>{label}</Text><FluentInput {...inputProps} style={[styles.input, props.multiline && styles.multiline]} /></View>;
 }
 
 const styles = StyleSheet.create({

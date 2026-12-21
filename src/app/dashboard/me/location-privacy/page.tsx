@@ -13,7 +13,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/form-field";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
-import { Location20Regular } from "@fluentui/react-icons";
+import {
+  ArrowClockwise20Regular,
+  CalendarCheckmark20Regular,
+  Location20Regular,
+  VehicleCar20Regular,
+} from "@fluentui/react-icons";
 import {
   SelfServicePage,
   SelfServiceStack,
@@ -63,23 +68,29 @@ export default function LocationPrivacyPage() {
   >("DEMO_APPROVED");
   const [approvalReference, setApprovalReference] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
     if (!token) return;
     setError("");
-    const response = record(await getCurrentLocationPrivacyNotice(token));
-    setCurrent({
-      notice: toNotice(response?.notice),
-      acknowledged: response?.acknowledged === true,
-    });
-    if (canManage) {
-      const records = await listLocationPrivacyNotices(token);
-      const parsed = Array.isArray(records)
-        ? records.map(toNotice).filter((item): item is Notice => Boolean(item))
-        : [];
-      setNotices(parsed);
+    setLoading(true);
+    try {
+      const response = record(await getCurrentLocationPrivacyNotice(token));
+      setCurrent({
+        notice: toNotice(response?.notice),
+        acknowledged: response?.acknowledged === true,
+      });
+      if (canManage) {
+        const records = await listLocationPrivacyNotices(token);
+        const parsed = Array.isArray(records)
+          ? records.map(toNotice).filter((item): item is Notice => Boolean(item))
+          : [];
+        setNotices(parsed);
+      }
+    } finally {
+      setLoading(false);
     }
   }, [canManage, token]);
 
@@ -194,14 +205,31 @@ export default function LocationPrivacyPage() {
       ) : null}
 
       <section className="rounded-lg border border-border bg-card p-5">
-        {!current ? (
+        {loading || (!current && !error) ? (
           <p className="text-sm text-muted-foreground">
             Loading the current company notice…
           </p>
-        ) : !current.notice ? (
-          <p className="text-sm text-muted-foreground">
-            There is no active company location notice.
-          </p>
+        ) : error && !current ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              The current notice could not be loaded.
+            </p>
+            <button
+              type="button"
+              onClick={() => void load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not load location notice."))}
+              className="inline-flex items-center gap-2 border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              <ArrowClockwise20Regular aria-hidden="true" />
+              Try again
+            </button>
+          </div>
+        ) : !current?.notice ? (
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-foreground">No company notice published yet</h2>
+            <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+              Your company has not published a location privacy notice for this account. There is nothing to acknowledge right now. A published notice will appear here for you to read and acknowledge when required.
+            </p>
+          </div>
         ) : (
           <>
             {current.notice.demo ? (
@@ -242,6 +270,35 @@ export default function LocationPrivacyPage() {
             )}
           </>
         )}
+      </section>
+
+      <section aria-labelledby="location-usage-heading" className="space-y-3">
+        <h2 id="location-usage-heading" className="text-base font-semibold text-foreground">
+          Where location is used
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex gap-3 border border-border bg-card p-4">
+            <CalendarCheckmark20Regular className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Mobile attendance</h3>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                Location can be recorded with a mobile punch to check attendance location rules.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-3 border border-border bg-card p-4">
+            <VehicleCar20Regular className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Field visits</h3>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                Location can be recorded with a field visit event to verify the recorded visit.
+              </p>
+            </div>
+          </div>
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          The published company notice above is the source for the specific terms that apply to your account.
+        </p>
       </section>
 
       {canManage ? (

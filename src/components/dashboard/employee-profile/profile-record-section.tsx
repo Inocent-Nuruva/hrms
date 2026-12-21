@@ -2,9 +2,11 @@
 
 import * as React from "react"
 import {
+  BadgeCheckIcon,
   TriangleAlertIcon,
   DownloadIcon,
   EyeIcon,
+  MailIcon,
   PencilIcon,
   Trash2Icon,
   UnlinkIcon,
@@ -25,12 +27,18 @@ import {
   deleteEmployeeDocument,
   deleteEmployeeSectionItem,
   downloadEmployeeDocument,
+  downloadEmployeeIdentificationCopy,
   fileToBase64UploadDto,
   patchEmployeeSectionItem,
   removeEmployeeLinkedAccount,
   unlinkEmployeeCompanyUser,
+  verifyEmployeeBankAccount,
+  verifyEmployeeTaxIdentification,
   type AdminRecord,
 } from "@/lib/admin-api"
+import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
+import { notificationAutomationApi } from "@/lib/notification-automation-api"
+import { toast } from "@/components/ui/fluent-toast-store"
 import { ProfileSidePanel } from "@/components/dashboard/employee-profile/profile-side-panel"
 import { FormField } from "@/components/ui/form-field"
 import { FileDropzone } from "@/components/ui/file-dropzone"
@@ -89,6 +97,7 @@ export function Section({
   const [editForm, setEditForm] = React.useState<Record<string, string>>({})
   const [addForm, setAddForm] = React.useState<Record<string, string>>({})
   const [documentUploadFile, setDocumentUploadFile] = React.useState<File | null>(null)
+  const [identificationCopy, setIdentificationCopy] = React.useState<File | null>(null)
   const [mutationError, setMutationError] = React.useState<string | null>(null)
   // Inline Add/Edit validation messages, keyed by field.
   const [formErrors, setFormErrors] = React.useState<Record<string, string>>({})
@@ -102,25 +111,88 @@ export function Section({
     })
   const [submitting, setSubmitting] = React.useState(false)
   const [downloadingId, setDownloadingId] = React.useState("")
+  const [mailingId, setMailingId] = React.useState<number | null>(null)
+  const [verifying, setVerifying] = React.useState(false)
   const [viewingRecord, setViewingRecord] = React.useState<AdminRecord | null>(null)
   const [recordView, setRecordView] = useProfileRecordView()
   const token = readStoredToken()
   const apiSection = sectionTitleToApiSection(title)
   const isDocumentsSection = title.toLowerCase() === "documents"
   const isContactsSection = title.toLowerCase() === "contacts"
+  const isBankSection = title.toLowerCase() === "bank accounts"
+  const isIdentificationSection = apiSection === "identifications"
   const routeKey = sectionTitleToRouteKey(title)
   const isHighlighted = requestedRouteKey === routeKey
   // The server needs employees:update for every profile record change, so
   // the buttons only show for people who have it.
   const actor = useDashboardActor()
   const canManageRecords = actor.ready && canPerformPermission(actor.permissionLabels, "employees:update")
+  const canEmailDocument = isDocumentsSection && canManageRecords && canPerformPermission(actor.permissionLabels, "notifications:settings-update")
+  async function emailDocument(id: number) {
+    if (!token || !employeeId || mailingId !== null) return
+    if (!await fluentConfirm("Send this PDF to the employee’s verified account email?", { title: "Email employee document", confirmLabel: "Queue email" })) return
+    setMailingId(id)
+    try {
+      const result = await notificationAutomationApi.emailEmployeeDocument(token, employeeId, id)
+      if (result.queued) toast.success("Employee document queued for email delivery.")
+      else toast.error("The employee’s email notification channel is unavailable.")
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to queue the employee document.") }
+    finally { setMailingId(null) }
+  }
   const supportsMutations = Boolean((apiSection || isDocumentsSection) && employeeId && canManageRecords)
   const supportsAdd = supportsMutations
   const supportsDelete = supportsMutations
-  const supportsEdit = Boolean(apiSection && !isDocumentsSection)
+  const supportsEdit = supportsMutations && Boolean(apiSection && !isDocumentsSection)
+  const verificationLabel = isBankSection
+    ? "Verify account"
+    : isIdentificationSection ? "Verify identification" : "Verify contact"
+
+  function canVerify(item: AdminRecord) {
+    if (!canManageRecords || !employeeId || !token || readNumber(item.id) === null) return false
+    if (isBankSection) return String(item.verification_status).toUpperCase() === "PENDING"
+    if (isIdentificationSection) {
+      return ["tax_id", "work_permit", "work_permit_exemption", "residence_permit"].includes(String(item.identification_type)) &&
+        item.is_verified !== true && typeof item.updated_at === "string"
+    }
+    return isContactsSection && item.is_verified !== true && Boolean(item.phone_number || item.email)
+  }
+
+  async function verifyRecord(item: AdminRecord) {
+    const itemId = readNumber(item.id)
+    if (!employeeId || itemId === null || !canVerify(item)) return
+    setVerifying(true)
+    setMutationError(null)
+    try {
+      const message = isBankSection
+        ? "Confirm that you checked this employee’s bank account details."
+        : isIdentificationSection
+          ? "Confirm that you checked the identification against the supporting document."
+          : "Confirm that you checked this employee’s contact information."
+      if (!(await fluentConfirm(message, { title: verificationLabel, confirmLabel: verificationLabel }))) return
+
+      if (isBankSection) {
+        await verifyEmployeeBankAccount(token, employeeId, itemId)
+      } else if (isIdentificationSection) {
+        await verifyEmployeeTaxIdentification(token, employeeId, itemId, readString(item, ["updated_at"]))
+      } else {
+        await patchEmployeeSectionItem(token, employeeId, "contacts", itemId, { is_verified: true })
+      }
+
+      toast.success(isBankSection ? "Bank account verified." : isIdentificationSection ? "Identification verified." : "Contact verified.")
+      setViewingRecord(null)
+      await onMutated()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not verify this record."
+      setMutationError(message)
+      toast.error(message)
+    } finally {
+      setVerifying(false)
+    }
+  }
 
   React.useEffect(() => {
     setFormErrors({})
+    setIdentificationCopy(null)
     if (!editingRecord) {
       setEditForm({})
       return
@@ -137,6 +209,7 @@ export function Section({
 
   React.useEffect(() => {
     setFormErrors({})
+    setIdentificationCopy(null)
     if (!addingRecord) {
       setAddForm({})
       setDocumentUploadFile(null)
@@ -189,6 +262,9 @@ export function Section({
         payload.file = await fileToBase64UploadDto(documentUploadFile)
         await createEmployeeDocument(token, employeeId, payload)
       } else if (apiSection) {
+        if (isIdentificationSection && identificationCopy) {
+          payload.file = { ...await fileToBase64UploadDto(identificationCopy), mimeType: "application/pdf" }
+        }
         await createEmployeeSectionItem(token, employeeId, apiSection, payload)
       } else {
         setMutationError("Add is not supported for this section.")
@@ -212,7 +288,8 @@ export function Section({
       return
     }
     setDownloadingId(String(itemId))
-    void downloadEmployeeDocument(token, employeeId, itemId)
+    const download = isIdentificationSection ? downloadEmployeeIdentificationCopy : downloadEmployeeDocument
+    void download(token, employeeId, itemId)
       .then((result) => {
         const url = URL.createObjectURL(result.blob)
         const link = document.createElement("a")
@@ -226,6 +303,29 @@ export function Section({
       })
       .finally(() => setDownloadingId(""))
   }
+
+  const renderIdentificationCopyInput = (id: string, hasCopy = false) => (
+    <FormField label="ID copy (PDF, optional)" htmlFor={id} error={formErrors.identification_copy} className="sm:col-span-2">
+      <FileDropzone
+        id={id}
+        file={identificationCopy}
+        accept=".pdf,application/pdf"
+        maxSizeMb={10}
+        disabled={submitting}
+        invalid={Boolean(formErrors.identification_copy)}
+        hint={hasCopy ? "Upload a PDF to replace the current copy. Maximum 10 MB." : "PDF only, up to 10 MB."}
+        onError={(message) => setFormErrors((errors) => ({ ...errors, identification_copy: message }))}
+        onFileChange={(file) => {
+          if (file && !/\.pdf$/i.test(file.name)) {
+            setFormErrors((errors) => ({ ...errors, identification_copy: "Choose a PDF file." }))
+            return
+          }
+          setIdentificationCopy(file)
+          clearFormError("identification_copy")
+        }}
+      />
+    </FormField>
+  )
 
   const renderDocumentLink = (item: AdminRecord) => {
     if (!isDocumentsSection) return null
@@ -284,16 +384,34 @@ export function Section({
             </button>
           </>
         ) : null}
-        {isDocumentsSection && employeeId && token ? (
+        {(isDocumentsSection || (isIdentificationSection && hasId && item.has_pdf_copy === true)) && employeeId && token ? (
           <button
             type="button"
-            aria-label={`Download ${label}`}
-            title="Download"
+            aria-label={isIdentificationSection ? `Download PDF for ${label}` : `Download ${label}`}
+            title={isIdentificationSection ? "Download ID copy" : "Download"}
             className={RECORD_ACTION_CLASS}
             disabled={downloadingId === String(readNumber(item.id) ?? index)}
             onClick={() => downloadDocument(item)}
           >
             <DownloadIcon className="size-4" />
+          </button>
+        ) : null}
+        {canEmailDocument && token && employeeId && item.mime_type === "application/pdf" && item.classification === "PRIVATE" &&
+          item.type !== "family_contact_support" && Number(item.id) > 0 && <button type="button" className={RECORD_ACTION_CLASS}
+            aria-label={`Email ${label} to employee`} title="Email to employee" disabled={mailingId !== null} onClick={() => void emailDocument(Number(item.id))}>
+            <MailIcon className="size-4" />
+          </button>}
+        {canVerify(item) ? (
+          <button
+            type="button"
+            title={verificationLabel}
+            aria-label={verificationLabel}
+            className={RECORD_ACTION_CLASS}
+            disabled={verifying}
+            onClick={() => void verifyRecord(item)}
+          >
+            <BadgeCheckIcon className="size-4" />
+            <span className="hidden sm:inline">{verificationLabel}</span>
           </button>
         ) : null}
         {supportsEdit && hasId ? (
@@ -395,6 +513,26 @@ export function Section({
             >
               Close
             </button>
+            {isIdentificationSection && viewingRecord?.has_pdf_copy === true ? (
+              <button
+                type="button"
+                disabled={downloadingId === String(viewingRecord.id)}
+                className="rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                onClick={() => downloadDocument(viewingRecord)}
+              >
+                Download ID copy
+              </button>
+            ) : null}
+            {viewingRecord && canVerify(viewingRecord) ? (
+              <button
+                type="button"
+                disabled={verifying}
+                className="rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                onClick={() => void verifyRecord(viewingRecord)}
+              >
+                {verificationLabel}
+              </button>
+            ) : null}
             {viewingRecord && supportsEdit && readNumber(viewingRecord.id) !== null ? (
               <button
                 type="button"
@@ -488,8 +626,17 @@ export function Section({
                   return
                 }
                 const payload: AdminRecord = {}
-                for (const entry of editableEntries(editingRecord.item, title)) {
-                  const raw = editForm[entry.key] ?? entry.value
+                for (const entry of editEntries) {
+                  const raw = editValues[entry.key]
+                  if ((isIdentificationSection || isBankSection) && raw === entry.value) continue
+                  if (isBankSection && (entry.key === "effective_from" || entry.key === "effective_to") && !raw) {
+                    payload[entry.key] = null
+                    continue
+                  }
+                  if (isIdentificationSection && entry.key === "expiry_date" && !raw) {
+                    payload.expiry_date = null
+                    continue
+                  }
                   payload[entry.key] = entry.kind === "boolean" ? raw === "true" : raw
                 }
                 setSubmitting(true)
@@ -498,6 +645,9 @@ export function Section({
                   if (!apiSection) {
                     setMutationError("Edit is not supported for this section.")
                     return
+                  }
+                  if (isIdentificationSection && identificationCopy) {
+                    payload.file = { ...await fileToBase64UploadDto(identificationCopy), mimeType: "application/pdf" }
                   }
                   await patchEmployeeSectionItem(token, employeeId, apiSection, itemId, payload)
                   setEditingRecord(null)
@@ -535,6 +685,9 @@ export function Section({
                 </RecordFormField>
               ))
             : null}
+          {isIdentificationSection && editingRecord ? renderIdentificationCopyInput(
+            "edit-identification-copy", editingRecord.item.has_pdf_copy === true,
+          ) : null}
         </div>
         {mutationError ? (
           <p role="alert" className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -750,6 +903,7 @@ export function Section({
                 />
               </FormField>
             ) : null}
+            {isIdentificationSection ? renderIdentificationCopyInput("add-identification-copy") : null}
           </div>
           {isDocumentsSection && !documentUploadFile ? (
             <p className="mt-4 text-sm text-amber-700">Choose a file before adding this document.</p>

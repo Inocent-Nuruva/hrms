@@ -6,9 +6,13 @@ import { Badge, Card, Field, Input } from "@fluentui/react-components";
 import { Money20Regular } from "@fluentui/react-icons";
 
 import {
+  describeStructureLineDefault,
+  fetchPayrollSalaryStructure,
   getEmployeePayrollSalary,
-  getPayrollSalaryStructure,
+  isOverridableStructureLine,
+  structureLineOverrideValue,
   type AdminRecord,
+  type PayrollSalaryStructureSummary,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
@@ -50,8 +54,10 @@ type Draft = { mode: DraftMode; value: string };
 type StructureLine = {
   code: string;
   name: string;
-  defaultAmount: string;
-  defaultRate: string;
+  /** The structure default in words, e.g. "10% of basic". */
+  defaultLabel: string;
+  /** The override value the line takes; null lines can only be excluded. */
+  valueKind: "amount" | "rate" | null;
 };
 
 const DEFAULT_DRAFT: Draft = { mode: "default", value: "" };
@@ -103,20 +109,13 @@ function draftError(draft: Draft) {
   return null;
 }
 
-function formatAmount(value: string) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed)
-    ? parsed.toLocaleString(undefined, { maximumFractionDigits: 2 })
-    : value;
-}
-
 /**
  * Picks the structure version in effect on a date, as the server resolves it:
  * ACTIVE versions, plus RETIRED ones when the employee keeps their current
  * structure (payroll still pays from a retired version inside its range).
  */
 function pickStructureVersion(
-  structures: AdminRecord[],
+  structures: PayrollSalaryStructureSummary[],
   code: string,
   onDate: string,
   includeRetired: boolean,
@@ -125,20 +124,18 @@ function pickStructureVersion(
   return structures
     .filter(
       (row) =>
-        str(row, "code") === code &&
-        statuses.includes(str(row, "status").toUpperCase()),
+        row.code === code &&
+        statuses.includes(String(row.status).toUpperCase()),
     )
     .sort(
       (left, right) =>
-        str(right, "effectiveFrom", "effective_from").localeCompare(
-          str(left, "effectiveFrom", "effective_from"),
-        ) ||
-        Number(str(right, "versionNumber", "version_number")) -
-          Number(str(left, "versionNumber", "version_number")),
+        String(right.effectiveFrom ?? "").localeCompare(
+          String(left.effectiveFrom ?? ""),
+        ) || Number(right.versionNumber) - Number(left.versionNumber),
     )
     .find((row) => {
-      const from = str(row, "effectiveFrom", "effective_from");
-      const to = str(row, "effectiveTo", "effective_to");
+      const from = String(row.effectiveFrom ?? "");
+      const to = String(row.effectiveTo ?? "");
       return !onDate || (from <= onDate && (!to || to >= onDate));
     });
 }
@@ -161,7 +158,8 @@ export function MovementSalaryOverridesEditor({
   employeeId: string;
   targetStructureCode: string;
   effectiveDate: string;
-  structures: AdminRecord[];
+  /** Salary structures, all versions (`versions: "all"`). */
+  structures: PayrollSalaryStructureSummary[];
   /** Overrides saved on the movement being edited, for this employee. */
   initialOverrides?: StoredSalaryOverrides | null;
   /** Must be stable (useCallback); called whenever the state changes. */
@@ -228,7 +226,7 @@ export function MovementSalaryOverridesEditor({
         : undefined,
     [structures, resolvedCode, effectiveDate, keepsCurrentCode],
   );
-  const structureId = str(structureRow, "id");
+  const structureId = structureRow ? String(structureRow.id) : "";
 
   React.useEffect(() => {
     const token = readStoredSessionTokens().accessToken.trim();
@@ -239,21 +237,22 @@ export function MovementSalaryOverridesEditor({
     }
     let cancelled = false;
     setLinesState("loading");
-    getPayrollSalaryStructure(token, structureId)
+    fetchPayrollSalaryStructure(token, structureId)
       .then((detail) => {
         if (cancelled) return;
-        const components = Array.isArray(detail?.components)
-          ? (detail.components as AdminRecord[])
-          : [];
+        // Only lines whose component allows employee overrides (never the
+        // employee-specific basic or statutory lines) can be adjusted.
         setLines(
-          components
+          (Array.isArray(detail?.lines) ? detail.lines : [])
+            .filter(
+              (line) => line.component?.code && isOverridableStructureLine(line),
+            )
             .map((line) => ({
-              code: str(line, "component_code"),
-              name: str(line, "component_name") || str(line, "component_code"),
-              defaultAmount: str(line, "defaultAmount", "default_amount"),
-              defaultRate: str(line, "defaultRate", "default_rate"),
-            }))
-            .filter((line) => line.code && line.code !== "BASIC"),
+              code: line.component.code.toUpperCase(),
+              name: line.component.name || line.component.code,
+              defaultLabel: describeStructureLineDefault(line),
+              valueKind: structureLineOverrideValue(line),
+            })),
         );
         setLinesState("ready");
       })
@@ -304,7 +303,12 @@ export function MovementSalaryOverridesEditor({
         overrides.push({ component_code: line.code, excluded: true });
         continue;
       }
-      const message = draftError(draft);
+      const message =
+        draft.mode !== line.valueKind
+          ? line.valueKind
+            ? `use ${line.valueKind === "rate" ? "a percentage" : "a fixed amount"} or exclude it.`
+            : "it can only be excluded."
+          : draftError(draft);
       if (message && !error) error = `${line.name}: ${message}`;
       overrides.push({
         component_code: line.code,
@@ -415,7 +419,7 @@ export function MovementSalaryOverridesEditor({
 
         {editable && lines.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            {resolvedCode} has no lines besides BASIC.
+            {resolvedCode} has no components that allow employee overrides.
           </p>
         ) : null}
 
@@ -433,10 +437,7 @@ export function MovementSalaryOverridesEditor({
                   <div className="min-w-0">
                     <p className="truncate font-medium">{line.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      Default{" "}
-                      {line.defaultRate
-                        ? `${line.defaultRate}% of base`
-                        : formatAmount(line.defaultAmount || "0")}
+                      Default {line.defaultLabel}
                     </p>
                   </div>
                   <FluentSelect
@@ -451,8 +452,12 @@ export function MovementSalaryOverridesEditor({
                     }
                     options={[
                       { value: "default", label: "Use default" },
-                      { value: "amount", label: "Fixed amount" },
-                      { value: "rate", label: "% of base" },
+                      ...(line.valueKind === "amount" || draft.mode === "amount"
+                        ? [{ value: "amount", label: "Fixed amount" }]
+                        : []),
+                      ...(line.valueKind === "rate" || draft.mode === "rate"
+                        ? [{ value: "rate", label: "Percentage" }]
+                        : []),
                       { value: "exclude", label: "Exclude" },
                     ]}
                   />

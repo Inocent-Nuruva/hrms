@@ -154,7 +154,7 @@ export function HeaderGlobalSearch({
       <div
         ref={containerRef}
         className={cn(
-          "relative min-w-0 w-full max-w-56 flex-1 sm:flex sm:max-w-xs sm:items-center",
+          "relative min-w-0 w-full max-w-56 flex-1 sm:flex sm:max-w-[28rem] sm:items-center lg:max-w-[32rem]",
           placement === "sidebar" && "max-w-none",
           placement === "header" && (expanded
             ? "max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-[60] max-sm:flex max-sm:h-(--header-height) max-sm:max-w-none max-sm:items-center max-sm:gap-1 max-sm:bg-card max-sm:px-2.5"

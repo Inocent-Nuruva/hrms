@@ -4,15 +4,12 @@ import * as React from "react"
 import Link from "next/link"
 import {
   Add20Regular,
-  ArrowDownload20Regular,
-  ArrowSync20Regular,
-  CalendarClock20Regular,
+  ArrowDownload16Regular,
   CalendarLtr20Regular,
   ChevronLeft20Regular,
   ChevronRight20Regular,
-  Copy20Regular,
+  Copy16Regular,
   Delete16Regular,
-  Filter20Regular,
   LockClosed16Regular,
   PeopleTeam24Regular,
   ReOrderDotsVertical20Regular,
@@ -22,20 +19,17 @@ import { toast } from "@/components/ui/fluent-toast-store"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { IconBadge } from "@/components/ui/icon-badge"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
+import { PageShellField } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import { FluentSelect } from "@/components/ui/fluent-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { resolveBackendMediaUrl, type AdminRecord } from "@/lib/admin-api"
+import { useFillHeight } from "@/hooks/use-fill-height"
+import { useScheduleWeek, type PlannedDay } from "@/hooks/use-schedule-week"
 import { cn } from "@/lib/utils"
 
 type SchedulePrefill = {
@@ -46,17 +40,17 @@ type SchedulePrefill = {
 }
 
 type ShiftWeeklySchedulerProps = {
-  rows: AdminRecord[]
+  /** Changes whenever a day was saved or removed, so the week loads again. */
+  version: number
   employees: AdminRecord[]
   departments: AdminRecord[]
   shifts: AdminRecord[]
-  shiftAssignments: AdminRecord[]
   leaveRequests: AdminRecord[]
   loading: boolean
   onCreate: (prefill?: SchedulePrefill) => void
   onEdit: (id: string, overrides?: Record<string, string>) => void | Promise<void>
   onRemove: (id: string) => void
-  onClearAssigned: (employeeId: string, date: string, shiftId: string) => void
+  onClearAssigned: (employeeId: string, date: string) => void
   onRefresh: () => void
 }
 
@@ -313,37 +307,6 @@ function scheduleShiftId(row: AdminRecord) {
     || readString(shift, ["id", "shift_id"])
 }
 
-function assignmentEmployeeId(row: AdminRecord) {
-  const employee = readObject(row, ["employee"])
-  return readString(row, ["employee_id", "employeeId"])
-    || readString(employee, ["id", "employee_id", "employeeId"])
-}
-
-function assignmentShiftId(row: AdminRecord) {
-  const shift = readObject(row, ["shift"])
-  return readString(row, ["shift_id", "shiftId"])
-    || readString(shift, ["id", "shift_id", "shiftId"])
-}
-
-function activeAssignmentForDate(assignments: AdminRecord[], employeeId: string, date: string) {
-  return assignments
-    .filter((assignment) => {
-      if (assignmentEmployeeId(assignment) !== employeeId) return false
-      const status = readString(assignment, ["status"]).toUpperCase()
-      if (status && status !== "ACTIVE") return false
-      const effectiveFrom = readString(assignment, ["effective_from", "effectiveFrom"]).slice(0, 10)
-      const effectiveTo = readString(assignment, ["effective_to", "effectiveTo"]).slice(0, 10)
-      return (!effectiveFrom || effectiveFrom <= date) && (!effectiveTo || effectiveTo >= date)
-    })
-    .sort((left, right) => {
-      const primaryDifference = Number(readBoolean(right, ["is_primary", "isPrimary"]))
-        - Number(readBoolean(left, ["is_primary", "isPrimary"]))
-      if (primaryDifference !== 0) return primaryDifference
-      return readString(right, ["effective_from", "effectiveFrom"])
-        .localeCompare(readString(left, ["effective_from", "effectiveFrom"]))
-    })[0]
-}
-
 function leaveEmployeeId(row: AdminRecord) {
   const employee = readObject(row, ["employee"])
   return readString(row, ["employee_id", "employeeId"])
@@ -410,6 +373,7 @@ function downloadTextFile(contents: string, filename: string, type: string) {
 function ScheduleCell({
   schedule,
   shift,
+  planned,
   leave,
   employeeId,
   date,
@@ -420,6 +384,7 @@ function ScheduleCell({
 }: {
   schedule: AdminRecord | undefined
   shift: ShiftView | null
+  planned?: PlannedDay
   leave?: AdminRecord
   employeeId: string
   date: string
@@ -473,7 +438,7 @@ function ScheduleCell({
         role={isPastDate ? undefined : "button"}
         tabIndex={isPastDate ? -1 : 0}
         aria-disabled={isPastDate || undefined}
-        title={isPastDate ? "Previous days are locked." : "Active employee shift assignment. Select to create an override for this day."}
+        title={isPastDate ? "Previous days are locked." : "From the person’s normal schedule. Select to change this day only."}
         onClick={() => {
           if (!isPastDate) onCreate({ employeeId, scheduleDate: date, shiftId: shift.id })
         }}
@@ -491,17 +456,17 @@ function ScheduleCell({
           <p className="truncate text-xs font-semibold text-foreground">{shift.name}</p>
           <span className="flex shrink-0 items-center gap-0.5">
             <span className="rounded-sm bg-primary/10 px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-primary">
-              Assigned
+              Planned
             </span>
             {date > today ? (
               <button
                 type="button"
                 className="flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-70 transition hover:bg-destructive/10 hover:text-destructive hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={`Remove assigned shift on ${date}`}
-                title="Remove shift from this future day"
+                aria-label={`Mark ${date} as a day off`}
+                title="Mark this day off"
                 onClick={(event) => {
                   event.stopPropagation()
-                  onClearAssigned(employeeId, date, shift.id)
+                  onClearAssigned(employeeId, date)
                 }}
                 onKeyDown={(event) => event.stopPropagation()}
               >
@@ -515,6 +480,34 @@ function ScheduleCell({
             {formatTime(shift.startTime)}{shift.startTime && shift.endTime ? " – " : ""}{formatTime(shift.endTime)}
           </p>
         ) : null}
+        <PlannedNote planned={planned} />
+      </div>
+    )
+  }
+
+  if (!schedule && (planned?.status === "OFF" || planned?.status === "HOLIDAY")) {
+    return (
+      <div
+        className={cn(
+          "flex min-h-16 flex-col items-center justify-center px-2 py-2 text-center text-xs font-medium text-muted-foreground",
+          isPastDate ? "cursor-default opacity-75" : "cursor-pointer hover:bg-primary/[0.045]"
+        )}
+        role={isPastDate ? undefined : "button"}
+        tabIndex={isPastDate ? -1 : 0}
+        title={isPastDate ? "Previous days are locked." : "From the person’s normal schedule. Select to add a shift on this day only."}
+        onClick={() => {
+          if (!isPastDate) onCreate({ employeeId, scheduleDate: date })
+        }}
+        onKeyDown={(event) => {
+          if (!isPastDate && (event.key === "Enter" || event.key === " ")) onCreate({ employeeId, scheduleDate: date })
+        }}
+        onDragOver={(event) => {
+          if (!isPastDate) event.preventDefault()
+        }}
+        onDrop={handleDrop}
+      >
+        {planned.status === "HOLIDAY" ? planned.holiday_name || "Holiday" : "Day off"}
+        <PlannedNote planned={planned} />
       </div>
     )
   }
@@ -585,12 +578,12 @@ function ScheduleCell({
         }}
         onDrop={handleDrop}
       >
-        Week off
+        Day off
         {canRemove ? (
           <button
             type="button"
             className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-70 transition hover:bg-destructive/10 hover:text-destructive hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Remove week off on ${date}`}
+            aria-label={`Remove day off on ${date}`}
             title="Remove future schedule"
             onClick={(event) => {
               event.stopPropagation()
@@ -659,14 +652,18 @@ function ScheduleCell({
   )
 }
 
+function PlannedNote({ planned }: { planned?: PlannedDay }) {
+  const note = planned?.availability.map((kind) => kind === "ON_CALL" ? "On call" : "Standby").join(", ")
+  return note ? <p className="mt-0.5 truncate text-[10px] font-medium text-primary">{note}</p> : null
+}
+
 export function ShiftWeeklyScheduler({
-  rows,
+  version,
   employees,
   departments,
   shifts,
-  shiftAssignments,
   leaveRequests,
-  loading,
+  loading: optionsLoading,
   onCreate,
   onEdit,
   onRemove,
@@ -681,6 +678,10 @@ export function ShiftWeeklyScheduler({
   const [employeeSearch, setEmployeeSearch] = React.useState("")
   const weekDays = React.useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart])
   const weekEnd = weekDays[6]
+  const { dated: rows, planned, error, loading: weekLoading } = useScheduleWeek(employees, dateKey(weekStart), dateKey(weekEnd), version)
+  const loading = optionsLoading || weekLoading
+  const gridRef = React.useRef<HTMLDivElement>(null)
+  const { maxHeight: rosterHeight } = useFillHeight(gridRef)
   const isCurrentWeek = dateKey(weekStart) === dateKey(mondayFor(new Date()))
   const employeeViews = React.useMemo(
     () => buildEmployees(employees, rows, departments),
@@ -725,20 +726,22 @@ export function ShiftWeeklyScheduler({
     })
     return map
   }, [rows, visibleDateKeys])
-  const inheritedShiftsByCell = React.useMemo(() => {
+  const plannedShiftsByCell = React.useMemo(() => {
     const map = new Map<string, ShiftView>()
-    employeeViews.forEach((employee) => {
-      weekDays.forEach((day) => {
-        const dayKey = dateKey(day)
-        const assignment = activeAssignmentForDate(shiftAssignments, employee.id, dayKey)
-        const assignedShift = assignment ? shiftsById.get(assignmentShiftId(assignment)) : null
-        if (assignedShift) {
-          map.set(`${employee.id}:${dayKey}`, assignedShift)
-        }
+    planned.forEach((day, cell) => {
+      if (day.status !== "WORK") return
+      const id = day.shift_id === null ? "" : String(day.shift_id)
+      map.set(cell, {
+        id,
+        name: day.schedule_name || "Work day",
+        startTime: day.starts_at ?? "",
+        endTime: day.ends_at ?? "",
+        active: true,
+        source: shiftsById.get(id)?.source ?? {},
       })
     })
     return map
-  }, [employeeViews, shiftAssignments, shiftsById, weekDays])
+  }, [planned, shiftsById])
   const leaveByCell = React.useMemo(() => {
     const map = new Map<string, AdminRecord>()
     employeeViews.forEach((employee) => {
@@ -767,10 +770,10 @@ export function ShiftWeeklyScheduler({
         if (leaveByCell.has(`${employee.id}:${key}`)) return false
         const schedule = schedulesByCell.get(`${employee.id}:${key}`)
         if (schedule) return !readBoolean(schedule, ["is_off_day", "isOffDay"])
-        return inheritedShiftsByCell.has(`${employee.id}:${key}`)
+        return plannedShiftsByCell.has(`${employee.id}:${key}`)
       }).length
     }),
-    [filteredEmployeeViews, inheritedShiftsByCell, leaveByCell, schedulesByCell, weekDays]
+    [filteredEmployeeViews, leaveByCell, plannedShiftsByCell, schedulesByCell, weekDays]
   )
   const weeklyScheduleCount = schedulesPerDay.reduce((total, count) => total + count, 0)
   const allSelected = filteredEmployeeViews.length > 0
@@ -778,9 +781,6 @@ export function ShiftWeeklyScheduler({
   const selectedVisibleEmployeeIds = filteredEmployeeViews
     .filter((employee) => selectedEmployeeIds.has(employee.id))
     .map((employee) => employee.id)
-  const hasActiveFilters = employeeSearch.trim().length > 0
-    || departmentFilter !== ALL_DEPARTMENTS_VALUE
-    || designationFilter !== ALL_DESIGNATIONS_VALUE
 
   const toggleAll = (checked: boolean) => {
     setSelectedEmployeeIds((current) => {
@@ -813,10 +813,12 @@ export function ShiftWeeklyScheduler({
           return `${display.name} (${display.durationLabel})`
         }
         const schedule = schedulesByCell.get(cellKey)
-        const inherited = inheritedShiftsByCell.get(cellKey)
-        if (!schedule && !inherited) return ""
-        if (schedule && readBoolean(schedule, ["is_off_day", "isOffDay"])) return "Week off"
-        const shift = schedule ? shiftForSchedule(schedule, shiftsById) : inherited || null
+        const plannedDay = planned.get(cellKey)
+        if (schedule ? readBoolean(schedule, ["is_off_day", "isOffDay"]) : plannedDay?.status === "OFF") return "Day off"
+        if (!schedule && plannedDay?.status === "HOLIDAY") return plannedDay.holiday_name || "Holiday"
+        const plannedShift = plannedShiftsByCell.get(cellKey)
+        if (!schedule && !plannedShift) return ""
+        const shift = schedule ? shiftForSchedule(schedule, shiftsById) : plannedShift
         if (!shift) return "Assigned shift"
         const times = shift.startTime || shift.endTime
           ? ` (${formatTime(shift.startTime)}${shift.startTime && shift.endTime ? " - " : ""}${formatTime(shift.endTime)})`
@@ -828,7 +830,7 @@ export function ShiftWeeklyScheduler({
     return [header, ...body]
       .map((line) => line.map((cell) => escapeDelimitedCell(cell, delimiter)).join(delimiter))
       .join("\n")
-  }, [filteredEmployeeViews, inheritedShiftsByCell, leaveByCell, schedulesByCell, shiftsById, weekDays])
+  }, [filteredEmployeeViews, leaveByCell, planned, plannedShiftsByCell, schedulesByCell, shiftsById, weekDays])
 
   const copyRoster = async () => {
     try {
@@ -849,151 +851,117 @@ export function ShiftWeeklyScheduler({
   }
 
   return (
-    <section className="min-w-0 bg-background">
-      <div className="border-b border-border px-4 py-3 sm:px-6">
-        <div className="flex flex-col gap-2 sm:gap-2.5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <IconBadge icon={CalendarClock20Regular} size="sm" className="hidden sm:inline-flex" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h2 className="text-sm font-semibold tracking-tight text-foreground">Shift rostering</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/8 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                  Weekly planner
-                </span>
-              </div>
-            </div>
-          </div>
+    <section className="min-w-0">
+      <PageShellToolbar
+        search={
+          <FluentSearchBox
+            size="small"
+            className="w-full !max-w-none"
+            value={employeeSearch}
+            onChange={(_event, data) => setEmployeeSearch(data.value)}
+            placeholder="Search employees"
+            aria-label="Search employees by name, employee number, department, designation, or team"
+          />
+        }
+        filters={
+          <>
+            <PageShellField label="Designation">
+              <FluentSelect
+                ariaLabel="Filter by designation"
+                size="small"
+                value={designationFilter}
+                onChange={(value) => setDesignationFilter(value || ALL_DESIGNATIONS_VALUE)}
+                options={[ALL_DESIGNATIONS_VALUE, ...designationOptions].map((value) => ({ value, label: value }))}
+              />
+            </PageShellField>
+            <PageShellField label="Department">
+              <FluentSelect
+                ariaLabel="Filter by department"
+                size="small"
+                value={departmentFilter}
+                onChange={(value) => setDepartmentFilter(value || ALL_DEPARTMENTS_VALUE)}
+                options={[ALL_DEPARTMENTS_VALUE, ...departmentOptions].map((value) => ({ value, label: value }))}
+              />
+            </PageShellField>
+          </>
+        }
+        activeFilters={[
+          ...(designationFilter !== ALL_DESIGNATIONS_VALUE
+            ? [{ key: "designation", label: `Designation: ${designationFilter}`, clear: () => setDesignationFilter(ALL_DESIGNATIONS_VALUE) }]
+            : []),
+          ...(departmentFilter !== ALL_DEPARTMENTS_VALUE
+            ? [{ key: "department", label: `Department: ${departmentFilter}`, clear: () => setDepartmentFilter(ALL_DEPARTMENTS_VALUE) }]
+            : []),
+        ]}
+        onClearFilters={() => {
+          setEmployeeSearch("")
+          setDesignationFilter(ALL_DESIGNATIONS_VALUE)
+          setDepartmentFilter(ALL_DEPARTMENTS_VALUE)
+        }}
+        summary={`${filteredEmployeeViews.length} ${filteredEmployeeViews.length === 1 ? "employee" : "employees"} · ${weeklyScheduleCount} ${weeklyScheduleCount === 1 ? "work day" : "work days"} this week`}
+        actions={[
+          { id: "copy", label: "Copy", title: "Copy roster", icon: <Copy16Regular />, onClick: () => void copyRoster(), showFrom: "wide" },
+          { id: "export", label: "Export", icon: <ArrowDownload16Regular />, onClick: exportRoster, showFrom: "wide" },
+        ]}
+        onRefresh={onRefresh}
+        refreshing={loading}
+        refreshLabel="Refresh schedules"
+      />
 
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
-            <div className="flex h-9 items-center justify-between gap-1 rounded-lg border border-border bg-background p-1 sm:justify-start">
-              <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Previous week" title="Previous week" onClick={() => setWeekStart((current) => addDays(current, -7))}>
-                <ChevronLeft20Regular />
-              </Button>
-              <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-1 text-xs font-semibold text-foreground sm:min-w-48">
-                <CalendarLtr20Regular className="hidden size-4 shrink-0 text-primary sm:block" />
-                <span className="truncate">{formatLongRange(weekStart, weekEnd)}</span>
-              </div>
-              <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" aria-label="Next week" title="Next week" onClick={() => setWeekStart((current) => addDays(current, 7))}>
-                <ChevronRight20Regular />
-              </Button>
-            </div>
-            {!isCurrentWeek ? (
-              <Button variant="outline" size="sm" className="h-9" onClick={() => setWeekStart(mondayFor(new Date()))}>This week</Button>
-            ) : null}
-            <ToggleGroup
-              multiple={false}
-              value={[viewMode]}
-              onValueChange={(value) => {
-                const next = value[0] as RosterViewMode | undefined
-                if (next) setViewMode(next)
-              }}
-              variant="outline"
-              size="sm"
-              className="w-full bg-muted/50 p-0.5 text-foreground sm:w-auto [&_[data-slot=toggle-group-item]]:h-8 [&_[data-slot=toggle-group-item]]:flex-1 [&_[data-slot=toggle-group-item]]:border-0 [&_[data-slot=toggle-group-item]]:bg-transparent [&_[data-slot=toggle-group-item]]:px-3 [&_[data-slot=toggle-group-item]]:text-[11px] [&_[data-slot=toggle-group-item]]:text-foreground [&_[data-slot=toggle-group-item]]:aria-pressed:bg-background [&_[data-slot=toggle-group-item]]:aria-pressed:!text-foreground [&_[data-slot=toggle-group-item]]:aria-pressed:shadow-sm [&_[data-slot=toggle-group-item]]:data-[state=on]:bg-background [&_[data-slot=toggle-group-item]]:data-[state=on]:!text-foreground [&_[data-slot=toggle-group-item]]:data-[state=on]:shadow-sm"
-              aria-label="Roster grouping"
-            >
-              <ToggleGroupItem value="employee">Employee</ToggleGroupItem>
-              <ToggleGroupItem value="department">Department</ToggleGroupItem>
-              <ToggleGroupItem value="team">Team</ToggleGroupItem>
-            </ToggleGroup>
+      <AttendanceListError>{error}</AttendanceListError>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6">
+        <div className="flex h-8 w-full items-center justify-between gap-1 rounded-md border border-border bg-background px-1 @2xl/main:w-auto">
+          <Button variant="ghost" size="icon-sm" className="size-6 shrink-0" aria-label="Previous week" title="Previous week" onClick={() => setWeekStart((current) => addDays(current, -7))}>
+            <ChevronLeft20Regular />
+          </Button>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-1 text-xs font-semibold text-foreground @2xl/main:min-w-48">
+            <CalendarLtr20Regular className="hidden size-4 shrink-0 text-primary sm:block" />
+            <span className="truncate">{formatLongRange(weekStart, weekEnd)}</span>
           </div>
+          <Button variant="ghost" size="icon-sm" className="size-6 shrink-0" aria-label="Next week" title="Next week" onClick={() => setWeekStart((current) => addDays(current, 7))}>
+            <ChevronRight20Regular />
+          </Button>
         </div>
+        {!isCurrentWeek ? (
+          <Button variant="outline" size="sm" className="!min-h-8" onClick={() => setWeekStart(mondayFor(new Date()))}>This week</Button>
+        ) : null}
+        {selectedVisibleEmployeeIds.length > 0 ? (
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-primary">
+            {selectedVisibleEmployeeIds.length} selected · choose a shift to assign
+            <button type="button" className="font-semibold hover:underline" onClick={() => setSelectedEmployeeIds(new Set())}>Clear</button>
+          </span>
+        ) : (
+          <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground @4xl/main:block">
+            Select employees for bulk scheduling, or choose any day to assign one shift.
+          </span>
+        )}
+        <ToggleGroup
+          multiple={false}
+          value={[viewMode]}
+          onValueChange={(value) => {
+            const next = value[0] as RosterViewMode | undefined
+            if (next) setViewMode(next)
+          }}
+          variant="outline"
+          size="sm"
+          className="w-full bg-muted/50 p-0.5 text-foreground @2xl/main:ml-auto @2xl/main:w-auto [&_[data-slot=toggle-group-item]]:h-7 [&_[data-slot=toggle-group-item]]:flex-1 [&_[data-slot=toggle-group-item]]:border-0 [&_[data-slot=toggle-group-item]]:bg-transparent [&_[data-slot=toggle-group-item]]:px-3 [&_[data-slot=toggle-group-item]]:text-[11px] [&_[data-slot=toggle-group-item]]:text-foreground [&_[data-slot=toggle-group-item]]:aria-pressed:bg-background [&_[data-slot=toggle-group-item]]:aria-pressed:!text-foreground [&_[data-slot=toggle-group-item]]:aria-pressed:shadow-sm [&_[data-slot=toggle-group-item]]:data-[state=on]:bg-background [&_[data-slot=toggle-group-item]]:data-[state=on]:!text-foreground [&_[data-slot=toggle-group-item]]:data-[state=on]:shadow-sm"
+          aria-label="Roster grouping"
+        >
+          <ToggleGroupItem value="employee">Employee</ToggleGroupItem>
+          <ToggleGroupItem value="department">Department</ToggleGroupItem>
+          <ToggleGroupItem value="team">Team</ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
-      <div className="flex flex-col gap-2.5 border-b border-border bg-muted/[0.12] px-4 py-2.5 sm:px-6 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <Filter20Regular className="size-3.5" /> Filters
-            </span>
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                className="text-[10px] font-semibold text-primary hover:underline"
-                onClick={() => {
-                  setEmployeeSearch("")
-                  setDesignationFilter(ALL_DESIGNATIONS_VALUE)
-                  setDepartmentFilter(ALL_DEPARTMENTS_VALUE)
-                }}
-              >
-                Reset filters
-              </button>
-            ) : null}
-          </div>
-          <div className="mt-1.5 grid min-w-0 gap-2 sm:grid-cols-3">
-            <Input
-              type="search"
-              value={employeeSearch}
-              onChange={(event) => setEmployeeSearch(event.target.value)}
-              placeholder="Search employees"
-              className="w-full bg-background"
-              aria-label="Search employees by name, employee number, department, designation, or team"
-            />
-            <Select value={designationFilter} onValueChange={(value) => setDesignationFilter(value || ALL_DESIGNATIONS_VALUE)}>
-              <SelectTrigger size="sm" className="w-full bg-background" aria-label="Filter by designation">
-                <SelectValue placeholder={ALL_DESIGNATIONS_VALUE} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={ALL_DESIGNATIONS_VALUE}>{ALL_DESIGNATIONS_VALUE}</SelectItem>
-                  {designationOptions.map((designation) => <SelectItem key={designation} value={designation}>{designation}</SelectItem>)}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Select value={departmentFilter} onValueChange={(value) => setDepartmentFilter(value || ALL_DEPARTMENTS_VALUE)}>
-              <SelectTrigger size="sm" className="w-full bg-background" aria-label="Filter by department">
-                <SelectValue placeholder={ALL_DEPARTMENTS_VALUE} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={ALL_DEPARTMENTS_VALUE}>{ALL_DEPARTMENTS_VALUE}</SelectItem>
-                  {departmentOptions.map((department) => <SelectItem key={department} value={department}>{department}</SelectItem>)}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          {selectedVisibleEmployeeIds.length > 0 ? (
-            <div className="mt-2 flex min-h-8 items-center gap-2 rounded-lg bg-primary/8 px-2.5 text-[11px] font-medium text-primary">
-              {selectedVisibleEmployeeIds.length} selected · choose a shift to assign
-              <button type="button" className="font-semibold hover:underline" onClick={() => setSelectedEmployeeIds(new Set())}>Clear</button>
-            </div>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
-          <Button variant="ghost" size="sm" onClick={() => void copyRoster()}>
-            <Copy20Regular data-icon="inline-start" />
-            Copy
-          </Button>
-          <Button variant="outline" size="sm" onClick={exportRoster}>
-            <ArrowDownload20Regular data-icon="inline-start" />
-            Export
-          </Button>
-          <Button variant="outline" size="icon-sm" disabled={loading} aria-label="Refresh schedules" title="Refresh" onClick={onRefresh}>
-            <ArrowSync20Regular data-icon="inline-start" className={cn(loading && "animate-spin")} />
-          </Button>
-          <Button size="sm" onClick={() => onCreate()}>
-            <Add20Regular data-icon="inline-start" />
-            Add schedule
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border/60 bg-background px-4 py-1.5 text-[10px] text-muted-foreground sm:px-6">
-        <div className="flex items-center gap-x-3">
-          <span><span className="font-semibold text-foreground">{filteredEmployeeViews.length}</span> {filteredEmployeeViews.length === 1 ? "employee" : "employees"}</span>
-          <span aria-hidden="true" className="text-border">·</span>
-          <span><span className="font-semibold text-foreground">{weeklyScheduleCount}</span> {weeklyScheduleCount === 1 ? "assignment" : "assignments"} this week</span>
-        </div>
-        <span className="hidden font-medium text-muted-foreground lg:inline">
-          Select employees for bulk scheduling, or choose any day to assign one shift.
-        </span>
-      </div>
-
-      <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_205px]">
-        <div className="min-w-0 overflow-x-auto">
+      <div
+        ref={gridRef}
+        style={rosterHeight !== null ? { "--roster-height": `${rosterHeight}px` } as React.CSSProperties : undefined}
+        className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_205px]"
+      >
+        {/* On wide screens the roster fills the page and scrolls here, so the days stay in view. */}
+        <div className="min-w-0 overflow-auto md:max-h-[70dvh] xl:max-h-(--roster-height)">
           <div className="min-w-[1035px]">
-            <div className="grid grid-cols-[200px_repeat(7,minmax(119px,1fr))] border-b border-border">
+            <div className="grid grid-cols-[200px_repeat(7,minmax(119px,1fr))] border-b border-border bg-background md:sticky md:top-0 md:z-30">
               <div className="sticky left-0 z-20 flex min-h-13 items-center gap-2.5 border-r border-border bg-background px-3 shadow-[8px_0_14px_-14px_rgba(15,23,42,0.75)]">
                 <Checkbox checked={allSelected} onCheckedChange={(value) => toggleAll(Boolean(value))} aria-label="Select all employees" />
                 <div>
@@ -1075,13 +1043,13 @@ export function ShiftWeeklyScheduler({
                         const cellKey = `${employee.id}:${dayKey}`
                         const leave = leaveByCell.get(cellKey)
                         const schedule = schedulesByCell.get(cellKey)
-                        const inherited = inheritedShiftsByCell.get(cellKey)
-                        const shift = schedule ? shiftForSchedule(schedule, shiftsById) : inherited || null
+                        const shift = schedule ? shiftForSchedule(schedule, shiftsById) : plannedShiftsByCell.get(cellKey) ?? null
                         return (
                           <div key={dayKey} className="border-r border-border last:border-r-0">
                             <ScheduleCell
                               schedule={schedule}
                               shift={shift}
+                              planned={planned.get(cellKey)}
                               leave={leave}
                               employeeId={employee.id}
                               date={dayKey}
@@ -1101,10 +1069,7 @@ export function ShiftWeeklyScheduler({
           </div>
         </div>
 
-        <aside className={cn(
-          "border-t border-border bg-muted/[0.12] xl:border-l xl:border-t-0",
-          filteredEmployeeViews.length > 1 && "xl:sticky xl:top-18 xl:z-20 xl:self-start"
-        )}>
+        <aside className="flex min-h-0 flex-col border-t border-border bg-muted/[0.12] xl:max-h-(--roster-height) xl:border-l xl:border-t-0">
           <div className="border-b border-border px-3 py-2.5">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1122,7 +1087,7 @@ export function ShiftWeeklyScheduler({
               </Link>
             </div>
           </div>
-          <div className="grid max-h-[calc(100vh-15rem)] min-h-0 gap-1.5 overflow-y-auto p-2 sm:grid-cols-2 xl:grid-cols-1">
+          <div className="grid max-h-[calc(100vh-15rem)] min-h-0 content-start gap-1.5 overflow-y-auto p-2 sm:grid-cols-2 xl:grid-cols-1">
             {shiftViews.length === 0 ? (
               <div className="border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
                 No shifts are defined yet. Open Shift Management to add the first shift.

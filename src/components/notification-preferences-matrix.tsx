@@ -16,6 +16,7 @@ import {
   type NotificationPreferenceType,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
+import { NotificationAutomationPreferences } from "@/components/notification-automation-preferences";
 
 const CHANNELS: NotificationChannel[] = ["IN_APP", "EMAIL", "SMS", "PUSH"];
 const GROUPS: Array<{ title: string; types: NotificationPreferenceType[] }> = [
@@ -184,6 +185,7 @@ export function NotificationPreferencesMatrix() {
 
   return (
     <div className="space-y-4">
+      <NotificationAutomationPreferences />
       <div className="flex items-center gap-2">
         <Input
           value={search}

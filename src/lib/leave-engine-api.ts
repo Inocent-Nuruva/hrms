@@ -150,21 +150,6 @@ export type StatutorySettings = {
   branches: Array<{ id: number; name: string; statutory_jurisdiction_code: string | null }>
 }
 
-export type LeavePayrollComponentStatus = {
-  code: string
-  name: string
-  status: string
-  tax_treatment: string
-  taxable_percentage: string
-  pensionable: boolean
-  general_ledger_account_code: string | null
-  finance_verified: boolean
-  test_configuration: boolean
-  placeholder_gl: boolean
-  verified_at: string | null
-  ready_for_handoff: boolean
-}
-
 /* -------------------------------------------------------------- versions */
 
 const post = <T,>(path: string, token: string, body?: unknown) =>
@@ -340,31 +325,19 @@ export function updateStatutorySettings(
 
 export function calculatePublicHolidayCompensation(
   token: string,
-  body: { from_date: string; to_date: string; payroll_period_code?: string; post?: boolean },
+  body: { from_date: string; to_date: string },
 ) {
-  return post<{ from_date: string; to_date: string; total_amount: number; posted_inputs: number; data: AdminRecord[] }>(
+  return post<{ from_date: string; to_date: string; total_amount: number; data: AdminRecord[] }>(
     "/api/leave/statutory/public-holiday-compensation",
     token,
     body,
   )
 }
 
-/* -------------------------------------------------- encashment ↔ payroll */
+/* ------------------------------------------------------------ encashment */
 
 export function reverseLeaveEncashment(token: string, id: number, reason: string) {
   return post<AdminRecord>(`/api/leave/encashments/${id}/reverse`, token, { reason })
-}
-
-export function syncLeaveEncashmentPayments(token: string) {
-  return post<{ checked: number; paid: number; reversed: number }>("/api/leave/encashments/sync-payments", token)
-}
-
-export function getLeavePayrollComponentStatus(token: string) {
-  return adminRequest<LeavePayrollComponentStatus[]>("/api/leave/payroll-components/status", { token })
-}
-
-export function confirmLeavePayrollComponent(token: string, body: AdminRecord) {
-  return post<AdminRecord>("/api/leave/payroll-components/confirm", token, body)
 }
 
 /* ---------------------------------------------------------------- labels */
@@ -501,8 +474,7 @@ export type BackfillBatch = {
 export type ReconciliationResult = {
   from: string
   to: string
-  summary: Record<"leave_days" | "encashments" | "exit_settlements", Record<string, number>>
-  leave_days: Array<Record<string, unknown> & { status: string; notes: string }>
+  summary: Record<"encashments" | "exit_settlements", Record<string, number>>
   encashments: Array<Record<string, unknown> & { status: string; notes: string }>
   exit_settlements: Array<Record<string, unknown> & { status: string; notes: string }>
 }
@@ -534,12 +506,6 @@ export function getLeavePayrollReconciliation(token: string, from: string, to: s
   return adminRequest<ReconciliationResult>(
     `/api/leave/operations/payroll-reconciliation?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     { token },
-  )
-}
-export function retryEncashmentHandoffs(token: string) {
-  return post<{ handed_off: number; failed: number; skipped: number }>(
-    "/api/leave/operations/encashments/retry-handoff",
-    token,
   )
 }
 export function listLeaveOperationsHistory(token: string) {

@@ -10,6 +10,7 @@ const accessSnapshotSchema = z.object({
   dashboardType: z.enum(["admin", "employee"]),
   roles: z.array(z.string()),
   permissions: z.array(z.string()),
+  companyWidePermissions: z.array(z.string()).optional(),
 });
 import type {
   AuthSessionRecord,

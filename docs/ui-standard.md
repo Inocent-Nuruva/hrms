@@ -71,6 +71,38 @@ onboarding employee workspace.
 - Wrap wide tables in `TableScrollContainer` (`components/common/table-scroll-container.tsx`)
   so they scroll inside the card, never the page.
 
+### Full-height list pages (Access Control, Attendance)
+
+Header, one toolbar row, then a table that fills the rest of the screen:
+
+- `PageShell spacing="tight"` (`"tight-top"` where the layout leaves no gap above) and
+  `PageShellHeader dense`. Show stats only when they break the total down.
+- `PageShellToolbar` (`components/dashboard/page-shell-toolbar.tsx`): search,
+  `filters` (`PageShellField`s in a popover), `activeFilters` (removable chips),
+  `summary` (count), `actions` and `onRefresh`. Actions are data, not JSX, so
+  they can move into the ⋯ menu; `showFrom` sets the smallest toolbar width
+  that still shows the button and `menuOnly` keeps it in the menu. Filters that
+  load only on request add `onApplyFilters` and `onResetFilters`.
+  - `items` turns an action into a dropdown (in ⋯ its items show under its
+    label); `busy` swaps the icon for a spinner and disables it.
+  - `hideFrom` drops an action from a width up and `collapse: "hide"` keeps it
+     out of ⋯ below `showFrom`, so you can replace a set of buttons with one dropdown at smaller widths.
+  - `appearance="field"` gives every control the input look (32px, 1px light
+    grey border, 2px radius, white, brand border on hover/focus/open), shows the
+    filter count as "Filters · 1" and wraps whole groups instead of cutting the
+    count short. `inlineFilterChips` puts the chips beside Filters (below it on
+    phones). Only Daily Attendance uses both so far.
+- `ResizableTable fillHeight pinFirstColumn showToolbar={false}`. Phones keep
+  cards and page scroll.
+- Widths follow the content area, so an open sidebar counts as a smaller screen.
+- Attendance pages take their table settings from `ATTENDANCE_TABLE_PROPS` and
+  show clickable status counts with `AttendanceStatusCounters`, between the
+  header and the toolbar (`attendance-ops-ui.tsx`).
+- The main action is in the header. Forms open in an `AppDrawer` instead of
+  pushing the list down.
+- `e2e/access-control-responsive.spec.ts` and `e2e/attendance-responsive.spec.ts`
+  keep header + toolbar under 30% of the screen height.
+
 ## States and records (profile kit)
 
 `components/dashboard/employee-profile/profile-kit.tsx`:

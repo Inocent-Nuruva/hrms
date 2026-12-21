@@ -1,6 +1,7 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React from 'react';
 import {
-  Alert, FlatList, Pressable, RefreshControl, StyleSheet, View, type ListRenderItem,
+  FlatList, Pressable, RefreshControl, StyleSheet, View, type ListRenderItem,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -97,7 +98,7 @@ export default function NotificationsScreen() {
     }
     if (isUnread(row)) {
       try { await notifications.markAsRead(String(row.id)); }
-      catch (error) { Alert.alert('Could not update notification', error instanceof Error ? error.message : 'Try again.'); }
+      catch (error) { showFluentDialog('Could not update notification', error instanceof Error ? error.message : 'Try again.'); }
     }
     router.push(resolveNotificationDestination(row) as never);
   };
@@ -110,7 +111,7 @@ export default function NotificationsScreen() {
       else await notifications.archiveMany(ids);
       closeSelection();
     } catch (error) {
-      Alert.alert('Could not update selected notifications', error instanceof Error ? error.message : 'Try again.');
+      showFluentDialog('Could not update selected notifications', error instanceof Error ? error.message : 'Try again.');
     } finally { setBulkBusy(false); }
   };
 

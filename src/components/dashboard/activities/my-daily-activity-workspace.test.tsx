@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/admin-api", () => ({ ...api, addMyActivityEntry: vi.fn(), submitMyActivityReport: vi.fn() }))
 vi.mock("@/lib/kpi-session", () => ({ readKpiToken: () => "token" }))
-vi.mock("@/components/dashboard/self-service/self-service-page", () => ({ SelfServicePage: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+vi.mock("@/components/dashboard/self-service/self-service-page", () => ({ SelfServicePage: ({ actions, children }: { actions: React.ReactNode; children: React.ReactNode }) => <div>{actions}{children}</div> }))
 
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals() })
 

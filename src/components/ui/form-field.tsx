@@ -72,7 +72,7 @@ export function FormField({
     <div
       ref={containerRef}
       data-invalid={error ? "true" : undefined}
-      className={cn("hrms-form-field grid min-w-0 content-start gap-1.5", className)}
+      className={cn("hrms-form-field grid min-w-0 grid-cols-1 content-start gap-1.5 wrap-anywhere", className)}
     >
       <label id={labelId} htmlFor={htmlFor} className="text-xs font-medium leading-4 text-foreground">
         {label}

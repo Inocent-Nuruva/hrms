@@ -1200,7 +1200,7 @@ export function ProbationManagementView({
       />
 
       <AppDrawer
-        open={caseOpen}
+        open={caseOpen && !formOpen}
         onOpenChange={setCaseOpen}
         size="md"
         icon={<PersonClock20Regular />}

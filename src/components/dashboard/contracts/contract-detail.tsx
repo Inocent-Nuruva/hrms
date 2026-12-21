@@ -269,7 +269,7 @@ function DraftEditor({
     }
   }
 
-  const needsEnd = form.contract_type !== "UNSPECIFIED"
+  const needsEnd = form.contract_type !== "PERMANENT"
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -302,7 +302,7 @@ function DraftEditor({
               <Input value={form.place_of_recruitment} onChange={text("place_of_recruitment")} />
             </Field>
             <Field label="Probation (months)">
-              <Input type="number" min={0} max={24} value={form.probation_months} onChange={text("probation_months")} />
+              <Input type="number" min={0} max={12} value={form.probation_months} onChange={text("probation_months")} />
             </Field>
             <Field label="Hours of work">
               <Input placeholder="e.g. 08:00–17:00, Monday to Friday" value={form.hours_of_work} onChange={text("hours_of_work")} />

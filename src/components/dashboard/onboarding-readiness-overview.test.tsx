@@ -71,21 +71,24 @@ describe("onboarding activation overview", () => {
     expect(button("Activate employee")).toBeUndefined()
   })
   it("hides payroll requirements unless payroll read access is granted", async () => {
-    const payrollRequirement = { id: "TIN", label: "Tax identification number", group: "Employment & payroll", owner: "Payroll", required: true, status: "pending", action: "payroll" }
-    getReadiness.mockResolvedValue({ ...data, blocker_count: 2, total_required: 3, next_action: payrollRequirement, requirements: [payrollRequirement, ...data.requirements] })
+    const taxIdRequirement = { id: "TIN", label: "Verified tax identification number", group: "Employment & payroll", owner: "HR", required: true, status: "pending", action: "details" }
+    const payrollRequirement = { id: "pension enrollment", label: "Pension enrollment", group: "Employment & payroll", owner: "Payroll", required: true, status: "pending", action: "payroll" }
+    getReadiness.mockResolvedValue({ ...data, blocker_count: 3, total_required: 4, next_action: taxIdRequirement, requirements: [taxIdRequirement, payrollRequirement, ...data.requirements] })
     await render()
-    expect(container.textContent).not.toContain("Tax identification number")
+    expect(container.textContent).not.toContain("Pension enrollment")
     expect(container.textContent).not.toContain("Payroll & salary")
-    expect(container.textContent).toContain("1 activation requirements outstanding")
+    expect(container.textContent).toContain("2 activation requirements outstanding")
+    await act(async () => labelledButton("Open employee identifications for Verified tax identification number").click())
+    expect(navigate).toHaveBeenCalledWith("details", "TIN")
     await act(async () => root.unmount())
     container.remove()
     container = document.createElement("div")
     document.body.appendChild(container)
     root = createRoot(container)
     await render(true, true)
-    expect(container.textContent).toContain("Tax identification number")
+    expect(container.textContent).toContain("Pension enrollment")
     expect(container.textContent).toContain("Payroll & salary")
-    expect(container.textContent).toContain("2 activation requirements outstanding")
+    expect(container.textContent).toContain("3 activation requirements outstanding")
   })
   it("hides contract requirements without contract read access", async () => {
     await render(true, false, false)

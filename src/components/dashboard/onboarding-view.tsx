@@ -5,6 +5,7 @@ import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboar
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import { DateInput } from "@/components/ui/date-input";
+import { READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import { onboardingStepAssignmentPayload } from "@/lib/onboarding-step-assignment";
 import { onboardingStepProgress } from "@/lib/onboarding-step-progress";
 import { normalizeOnboardingWorkspaceTab } from "@/lib/onboarding-workspace-link";
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/fluent-dialog-service";
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Button as FluentButton,
   Avatar as FluentAvatar,
@@ -131,7 +132,7 @@ import {
   listOnboardingTasks,
   listOnboardingWorkflowSteps,
   listOnboardingWorkflows,
-  listPayrollSalaryStructures,
+  fetchPayrollSalaryStructures,
   listResource,
   listPositions,
   listShiftResources,
@@ -145,15 +146,15 @@ import {
   submitOnboardingRequest,
   uploadOnboardingDocument,
   verifyOnboardingDocument,
-  verifyEmployeeBankAccount,
   type AdminRecord,
+  type PayrollSalaryStructureSummary,
   type EmployeeInvitationHistoryStatus,
   type OnboardingProvisioning,
   type OnboardingReadiness,
   type OnboardingReadinessRequirement,
 } from "@/lib/admin-api";
 import { PayrollEmployeeSalaryDialog } from "@/components/dashboard/payroll-employee-salary-dialog";
-import { OnboardingReadinessOverview, requirementActionLabel } from "@/components/dashboard/onboarding-readiness-overview";
+import { isStatutoryRequirement, OnboardingReadinessOverview, requirementActionLabel } from "@/components/dashboard/onboarding-readiness-overview";
 import { OnboardingWorkflowMap } from "@/components/dashboard/onboarding-workflow-map";
 import { OnboardingHrOverview } from "@/components/dashboard/onboarding-hr-overview";
 import { EmploymentContractsView } from "@/components/dashboard/employment-contracts-view";
@@ -1203,16 +1204,7 @@ const PENDING_ONBOARDING_STATUS = "not_started";
 
 const WORKFLOW_STATUS_FILTER_OPTIONS = ["all", "active", "inactive"] as const;
 
-const USER_VERIFY_MODE_OPTIONS = [
-  { value: "fpOrCard", label: "Fingerprint or card" },
-  { value: "card", label: "Card only" },
-  { value: "fp", label: "Fingerprint only" },
-  { value: "cardAndPw", label: "Card and password" },
-  { value: "fpAndCard", label: "Fingerprint and card" },
-  { value: "fpAndPw", label: "Fingerprint and password" },
-  { value: "fpAndCardAndPw", label: "Fingerprint, card and password" },
-  { value: "cardOrFpOrPw", label: "Card, fingerprint or password" },
-] as const;
+const USER_VERIFY_MODE_OPTIONS = READER_VERIFY_MODES;
 
 const ONBOARDING_TASK_TYPE_OPTIONS = [
   "general",
@@ -1599,6 +1591,7 @@ function MultiSelectChecklist({
 }
 
 export function OnboardingView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const highlightedRequestId = React.useMemo(
     () =>
@@ -1871,7 +1864,6 @@ export function OnboardingView() {
   });
   const [requestDetailsOpen, setRequestDetailsOpen] = React.useState(false);
   const [workspaceTab, setWorkspaceTab] = React.useState("overview");
-  const [readinessRevision, setReadinessRevision] = React.useState(0);
   const [workflowMapVisible, setWorkflowMapVisible] = React.useState(false);
   const [handoffRequirement, setHandoffRequirement] = React.useState<{
     id: string;
@@ -1883,13 +1875,11 @@ export function OnboardingView() {
   const dirtyReviewKeys = React.useRef(new Set<string>());
   const [salaryDialogOpen, setSalaryDialogOpen] = React.useState(false);
   const [payrollDrawerOpen, setPayrollDrawerOpen] = React.useState(false);
-  const [bankVerificationOpen, setBankVerificationOpen] = React.useState(false);
-  const [bankVerificationLoading, setBankVerificationLoading] =
-    React.useState(false);
-  const [bankAccounts, setBankAccounts] = React.useState<AdminRecord[]>([]);
   const [workspaceEmployeePhoto, setWorkspaceEmployeePhoto] =
     React.useState("");
-  const [salaryStructures, setSalaryStructures] = React.useState<AdminRecord[]>(
+  const [salaryStructures, setSalaryStructures] = React.useState<
+    PayrollSalaryStructureSummary[]
+  >(
     [],
   );
   const [joiningSalary, setJoiningSalary] = React.useState<AdminRecord | null>(
@@ -4205,23 +4195,11 @@ export function OnboardingView() {
     setSaving(true);
     setError(null);
     try {
-      const selectedEmployee =
-        employees.find(
-          (row) =>
-            readNumber(row, ["id", "employee_id", "user_id"]) ===
-            Number(requestForm.employee_id),
-        ) ?? null;
-      const fallbackEmployeeNo = readString(selectedEmployee ?? {}, [
-        "employee_no",
-        "employee_number",
-        "employee_code",
-        "user_no",
-      ]);
+      const selectedEmployee = employees.find(
+        (row) => readNumber(row, ["id", "employee_id", "user_id"]) === Number(requestForm.employee_id),
+      ) ?? null;
       const provisioningResult = requestProvisioningEnabled
-        ? buildOnboardingProvisioningPayload(requestProvisioning, {
-            fallbackEmployeeNo:
-              fallbackEmployeeNo !== "-" ? fallbackEmployeeNo : undefined,
-          })
+        ? buildOnboardingProvisioningPayload(requestProvisioning)
         : {};
       if (provisioningResult.error) {
         throw new Error(provisioningResult.error);
@@ -4979,7 +4957,9 @@ export function OnboardingView() {
     const token = readStoredToken();
     if (!token) return;
     try {
-      setSalaryStructures(await listPayrollSalaryStructures(token));
+      setSalaryStructures(
+        await fetchPayrollSalaryStructures(token, { versions: "all" }),
+      );
       setSalaryDialogOpen(true);
     } catch (errorObject) {
       showErrorAlert(
@@ -4990,41 +4970,14 @@ export function OnboardingView() {
     }
   }
 
-  async function openBankVerification() {
-    const token = readStoredToken();
-    const employeeId = readNumber(
-      selectedRequestDetails ?? selectedRequestRow ?? {},
-      ["employee_id"],
-    );
-    if (!token || !employeeId) return;
-    setWorkspaceTab("payroll");
-    setBankVerificationOpen(true);
-    setBankVerificationLoading(true);
-    try {
-      const employee = await getEmployeeById(employeeId, token);
-      setBankAccounts(toRecordList(employee?.bank_accounts));
-      window.setTimeout(
-        () =>
-          document
-            .getElementById("onboarding-bank-verification")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-        0,
-      );
-    } catch (cause) {
-      showErrorAlert(
-        cause instanceof Error
-          ? cause.message
-          : "Bank details could not be loaded.",
-      );
-    } finally {
-      setBankVerificationLoading(false);
-    }
-  }
-
   function openWorkspaceRequirement(action: OnboardingReadinessRequirement["action"], requirementId: string) {
-    if (requirementId === "employee-profile") {
+    const sourceSection = isStatutoryRequirement(requirementId) ? "statutory-memberships" :
+      requirementId === "tax details" ? "tax-details" : requirementId === "bank account" ? "bank-accounts" :
+        requirementId === "TIN" ? "identifications" : null;
+    if (requirementId === "employee-profile" || sourceSection) {
       const employeeNo = readString(toRecord(selectedRequestDetails?.employee) ?? {}, ["employee_no"], "");
-      if (employeeNo) window.location.assign(`/dashboard/employees/profile/${encodeURIComponent(employeeNo)}`);
+      const section = sourceSection ? `?missing=${sourceSection}` : "";
+      if (employeeNo) router.push(`/dashboard/employees/profile/${encodeURIComponent(employeeNo)}${section}`);
       else setWorkspaceTab("details");
       return;
     }
@@ -5034,10 +4987,6 @@ export function OnboardingView() {
       return;
     }
     setWorkspaceTab(action === "contracts" ? "contracts" : action === "payroll" ? "payroll" : action === "approvals" ? "tasks" : action);
-    if (requirementId === "bank account") {
-      void openBankVerification();
-      return;
-    }
     if (action === "payroll" && canReadJoiningSalary) {
       setPayrollDrawerOpen(true);
       return;
@@ -5049,31 +4998,6 @@ export function OnboardingView() {
     }, 0);
   }
 
-  async function verifyBankAccount(account: AdminRecord) {
-    const token = readStoredToken();
-    const employeeId = readNumber(
-      selectedRequestDetails ?? selectedRequestRow ?? {},
-      ["employee_id"],
-    );
-    const accountId = readNumber(account, ["id"]);
-    if (!token || !employeeId || !accountId) return;
-    setBankVerificationLoading(true);
-    try {
-      await verifyEmployeeBankAccount(token, employeeId, accountId);
-      showSuccessAlert("Bank account verified successfully.");
-      await openBankVerification();
-      if (selectedRequestRow) await openRequestDetails(selectedRequestRow);
-      setReadinessRevision((current) => current + 1);
-    } catch (cause) {
-      showErrorAlert(
-        cause instanceof Error
-          ? cause.message
-          : "Bank account could not be verified.",
-      );
-    } finally {
-      setBankVerificationLoading(false);
-    }
-  }
   const loadJoiningSalary = React.useCallback(async () => {
     const token = readStoredToken();
     const employeeId = readNumber(
@@ -7684,6 +7608,9 @@ export function OnboardingView() {
                                       }
                                     />
                                   </label>
+                                  {requestRotationGroupOptions.length > 0 ||
+                                  requestProvisioning.shiftAssignment
+                                    .rotationGroupId ? (
                                   <label className="grid gap-1.5 text-sm font-medium text-slate-700">
                                     Rotation group (optional)
                                     <Select
@@ -7740,6 +7667,7 @@ export function OnboardingView() {
                                       </SelectContent>
                                     </Select>
                                   </label>
+                                  ) : null}
                                 </>
                               ) : null}
 
@@ -8250,7 +8178,7 @@ export function OnboardingView() {
                         canViewPayroll={canReadPayrollProfile}
                         canViewContracts={canReadEmploymentContracts}
                         saving={saving}
-                        refreshKey={`${selectedRequestDetails?.version ?? selectedRequestDetails?.updated_at ?? ""}:${workspaceTab}:${readinessRevision}`}
+                        refreshKey={`${selectedRequestDetails?.version ?? selectedRequestDetails?.updated_at ?? ""}:${workspaceTab}`}
                         summaryTargetId="onboarding-activation-summary"
                         onDiscuss={(id, label) =>
                           setHandoffRequirement({ id, label })
@@ -8740,139 +8668,6 @@ export function OnboardingView() {
                     tabIndex={-1}
                     className="border-b p-3"
                   >
-                    {workspaceTab === "payroll" && bankVerificationOpen ? (
-                      <div
-                        id="onboarding-bank-verification"
-                        className="mb-5 min-w-0 space-y-3 border-b border-border pb-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h2 className="text-base font-semibold">
-                              Verify bank account
-                            </h2>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              This is the exact payroll requirement blocking
-                              activation. Review the account below and verify it
-                              independently.
-                            </p>
-                          </div>
-                          <FluentButton
-                            appearance="subtle"
-                            onClick={() => setBankVerificationOpen(false)}
-                          >
-                            Close
-                          </FluentButton>
-                        </div>
-                        {bankVerificationLoading ? (
-                          <p className="mt-4 text-sm text-muted-foreground">
-                            Loading bank details…
-                          </p>
-                        ) : bankAccounts.length ? (
-                          <div className="mt-4 space-y-3">
-                            {bankAccounts.map((account) => {
-                              const accountNumber = readString(
-                                account,
-                                ["account_number"],
-                                "",
-                              );
-                              const maskedAccount = accountNumber
-                                ? `${"•".repeat(Math.max(0, accountNumber.length - 4))}${accountNumber.slice(-4)}`
-                                : "Not provided";
-                              const status = readString(
-                                account,
-                                ["verification_status"],
-                                "PENDING",
-                              ).toUpperCase();
-                              return (
-                                <div
-                                  key={readString(account, ["id"])}
-                                  className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
-                                >
-                                  <div>
-                                    <p className="text-xs font-medium text-muted-foreground">
-                                      Bank
-                                    </p>
-                                    <p className="text-sm font-semibold">
-                                      {readString(
-                                        account,
-                                        ["bank_name"],
-                                        "Not provided",
-                                      )}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs font-medium text-muted-foreground">
-                                      Account holder
-                                    </p>
-                                    <p className="text-sm font-semibold">
-                                      {readString(
-                                        account,
-                                        ["account_name"],
-                                        "Not provided",
-                                      )}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs font-medium text-muted-foreground">
-                                      Account number
-                                    </p>
-                                    <p className="text-sm font-semibold">
-                                      {maskedAccount}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <p className="text-xs font-medium text-muted-foreground">
-                                      Status
-                                    </p>
-                                    <FluentBadge
-                                      appearance="tint"
-                                      color={
-                                        status === "VERIFIED"
-                                          ? "success"
-                                          : "warning"
-                                      }
-                                    >
-                                      {toTitleCaseWords(status)}
-                                    </FluentBadge>
-                                  </div>
-                                  <FluentButton
-                                    appearance={
-                                      status === "PENDING"
-                                        ? "primary"
-                                        : "secondary"
-                                    }
-                                    disabled={
-                                      bankVerificationLoading ||
-                                      status !== "PENDING"
-                                    }
-                                    onClick={() =>
-                                      void verifyBankAccount(account)
-                                    }
-                                  >
-                                    {status === "VERIFIED"
-                                      ? "Verified"
-                                      : "Verify account"}
-                                  </FluentButton>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <Alert className="mt-4">
-                            <AlertTitle>No bank account found</AlertTitle>
-                            <AlertDescription>
-                              Add the employee bank account in Employee details,
-                              then return here to verify it.
-                            </AlertDescription>
-                          </Alert>
-                        )}
-                        <p className="mt-3 text-xs text-muted-foreground">
-                          For separation of duties, the user who created the
-                          bank account cannot verify it. Another authorized user
-                          must complete verification.
-                        </p>
-                      </div>
-                    ) : null}
                     {workspaceTab === "contracts" &&
                     canReadEmploymentContracts &&
                     readNumber(selectedRequestDetails ?? {}, [

@@ -2,23 +2,36 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table";
+import { FluentSearchBox } from "@/components/common/fluent-search-box";
+import { ProfileLoadingState, ProfileNotice, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit";
+import { DeviceHelpTip, DeviceStatusTag, deviceStatusTone } from "./device-record-table";
+import { ArrowClockwise16Regular } from "@fluentui/react-icons";
 import { fluentConfirm, fluentForm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 
 import * as React from "react";
 import { Switch } from "@/components/ui/switch";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { DeviceConfigurationDrawer } from "./attendance-management-view";
+import { AccessControlActivityView } from "./access-control-activity-view";
+import { EmployeeDeviceCards } from "./device-credentials";
+import { DeviceAccessSettings } from "./device-access-settings";
+import { ManageEmployeeAccessButton, useCanManageEmployeeAccess } from "./manage-employee-access";
+import { DeviceActivity, DeviceAttendanceRecords, DeviceReconciliationOperations } from "./device-activity";
 import {
   ArrowLeftIcon,
-  CircleHelpIcon,
   CreditCardIcon,
   Fingerprint as FingerprintIcon,
+  HistoryIcon,
   KeyRoundIcon,
   PencilIcon,
   PlusIcon,
   QrCodeIcon,
   RefreshCwIcon,
   ScanFaceIcon,
+  ShieldCheckIcon,
   Trash2Icon,
 } from "lucide-react";
 
@@ -33,9 +46,11 @@ import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   PageShell,
   PageShellBody,
+  PageShellField,
   PageShellHeader,
   PageShellTabs,
 } from "@/components/dashboard/page-shell";
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -44,22 +59,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
+import { DEFAULT_READER_VERIFY_MODE, READER_VERIFY_MODES } from "@/lib/reader-access-options";
 import {
-  assignEmployeeDevices,
   captureEmployeeDeviceFingerprint,
   createEmployeeDeviceCard,
   createEmployeeDevicePassword,
   deleteEmployeeDeviceFingerprint,
   disableEmployeeDeviceFingerprint,
   enableEmployeeDeviceFingerprint,
-  getAccessControlAttendanceDeviceSyncStatus,
+  getHikvisionAttendanceSyncStatus,
+  deleteAttendanceResourceById,
   getAttendanceDeviceSyncStatus,
   reviewAttendanceDeviceIdentities,
   correctAttendanceDeviceUserName,
@@ -71,10 +82,7 @@ import {
   listAttendanceDeviceAssignmentMatches,
   listAttendanceDeviceEmployees,
   listEmployeeDeviceFingerprints,
-  listAccessDeviceAuditLogs,
-  listAccessDeviceScopedCommandLogs,
   listAccessEmployeeAuditLogs,
-  listHikvisionDeviceAttendanceLogs,
   listEmployees,
   manageHikvisionDevice,
   previewDeviceSetup,
@@ -82,10 +90,12 @@ import {
   registerEmployeeDeviceUser,
   resyncEmployeeDeviceFingerprint,
   resyncEmployeeDeviceUser,
+  removeEmployeeDeviceAssignment,
   syncAccessControlDeviceDoors,
   syncAccessControlDeviceTemplates,
   syncAccessControlDeviceWeekPlans,
   syncHikvisionAttendanceByDate,
+  syncHikvisionAttendance,
   syncHikvisionDeviceFingerprints,
   syncHikvisionDeviceUsers,
   syncEmployeeDeviceFingerprint,
@@ -95,12 +105,9 @@ import {
   updateEmployeeDevicePassword,
   type AdminRecord,
 } from "@/lib/admin-api";
-import {
-  EmployeeAccessRemovalDialog,
-  type EmployeeAccessRemovalTarget,
-} from "@/components/dashboard/employee-access-removal-dialog";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { canSeeDashboardPage } from "@/lib/forbidden-routes";
+import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
 import { canPerformPermission } from "@/lib/dashboard-permissions";
 import { DeviceReconciliationSettings } from "./device-reconciliation-settings";
 import { cn } from "@/lib/utils";
@@ -111,11 +118,13 @@ import { env } from "@/lib/env";
 import { formatDeviceSyncFailure, formatDeviceSyncJob } from "@/lib/device-sync-feedback";
 import { deviceAssignmentEmployeeId } from "@/lib/device-employee-link";
 import { getDeviceUserFingerprints, type DeviceUserFingerprints } from "@/lib/device-user-fingerprints-api";
+import { getSessionSnapshot } from "@/lib/auth-session-store";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { canCaptureFingerprint } from "@/lib/fingerprint-capture-form";
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken";
 
-type DeviceTabKey = "details" | "employees" | "sync" | "logs";
+type DeviceTabKey = "details" | "settings" | "access" | "employees" | "attendance" | "sync" | "logs";
 
 function readJobId(payload: unknown) {
   if (!payload || typeof payload !== "object") return null;
@@ -130,7 +139,7 @@ function readJobId(payload: unknown) {
   return text || null;
 }
 type DeviceSyncStepKey =
-  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints";
+  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints" | "cards";
 type DeviceSyncStepState = "idle" | "running" | "queued" | "success" | "error";
 type CredentialTypeValue =
   "CARD" | "FINGERPRINT" | "FACE" | "PASSWORD" | "QR" | "PIN";
@@ -183,6 +192,13 @@ type DeviceUserMatchOption = {
   detail: string | null;
 };
 
+type DeviceUserLookup =
+  | { status: "idle" | "loading" }
+  | { status: "failed"; message: string }
+  | { status: "ready"; matches: DeviceUserMatchOption[] };
+
+type DeviceUserChoice = { kind: "new" } | { kind: "existing"; employeeNo: string };
+
 const FINGERPRINT_OPTIONS: FingerprintOption[] = [
   { id: "1", label: "Left Thumb", shortLabel: "Thumb", hand: "left" },
   { id: "2", label: "Left Index", shortLabel: "Index", hand: "left" },
@@ -196,16 +212,7 @@ const FINGERPRINT_OPTIONS: FingerprintOption[] = [
   { id: "10", label: "Right Little", shortLabel: "Little", hand: "right" },
 ];
 
-const USER_VERIFY_MODE_OPTIONS = [
-  { value: "fpOrCard", label: "Fingerprint Or Card" },
-  { value: "card", label: "Card Only" },
-  { value: "fp", label: "Fingerprint Only" },
-  { value: "cardAndPw", label: "Card And Password" },
-  { value: "fpAndCard", label: "Fingerprint And Card" },
-  { value: "fpAndPw", label: "Fingerprint And Password" },
-  { value: "fpAndCardAndPw", label: "Fingerprint, Card And Password" },
-  { value: "cardOrFpOrPw", label: "Card Or Fingerprint Or Password" },
-] as const;
+const USER_VERIFY_MODE_OPTIONS = READER_VERIFY_MODES;
 
 const USER_VERIFY_MODE_CREDENTIAL_MAP: Record<string, CredentialTypeValue[]> = {
   fpOrCard: ["FINGERPRINT", "CARD"],
@@ -277,6 +284,7 @@ function buildInitialDeviceSyncStatus(): DeviceSyncStatus {
     "week-plans": { state: "idle", message: "Not started." },
     users: { state: "idle", message: "Not started." },
     fingerprints: { state: "idle", message: "Not started." },
+    cards: { state: "idle", message: "Not started." },
   };
 }
 
@@ -417,78 +425,6 @@ function isEmptyDisplay(value: string | null | undefined) {
   );
 }
 
-function statusTextClass(status: string) {
-  const value = status.trim().toLowerCase();
-  if (
-    [
-      "active",
-      "online",
-      "connected",
-      "success",
-      "synced",
-      "healthy",
-      "enabled",
-    ].includes(value)
-  ) {
-    return "text-emerald-600";
-  }
-  if (
-    [
-      "inactive",
-      "offline",
-      "disconnected",
-      "error",
-      "failed",
-      "disabled",
-    ].includes(value)
-  ) {
-    return "text-rose-600";
-  }
-  if (["pending", "syncing", "warning", "degraded"].includes(value)) {
-    return "text-amber-600";
-  }
-  if (["onboarding", "processing"].includes(value)) {
-    return "text-sky-600";
-  }
-  return "text-slate-600";
-}
-
-function statusDotClass(status: string) {
-  const value = status.trim().toLowerCase();
-  if (
-    [
-      "active",
-      "online",
-      "connected",
-      "success",
-      "synced",
-      "healthy",
-      "enabled",
-    ].includes(value)
-  ) {
-    return "bg-emerald-500";
-  }
-  if (
-    [
-      "inactive",
-      "offline",
-      "disconnected",
-      "error",
-      "failed",
-      "disabled",
-    ].includes(value)
-  ) {
-    return "bg-rose-500";
-  }
-  if (["pending", "syncing", "warning", "degraded"].includes(value)) {
-    return "bg-amber-500";
-  }
-  if (["onboarding", "processing"].includes(value)) {
-    return "bg-sky-500";
-  }
-  return "bg-slate-400";
-}
-
 function readBooleanFromRecord(row: AdminRecord, keys: string[]) {
   for (const key of keys) {
     const value = row[key];
@@ -537,14 +473,15 @@ function stringifyValue(value: unknown) {
 function employeeDisplayName(employee: AdminRecord) {
   return (
     [
-      readStringFromRecord(employee, ["first_name"]),
-      readStringFromRecord(employee, ["middle_name"]),
-      readStringFromRecord(employee, ["last_name"]),
+      readStringFromRecord(employee, ["first_name", "firstName"]),
+      readStringFromRecord(employee, ["middle_name", "middleName"]),
+      readStringFromRecord(employee, ["last_name", "lastName"]),
     ]
       .filter(Boolean)
       .join(" ") ||
     readStringFromRecord(employee, [
       "full_name",
+      "fullName",
       "display_name",
       "name",
       "employee_name",
@@ -553,6 +490,29 @@ function employeeDisplayName(employee: AdminRecord) {
     ]) ||
     "Unknown employee"
   );
+}
+
+function readEmployeeNumber(employee: AdminRecord) {
+  return readStringFromRecord(employee, [
+    "employee_no",
+    "employeeNo",
+    "employee_number",
+    "employeeNumber",
+    "user_no",
+  ]);
+}
+
+function readDeviceEmployeeNumber(employee: AdminRecord) {
+  return readStringFromRecord(employee, ["device_employee_no", "deviceEmployeeNo"]) ?? readEmployeeNumber(employee);
+}
+
+function readerVerificationLabel(verification: AdminRecord | null) {
+  switch (verification?.status) {
+    case "VERIFIED": return "Verified on reader";
+    case "MISMATCH": return "Reader settings differ";
+    case "UNAVAILABLE": return "Reader check unavailable";
+    default: return "Reader settings unverified";
+  }
 }
 
 function deviceUserLabel(record: AdminRecord) {
@@ -634,7 +594,7 @@ function formatDeviceEmployeesError(errorObject: unknown) {
   return message;
 }
 
-function buildInitialCredentialForm(userVerifyMode = "") {
+function buildInitialCredentialForm(userVerifyMode: string = DEFAULT_READER_VERIFY_MODE) {
   return {
     credential_type: "FINGERPRINT" as CredentialTypeValue,
     card_no: "",
@@ -741,12 +701,12 @@ function HandFingerprintSelector({
         : [options[0], options[1], options[2], options[3], options[4]]; // thumb..little
 
     return (
-      <div className="rounded-2xl border border-[color:rgb(var(--primary-rgb)/0.14)] bg-[color:rgb(var(--primary-rgb)/0.05)] p-3.5">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-slate-800">
+      <div className="min-w-0">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-foreground">
             {hand === "left" ? "Left hand" : "Right hand"}
           </p>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[11px] text-muted-foreground">
             {options.filter((o) => occupiedSlotIds.has(o.id)).length} enrolled
           </span>
         </div>
@@ -781,7 +741,7 @@ function HandFingerprintSelector({
                     ? "border-primary bg-primary !text-white shadow-md shadow-[0_8px_18px_rgb(var(--primary-rgb)/0.22)]"
                     : isOccupied
                       ? "border-amber-200 bg-amber-50 text-amber-900 hover:border-amber-300"
-                      : "border-white bg-white text-slate-700 shadow-sm hover:border-[color:rgb(var(--primary-rgb)/0.28)] hover:bg-[color:rgb(var(--primary-rgb)/0.06)]",
+                      : "border-border bg-background text-foreground hover:border-[color:rgb(var(--primary-rgb)/0.28)] hover:bg-[color:rgb(var(--primary-rgb)/0.06)]",
                 )}
               >
                 <FingerprintIcon
@@ -800,7 +760,7 @@ function HandFingerprintSelector({
                 <span
                   className={cn(
                     "mt-0.5 text-[10px]",
-                    isSelected ? "text-white/80" : "text-slate-400",
+                    isSelected ? "text-white/80" : "text-muted-foreground",
                   )}
                 >
                   {isOccupied ? "Saved" : `#${option.id}`}
@@ -815,19 +775,17 @@ function HandFingerprintSelector({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-        <p className="text-sm text-slate-700">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
           {selectedOption ? (
             <>
-              <span className="font-medium text-slate-900">
+              <span className="font-medium text-foreground">
                 Selected finger:
               </span>{" "}
               {selectedOption.label}
             </>
           ) : (
-            <span className="text-slate-600">
-              Choose which finger to scan on the device.
-            </span>
+            "Choose which finger to scan on the device."
           )}
         </p>
         {selectedOption ? (
@@ -838,13 +796,13 @@ function HandFingerprintSelector({
       </div>
 
       {occupiedSlots.length > 0 ? (
-        <p className="text-xs text-amber-800">
+        <p className="text-xs text-amber-800 dark:text-amber-300">
           Already on device:{" "}
           {occupiedSlots.map((slot) => slot.label).join(", ")}
         </p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {renderHand("left")}
         {renderHand("right")}
       </div>
@@ -870,10 +828,10 @@ function CredentialTypePicker({
 
   if (requireVerifyMode && allowedTypes && allowedTypes.size === 0) {
     return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+      <ProfileNotice>
         The selected verify mode does not expose any credential types this
         screen can manage. Select a verify mode supported by the reader.
-      </div>
+      </ProfileNotice>
     );
   }
 
@@ -898,12 +856,12 @@ function CredentialTypePicker({
             disabled={!isEnabled}
             onClick={() => isEnabled && onChange(choice.value)}
             className={cn(
-              "flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition",
+              "flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition",
               isSelected
                 ? "border-primary bg-[color:rgb(var(--primary-rgb)/0.08)] ring-1 ring-[color:rgb(var(--primary-rgb)/0.22)]"
                 : isEnabled
-                  ? "border-slate-200 bg-white hover:border-[color:rgb(var(--primary-rgb)/0.28)] hover:bg-slate-50"
-                  : "cursor-not-allowed border-slate-100 bg-slate-50/80 opacity-60",
+                  ? "border-border bg-background hover:border-[color:rgb(var(--primary-rgb)/0.28)] hover:bg-muted/40"
+                  : "cursor-not-allowed border-border bg-muted/30 opacity-60",
             )}
           >
             <span
@@ -912,8 +870,8 @@ function CredentialTypePicker({
                 isSelected
                   ? "bg-primary !text-white"
                   : isEnabled
-                    ? "bg-slate-100 text-slate-600"
-                    : "bg-slate-100 text-slate-400",
+                    ? "bg-primary/10 text-primary"
+                    : "bg-muted text-muted-foreground",
               )}
             >
               <Icon className="h-4 w-4" />
@@ -923,13 +881,13 @@ function CredentialTypePicker({
                 <span
                   className={cn(
                     "text-sm font-semibold",
-                    isSelected ? "text-primary" : "text-slate-900",
+                    isSelected ? "text-primary" : "text-foreground",
                   )}
                 >
                   {choice.label}
                 </span>
                 {!isEnabled ? (
-                  <span className="text-[10px] font-medium text-slate-500">
+                  <span className="text-[10px] font-medium text-muted-foreground">
                     {disabledLabel}
                   </span>
                 ) : isSelected ? (
@@ -938,7 +896,7 @@ function CredentialTypePicker({
                   </span>
                 ) : null}
               </span>
-              <span className="mt-0.5 block text-xs text-slate-500">
+              <span className="mt-0.5 block text-xs text-muted-foreground">
                 {choice.description}
               </span>
             </span>
@@ -949,9 +907,53 @@ function CredentialTypePicker({
   );
 }
 
-export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
+type DeviceField = { label: string; value: string; status?: boolean };
+
+/** Label above value, in the employee profile's record field layout. */
+function DeviceFieldList({ title, fields, actions }: { title: string; fields: DeviceField[]; actions?: React.ReactNode }) {
+  return (
+    <section className="min-w-0 space-y-3">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        {actions}
+      </div>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+        {fields.map((field) => {
+          const missing = isEmptyDisplay(field.value);
+          return (
+            <div key={field.label} className="min-w-0">
+              <dt className="text-[11px] font-medium text-muted-foreground">{field.label}</dt>
+              <dd className={cn("mt-0.5 break-words text-sm", missing ? "text-muted-foreground" : "text-foreground")}>
+                {field.status && !missing ? <DeviceStatusTag value={field.value} /> : field.value || "—"}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+/** Permission check only: the page-level button has no employee chosen yet. */
+const DEVICE_ACCESS_ENTRY = {};
+
+export function AttendanceDeviceDetailView({
+  deviceId,
+  showBiometricAccess = false,
+}: {
+  deviceId: string;
+  showBiometricAccess?: boolean;
+}) {
   const actor = useDashboardActor();
-  const [activeTab, setActiveTab] = React.useState<DeviceTabKey>("details");
+  const companyModules = usePublishedCompanyModules();
+  const router = useRouter();
+  const allows = (permission: string) => actor.ready && canPerformPermission(actor.permissionLabels, permission);
+  const [editingDevice, setEditingDevice] = React.useState(false);
+  const [deletingDevice, setDeletingDevice] = React.useState(false);
+  const [attendanceSyncing, setAttendanceSyncing] = React.useState(false);
+  const [restartSupported, setRestartSupported] = React.useState<boolean | null>(null);
+  const [restartBusy, setRestartBusy] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<DeviceTabKey>(showBiometricAccess ? "employees" : "details");
   const [device, setDevice] = React.useState<AdminRecord | null>(null);
   const [identityReview, setIdentityReview] = React.useState<AttendanceDeviceIdentityReview | null>(null);
   const [identityReviewLoading, setIdentityReviewLoading] = React.useState(false);
@@ -1020,16 +1022,18 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = React.useState("");
   const [selectedAccessGroupId, setSelectedAccessGroupId] = React.useState("");
   const [assignEmployeeSearch, setAssignEmployeeSearch] = React.useState("");
+  const employeePickerQuery = useDebouncedValue(assignEmployeeSearch.trim(), 250);
+  const canReadEmployees = allows("employees:read");
+  const canReadGroups = allows("access_groups:read");
   const [assignEmployeeError, setAssignEmployeeError] = React.useState<
     string | null
   >(null);
-  const [assignDeviceUserMatches, setAssignDeviceUserMatches] = React.useState<
-    DeviceUserMatchOption[]
-  >([]);
-  const [assignDeviceUserLoading, setAssignDeviceUserLoading] =
-    React.useState(false);
-  const [selectedDeviceUserEmployeeNo, setSelectedDeviceUserEmployeeNo] =
-    React.useState("");
+  const [deviceUserLookup, setDeviceUserLookup] = React.useState<DeviceUserLookup>({ status: "idle" });
+  const [deviceUserNumberInput, setDeviceUserNumberInput] = React.useState("");
+  const [deviceUserNumberQuery, setDeviceUserNumberQuery] = React.useState("");
+  const [deviceUserLookupAttempt, setDeviceUserLookupAttempt] = React.useState(0);
+  const [deviceUserChoice, setDeviceUserChoice] = React.useState<DeviceUserChoice | null>(null);
+  const [assignedReaderResult, setAssignedReaderResult] = React.useState<AdminRecord | null>(null);
   const [
     assignedEmployeeForCredentialStep,
     setAssignedEmployeeForCredentialStep,
@@ -1069,9 +1073,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     React.useState<FingerprintCaptureDialogState | null>(null);
   const [credentialAlertState, setCredentialAlertState] =
     React.useState<CredentialAlertState | null>(null);
-  const [removalTarget, setRemovalTarget] =
-    React.useState<EmployeeAccessRemovalTarget | null>(null);
-  const [removalOpen, setRemovalOpen] = React.useState(false);
+  const [removingEmployeeId, setRemovingEmployeeId] = React.useState<number | null>(null);
+  const [resyncingEmployeeId, setResyncingEmployeeId] = React.useState<number | null>(null);
+  const [showCredentialInventory, setShowCredentialInventory] = React.useState(showBiometricAccess);
 
   const [syncingId, setSyncingId] = React.useState("");
   const [syncingResourceKey, setSyncingResourceKey] = React.useState("");
@@ -1093,23 +1097,32 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   const canViewDeviceFingerprints = actor.ready && ["employee_device_assignments:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission));
   const canManageDeviceCredentials = actor.ready && canPerformPermission(actor.permissionLabels, "employee_device_assignments:update");
   const [managingDevice, setManagingDevice] = React.useState(false);
-  const [deviceAuditLogs, setDeviceAuditLogs] = React.useState<AdminRecord[]>(
-    [],
-  );
-  const [deviceCommandLogs, setDeviceCommandLogs] = React.useState<
-    AdminRecord[]
-  >([]);
-  const [deviceLogsLoading, setDeviceLogsLoading] = React.useState(false);
+  const canSync = allows("access_control_sync:execute");
+  const canUpdateDevice = allows("attendance_devices:update");
+  const isHikvision = String(device?.integration_type ?? "").toLowerCase() === "hikvision"
+    || String(device?.vendor_name ?? "").toLowerCase().includes("hikvision");
+  const isActive = String(device?.status ?? "").toUpperCase() === "ACTIVE";
+  const supportsLiveOperations = isHikvision && isActive;
+  const canViewAttendance = isHikvision && canSync;
+  const doorInventoryEnabled = companyModules.features?.["access-control.access-doors"] !== false;
+  const canReadDoors = doorInventoryEnabled && allows("access_doors:read");
+  const canViewAccess = canReadDoors || ["access_groups:read", "access_organizations:read", "access_schedule_templates:read", "access_week_plans:read"].some(allows);
+  const canReadReconciliation = allows("access_groups:read") && allows("data_scope:company");
+  const canConfigureReconciliation = ["access_control_sync:execute", "access_groups:update", "employee_device_assignments:update", "data_scope:company"].every(allows);
+  const canAssignEmployees = supportsLiveOperations && canReadEmployees && allows("employee_device_assignments:create");
+  const canRemoveEmployee = supportsLiveOperations && allows("employee_device_assignments:delete");
+  const fetchVersion = React.useRef(0);
   const [employeeLogsOpen, setEmployeeLogsOpen] = React.useState(false);
   const [employeeLogs, setEmployeeLogs] = React.useState<AdminRecord[]>([]);
   const [employeeLogsLabel, setEmployeeLogsLabel] = React.useState("");
   const [employeeLogsLoading, setEmployeeLogsLoading] = React.useState(false);
   const [attendanceSyncSnapshot, setAttendanceSyncSnapshot] =
     React.useState<AdminRecord | null>(null);
-  const [accessSyncSnapshot, setAccessSyncSnapshot] =
+  const [attendanceJob, setAttendanceJob] =
     React.useState<AdminRecord | null>(null);
 
   const fetchDeviceData = React.useCallback(async () => {
+    const version = ++fetchVersion.current;
     const token = readStoredToken();
     if (!token) {
       setError("Authentication required. Please log in again.");
@@ -1127,14 +1140,15 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         "devices",
         deviceId,
       );
+      if (version !== fetchVersion.current) return;
       setDevice(deviceRecord);
+      if (!deviceRecord) throw new Error("Device not found.");
 
       const [
         assignedEmployeesResult,
-        employeesResult,
         accessGroupsResult,
         attendanceSyncResult,
-        accessSyncResult,
+        attendanceJobResult,
       ] = await Promise.allSettled([
         listAttendanceDeviceEmployees(token, deviceId, {
           page: 1,
@@ -1142,22 +1156,20 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           sortBy: "created_at",
           sortOrder: "DESC",
         }),
-        listEmployees(token, {
+        canReadGroups ? listAccessControlResources(token, "groups", {
           page: 1,
           limit: 100,
           sortBy: "created_at",
           sortOrder: "DESC",
-        }),
-        listAccessControlResources(token, "groups", {
-          page: 1,
-          limit: 100,
-          sortBy: "created_at",
-          sortOrder: "DESC",
-        }),
+          device_id: Number(deviceId),
+        }) : Promise.resolve({ rows: [] }),
         getAttendanceDeviceSyncStatus(token, deviceId),
-        getAccessControlAttendanceDeviceSyncStatus(token, deviceId),
+        canSync && (String(deviceRecord.integration_type ?? "").toLowerCase() === "hikvision" ||
+          String(deviceRecord.vendor_name ?? "").toLowerCase().includes("hikvision"))
+          ? getHikvisionAttendanceSyncStatus(token, deviceId) : Promise.resolve(null),
       ]);
 
+      if (version !== fetchVersion.current) return;
       if (assignedEmployeesResult.status === "fulfilled") {
         setAssignedEmployees(
           assignedEmployeesResult.value.rows.map((employee) => ({
@@ -1172,29 +1184,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 "display_name",
               ]) ?? employeeDisplayName(employee),
             resolved_employee_id: deviceAssignmentEmployeeId(employee),
-            resolved_employee_no:
-              readStringFromRecord(employee, [
-                "employee_no",
-                "employee_number",
-                "employeeNumber",
-                "user_no",
-              ]) ?? "-",
           })),
         );
       } else {
         setAssignedEmployees([]);
         setEmployeesError(
           formatDeviceEmployeesError(assignedEmployeesResult.reason),
-        );
-      }
-
-      if (employeesResult.status === "fulfilled") {
-        setAllEmployees(employeesResult.value.rows);
-      } else {
-        setAllEmployees([]);
-        setEmployeesError(
-          (currentError) =>
-            currentError ?? formatDeviceEmployeesError(employeesResult.reason),
         );
       }
 
@@ -1209,26 +1204,54 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           ? asRecord(attendanceSyncResult.value)
           : null,
       );
-      setAccessSyncSnapshot(
-        accessSyncResult.status === "fulfilled"
-          ? asRecord(accessSyncResult.value)
+      setAttendanceJob(
+        attendanceJobResult.status === "fulfilled"
+          ? asRecord(attendanceJobResult.value)
           : null,
       );
     } catch (errorObject) {
+      if (version !== fetchVersion.current) return;
+      setDevice(null);
       setError(
         errorObject instanceof Error
           ? errorObject.message
           : "Failed to load device details.",
       );
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
-  }, [deviceId]);
+  }, [canReadGroups, canSync, deviceId]);
 
   React.useEffect(() => {
     void fetchDeviceData();
   }, [fetchDeviceData]);
 
+  React.useEffect(() => {
+    if (!assignEmployeeOpen || !assignEmployeePickerOpen || !canReadEmployees) return;
+    const token = readStoredToken();
+    if (!token) return;
+    let current = true;
+    void listEmployees(token, {
+      page: 1,
+      limit: 100,
+      employment_status: "active",
+      search: employeePickerQuery || undefined,
+    })
+      .then((result) => {
+        if (!current) return;
+        setAllEmployees((previous) => {
+          const selected = previous.find((row) => String(row.id) === selectedEmployeeId);
+          return selected && !result.rows.some((row) => row.id === selected.id) ? [selected, ...result.rows] : result.rows;
+        });
+      })
+      .catch((cause: unknown) => {
+        if (current) setAssignEmployeeError(cause instanceof Error ? cause.message : "Could not load employees.");
+      });
+    return () => { current = false; };
+  }, [assignEmployeeOpen, assignEmployeePickerOpen, canReadEmployees, employeePickerQuery, selectedEmployeeId]);
+
+  const [manageAccessOpen, setManageAccessOpen] = React.useState(false);
+  const canManageEmployeeAccess = useCanManageEmployeeAccess(DEVICE_ACCESS_ENTRY);
   const deviceName = React.useMemo(
     () =>
       readDisplayField(device, [
@@ -1274,13 +1297,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
 
     return assignableEmployees.filter((employee) => {
-      const employeeNo =
-        readStringFromRecord(employee, [
-          "employee_no",
-          "employee_number",
-          "employeeNumber",
-          "user_no",
-        ]) ?? "";
+      const employeeNo = readEmployeeNumber(employee) ?? "";
       const name = employeeDisplayName(employee);
       return [employeeNo, name].some((value) =>
         value.toLowerCase().includes(normalizedSearch),
@@ -1307,13 +1324,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       return "Select employee";
     }
 
-    const employeeNo =
-      readStringFromRecord(selectedEmployee, [
-        "employee_no",
-        "employee_number",
-        "employeeNumber",
-        "user_no",
-      ]) ?? "-";
+    const employeeNo = readEmployeeNumber(selectedEmployee) ?? "-";
 
     return `${employeeDisplayName(selectedEmployee)} (${employeeNo})`;
   }, [assignableEmployees, selectedEmployeeId]);
@@ -1514,50 +1525,34 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       !!assignedEmployeeForCredentialStep ||
       !selectedEmployeeId
     ) {
-      setAssignDeviceUserMatches([]);
-      setAssignDeviceUserLoading(false);
-      setSelectedDeviceUserEmployeeNo("");
       return;
     }
 
     const token = readStoredToken();
     if (!token) {
-      setAssignDeviceUserMatches([]);
-      setAssignDeviceUserLoading(false);
-      setSelectedDeviceUserEmployeeNo("");
+      setDeviceUserLookup({ status: "failed", message: "Sign in again to look up device users." });
       return;
     }
 
     let cancelled = false;
-    setAssignDeviceUserLoading(true);
+    setDeviceUserLookup({ status: "loading" });
 
     void listAttendanceDeviceAssignmentMatches(
       token,
       deviceId,
       selectedEmployeeId,
+      deviceUserNumberQuery || undefined,
     )
       .then((rows) => {
         if (cancelled) {
           return;
         }
 
-        const options = normalizeDeviceUserMatchOptions(rows);
-        setAssignDeviceUserMatches(options);
-        setSelectedDeviceUserEmployeeNo((current) =>
-          current && options.some((option) => option.employeeNo === current)
-            ? current
-            : "",
-        );
+        setDeviceUserLookup({ status: "ready", matches: normalizeDeviceUserMatchOptions(rows) });
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (!cancelled) {
-          setAssignDeviceUserMatches([]);
-          setSelectedDeviceUserEmployeeNo("");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setAssignDeviceUserLoading(false);
+          setDeviceUserLookup({ status: "failed", message: cause instanceof Error ? cause.message : "Try again." });
         }
       });
 
@@ -1568,8 +1563,18 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     assignEmployeeOpen,
     assignedEmployeeForCredentialStep,
     deviceId,
+    deviceUserLookupAttempt,
+    deviceUserNumberQuery,
     selectedEmployeeId,
   ]);
+
+  const lookUpDeviceUsers = (employeeNo: string) => {
+    setAssignEmployeeError(null);
+    setDeviceUserChoice(null);
+    setDeviceUserLookup({ status: "loading" });
+    setDeviceUserNumberQuery(employeeNo);
+    setDeviceUserLookupAttempt((attempt) => attempt + 1);
+  };
 
   const resetAssignEmployeeDialog = React.useCallback(() => {
     setAssignEmployeeError(null);
@@ -1579,9 +1584,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       accessGroupOptions.length === 1 ? accessGroupOptions[0].id : "",
     );
     setAssignEmployeeSearch("");
-    setAssignDeviceUserMatches([]);
-    setAssignDeviceUserLoading(false);
-    setSelectedDeviceUserEmployeeNo("");
+    setDeviceUserLookup({ status: "idle" });
+    setDeviceUserNumberInput("");
+    setDeviceUserNumberQuery("");
+    setDeviceUserChoice(null);
+    setAssignedReaderResult(null);
     setAssignedEmployeeForCredentialStep(null);
     setAssignedEmployeeDetailsSnapshot(null);
     setIncludeCredentialsOnAssign(false);
@@ -1599,12 +1606,8 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       if (employeeLinkFilter === "unlinked" && linked) return false;
       if (!normalizedSearch) return true;
       return [
-        readStringFromRecord(employee, [
-          "resolved_employee_no",
-          "employee_no",
-          "employee_number",
-          "user_no",
-        ]),
+        readDeviceEmployeeNumber(employee),
+        readStringFromRecord(employee, ["hrms_employee_no", "hrmsEmployeeNo"]),
         readStringFromRecord(employee, ["employee_name"]),
         employeeDisplayName(employee),
         readStringFromRecord(employee, [
@@ -1622,6 +1625,25 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     () => assignedEmployees.filter((employee) => deviceAssignmentEmployeeId(employee) !== null).length,
     [assignedEmployees],
   );
+
+  const jobStorageKey = React.useMemo(() => {
+    if (!canSync) return null;
+    const user = getSessionSnapshot().user;
+    return user?.id && user.companyId ? `hrms.device-sync.${user.companyId}.${user.id}.${deviceId}` : null;
+  }, [canSync, deviceId]);
+
+  React.useEffect(() => {
+    if (!jobStorageKey) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Partial<Record<DeviceSyncStepKey, string>>;
+      for (const step of ["users", "fingerprints"] as const) {
+        const jobId = stored[step];
+        if (typeof jobId === "string" && /^\d+$/.test(jobId)) {
+          setDeviceSyncStatus((current) => ({ ...current, [step]: { state: "queued", jobId, message: `Check the status of import job ${jobId}.` } }));
+        }
+      }
+    } catch { /* Job tracking is optional when session storage is unavailable. */ }
+  }, [jobStorageKey]);
 
   const setSyncStepStatus = React.useCallback(
     (
@@ -1752,7 +1774,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       const payload = await manageHikvisionDevice(token, deviceId, { action: "SYNC_ALL" });
       const jobId = readJobId(payload);
       if (jobId) {
-        const job = await getHikvisionSyncJob(token, jobId);
+        const job = await getHikvisionSyncJob(token, jobId, deviceId);
         const status =
           readDisplayField(job, ["status", "state", "jobStatus"]) || "queued";
         showSuccessAlert(`Hikvision manage job ${jobId} is ${status}.`);
@@ -1779,36 +1801,6 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
   };
 
-  const loadDeviceLogs = React.useCallback(async () => {
-    const token = readStoredToken();
-    if (!token) return;
-    setDeviceLogsLoading(true);
-    try {
-      const [audit, commands] = await Promise.all([
-        listAccessDeviceAuditLogs(token, deviceId, { page: 1, limit: 20 }),
-        listAccessDeviceScopedCommandLogs(token, deviceId, {
-          page: 1,
-          limit: 20,
-        }),
-      ]);
-      setDeviceAuditLogs(audit.rows);
-      setDeviceCommandLogs(commands.rows);
-    } catch (errorObject) {
-      setError(
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Could not load device logs.",
-      );
-    } finally {
-      setDeviceLogsLoading(false);
-    }
-  }, [deviceId]);
-
-  React.useEffect(() => {
-    if (activeTab !== "logs") return;
-    void loadDeviceLogs();
-  }, [activeTab, loadDeviceLogs]);
-
   const openEmployeeAuditLogs = async (employee: AdminRecord) => {
     const token = readStoredToken();
     const employeeId = deviceAssignmentEmployeeId(employee);
@@ -1826,6 +1818,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     setEmployeeLogsLoading(true);
     try {
       const result = await listAccessEmployeeAuditLogs(token, employeeId, {
+        deviceId: Number(deviceId),
         page: 1,
         limit: 20,
       });
@@ -1874,7 +1867,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       return;
     }
 
-    if (!readyForResourceSync) {
+    if (!readyForResourceSync && !device?.last_sync_at && canUpdateDevice) {
       setError("Sync the device first before syncing linked resources.");
       return;
     }
@@ -1892,8 +1885,9 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   await syncAccessControlDeviceWeekPlans(token, deviceId)
               : resource === "users"
                 ? async () => await syncHikvisionDeviceUsers(token, deviceId)
-                : async () =>
-                    await syncHikvisionDeviceFingerprints(token, deviceId);
+                : resource === "cards"
+                  ? async () => await manageHikvisionDevice(token, deviceId, { action: "SYNC_CARDS" })
+                  : async () => await syncHikvisionDeviceFingerprints(token, deviceId);
 
       const label =
         resource === "week-plans"
@@ -1909,6 +1903,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         const payload = await withTimeout(action(), env.NEXT_PUBLIC_DEVICE_BULK_ACTION_TIMEOUT_MS, `${label} import request timed out.`);
         const jobId = readJobId(payload);
         if (!jobId) throw new Error(`${label} import did not return a job ID.`);
+        if (jobStorageKey) {
+          try {
+            const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
+            sessionStorage.setItem(jobStorageKey, JSON.stringify({ ...stored, [resource]: jobId }));
+          } catch { /* The current page can still check job status. */ }
+        }
         setSyncStepStatus(resource, "queued", `Import job ${jobId} was queued. Select Check status to see its result.`, jobId);
         setMessage(`${label} import queued. Completion has not yet been confirmed.`);
         setError(null);
@@ -1940,7 +1940,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
     setSyncingResourceKey(resource);
     try {
-      const job = await getHikvisionSyncJob(token, jobId);
+      const job = await getHikvisionSyncJob(token, jobId, deviceId);
       const feedback = formatDeviceSyncJob(job, jobId);
       setSyncStepStatus(resource, feedback.state, feedback.message, jobId);
       if (feedback.state === "success") {
@@ -1948,7 +1948,19 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       }
     } catch (errorObject) {
       const reason = errorObject instanceof Error ? errorObject.message : "Unknown error";
-      setSyncStepStatus(resource, "queued", `Could not check job ${jobId}: ${reason}`, jobId);
+      const status = (errorObject as { status?: number } | null)?.status;
+      if (status === 404) {
+        if (jobStorageKey) {
+          try {
+            const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
+            delete stored[resource];
+            sessionStorage.setItem(jobStorageKey, JSON.stringify(stored));
+          } catch { /* Job tracking is optional when session storage is unavailable. */ }
+        }
+        setSyncStepStatus(resource, "error", "The job is no longer available. Check synchronization history or start another import.");
+      } else {
+        setSyncStepStatus(resource, "queued", `Could not check job ${jobId}: ${reason}`, jobId);
+      }
     } finally {
       setSyncingResourceKey("");
     }
@@ -2123,6 +2135,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       setAssignEmployeeError("Select an employee to assign.");
       return;
     }
+    if (deviceUserLookup.status !== "ready" || !deviceUserChoice) return;
     if (!selectedAccessGroupId) {
       setAssignEmployeeError("Select an access group for this employee.");
       return;
@@ -2137,36 +2150,19 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     setAssigningEmployee(true);
     setAssignEmployeeError(null);
     try {
-      await assignEmployeeDevices(token, selectedEmployeeId, {
-        access_group_id: selectedAccessGroupId,
-        device_ids: [deviceId],
+      const response = asRecord(await registerEmployeeDeviceUser(token, selectedEmployeeId, deviceId, {
+        ...(deviceUserChoice.kind === "existing"
+          ? { employee_no: deviceUserChoice.employeeNo, link_existing: true }
+          : {}),
+        access_group_id: Number(selectedAccessGroupId),
         user_verify_mode: credentialForm.user_verify_mode.trim(),
+        sync_now: true,
+      }));
+      const result = asRecord((asRecord(response?.data) ?? response)?.result);
+      setAssignedReaderResult({
+        ...(asRecord(result?.assignment) ?? {}),
+        device_employee_no: result?.device_employee_no ?? (deviceUserChoice.kind === "existing" ? deviceUserChoice.employeeNo : null),
       });
-
-      try {
-        await registerEmployeeDeviceUser(token, selectedEmployeeId, deviceId, {
-          ...(selectedDeviceUserEmployeeNo
-            ? { employee_no: selectedDeviceUserEmployeeNo }
-            : {}),
-          access_group_id: Number(selectedAccessGroupId),
-          user_verify_mode: credentialForm.user_verify_mode.trim(),
-          sync_now: true,
-        });
-      } catch (registerError) {
-        const status =
-          typeof registerError === "object" &&
-          registerError !== null &&
-          "status" in registerError &&
-          typeof (registerError as { status?: unknown }).status === "number"
-            ? (registerError as { status: number }).status
-            : null;
-
-        if (status === 404 || status === 409) {
-          await resyncEmployeeDeviceUser(token, selectedEmployeeId, deviceId);
-        } else {
-          throw registerError;
-        }
-      }
       setAssignedEmployeeForCredentialStep(
         getEmployeeRecordById(selectedEmployeeId),
       );
@@ -2174,7 +2170,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         accessGroupId: selectedAccessGroupId,
         userVerifyMode: credentialForm.user_verify_mode.trim(),
       });
-      setMessage("Employee assigned to device successfully.");
+      setMessage("Employee linked in HRMS.");
       setError(null);
       await fetchDeviceData();
     } catch (errorObject) {
@@ -2310,10 +2306,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     setSavingAssignedEmployeeDetails(true);
     setAssignEmployeeError(null);
     try {
-      await updateEmployeeDeviceUser(token, employeeId, deviceId, {
+      const response = asRecord(await updateEmployeeDeviceUser(token, employeeId, deviceId, {
         access_group_id: Number(selectedAccessGroupId),
         user_verify_mode: credentialForm.user_verify_mode.trim(),
-      });
+      }));
+      const updated = asRecord((asRecord(response?.data) ?? response)?.assignment);
+      if (updated) setAssignedReaderResult((previous) => ({ ...previous, ...updated }));
       setAssignedEmployeeDetailsSnapshot({
         accessGroupId: selectedAccessGroupId,
         userVerifyMode: credentialForm.user_verify_mode.trim(),
@@ -2341,7 +2339,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         readStringFromRecord(employee, [
           "user_verify_mode",
           "userVerifyMode",
-        ]) ?? "",
+        ]) ?? DEFAULT_READER_VERIFY_MODE,
       ),
     );
     setManageCredentialsOpen(true);
@@ -2629,32 +2627,34 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     }
   };
 
-  const requestRemoveEmployee = (employee: AdminRecord) => {
-    const employeeId = readNumberFromRecord(employee, [
-      "resolved_employee_id",
-      "id",
-      "employee_id",
-      "employeeId",
-    ]);
-    if (employeeId === null) {
-      showErrorAlert("This employee does not have a valid id.");
-      return;
-    }
-    setRemovalTarget({
-      employeeId,
-      employeeName: employeeDisplayName(employee),
-      employeeNo:
-        readStringFromRecord(employee, [
-          "resolved_employee_no",
-          "employee_no",
-          "employee_number",
-          "user_no",
-        ]) ?? null,
-      preferredDeviceId: deviceId,
-      preferredDeviceLabel: deviceName,
-    });
-    setRemovalOpen(true);
-  };
+  async function requestRemoveEmployee(employee: AdminRecord) {
+    const employeeId = deviceAssignmentEmployeeId(employee);
+    const token = readStoredToken();
+    if (!token || employeeId === null) return;
+    if (!await fluentConfirm(`Remove ${employeeDisplayName(employee)} from ${deviceName}?`, { title: "Remove from this device", confirmLabel: "Remove employee" })) return;
+    setRemovingEmployeeId(employeeId);
+    try {
+      await removeEmployeeDeviceAssignment(token, employeeId, deviceId);
+      setMessage("Employee removed from this device.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not remove the employee.");
+    } finally { setRemovingEmployeeId(null); }
+  }
+
+  async function resyncEmployee(employeeId: number) {
+    const token = readStoredToken();
+    if (!token) return;
+    setResyncingEmployeeId(employeeId);
+    try {
+      const response = asRecord(await resyncEmployeeDeviceUser(token, employeeId, deviceId));
+      const assignment = asRecord((asRecord(response?.data) ?? response)?.assignment);
+      setMessage(`Employee sync sent. ${readerVerificationLabel(asRecord(assignment?.reader_verification))}.`);
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not synchronize the employee.");
+    } finally { setResyncingEmployeeId(null); }
+  }
 
   const deviceSummaryRows: Array<{
     label: string;
@@ -2764,7 +2764,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         "—",
     },
     {
-      label: "Assigned Employees",
+      label: "Device users",
       value: String(assignedEmployees.length),
       emphasize: true,
     },
@@ -2779,10 +2779,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
     },
   ];
   const deviceHealth = asRecord(device?.health);
-  const attendanceSyncRows = [
+  const attendanceSyncRows: DeviceField[] = [
     {
       label: "Connection",
       value: formatStatusLabel(stringifyValue(deviceHealth?.status ?? "UNKNOWN")),
+      status: true,
     },
     {
       label: "Last Checked",
@@ -2796,61 +2797,116 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       label: "Connection Detail",
       value: stringifyValue(deviceHealth?.message),
     },
-    {
-      label: "Sync Status",
-      value: formatStatusLabel(
-        stringifyValue(
-          attendanceSyncSnapshot?.status ??
-            attendanceSyncSnapshot?.sync_status ??
-            attendanceSyncSnapshot?.syncStatus,
-        ),
-      ),
-    },
-    {
-      label: "Heartbeat",
-      value: stringifyValue(
-        attendanceSyncSnapshot?.last_heartbeat_at ??
-          attendanceSyncSnapshot?.heartbeat_at ??
-          attendanceSyncSnapshot?.lastHeartbeatAt,
-      ),
-    },
-    {
-      label: "Last Error",
-      value: stringifyValue(
-        attendanceSyncSnapshot?.last_error ??
-          attendanceSyncSnapshot?.error_message ??
-          attendanceSyncSnapshot?.lastError,
-      ),
-    },
+    { label: "Heartbeat", value: stringifyValue(asRecord(attendanceSyncSnapshot?.connection)?.last_heartbeat_at ?? device?.last_heartbeat_at) },
   ];
-  const accessSyncRows = [
-    {
-      label: "Sync Status",
-      value: formatStatusLabel(
-        stringifyValue(
-          accessSyncSnapshot?.status ??
-            accessSyncSnapshot?.sync_status ??
-            accessSyncSnapshot?.syncStatus,
-        ),
-      ),
-    },
-    {
-      label: "Last Sync",
-      value: stringifyValue(
-        accessSyncSnapshot?.last_synced_at ??
-          accessSyncSnapshot?.updated_at ??
-          accessSyncSnapshot?.lastSyncedAt,
-      ),
-    },
-    {
-      label: "Last Error",
-      value: stringifyValue(
-        accessSyncSnapshot?.last_error ??
-          accessSyncSnapshot?.error_message ??
-          accessSyncSnapshot?.lastError,
-      ),
-    },
+  const deviceSync = asRecord(attendanceSyncSnapshot?.sync);
+  const deviceSyncResult = asRecord(deviceSync?.last_sync_result);
+  const accessSyncRows: DeviceField[] = [
+    { label: "Last device sync", value: stringifyValue(deviceSync?.last_sync_at ?? device?.last_sync_at) },
+    { label: "Result", value: readDisplayField(deviceSyncResult, ["message"]) ?? "—" },
+    { label: "Latest attendance job", value: formatStatusLabel(readDisplayField(attendanceJob, ["status"])), status: true },
+    { label: "Attendance job result", value: formatStatusLabel(readDisplayField(attendanceJob, ["result_status"])), status: true },
+    { label: "Attendance records saved", value: stringifyValue(attendanceJob?.total_records_saved) },
+    { label: "Attendance sync error", value: stringifyValue(attendanceJob?.error_message) },
   ];
+  async function pullAttendance() {
+    const token = readStoredToken();
+    if (!token) return;
+    const timeZone = readStringFromRecord(device ?? {}, ["timezone"]) ?? "Africa/Dar_es_Salaam";
+    const options = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+    let dateParts: Intl.DateTimeFormatPart[];
+    try {
+      dateParts = new Intl.DateTimeFormat("en-CA", { ...options, timeZone }).formatToParts();
+    } catch {
+      dateParts = new Intl.DateTimeFormat("en-CA", options).formatToParts();
+    }
+    const dateValue = ["year", "month", "day"].map((part) => dateParts.find((entry) => entry.type === part)?.value).join("-");
+    const result = await fluentForm(
+      [{ name: "date", label: "Attendance date", type: "date", required: true, defaultValue: dateValue }],
+      { title: "Pull attendance records", confirmLabel: "Queue sync" },
+    );
+    if (!result?.date) return;
+    setAttendanceSyncing(true);
+    try {
+      const queued = asRecord(await syncHikvisionAttendanceByDate(token, deviceId, { date: result.date }));
+      setMessage(readDisplayField(queued, ["message"]) ?? "Attendance sync queued.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Attendance sync failed.");
+    } finally { setAttendanceSyncing(false); }
+  }
+
+  async function retryAttendance() {
+    const token = readStoredToken();
+    const startTime = readDisplayField(attendanceJob, ["sync_start_time"]);
+    const endTime = readDisplayField(attendanceJob, ["sync_end_time"]);
+    if (!token || !startTime || !endTime) return;
+    setAttendanceSyncing(true);
+    try {
+      const request = {
+        startTime,
+        endTime,
+        employeeNo: readDisplayField(attendanceJob, ["employee_no"]) ?? undefined,
+        maxResults: readNumberFromRecord(attendanceJob ?? {}, ["max_results"]) ?? undefined,
+      };
+      const queued = asRecord(await syncHikvisionAttendance(token, deviceId, request));
+      setMessage(readDisplayField(queued, ["message"]) ?? "Attendance sync queued.");
+      await fetchDeviceData();
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Attendance retry failed.");
+    } finally { setAttendanceSyncing(false); }
+  }
+
+  async function manageRestart(restart: boolean) {
+    const token = readStoredToken();
+    if (!token) return;
+    if (restart && !await fluentConfirm(
+      `Restart ${deviceName}? The device may be briefly unavailable while it starts up.`,
+      { title: "Restart device", confirmLabel: "Restart device" },
+    )) return;
+    setRestartBusy(true);
+    try {
+      const result = asRecord(await manageHikvisionDevice(token, deviceId, { action: restart ? "RESTART" : "CHECK_RESTART" }));
+      if (restart) {
+        if (result?.accepted !== true) throw new Error("The device did not confirm the restart request.");
+        setMessage("Device accepted the restart command. Test the connection after it comes back online.");
+      } else {
+        setRestartSupported(result?.supported === true);
+      }
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not complete device maintenance.");
+    } finally { setRestartBusy(false); }
+  }
+
+  async function removeDevice() {
+    const token = readStoredToken();
+    if (!token) return;
+    const typed = await fluentPrompt(`Type ${deviceName} to confirm removal.`, "", { title: "Delete device", confirmLabel: "Delete device" });
+    if (typed?.trim().toLowerCase() !== deviceName.trim().toLowerCase()) return;
+    setDeletingDevice(true);
+    try {
+      await deleteAttendanceResourceById(token, "devices", deviceId);
+      router.push("/dashboard/access-control/devices");
+    } catch (cause) {
+      showErrorAlert(cause instanceof Error ? cause.message : "Could not delete the device.");
+    } finally { setDeletingDevice(false); }
+  }
+
+  const syncSteps: { id: DeviceSyncStepKey; label: string; visible: boolean }[] = [
+    { id: "core", label: "Device information", visible: isHikvision && canUpdateDevice },
+    { id: "doors", label: "Doors", visible: doorInventoryEnabled && supportsLiveOperations && allows("access_doors:update") },
+    { id: "templates", label: "Schedule templates", visible: supportsLiveOperations && allows("access_schedule_templates:update") },
+    { id: "week-plans", label: "Week plans", visible: supportsLiveOperations && allows("access_week_plans:update") },
+    { id: "users", label: "Device users", visible: supportsLiveOperations && canSync },
+    { id: "fingerprints", label: "Fingerprints", visible: supportsLiveOperations && canSync },
+    { id: "cards", label: "Access cards", visible: supportsLiveOperations && canSync },
+  ];
+  const visibleSyncSteps = syncSteps.filter((step) => step.visible);
+  const allowResourceSync = readyForResourceSync || Boolean(device?.last_sync_at) || !canUpdateDevice;
+  const attendanceJobState = readDisplayField(attendanceJob, ["status"])?.toLowerCase();
+  const attendanceResult = readDisplayField(attendanceJob, ["result_status"])?.toLowerCase();
+  const canRetryAttendance = (attendanceJobState === "failed" || attendanceResult === "partial" || attendanceResult === "failed")
+    && Boolean(attendanceJob?.sync_start_time && attendanceJob?.sync_end_time);
 
   const deviceMetaLine = [
     readDisplayField(device, ["device_code", "deviceCode", "code"]),
@@ -2865,521 +2921,491 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
   );
 
   return (
-    <PageShell>
+    <PageShell className="overflow-hidden" spacing="tight-top">
       <PageShellHeader
         withTabs
+        dense
         title={deviceName}
         icon={FingerprintIcon}
-        description={
-          <>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 text-xs font-semibold",
-                statusTextClass(deviceStatusLabel),
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  statusDotClass(deviceStatusLabel),
-                )}
-              />
-              {deviceStatusLabel}
-            </span>
-            {deviceMetaLine ? <span> · {deviceMetaLine}</span> : null}
-          </>
+        titleAddon={
+          deviceStatusLabel !== "—" ? (
+            <span className="ms-1.5"><RecordStatusTag status={deviceStatusLabel} label={deviceStatusLabel} tone={deviceStatusTone(deviceStatusLabel)} /></span>
+          ) : null
         }
+        description={deviceMetaLine || undefined}
         actions={
           <>
             {canOpenAccessControlDevices ? (
               <Link
                 href="/dashboard/access-control/devices"
-                className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
+                aria-label="Devices"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition hover:text-primary"
               >
                 <ArrowLeftIcon className="h-4 w-4" />
-                Devices
+                <span className="hidden @2xl/main:inline">Devices</span>
               </Link>
             ) : null}
-            <button
+            <Button
               type="button"
-              onClick={() => void onTestConnection()}
-              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-              disabled={testingConnection}
-            >
-              {testingConnection ? "Testing…" : "Test connection"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onManageHikvisionDevice()}
-              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-              disabled={managingDevice}
-            >
-              {managingDevice ? "Managing…" : "Manage device"}
-            </button>
-            <button
-              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="!size-8 !min-w-8 !p-0"
               onClick={() => void fetchDeviceData()}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.06)]"
               disabled={loading}
               aria-label="Refresh"
-              title="Refresh"
+              title="Refresh device"
             >
-              <RefreshCwIcon
-                className={cn("h-4 w-4", loading && "animate-spin")}
-              />
-            </button>
+              <ArrowClockwise16Regular className={loading ? "animate-spin" : undefined} />
+            </Button>
           </>
         }
       />
-      <PageShellTabs
+      {device && <PageShellTabs
         ariaLabel="Device sections"
         idPrefix="attendance-device"
+        dense
         active={activeTab}
         onChange={setActiveTab}
         tabs={[
-          { id: "details", label: "Details" },
-          { id: "employees", label: "Employees", count: assignedEmployees.length },
-          { id: "sync", label: "Sync" },
-          { id: "logs", label: "Logs" },
+          { id: "details", label: "Overview" },
+          { id: "settings", label: "Settings & operations" },
+          ...(canViewAccess ? [{ id: "access" as const, label: "Access control" }] : []),
+          { id: "employees", label: "Employees & credentials", count: assignedEmployees.length },
+          ...(canViewAttendance ? [{ id: "attendance" as const, label: "Attendance" }] : []),
+          ...(visibleSyncSteps.length || canReadReconciliation ? [{ id: "sync" as const, label: "Synchronization" }] : []),
+          ...(canSync ? [{ id: "logs" as const, label: "Logs & history" }] : []),
         ]}
-      />
+      />}
       {error ? (
         <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
           {error}
         </div>
       ) : null}
 
-      <PageShellBody idPrefix="attendance-device" tabId={activeTab}>
+      {!device && loading && <PageShellBody><ProfileLoadingState label="Loading device…" /></PageShellBody>}
+      {device && <PageShellBody
+        idPrefix="attendance-device"
+        tabId={activeTab}
+        flush={
+          activeTab === "access" ||
+          activeTab === "attendance" ||
+          activeTab === "logs" ||
+          activeTab === "employees"
+        }
+      >
         {activeTab === "details" ? (
-          <div className="space-y-6">
-            {actor.ready && ["access_control_sync:execute","access_groups:update","employee_device_assignments:update","data_scope:company"].every(key=>canPerformPermission(actor.permissionLabels,key)) && <DeviceReconciliationSettings deviceId={deviceId} />}
-            {canPreviewSetup ? <section className="space-y-2 rounded-lg border border-slate-200 p-4" aria-label="Device setup overview"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">Device setup overview</h3><p className="text-xs text-slate-500">Review linked groups and readiness before making configuration changes.</p></div><button type="button" className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50" onClick={() => void onPreviewSetup()} disabled={setupPreviewLoading}>{setupPreviewLoading ? "Loading…" : "Review setup"}</button></div>{setupPreviewError ? <p className="text-sm text-red-700">{setupPreviewError}</p> : null}{setupPreview && String(setupPreview.device.id) === String(deviceId) ? <><p className="text-sm">Connection: {setupPreview.device.health.status} · Groups: {setupPreview.groups.length} · Employees included: {setupPreview.included_employee_count}</p>{setupPreview.groups.length ? <ul className="space-y-1">{setupPreview.groups.map((group) => <li key={group.id} className="text-sm"><Link className="text-primary underline" href={`/dashboard/access-control/groups/${group.id}`}>{group.name}</Link> — {group.ready ? "ready for group sync" : "needs review"} ({group.included_employee_count} employees){!group.ready ? <ul className="list-disc pl-5 text-xs text-red-700">{group.issues.filter((issue) => issue.severity === "error").map((issue, index) => <li key={`${issue.message}-${index}`}>{issue.message}</li>)}</ul> : null}</li>)}</ul> : <p className="text-sm text-slate-500">No access groups are linked to this device.</p>}<ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">{setupPreview.notes.map((note) => <li key={note}>{note}</li>)}</ul></> : null}</section> : null}
-            {/* Properties as a clean 2-col definition list */}
-            <dl className="grid gap-x-8 gap-y-0 border-t border-slate-100 sm:grid-cols-2">
-              {deviceSummaryRows
-                .filter(
-                  (row) =>
-                    row.label !== "Device Name" && row.label !== "Status",
-                )
-                .map((row) => {
-                  const missing = isEmptyDisplay(row.value);
-                  return (
-                    <div
-                      key={row.label}
-                      className="flex items-baseline justify-between gap-4 border-b border-slate-100 py-2.5"
-                    >
-                      <dt className="shrink-0 text-sm text-slate-500">
-                        {row.label}
-                      </dt>
-                      <dd
-                        className={cn(
-                          "text-right text-sm font-medium break-all",
-                          missing ? "text-slate-400" : "text-slate-900",
-                        )}
-                      >
-                        {row.value || "—"}
-                      </dd>
-                    </div>
-                  );
-                })}
-            </dl>
-
-            {/* Health — single panel, two columns, no nested cards */}
-            <div className="border-t border-slate-100 pt-4">
-              <p className="text-sm font-semibold text-slate-900">
-                Health & sync
-              </p>
-              <div className="mt-3 grid gap-6 md:grid-cols-2">
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Attendance
-                  </p>
-                  <dl className="space-y-0">
-                    {attendanceSyncRows.map((row) => {
-                      const missing = isEmptyDisplay(row.value);
-                      const isStatus = row.label
-                        .toLowerCase()
-                        .includes("status");
-                      return (
-                        <div
-                          key={row.label}
-                          className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0"
-                        >
-                          <dt className="text-slate-500">{row.label}</dt>
-                          <dd className="text-right">
-                            {isStatus && !missing ? (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1.5 font-semibold",
-                                  statusTextClass(row.value),
-                                )}
-                              >
-                                <span
-                                  className={cn(
-                                    "h-1.5 w-1.5 rounded-full",
-                                    statusDotClass(row.value),
-                                  )}
-                                />
-                                {row.value}
-                              </span>
-                            ) : (
-                              <span
-                                className={cn(
-                                  "font-medium",
-                                  missing ? "text-slate-400" : "text-slate-900",
-                                )}
-                              >
-                                {row.value || "—"}
-                              </span>
-                            )}
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                </div>
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Access control
-                  </p>
-                  <dl className="space-y-0">
-                    {accessSyncRows.map((row) => {
-                      const missing = isEmptyDisplay(row.value);
-                      const isStatus = row.label
-                        .toLowerCase()
-                        .includes("status");
-                      return (
-                        <div
-                          key={row.label}
-                          className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0"
-                        >
-                          <dt className="text-slate-500">{row.label}</dt>
-                          <dd className="text-right">
-                            {isStatus && !missing ? (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1.5 font-semibold",
-                                  statusTextClass(row.value),
-                                )}
-                              >
-                                <span
-                                  className={cn(
-                                    "h-1.5 w-1.5 rounded-full",
-                                    statusDotClass(row.value),
-                                  )}
-                                />
-                                {row.value}
-                              </span>
-                            ) : (
-                              <span
-                                className={cn(
-                                  "font-medium",
-                                  missing ? "text-slate-400" : "text-slate-900",
-                                )}
-                              >
-                                {row.value || "—"}
-                              </span>
-                            )}
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                </div>
-              </div>
+          <div className="flex flex-col gap-6">
+            <DeviceFieldList
+              title="Device details"
+              fields={deviceSummaryRows.filter((row) => row.label !== "Device Name" && row.label !== "Status")}
+            />
+            <div className="grid gap-6 border-t border-border pt-6 lg:grid-cols-2">
+              <DeviceFieldList title="Connection" fields={attendanceSyncRows} />
+              <DeviceFieldList title="Synchronization" fields={accessSyncRows} />
             </div>
           </div>
         ) : null}
 
-        {activeTab === "employees" ? (
-          <div className="space-y-3">
-            {actor.ready && canPerformPermission(actor.permissionLabels, "access_control_sync:execute") && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" className="rounded border border-amber-600 px-3 py-1 font-medium disabled:opacity-50" disabled={identityReviewLoading} onClick={async () => {
-                    const token = readStoredToken();
-                    if (!token) { setIdentityReviewError("Please sign in again."); return; }
-                    setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
-                    try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
-                    catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
-                    finally { setIdentityReviewLoading(false); }
-                  }}>{identityReviewLoading ? "Checking device…" : "Check device identity differences"}</button>
-                  <span>Checks the device’s current users. It does not verify past attendance.</span>
-                </div>
-                {identityReviewError && <p role="alert" className="mt-2 text-red-700">{identityReviewError}</p>}
-                {identityReview && <div className="mt-3 overflow-x-auto"><p className="mb-2">{identityReview.rows.filter(row => row.status !== "MATCH").length} of {identityReview.total} users need review. Attendance is not automatically held by this check.</p><table className="w-full text-left"><thead><tr><th>Device number</th><th>Device name</th><th>Linked HR employee</th><th>Result</th><th>Action</th></tr></thead><tbody>{identityReview.rows.filter(row => row.status !== "MATCH").map((row) => <tr key={row.device_employee_no}><td>{row.device_employee_no}</td><td>{row.device_name || "Name unavailable"}</td><td>{row.employee_name || "No linked employee"}{row.employee_no ? ` (${row.employee_no})` : ""}</td><td>{row.status.replaceAll("_", " ")}</td><td>{row.employee_id && canPerformPermission(actor.permissionLabels, "employee_device_assignments:update") ? <div className="flex gap-3">{row.device_name && row.employee_name ? <button type="button" disabled={identityReviewLoading} className="font-medium text-primary underline disabled:opacity-50" onClick={() => void correctDeviceName(row)}>Use HRMS name on device</button> : null}<button type="button" disabled={identityReviewLoading} className="font-medium text-red-700 underline disabled:opacity-50" onClick={() => void unlinkDeviceUser(row)}>Unlink from HRMS</button></div> : null}</td></tr>)}</tbody></table></div>}
+        {activeTab === "settings" && (
+          <div className="flex flex-col gap-6">
+            <DeviceFieldList
+              title="Network and communication"
+              actions={canUpdateDevice && <Button variant="outline" size="sm" onClick={() => setEditingDevice(true)}><PencilIcon className="size-4" aria-hidden="true" />Edit settings</Button>}
+              fields={[
+                ["IP address", "ip_address"], ["Port", "port"], ["Protocol", "protocol"],
+                ["API authentication", "auth_type"], ["API username", "api_username"],
+                ["Sync mode", "sync_mode"], ["Location", "location_description"],
+                ["Firmware", "firmware_version"], ["MAC address", "mac_address"], ["Device type", "device_type"],
+              ].map(([label, key]) => ({ label, value: readDisplayField(device, [key]) ?? "—" }))}
+            />
+            <section className="space-y-3 border-t border-border pt-6">
+              <h2 className="text-sm font-semibold text-foreground">Device operations</h2>
+              <div className="flex flex-wrap gap-2">
+                {canUpdateDevice && <Button variant="outline" disabled={testingConnection} onClick={() => void onTestConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>}
+                {supportsLiveOperations && canUpdateDevice && canSync && (
+                  <Button variant="outline" disabled={restartBusy} onClick={() => void manageRestart(restartSupported === true)}>
+                    {restartSupported === true ? "Restart device" : "Check restart support"}
+                  </Button>
+                )}
+                {allows("attendance_devices:delete") && <Button variant="outline" className="enabled:!text-destructive" disabled={deletingDevice} onClick={() => void removeDevice()}><Trash2Icon className="size-4" aria-hidden="true" />Delete device</Button>}
               </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[12rem] flex-1 sm:max-w-xs">
-                <Input
-                  placeholder="Search name or number…"
+              {restartSupported === false && <p role="status" className="text-sm text-muted-foreground">This device did not advertise remote restart support.</p>}
+            </section>
+            {canConfigureReconciliation && isHikvision && <DeviceReconciliationSettings deviceId={deviceId} />}
+          </div>
+        )}
+        {activeTab === "access" && canViewAccess && (
+          <DeviceAccessSettings
+            deviceId={deviceId}
+            deviceName={deviceName}
+            allows={allows}
+            showDoors={canReadDoors}
+            doorImport={canReadDoors && supportsLiveOperations && allows("access_doors:update") ? {
+              run: () => onSyncDeviceResource("doors"),
+              disabled: !allowResourceSync || Boolean(syncingResourceKey) || syncingId.length > 0,
+              busy: syncingResourceKey === "doors",
+              error: deviceSyncStatus.doors?.state === "error" ? deviceSyncStatus.doors.message : undefined,
+            } : undefined}
+            hikvision={isHikvision}
+            active={isActive}
+            onChanged={() => { setSetupPreview(null); void fetchDeviceData() }}
+            setupReview={canPreviewSetup ? {
+              run: onPreviewSetup,
+              loading: setupPreviewLoading,
+              error: setupPreviewError,
+              preview: setupPreview,
+            } : undefined}
+          />
+        )}
+
+        {activeTab === "employees" && showCredentialInventory && allows("employee_access_credentials:read") ? (
+          <AccessControlActivityView
+            section="access-credentials"
+            deviceId={Number(deviceId)}
+            heading="Biometric Access"
+            toolbarActions={[{
+              id: "back",
+              label: "Back to employees",
+              icon: <ArrowLeftIcon className="size-4" aria-hidden="true" />,
+              onClick: () => setShowCredentialInventory(false),
+              showFrom: "medium",
+            }]}
+          />
+        ) : activeTab === "employees" ? (
+          <div className="min-w-0">
+            <PageShellToolbar
+              summary={<span className="inline-flex flex-wrap items-center gap-1">{linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
+                    {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
+                    {assignedEmployees.length > linkedEmployeeCount && (
+                      <DeviceHelpTip label="About unlinked reader users">Link imported reader users to HRMS to manage their access.</DeviceHelpTip>
+                    )}</span>}
+              search={
+                <FluentSearchBox
+                  size="small"
+                  aria-label="Search device employees"
+                  className="w-full !max-w-none"
+                  placeholder="Name, HRMS or device number…"
                   value={employeeSearch}
-                  onChange={(event) => setEmployeeSearch(event.target.value)}
+                  onChange={(_event, data) => setEmployeeSearch(data.value)}
                 />
-              </div>
-              <FluentSelect
-                ariaLabel="Filter employees by HR link"
-                className="w-44"
-                value={employeeLinkFilter}
-                onChange={(value) => setEmployeeLinkFilter(value as "all" | "linked" | "unlinked")}
-                options={[
-                  { value: "all", label: "All users" },
-                  { value: "linked", label: "Linked to HR" },
-                  { value: "unlinked", label: "Not linked to HR" },
-                ]}
-              />
-              <p className="text-xs text-slate-500 sm:ml-1">
-                {linkedEmployeeCount} linked · {assignedEmployees.length - linkedEmployeeCount} not linked
-                {(employeeSearch.trim() || employeeLinkFilter !== "all") && ` · ${filteredAssignedEmployees.length} shown`}
-              </p>
-              <button
-                type="button"
-                className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium !text-white hover:brightness-95 disabled:opacity-50"
-                onClick={() => setAssignEmployeeOpen(true)}
-              >
-                <PlusIcon className="h-4 w-4" />
-                Assign
-              </button>
-            </div>
-
-            {assignedEmployees.length > linkedEmployeeCount && (
-              <p className="text-xs text-slate-500">
-                Use Assign to link a device user to an HR employee. HR employee actions become available after linking.
-              </p>
-            )}
-
+              }
+              filters={
+                <PageShellField label="HR link">
+                  <FluentSelect
+                    ariaLabel="Filter employees by HR link"
+                    size="small"
+                    className="w-full"
+                    value={employeeLinkFilter}
+                    onChange={(value) => setEmployeeLinkFilter(value as "all" | "linked" | "unlinked")}
+                    options={[
+                      { value: "all", label: "All users" },
+                      { value: "linked", label: "Linked to HR" },
+                      { value: "unlinked", label: "Not linked to HR" },
+                    ]}
+                  />
+                </PageShellField>
+              }
+              activeFilters={employeeLinkFilter === "all" ? [] : [{
+                key: "link",
+                label: employeeLinkFilter === "linked" ? "HR link: Linked to HR" : "HR link: Not linked to HR",
+                clear: () => setEmployeeLinkFilter("all"),
+              }]}
+              actions={[
+                ...(allows("employee_access_credentials:read")
+                  ? [{
+                      id: "biometric",
+                      label: "Biometric Access",
+                      icon: <FingerprintIcon className="size-4" aria-hidden="true" />,
+                      onClick: () => setShowCredentialInventory(true),
+                      showFrom: "extra-wide" as const,
+                    }]
+                  : []),
+                ...(canSync && isHikvision
+                  ? [{
+                      id: "identities",
+                      label: identityReviewLoading ? "Checking device…" : "Check identities",
+                      icon: <ScanFaceIcon className="size-4" aria-hidden="true" />,
+                      disabled: identityReviewLoading,
+                      title: "Compare the device’s current users with HRMS. Past attendance is not checked.",
+                      ariaLabel: "Check device identity differences",
+                      showFrom: "extra-wide" as const,
+                      onClick: async () => {
+                        const token = readStoredToken();
+                        if (!token) { setIdentityReviewError("Please sign in again."); return; }
+                        setIdentityReviewLoading(true); setIdentityReviewError(null); setIdentityReview(null);
+                        try { setIdentityReview(await reviewAttendanceDeviceIdentities(token, deviceId)); }
+                        catch (errorObject) { setIdentityReviewError(errorObject instanceof Error ? errorObject.message : "Unable to check device identities."); }
+                        finally { setIdentityReviewLoading(false); }
+                      },
+                    }]
+                  : []),
+                ...(canManageEmployeeAccess
+                  ? [{
+                      id: "manage",
+                      label: "Manage access",
+                      icon: <ShieldCheckIcon className="size-4" aria-hidden="true" />,
+                      onClick: () => setManageAccessOpen(true),
+                      showFrom: "medium" as const,
+                    }]
+                  : []),
+                {
+                  id: "enroll",
+                  label: "Advanced enrollment",
+                  icon: <PlusIcon className="size-4" aria-hidden="true" />,
+                  disabled: !canAssignEmployees,
+                  primary: true,
+                  onClick: () => setAssignEmployeeOpen(true),
+                },
+              ]}
+            />
+            <ManageEmployeeAccessButton
+              entry={{ device: { id: Number(deviceId), label: deviceName } }}
+              open={manageAccessOpen}
+              onOpenChange={setManageAccessOpen}
+              onChanged={() => void fetchDeviceData()}
+            />
             {employeesError ? (
-              <p className="text-sm text-red-600">{employeesError}</p>
+              <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive sm:px-6">{employeesError}</p>
             ) : null}
-
-            {filteredAssignedEmployees.length === 0 ? (
-              <div className="border-t border-slate-100 py-10 text-center">
-                <p className="text-sm font-medium text-slate-800">
-                  {assignedEmployees.length === 0
-                    ? "No employees on this device yet"
-                    : "No matches for your search"}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {assignedEmployees.length === 0
-                    ? "Assign someone to start capturing credentials and access."
-                    : "Try a different name, employee number, or HR link filter."}
-                </p>
-                {assignedEmployees.length === 0 ? (
-                  <button
-                    type="button"
-                    className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                    onClick={() => setAssignEmployeeOpen(true)}
-                  >
-                    <PlusIcon className="h-4 w-4" />
-                    Assign employee
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              <div className="overflow-x-auto border-t border-slate-100">
-                <StandardTable className="w-full min-w-[36rem] text-left text-sm">
-                  <StandardTableHeader>
-                    <StandardTableRow className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      <StandardTableHead className="py-2.5 pr-3 font-semibold">Employee</StandardTableHead>
-                      <StandardTableHead className="px-3 py-2.5 font-semibold">No.</StandardTableHead>
-                      <StandardTableHead className="px-3 py-2.5 font-semibold">HR link</StandardTableHead>
-                      <StandardTableHead className="px-3 py-2.5 font-semibold">Status</StandardTableHead>
-                      <StandardTableHead className="px-3 py-2.5 font-semibold">Assigned</StandardTableHead>
-                      <StandardTableHead className="py-2.5 pl-3 text-right font-semibold">
-                        Actions
-                      </StandardTableHead>
-                    </StandardTableRow>
-                  </StandardTableHeader>
-                  <StandardTableBody>
-                    {filteredAssignedEmployees.map((emp, index) => {
-                      const empId = readNumberFromRecord(emp, ["id"]) ?? index;
-                      const linkedEmployeeId = deviceAssignmentEmployeeId(emp);
-                      const linked = linkedEmployeeId !== null;
-                      const name = employeeDisplayName(emp);
-                      const empNo =
-                        readDisplayField(emp, [
-                          "resolved_employee_no",
-                          "employee_no",
-                          "employee_number",
-                          "employeeNumber",
-                          "user_no",
-                        ]) ?? "—";
-                      const statusRaw =
-                        readDisplayField(emp, [
-                          "status",
-                          "employment_status",
-                          "employmentStatus",
-                          "assignment_status",
-                          "assignmentStatus",
-                          "device_user_status",
-                        ]) ?? "";
-                      const statusLabel = formatStatusLabel(
-                        statusRaw || "active",
-                      );
-                      const assignedAt = stringifyValue(
-                        emp.created_at ?? emp.assigned_at ?? emp.updated_at,
-                      );
-
-                      return (
-                        <StandardTableRow
-                          key={`device-emp-${empId}`}
-                          className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70"
-                        >
-                          <StandardTableCell className="py-3 pr-3">
-                            <p className="font-medium text-slate-900">{name}</p>
-                          </StandardTableCell>
-                          <StandardTableCell className="px-3 py-3 text-slate-600">{empNo}</StandardTableCell>
-                          <StandardTableCell className="px-3 py-3">
-                            <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", linked ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>
-                              {linked ? "Linked" : "Not linked"}
-                            </span>
-                          </StandardTableCell>
-                          <StandardTableCell className="px-3 py-3">
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1.5 text-xs font-semibold",
-                                statusTextClass(statusLabel),
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  "h-1.5 w-1.5 rounded-full",
-                                  statusDotClass(statusLabel),
-                                )}
-                              />
-                              {statusLabel}
-                            </span>
-                          </StandardTableCell>
-                          <StandardTableCell className="px-3 py-3 text-slate-600">
-                            {assignedAt}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-3 pl-3">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {canViewDeviceFingerprints && (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.08)]"
-                                  onClick={() => void openDeviceFingerprints(emp)}
-                                  title="View imported fingerprints"
-                                >
-                                  <FingerprintIcon className="h-3.5 w-3.5" />
-                                  <span>Fingerprints</span>
-                                </button>
-                              )}
-                              {canManageDeviceCredentials && <><button
-                                type="button"
-                                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.08)] disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={() => requestManageCredentials(emp)}
-                                title={linked ? "Credentials" : "Link this device user to an HR employee first"}
-                              >
-                                <FingerprintIcon className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">
-                                  Credentials
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-[color:rgb(var(--primary-rgb)/0.08)] disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={async () => {
-                                  const token = readStoredToken();
-                                  const employeeId = deviceAssignmentEmployeeId(emp);
-                                  const cardNo =
-                                    await fluentPrompt("Card number");
-                                  if (!token || employeeId === null || !cardNo)
-                                    return;
-                                  void createEmployeeDeviceCard(
-                                    token,
-                                    employeeId,
-                                    deviceId,
-                                    {
-                                      card_no: cardNo,
-                                      sync_to_device: true,
-                                    },
-                                  )
-                                    .then(() =>
-                                      showSuccessAlert("Card created."),
-                                    )
-                                    .catch((errorObject) =>
-                                      showErrorAlert(
-                                        errorObject instanceof Error
-                                          ? errorObject.message
-                                          : "Card create failed.",
-                                      ),
-                                    );
-                                }}
-                                title={linked ? "Add card" : "Link this device user to an HR employee first"}
-                              >
-                                <CreditCardIcon className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Card</span>
-                              </button></>}
-                              <button
-                                type="button"
-                                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={() => void openEmployeeAuditLogs(emp)}
-                                title={linked ? "Access history" : "Link this device user to an HR employee first"}
-                              >
-                                History
-                              </button>
-                              <button
-                                type="button"
-                                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                disabled={!linked}
-                                onClick={() => requestRemoveEmployee(emp)}
-                                title={linked ? "Remove" : "Link this device user to an HR employee first"}
-                              >
-                                <Trash2Icon className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Remove</span>
-                              </button>
-                            </div>
-                          </StandardTableCell>
-                        </StandardTableRow>
-                      );
-                    })}
-                  </StandardTableBody>
-                </StandardTable>
-              </div>
-            )}
+            {canSync && isHikvision && (identityReviewError || identityReview) ? (
+              <section aria-label="Device identity differences" className="border-b border-border">
+                {identityReviewError && <p role="alert" className="px-4 py-2 text-sm text-destructive sm:px-6">{identityReviewError}</p>}
+                {identityReview && (
+                  <ResizableTable<AttendanceDeviceIdentityReview["rows"][number]>
+                    title="Identity differences"
+                    data={identityReview.rows.filter((row) => row.status !== "MATCH")}
+                    getRowId={(row) => row.device_employee_no}
+                    itemsPerPage={50}
+                    storageKey="device-records:identity-differences"
+                    compact
+                    modern
+                    fluent
+                    wrapCells
+                    showSort={false}
+                    showExport={false}
+                    emptyContent="Every device user matches HRMS."
+                    toolbarStart={
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">{identityReview.rows.filter((row) => row.status !== "MATCH").length} of {identityReview.total} users need review.</span>{" "}
+                        Attendance is not automatically held by this check.
+                      </p>
+                    }
+                    className="[&>div:last-child]:mb-0"
+                    toolbarClassName="mb-0 border-b border-border bg-amber-50/60 px-4 py-2 sm:px-6 dark:bg-amber-950/20"
+                    frameClassName="rounded-none border-0 shadow-none"
+                    columns={[
+                      { key: "device_no", label: "Device number", defaultWidth: 130, sortable: false, render: (row) => <span className="tabular-nums">{row.device_employee_no}</span> },
+                      { key: "device_name", label: "Device name", defaultWidth: 180, sortable: false, render: (row) => row.device_name || "Name unavailable" },
+                      { key: "employee", label: "Linked HR employee", defaultWidth: 220, sortable: false, render: (row) => <>{row.employee_name || "No linked employee"}{row.employee_no ? ` (${row.employee_no})` : ""}</> },
+                      { key: "result", label: "Result", defaultWidth: 150, sortable: false, render: (row) => <DeviceStatusTag value={row.status} /> },
+                      {
+                        key: "actions",
+                        label: "Action",
+                        defaultWidth: 280,
+                        sortable: false,
+                        render: (row) => row.employee_id && canPerformPermission(actor.permissionLabels, "employee_device_assignments:update") ? (
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {row.device_name && row.employee_name ? <Button variant="ghost" size="sm" disabled={identityReviewLoading} onClick={() => void correctDeviceName(row)}>Use HRMS name on device</Button> : null}
+                            <Button variant="ghost" size="sm" className="enabled:!text-destructive" disabled={identityReviewLoading} onClick={() => void unlinkDeviceUser(row)}>Unlink from HRMS</Button>
+                          </div>
+                        ) : null,
+                      },
+                    ]}
+                  />
+                )}
+              </section>
+            ) : null}
+            <ResizableTable<AdminRecord>
+              title="Device employees"
+              data={filteredAssignedEmployees}
+              getRowId={(emp, index) => String(readNumberFromRecord(emp, ["id"]) ?? index)}
+              itemsPerPage={50}
+              storageKey="device-records:device-employees"
+              compact
+              modern
+              fluent
+              wrapCells
+              showSort={false}
+              showExport={false}
+              className="[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6"
+              frameClassName="rounded-none border-0 shadow-none"
+              emptyContent={
+                <span className="flex flex-col items-center gap-2 py-4">
+                  <span className="text-sm font-medium text-foreground">
+                    {assignedEmployees.length === 0 ? "No employees on this device yet" : "No matches for your search"}
+                  </span>
+                  {assignedEmployees.length === 0 && canAssignEmployees ? (
+                    <Button variant="outline" size="sm" onClick={() => setAssignEmployeeOpen(true)}>
+                      <PlusIcon className="size-4" aria-hidden="true" />
+                      Assign employee
+                    </Button>
+                  ) : null}
+                </span>
+              }
+              showToolbar={false}
+              fillHeight
+              pinFirstColumn
+              columns={[
+                {
+                  key: "employee",
+                  label: "Employee",
+                  defaultWidth: 200,
+                  sortable: false,
+                  render: (emp) => <span className="font-medium text-foreground">{employeeDisplayName(emp)}</span>,
+                },
+                {
+                  key: "hrms_no",
+                  label: "HRMS No.",
+                  defaultWidth: 120,
+                  sortable: false,
+                  render: (emp) => <span className="tabular-nums">{readStringFromRecord(emp, ["hrms_employee_no", "hrmsEmployeeNo"]) ?? "—"}</span>,
+                },
+                {
+                  key: "device_no",
+                  label: "Device user No.",
+                  defaultWidth: 130,
+                  sortable: false,
+                  render: (emp) => <span className="tabular-nums">{readDeviceEmployeeNumber(emp) ?? "—"}</span>,
+                },
+                {
+                  key: "hr_link",
+                  label: "HR link",
+                  defaultWidth: 110,
+                  sortable: false,
+                  render: (emp) => deviceAssignmentEmployeeId(emp) !== null
+                    ? <RecordStatusTag status="Linked" tone="success" />
+                    : <RecordStatusTag status="Not linked" tone="warning" />,
+                },
+                {
+                  key: "verification",
+                  label: "Reader verification",
+                  defaultWidth: 200,
+                  sortable: false,
+                  render: (emp) => {
+                    const verification = asRecord(emp.reader_verification);
+                    const verificationTime = readStringFromRecord(verification ?? {}, ["checked_at"]);
+                    const verificationDifferences = Array.isArray(verification?.differences)
+                      ? verification.differences.filter((item): item is string => typeof item === "string").join(", ")
+                      : "";
+                    return (
+                      <div className="flex flex-col items-start gap-0.5 py-1">
+                        <RecordStatusTag
+                          status={readerVerificationLabel(verification)}
+                          label={readerVerificationLabel(verification)}
+                          tone={verification?.status === "VERIFIED" ? "success" : "warning"}
+                        />
+                        {verificationTime && <span className="text-xs text-muted-foreground">{formatDateTime(verificationTime)}</span>}
+                        {verificationDifferences && <span className="text-xs text-muted-foreground">{verificationDifferences}</span>}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "assigned",
+                  label: "Assigned",
+                  defaultWidth: 170,
+                  sortable: false,
+                  render: (emp) => stringifyValue(emp.created_at ?? emp.assigned_at ?? emp.updated_at),
+                },
+                {
+                  key: "actions",
+                  label: "Actions",
+                  defaultWidth: 270,
+                  sortable: false,
+                  render: (emp) => {
+                    const linkedEmployeeId = deviceAssignmentEmployeeId(emp);
+                    const linked = linkedEmployeeId !== null;
+                    const name = employeeDisplayName(emp);
+                    const deviceEmployeeNo = readDeviceEmployeeNumber(emp) ?? "—";
+                    const hrmsEmployeeNo = readStringFromRecord(emp, ["hrms_employee_no", "hrmsEmployeeNo"]) ?? "—";
+                    return (
+                      <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
+                        <ManageEmployeeAccessButton entry={{
+                          device: { id: Number(deviceId), label: deviceName },
+                          employee: linkedEmployeeId ? { id: linkedEmployeeId, label: name, number: hrmsEmployeeNo === "—" ? undefined : hrmsEmployeeNo } : undefined,
+                          readerNumber: !linked && deviceEmployeeNo !== "—" ? deviceEmployeeNo : undefined,
+                          readerUserName: !linked && name !== "Unknown employee" ? name : undefined,
+                          tab: linked ? "current" : "add",
+                        }} label={linked ? "Manage access for " + name : "Link reader user " + name} iconOnly onChanged={() => void fetchDeviceData()} />
+                        {canViewDeviceFingerprints && (
+                          <Button
+                            appearance="subtle"
+                            size="icon-lg"
+                            aria-label="View imported fingerprints"
+                            title="View imported fingerprints"
+                            icon={<FingerprintIcon className="size-4" aria-hidden="true" />}
+                            onClick={() => void openDeviceFingerprints(emp)}
+                          />
+                        )}
+                        {supportsLiveOperations && canManageDeviceCredentials && linkedEmployeeId !== null && (
+                          <Button
+                            appearance="subtle"
+                            size="icon-lg"
+                            aria-label={resyncingEmployeeId === linkedEmployeeId ? "Syncing user" : "Sync user"}
+                            title="Sync user"
+                            aria-busy={resyncingEmployeeId === linkedEmployeeId}
+                            icon={<RefreshCwIcon className={cn("size-4", resyncingEmployeeId === linkedEmployeeId && "motion-safe:animate-spin")} aria-hidden="true" />}
+                            disabled={resyncingEmployeeId !== null}
+                            onClick={() => void resyncEmployee(linkedEmployeeId)}
+                          />
+                        )}
+                        {supportsLiveOperations && canManageDeviceCredentials && (
+                          <Button
+                            appearance="subtle"
+                            size="icon-lg"
+                            aria-label="Manage credentials"
+                            title="Manage credentials"
+                            icon={<KeyRoundIcon className="size-4" aria-hidden="true" />}
+                            disabled={!linked}
+                            onClick={() => requestManageCredentials(emp)}
+                          />
+                        )}
+                        <Button
+                          appearance="subtle"
+                          size="icon-lg"
+                          aria-label="Access history"
+                          title="Access history"
+                          icon={<HistoryIcon className="size-4" aria-hidden="true" />}
+                          disabled={!linked || !canSync}
+                          onClick={() => void openEmployeeAuditLogs(emp)}
+                        />
+                        <Button
+                          appearance="subtle"
+                          size="icon-lg"
+                          className="enabled:!text-destructive enabled:hover:!bg-destructive/10"
+                          aria-label="Remove employee"
+                          title="Remove employee"
+                          icon={<Trash2Icon className="size-4" aria-hidden="true" />}
+                          disabled={!linked || !canRemoveEmployee || removingEmployeeId !== null}
+                          onClick={() => void requestRemoveEmployee(emp)}
+                        />
+                      </div>
+                    );
+                  },
+                },
+              ] satisfies Column<AdminRecord>[]}
+            />
           </div>
         ) : null}
+
+        {activeTab === "attendance" && canViewAttendance && <DeviceAttendanceRecords deviceId={deviceId} />}
 
         {activeTab === "sync" ? (
-          <div className="divide-y divide-slate-100 border-t border-slate-100">
-            {(
-              [
-                "core",
-                "doors",
-                "templates",
-                "week-plans",
-                "users",
-                "fingerprints",
-              ] as DeviceSyncStepKey[]
-            ).map((step) => {
+          <div className="space-y-5">
+            <div className="divide-y divide-border">
+            {visibleSyncSteps.map(({ id: step, label }) => {
               const status = deviceSyncStatus[step] ?? {
                 state: "idle" as DeviceSyncStepState,
                 message: "Not started.",
               };
-              const label =
-                step === "core"
-                  ? "Device"
-                  : step === "week-plans"
-                    ? "Week plans"
-                    : step === "users"
-                      ? "Users"
-                      : step === "fingerprints"
-                        ? "Fingerprints"
-                        : step.charAt(0).toUpperCase() + step.slice(1);
               const tone =
                 status.state === "success"
-                  ? "text-emerald-600"
+                  ? "text-emerald-700 dark:text-emerald-300"
                   : status.state === "error"
-                    ? "text-rose-600"
+                    ? "text-destructive"
                     : status.state === "running" || status.state === "queued"
-                      ? "text-amber-600"
-                      : "text-slate-500";
+                      ? "text-amber-700 dark:text-amber-300"
+                      : "text-muted-foreground";
 
               return (
                 <div
@@ -3387,7 +3413,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   className="flex items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
+                    <p className="text-sm font-medium text-foreground">
                       {label}
                     </p>
                     <p className={cn("text-xs", tone)}>
@@ -3398,225 +3424,84 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                     </p>
                   </div>
                   {step === "core" ? (
-                    <button
-                      type="button"
-                      className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
                       disabled={syncingId.length > 0}
                       onClick={() => void onSyncDevice()}
                     >
                       {syncingId.length > 0 ? "Syncing…" : "Sync device"}
-                    </button>
+                    </Button>
                   ) : status.jobId ? (
                     <div className="flex shrink-0 gap-2">
-                      <button
-                        type="button"
-                        className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      <Button
+                        variant="outline"
+                        size="sm"
                         disabled={syncingResourceKey === step}
                         onClick={() => void onCheckResourceJob(step, status.jobId!)}
                       >
                         {syncingResourceKey === step ? "Checking…" : "Check status"}
-                      </button>
+                      </Button>
                       {status.state !== "queued" && (
-                        <button
-                          type="button"
-                          className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                          disabled={!readyForResourceSync || syncingResourceKey === step || syncingId.length > 0}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!allowResourceSync || Boolean(syncingResourceKey) || syncingId.length > 0}
                           onClick={() => void onSyncDeviceResource(step)}
                         >
-                          Sync again
-                        </button>
+                          {status.state === "error" ? "Retry" : "Import again"}
+                        </Button>
                       )}
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
                       disabled={
-                        !readyForResourceSync ||
-                        syncingResourceKey === step ||
+                        !allowResourceSync ||
+                        Boolean(syncingResourceKey) ||
                         syncingId.length > 0
                       }
                       onClick={() => void onSyncDeviceResource(step)}
                     >
-                      Sync
-                    </button>
+                      {status.state === "error" ? "Retry" : "Import"}
+                    </Button>
                   )}
                 </div>
               );
             })}
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900">
-                  Hikvision attendance
-                </p>
-                <p className="text-xs text-slate-500">
-                  Pull device attendance logs for a date, then list the latest
-                  page.
-                </p>
+            {supportsLiveOperations && canSync && <>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div><p className="text-sm font-medium">Users and credentials</p><p className="text-xs text-muted-foreground">Import device users, fingerprints, and cards together.</p></div>
+                <Button variant="outline" size="sm" disabled={managingDevice || Boolean(syncingResourceKey)} onClick={() => void onManageHikvisionDevice()}>{managingDevice ? "Importing…" : "Import all"}</Button>
               </div>
-              <button
-                type="button"
-                className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                onClick={async () => {
-                  const token = readStoredToken();
-                  const result = await fluentForm(
-                    [{ name: "date", label: "Attendance date", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) }],
-                    { title: "Pull attendance logs", confirmLabel: "Pull logs" },
-                  );
-                  const date = result?.date;
-                  if (!token || !date) return;
-                  void syncHikvisionAttendanceByDate(token, deviceId, { date })
-                    .then(() =>
-                      listHikvisionDeviceAttendanceLogs(token, deviceId, {
-                        page: 1,
-                        limit: 20,
-                      }),
-                    )
-                    .then((rows) =>
-                      showSuccessAlert(
-                        `Attendance sync started. ${rows.length} log rows on this page.`,
-                      ),
-                    )
-                    .catch((errorObject) =>
-                      showErrorAlert(
-                        errorObject instanceof Error
-                          ? errorObject.message
-                          : "Attendance sync failed.",
-                      ),
-                    );
-                }}
-              >
-                Sync attendance
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">Attendance</p>
+                  <p className="text-xs text-muted-foreground">
+                    {attendanceJobState ? `Latest job: ${formatStatusLabel(attendanceJobState)}` : "Pull records for a selected date."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {canRetryAttendance && <Button variant="outline" size="sm" disabled={attendanceSyncing} onClick={() => void retryAttendance()}>Retry attendance sync</Button>}
+                  <Button variant="outline" size="sm" disabled={attendanceSyncing} onClick={() => void pullAttendance()}>{attendanceSyncing ? "Queueing…" : "Pull attendance"}</Button>
+                </div>
+              </div>
+            </>}
             </div>
+            {canReadReconciliation && <DeviceReconciliationOperations deviceId={deviceId} canInspect={canSync}
+              canRetry={canConfigureReconciliation} canRetryCredential={allows("employee_access_credentials:update")} />}
           </div>
         ) : null}
-
-        {activeTab === "logs" ? (
-          <div className="space-y-6">
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-900">
-                  Device audit
-                </p>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline"
-                  onClick={() => void loadDeviceLogs()}
-                  disabled={deviceLogsLoading}
-                >
-                  {deviceLogsLoading ? "Refreshing…" : "Refresh"}
-                </button>
-              </div>
-              {deviceAuditLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  {deviceLogsLoading
-                    ? "Loading audit logs…"
-                    : "No audit events for this device yet."}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <StandardTable className="min-w-full text-sm">
-                    <StandardTableHeader>
-                      <StandardTableRow className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <StandardTableHead className="py-2 pr-3">Action</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Status</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Employee</StandardTableHead>
-                        <StandardTableHead className="py-2">When</StandardTableHead>
-                      </StandardTableRow>
-                    </StandardTableHeader>
-                    <StandardTableBody>
-                      {deviceAuditLogs.map((row, index) => (
-                        <StandardTableRow
-                          key={`audit-${readNumberFromRecord(row, ["id"]) ?? index}`}
-                          className="border-b border-slate-100"
-                        >
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["action", "event"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["status"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, [
-                              "employee_name",
-                              "employeeName",
-                              "employee_no",
-                              "employeeNo",
-                            ]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2">
-                            {readDisplayField(row, [
-                              "created_at",
-                              "createdAt",
-                              "updated_at",
-                              "updatedAt",
-                            ]) || "—"}
-                          </StandardTableCell>
-                        </StandardTableRow>
-                      ))}
-                    </StandardTableBody>
-                  </StandardTable>
-                </div>
-              )}
-            </div>
-            <div>
-              <p className="mb-2 text-sm font-semibold text-slate-900">
-                Device commands
-              </p>
-              {deviceCommandLogs.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  {deviceLogsLoading
-                    ? "Loading command logs…"
-                    : "No command logs for this device yet."}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <StandardTable className="min-w-full text-sm">
-                    <StandardTableHeader>
-                      <StandardTableRow className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <StandardTableHead className="py-2 pr-3">Command</StandardTableHead>
-                        <StandardTableHead className="py-2 pr-3">Status</StandardTableHead>
-                        <StandardTableHead className="py-2">When</StandardTableHead>
-                      </StandardTableRow>
-                    </StandardTableHeader>
-                    <StandardTableBody>
-                      {deviceCommandLogs.map((row, index) => (
-                        <StandardTableRow
-                          key={`cmd-${readNumberFromRecord(row, ["id"]) ?? index}`}
-                          className="border-b border-slate-100"
-                        >
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, [
-                              "commandType",
-                              "command_type",
-                              "command",
-                            ]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2 pr-3">
-                            {readDisplayField(row, ["status"]) || "—"}
-                          </StandardTableCell>
-                          <StandardTableCell className="py-2">
-                            {readDisplayField(row, [
-                              "created_at",
-                              "createdAt",
-                              "updated_at",
-                              "updatedAt",
-                            ]) || "—"}
-                          </StandardTableCell>
-                        </StandardTableRow>
-                      ))}
-                    </StandardTableBody>
-                  </StandardTable>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </PageShellBody>
+        {activeTab === "logs" && canSync && <DeviceActivity deviceId={deviceId} hikvision={isHikvision} />}
+      </PageShellBody>}
+      {device && editingDevice && canUpdateDevice && <DeviceConfigurationDrawer device={device} deviceId={deviceId}
+        onClose={() => setEditingDevice(false)} onSaved={(notice) => { setEditingDevice(false); setRestartSupported(null); setMessage(notice); void fetchDeviceData() }} />}
 
       <AppDrawer
-        open={assignEmployeeOpen}
+        open={assignEmployeeOpen && Boolean(device) && canAssignEmployees}
         onOpenChange={(open) => {
           setAssignEmployeeOpen(open);
           if (!open) {
@@ -3627,23 +3512,19 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         busy={assigningEmployee || savingCredentials}
         icon={<PlusIcon />}
         title="Assign Employee To Device"
-        description="Select an employee, access group, and verify mode first. Credentials can be added after the assignment succeeds."
+        description="Credentials can be added after the assignment."
         footer={
           <>
-
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            <Button
+              variant="outline"
               onClick={() => {
                 setAssignEmployeeOpen(false);
                 resetAssignEmployeeDialog();
               }}
             >
               {assignedEmployeeForCredentialStep ? "Close" : "Cancel"}
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+            </Button>
+            <Button
               onClick={() =>
                 void (assignedEmployeeForCredentialStep
                   ? onSaveAssignedEmployeeCredentials()
@@ -3653,8 +3534,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 assignedEmployeeForCredentialStep
                   ? savingCredentials || (includeCredentialsOnAssign && (!assignCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(assignCredentialModeReady, credentialForm.fingerprint_id, assignFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))))
                   : assigningEmployee ||
+                    deviceUserLookup.status !== "ready" ||
+                    !deviceUserChoice ||
                     !selectedEmployeeId ||
-                    !selectedAccessGroupId
+                    !selectedAccessGroupId ||
+                    !credentialForm.user_verify_mode
               }
             >
               {assignedEmployeeForCredentialStep ? (
@@ -3668,30 +3552,29 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   "Done"
                 )
               ) : assigningEmployee ? (
-                <span className="inline-flex items-center gap-2">
-                  Assigning...
-                </span>
+                "Assigning..."
               ) : (
                 "Assign To Device"
               )}
-            </button>
+            </Button>
           </>
         }
       >
-          <div className="grid gap-3">
+          <div className="grid gap-4">
             {assignEmployeeError ? (
-              <p className="text-sm text-red-600">{assignEmployeeError}</p>
+              <ProfileNotice tone="danger">{assignEmployeeError}</ProfileNotice>
             ) : null}
             {!assignedEmployeeForCredentialStep ? (
               <>
                 <div className="grid gap-1">
-                  <span className="text-xs font-medium uppercase text-slate-600">
+                  <span className="text-sm font-medium text-foreground">
                     Employee
                   </span>
                   <div className="relative">
                     <button
                       type="button"
-                      className="flex w-full items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-left text-sm outline-none transition hover:bg-slate-50 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20"
+                      className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-left text-sm outline-none transition hover:bg-muted/40 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                        disabled={assigningEmployee}
                       onClick={() =>
                         setAssignEmployeePickerOpen((current) => !current)
                       }
@@ -3700,29 +3583,29 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                       <span
                         className={
                           selectedEmployeeId
-                            ? "text-slate-900"
-                            : "text-slate-500"
+                            ? "text-foreground"
+                            : "text-muted-foreground"
                         }
                       >
                         {selectedAssignableEmployeeLabel}
                       </span>
-                      <span className="text-slate-500">
+                      <span className="text-xs text-muted-foreground" aria-hidden="true">
                         {assignEmployeePickerOpen ? "▲" : "▼"}
                       </span>
                     </button>
                     {assignEmployeePickerOpen ? (
-                      <div className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-20 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                        <div className="relative">
-                          <Input
-                            placeholder="Search employees by number or name"
-                            value={assignEmployeeSearch}
-                            onChange={(event) =>
-                              setAssignEmployeeSearch(event.target.value)
-                            }
-                            autoFocus
-                          />
-                        </div>
-                        <div className="mt-2 max-h-56 overflow-y-auto rounded-md border border-slate-200">
+                      <div className="absolute left-0 right-0 top-[calc(100%+0.25rem)] z-20 rounded-md border border-border bg-popover p-2 shadow-lg">
+                        <FluentSearchBox
+                          aria-label="Search employees"
+                          className="w-full"
+                          placeholder="Search employees by number or name"
+                          value={assignEmployeeSearch}
+                          onChange={(_event, data) =>
+                            setAssignEmployeeSearch(data.value)
+                          }
+                          autoFocus
+                        />
+                        <div className="mt-2 max-h-56 overflow-y-auto">
                           {filteredAssignableEmployees.length ? (
                             filteredAssignableEmployees.map(
                               (employee, index) => {
@@ -3731,32 +3614,30 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   ["id", "employee_id", "employeeId"],
                                 );
                                 if (employeeId === null) return null;
-                                const employeeNo =
-                                  readStringFromRecord(employee, [
-                                    "employee_no",
-                                    "employee_number",
-                                    "employeeNumber",
-                                    "user_no",
-                                  ]) ?? "-";
+                                const employeeNo = readEmployeeNumber(employee) ?? "-";
 
                                 return (
                                   <button
                                     key={`assign-employee-${employeeId}-${index}`}
                                     type="button"
-                                    className={`flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-slate-50 ${
-                                      selectedEmployeeId === String(employeeId)
-                                        ? "bg-slate-100"
-                                        : ""
-                                    }`}
+                                    className={cn(
+                                      "flex w-full items-start justify-between gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted/60",
+                                      selectedEmployeeId === String(employeeId) && "bg-primary/10",
+                                    )}
                                     onClick={() => {
-                                      setSelectedEmployeeId(String(employeeId));
+                                      const nextEmployeeId = String(employeeId);
+                                      if (nextEmployeeId !== selectedEmployeeId) {
+                                        setDeviceUserNumberInput("");
+                                        lookUpDeviceUsers("");
+                                        setSelectedEmployeeId(nextEmployeeId);
+                                      }
                                       setAssignEmployeePickerOpen(false);
                                     }}
                                   >
-                                    <span className="text-slate-900">
+                                    <span className="text-foreground">
                                       {employeeDisplayName(employee)}
                                     </span>
-                                    <span className="shrink-0 text-xs text-slate-500">
+                                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                                       {employeeNo}
                                     </span>
                                   </button>
@@ -3764,13 +3645,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                               },
                             )
                           ) : (
-                            <div className="px-3 py-3">
-                              <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-700">
-                                {assignableEmployees.length === 0
-                                  ? "No unassigned employees are currently available for this device."
-                                  : "No available employees matched your search."}
-                              </div>
-                            </div>
+                            <p className="px-3 py-3 text-sm text-muted-foreground">
+                              {assignableEmployees.length === 0
+                                ? "No active, unassigned employees are available for this device."
+                                : "No active, unassigned employees matched your search."}
+                            </p>
                           )}
                         </div>
                       </div>
@@ -3778,8 +3657,8 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   </div>
                 </div>
                 <label className="grid gap-1">
-                  <span className="text-xs font-medium uppercase text-slate-600">
-                    Access Group
+                  <span className="text-sm font-medium text-foreground">
+                    Access group
                   </span>
                   <FluentSelect
                     ariaLabel="Access Group"
@@ -3796,55 +3675,56 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                     ]}
                   />
                 </label>
-                <label className="grid gap-1">
-                  <span className="text-xs font-medium uppercase text-slate-600">
-                    Device User
-                  </span>
+                <div className="grid gap-2">
+                  <label htmlFor="device-user-number" className="text-sm font-medium text-foreground">Find by device user number</label>
+                  <div className="flex gap-2">
+                    <Input id="device-user-number" value={deviceUserNumberInput} maxLength={100} className="min-w-0 flex-1"
+                      disabled={!selectedEmployeeId || assigningEmployee}
+                      onChange={(event) => setDeviceUserNumberInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && deviceUserNumberInput.trim()) {
+                          event.preventDefault();
+                          lookUpDeviceUsers(deviceUserNumberInput.trim());
+                        }
+                      }} />
+                    <Button variant="outline" size="sm" disabled={!selectedEmployeeId || !deviceUserNumberInput.trim() || assigningEmployee}
+                      onClick={() => lookUpDeviceUsers(deviceUserNumberInput.trim())}>Find</Button>
+                    {deviceUserNumberQuery && <Button variant="outline" size="sm" disabled={assigningEmployee} onClick={() => {
+                      setDeviceUserNumberInput("");
+                      lookUpDeviceUsers("");
+                    }}>Show name matches</Button>}
+                  </div>
+                  {deviceUserLookup.status === "failed" && <div className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
+                    <span>Could not look up device users. {deviceUserLookup.message}</span>
+                    <Button variant="outline" size="sm" onClick={() => lookUpDeviceUsers(deviceUserNumberQuery)}>Retry</Button>
+                  </div>}
+                  {deviceUserLookup.status === "ready" && deviceUserNumberQuery && !deviceUserLookup.matches.length && (
+                    <p className="text-xs text-muted-foreground">No unlinked imported user has that number. Import the latest users from this device, then try again.</p>
+                  )}
                   <FluentSelect
+                    label="Device User"
                     ariaLabel="Device User"
                     className="w-full"
-                    placeholder={
-                      selectedEmployeeId
-                        ? assignDeviceUserLoading
-                          ? "Searching device users..."
-                          : "Register as a new device user"
-                        : "Select employee first"
-                    }
-                    value={selectedDeviceUserEmployeeNo}
-                    onChange={setSelectedDeviceUserEmployeeNo}
-                    disabled={!selectedEmployeeId || assignDeviceUserLoading}
-                    options={[
-                      {
-                        value: "",
-                        label: selectedEmployeeId
-                          ? assignDeviceUserLoading
-                            ? "Searching device users..."
-                            : "Register as a new device user"
-                          : "Select employee first",
-                      },
-                      ...assignDeviceUserMatches.map((match) => ({
-                        value: match.employeeNo,
+                    placeholder={deviceUserLookup.status === "loading" ? "Searching device users…" : "Choose a device user"}
+                    value={deviceUserChoice?.kind === "new" ? "new" : deviceUserChoice ? `existing:${deviceUserChoice.employeeNo}` : ""}
+                    onChange={(value) => setDeviceUserChoice(value === "new" ? { kind: "new" } : { kind: "existing", employeeNo: value.slice("existing:".length) })}
+                    disabled={deviceUserLookup.status !== "ready" || assigningEmployee || Boolean(deviceUserNumberQuery && !deviceUserLookup.matches.length)}
+                    options={deviceUserLookup.status === "ready" ? [
+                      ...deviceUserLookup.matches.map((match) => ({
+                        value: `existing:${match.employeeNo}`,
                         label: `${match.label} (${match.employeeNo})`,
+                        description: match.detail ?? undefined,
                       })),
-                    ]}
+                      ...(!deviceUserNumberQuery ? [{ value: "new", label: "Register as a new device user" }] : []),
+                    ] : []}
                   />
-                  <span className="text-xs text-slate-500">
-                    {selectedDeviceUserEmployeeNo
-                      ? (assignDeviceUserMatches.find(
-                          (match) =>
-                            match.employeeNo === selectedDeviceUserEmployeeNo,
-                        )?.detail ??
-                        "Existing device user will be linked during registration.")
-                      : assignDeviceUserMatches.length
-                        ? "Choose a matched user if this employee already exists on the device."
-                        : selectedEmployeeId
-                          ? "No matching unassigned device users were found. A new device user will be registered."
-                          : "Pick the employee first to search for users already stored on the device."}
-                  </span>
-                </label>
+                  {deviceUserLookup.status === "ready" && !deviceUserNumberQuery && !deviceUserLookup.matches.length && (
+                    <p className="text-xs text-muted-foreground">No imported users matched by name. If the employee already uses this reader, look up their device number before registering.</p>
+                  )}
+                </div>
                 <label className="grid gap-1">
-                  <span className="text-xs font-medium uppercase text-slate-600">
-                    User Verify Mode
+                  <span className="text-sm font-medium text-foreground">
+                    Verify mode
                   </span>
                   <FluentSelect
                     ariaLabel="User Verify Mode"
@@ -3869,32 +3749,24 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               </>
             ) : (
               <>
-                <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-3 text-sm text-green-800">
-                  Employee assigned successfully. You can add credentials now or
-                  close this dialog and manage them later from the employee row.
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">
+                <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                  Employee linked in HRMS. {readerVerificationLabel(asRecord(assignedReaderResult?.reader_verification))}.
+                </p>
+                <div className="text-sm text-muted-foreground">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-medium text-slate-900">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground">
                         {employeeDisplayName(assignedEmployeeForCredentialStep)}
                       </p>
-                      <p className="mt-1 text-slate-500">
-                        Employee No:{" "}
-                        {readStringFromRecord(
-                          assignedEmployeeForCredentialStep,
-                          [
-                            "employee_no",
-                            "employee_number",
-                            "employeeNumber",
-                            "user_no",
-                          ],
-                        ) ?? "-"}
+                      <p className="mt-0.5">
+                        HRMS Employee No.{" "}
+                        {readEmployeeNumber(assignedEmployeeForCredentialStep) ?? "-"}
                       </p>
+                      <p className="mt-0.5">Device User No.{" "}{readStringFromRecord(assignedReaderResult ?? {}, ["device_employee_no"]) ?? "—"}</p>
                     </div>
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => {
                         if (
                           editingAssignedEmployeeDetails &&
@@ -3915,15 +3787,15 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                       }}
                       disabled={savingAssignedEmployeeDetails}
                     >
-                      <PencilIcon className="h-3.5 w-3.5" />
+                      <PencilIcon className="size-3.5" aria-hidden="true" />
                       {editingAssignedEmployeeDetails ? "Close edit" : "Edit"}
-                    </button>
+                    </Button>
                   </div>
                   {editingAssignedEmployeeDetails ? (
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <label className="grid gap-1">
-                        <span className="text-xs font-medium uppercase text-slate-600">
-                          Access Group
+                        <span className="text-sm font-medium text-foreground">
+                          Access group
                         </span>
                         <FluentSelect
                           ariaLabel="Access Group"
@@ -3941,8 +3813,8 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                         />
                       </label>
                       <label className="grid gap-1">
-                        <span className="text-xs font-medium uppercase text-slate-600">
-                          User Verify Mode
+                        <span className="text-sm font-medium text-foreground">
+                          Verify mode
                         </span>
                         <FluentSelect
                           ariaLabel="User Verify Mode"
@@ -3965,48 +3837,42 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                         />
                       </label>
                       <div className="sm:col-span-2 flex justify-end">
-                        <button
-                          type="button"
-                          className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+                        <Button
+                          size="sm"
                           onClick={() => void onUpdateAssignedEmployeeDetails()}
                           disabled={savingAssignedEmployeeDetails}
                         >
                           {savingAssignedEmployeeDetails
                             ? "Saving..."
                             : "Save changes"}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <>
-                      <p className="text-slate-500">
-                        Access Group: {assignedSummaryAccessGroupLabel}
-                      </p>
-                      <p className="text-slate-500">
-                        Verify Mode: {assignedSummaryVerifyModeLabel}
-                      </p>
-                    </>
+                    <p className="mt-0.5">
+                      Access group: {assignedSummaryAccessGroupLabel} · Verify mode: {assignedSummaryVerifyModeLabel}
+                    </p>
                   )}
                 </div>
                 <Switch
                   checked={includeCredentialsOnAssign}
                   onChange={(_event, data) => setIncludeCredentialsOnAssign(data.checked)}
-                  label="Add credentials now after the employee is assigned to this device"
+                  label="Add credentials now"
                 />
                 {includeCredentialsOnAssign ? (
-                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
-                    <div>
-                      <h4 className="text-sm font-semibold text-slate-900">
-                        Access Credentials
-                      </h4>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Choose the credential tiles that match the verify mode
+                  <section className="grid gap-3 border-t border-border pt-4">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        Access credentials
+                      </h3>
+                      <DeviceHelpTip label="Access credentials help">
+                        Choose the credential types that match the verify mode
                         saved on this assignment.
-                      </p>
+                      </DeviceHelpTip>
                     </div>
                     <div className="grid gap-1">
-                      <span className="text-xs font-medium uppercase text-slate-600">
-                        Credential Type
+                      <span className="text-sm font-medium text-foreground">
+                        Credential type
                       </span>
                       <CredentialTypePicker
                         value={credentialForm.credential_type}
@@ -4022,21 +3888,21 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                       />
                     </div>
                     {!credentialForm.user_verify_mode ? (
-                      <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-700">
+                      <ProfileNotice tone="info">
                         Choose the verify mode first. Matching credential
                         options will unlock below.
-                      </div>
+                      </ProfileNotice>
                     ) : null}
                     {assignCredentialModeReady && credentialForm.credential_type === "CARD" && (
-                      <label className="grid gap-1">Card number
+                      <label className="grid gap-1 text-sm font-medium text-foreground">Card number
                         <Input value={credentialForm.card_no} onChange={(event) => setCredentialForm(current => ({ ...current, card_no: event.target.value }))} />
                       </label>
                     )}
                     {assignCredentialModeReady && isPasswordCredential ? (
                       <label className="grid gap-1">
-                        <span className="text-xs font-medium uppercase text-slate-600">
+                        <span className="text-sm font-medium text-foreground">
                           {credentialForm.credential_type === "PIN"
-                            ? "PIN Password"
+                            ? "PIN password"
                             : "Password"}
                         </span>
                         <Input
@@ -4057,34 +3923,14 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                     ) : null}
                     {assignCredentialModeReady && isFingerprintCredential ? (
                       <>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-medium uppercase text-slate-600">
-                            Capture Guidance
-                          </span>
-                          <Tooltip>
-                            <TooltipTrigger>
-                              <span
-                                className="inline-flex size-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400 transition hover:text-slate-700"
-                                aria-label="Fingerprint capture help"
-                                role="img"
-                              >
-                                <CircleHelpIcon className="h-4 w-4" />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent
-                              side="top"
-                              align="start"
-                              className="max-w-72 text-left leading-relaxed"
-                            >
+                        <div>
+                          <span className="mb-1 flex items-center gap-1.5 text-sm font-medium text-foreground">
+                            Fingerprint position
+                            <DeviceHelpTip label="Fingerprint capture help">
                               The employee is already assigned. Saving here
                               captures the selected finger from the device and
                               can sync it immediately when enabled below.
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
-                        <div>
-                          <span className="mb-1 block text-xs font-medium uppercase text-slate-600">
-                            Fingerprint Position
+                            </DeviceHelpTip>
                           </span>
                           <HandFingerprintSelector
                             value={credentialForm.fingerprint_id}
@@ -4097,7 +3943,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                             occupiedSlots={assignFingerprintSlots}
                           />
                         </div>
-                        <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                        <label className="flex items-center gap-2 text-sm text-foreground">
                           <Checkbox
                             checked={credentialForm.sync_to_device}
                             onCheckedChange={(checked) =>
@@ -4111,7 +3957,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                         </label>
                       </>
                     ) : null}
-                  </div>
+                  </section>
                 ) : null}
               </>
             )}
@@ -4119,7 +3965,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
       </AppDrawer>
 
       <AppDrawer
-        open={manageCredentialsOpen}
+        open={manageCredentialsOpen && Boolean(device) && supportsLiveOperations && canManageDeviceCredentials}
         onOpenChange={(open) => {
           setManageCredentialsOpen(open);
           if (!open) {
@@ -4132,13 +3978,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         busy={savingCredentials}
         icon={<KeyRoundIcon />}
         title="Manage Device Credentials"
-        description="Choose verification mode, credential type, and the finger to capture on this device."
+        description={`${readStringFromRecord(credentialEmployee ?? {}, ["employee_name"]) ?? employeeDisplayName(credentialEmployee ?? {})} · Device User No. ${readDeviceEmployeeNumber(credentialEmployee ?? {}) ?? "—"} · ${deviceName}`}
         footer={
           <>
-
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            <Button
+              variant="outline"
               onClick={() => {
                 setManageCredentialsOpen(false);
                 setManageCredentialsError(null);
@@ -4147,10 +3991,8 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               }}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-3 py-1.5 text-sm !text-white disabled:opacity-50"
+            </Button>
+            <Button
               onClick={() => void onSaveCredentials()}
               disabled={savingCredentials || !credentialEmployee || !manageCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(manageCredentialModeReady, credentialForm.fingerprint_id, manageFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))}
             >
@@ -4159,84 +4001,41 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 : isFingerprintCredential
                   ? "Save & Capture Fingerprint"
                   : "Save Credentials"}
-            </button>
+            </Button>
           </>
         }
       >
-          <div className="grid gap-3">
+          <div className="grid gap-4">
             {manageCredentialsError ? (
-              <p className="text-sm text-red-600">{manageCredentialsError}</p>
+              <ProfileNotice tone="danger">{manageCredentialsError}</ProfileNotice>
             ) : null}
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    {readStringFromRecord(credentialEmployee ?? {}, [
-                      "employee_name",
-                    ]) ?? employeeDisplayName(credentialEmployee ?? {})}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    No.{" "}
-                    {readStringFromRecord(credentialEmployee ?? {}, [
-                      "resolved_employee_no",
-                      "employee_no",
-                      "employee_number",
-                      "user_no",
-                    ]) ?? "—"}{" "}
-                    · {deviceName}
-                  </p>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Access credentials
+                  </h3>
+                  <DeviceHelpTip label="Credentials help">
+                    Only credential types that match the saved verify mode can
+                    be used. Fingerprints are captured from the physical device
+                    after you save.
+                  </DeviceHelpTip>
                 </div>
-                <div className="text-right">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Verify mode
-                  </p>
-                  <p className="text-xs font-medium text-primary">
+                <p className="text-xs text-muted-foreground">
+                  Verify mode:{" "}
+                  <span className="font-medium text-primary">
                     {(USER_VERIFY_MODE_OPTIONS.find(
                       (option) =>
                         option.value === credentialForm.user_verify_mode,
                     )?.label ??
                       credentialForm.user_verify_mode) ||
                       "Not set"}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h4 className="text-sm font-semibold text-slate-900">
-                    Access credentials
-                  </h4>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Pick a type allowed by the employee&apos;s verify mode, then
-                    capture or set it.
-                  </p>
-                </div>
-                <Tooltip>
-                  <TooltipTrigger>
-                    <span
-                      className="inline-flex size-7 items-center justify-center rounded-full border border-slate-200 text-slate-400 transition hover:text-slate-700"
-                      aria-label="Credentials help"
-                      role="img"
-                    >
-                      <CircleHelpIcon className="h-4 w-4" />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="top"
-                    align="end"
-                    className="max-w-72 text-left leading-relaxed"
-                  >
-                    Only credential types that match the saved verify mode can
-                    be used. Fingerprints are captured from the physical device
-                    after you save.
-                  </TooltipContent>
-                </Tooltip>
+                  </span>
+                </p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-sm font-medium text-foreground">
                   Credential type
                 </p>
                 <CredentialTypePicker
@@ -4252,18 +4051,18 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   requireVerifyMode
                 />
                 {!manageCredentialModeReady && (
-                  <p className="text-sm text-amber-800">Set a supported verify mode on the employee&apos;s device assignment before adding credentials.</p>
+                  <ProfileNotice>Set a supported verify mode on the employee&apos;s device assignment before adding credentials.</ProfileNotice>
                 )}
               </div>
 
               {manageCredentialModeReady && credentialForm.credential_type === "CARD" && (
-                <label className="grid gap-1">Card number
+                <label className="grid gap-1 text-sm font-medium text-foreground">Card number
                   <Input value={credentialForm.card_no} onChange={(event) => setCredentialForm(current => ({ ...current, card_no: event.target.value }))} />
                 </label>
               )}
               {manageCredentialModeReady && isPasswordCredential ? (
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <label className="grid gap-1">
+                  <span className="text-sm font-medium text-foreground">
                     {credentialForm.credential_type === "PIN"
                       ? "PIN"
                       : "Password"}
@@ -4287,7 +4086,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
 
               {manageCredentialModeReady && isFingerprintCredential ? (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-sm font-medium text-foreground">
                     Which finger?
                   </p>
                   <HandFingerprintSelector
@@ -4302,11 +4101,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                   />
 
                   {manageFingerprintSlots.length ? (
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="space-y-1 border-t border-border pt-3">
+                      <h3 className="text-sm font-semibold text-foreground">
                         Saved fingerprints
-                      </span>
-                      <div className="grid gap-2">
+                      </h3>
+                      <div className="divide-y divide-border">
                         {manageFingerprintSlots.map((slot) => {
                           const isRunning = manageFingerprintActionKey.endsWith(
                             `:${slot.id}`,
@@ -4314,21 +4113,21 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                           return (
                             <div
                               key={`saved-fingerprint-${slot.id}`}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2"
+                              className="flex flex-wrap items-center justify-between gap-3 py-2"
                             >
-                              <div>
-                                <p className="text-sm font-medium text-slate-900">
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-foreground">
                                   {slot.label}
                                 </p>
-                                <p className="text-xs text-slate-500">
+                                <p className="text-xs text-muted-foreground">
                                   Slot {slot.id} · {slot.status} ·{" "}
                                   {slot.enabled ? "Enabled" : "Disabled"}
                                 </p>
                               </div>
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700 disabled:opacity-50"
+                              <div className="flex flex-wrap gap-1">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() =>
                                     void onManageFingerprintAction(
                                       "sync",
@@ -4341,10 +4140,10 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   manageFingerprintActionKey.startsWith("sync:")
                                     ? "Syncing..."
                                     : "Sync"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700 disabled:opacity-50"
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() =>
                                     void onManageFingerprintAction(
                                       "resync",
@@ -4359,10 +4158,10 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   )
                                     ? "Resyncing..."
                                     : "Resync"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-700 disabled:opacity-50"
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() =>
                                     void onManageFingerprintAction(
                                       slot.enabled ? "disable" : "enable",
@@ -4384,10 +4183,11 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                     : slot.enabled
                                       ? "Disable"
                                       : "Enable"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-xs text-red-600 disabled:opacity-50"
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="enabled:!text-destructive"
                                   onClick={() =>
                                     void onManageFingerprintAction(
                                       "delete",
@@ -4396,14 +4196,14 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                                   }
                                   disabled={!!manageFingerprintActionKey}
                                 >
-                                  <Trash2Icon className="h-3.5 w-3.5" />
+                                  <Trash2Icon className="size-3.5" aria-hidden="true" />
                                   {isRunning &&
                                   manageFingerprintActionKey.startsWith(
                                     "delete:",
                                   )
                                     ? "Removing..."
                                     : "Remove"}
-                                </button>
+                                </Button>
                               </div>
                             </div>
                           );
@@ -4412,7 +4212,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                     </div>
                   ) : null}
 
-                  <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm text-slate-700">
+                  <label className="flex items-center gap-2 text-sm text-foreground">
                     <Checkbox
                       checked={credentialForm.sync_to_device}
                       onCheckedChange={(checked) =>
@@ -4427,6 +4227,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 </div>
               ) : null}
             </div>
+            {manageCredentialsOpen && credentialEmployee && allows("employee_device_assignments:read") && (() => {
+              const employeeId = deviceAssignmentEmployeeId(credentialEmployee);
+              return employeeId !== null && <EmployeeDeviceCards key={employeeId} employeeId={employeeId} deviceId={deviceId}
+                canUpdate={canManageDeviceCredentials} canDelete={canRemoveEmployee}
+                canRemovePassword={canManageDeviceCredentials && Boolean(manageAllowedCredentialTypes?.has("PIN") || manageAllowedCredentialTypes?.has("PASSWORD"))} />;
+            })()}
           </div>
       </AppDrawer>
 
@@ -4446,12 +4252,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
               completes.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col items-center gap-6 text-center text-slate-900">
+          <div className="flex flex-col items-center gap-6 text-center text-foreground">
             <div className="space-y-2">
-              <h3 className="text-2xl font-semibold tracking-tight">
+              <h3 className="text-xl font-semibold tracking-tight">
                 Waiting for fingerprint input
               </h3>
-              <p className="mx-auto max-w-xs text-sm leading-relaxed text-slate-500">
+              <p className="mx-auto max-w-xs text-sm leading-relaxed text-muted-foreground">
                 Ask{" "}
                 {fingerprintCaptureDialogState?.employeeName ?? "the employee"}{" "}
                 to place their{" "}
@@ -4474,7 +4280,7 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
                 <span className="size-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:150ms]" />
                 <span className="size-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:300ms]" />
               </div>
-              <p className="text-sm font-medium text-slate-600">
+              <p className="text-sm font-medium text-muted-foreground">
                 Listening for a scan from the device sensor
               </p>
             </div>
@@ -4501,28 +4307,12 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <button
-              type="button"
-              className="inline-flex rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700"
-              onClick={() => setCredentialAlertState(null)}
-            >
+            <Button variant="outline" onClick={() => setCredentialAlertState(null)}>
               OK
-            </button>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <EmployeeAccessRemovalDialog
-        open={removalOpen}
-        target={removalTarget}
-        onOpenChange={(open) => {
-          setRemovalOpen(open);
-          if (!open) setRemovalTarget(null);
-        }}
-        onCompleted={() => {
-          void fetchDeviceData();
-        }}
-      />
 
       <AppDrawer
         open={deviceFingerprintsOpen}
@@ -4531,31 +4321,33 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
         icon={<FingerprintIcon />}
         title="Imported fingerprints"
         description={<>{deviceFingerprintsLabel}{deviceFingerprints ? ` · Device user ${deviceFingerprints.device_employee_no}` : ""}</>}
-        footer={<button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => { deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(false); }}>Close</button>}
+        footer={<Button variant="outline" onClick={() => { deviceFingerprintRequest.current += 1; setDeviceFingerprintsOpen(false); }}>Close</Button>}
       >
           {deviceFingerprintsLoading ? (
-            <p className="text-sm text-slate-500">Loading fingerprints…</p>
+            <ProfileLoadingState label="Loading fingerprints…" rows={2} />
           ) : deviceFingerprintsError ? (
-            <p className="text-sm text-red-600">{deviceFingerprintsError}</p>
+            <ProfileNotice tone="danger">{deviceFingerprintsError}</ProfileNotice>
           ) : deviceFingerprints && deviceFingerprints.fingerprints.length === 0 ? (
-            <p className="text-sm text-slate-500">No fingerprints have been imported for this device user. Check the fingerprint sync result if fingerprints are enrolled on the device.</p>
+            <p className="text-sm text-muted-foreground">No fingerprints have been imported for this device user. Check the fingerprint sync result if fingerprints are enrolled on the device.</p>
           ) : deviceFingerprints ? (
             <div className="space-y-3">
-              <p className="text-xs text-slate-500">{deviceFingerprints.hr_employee_id ? "Linked to an HR employee." : "Not linked to an HR employee. Fingerprints are associated using the device user number."} Only fingerprint details are displayed.</p>
-              <div className="max-h-80 overflow-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead><tr className="border-b border-slate-200 text-xs uppercase text-slate-500"><th className="py-2 pr-3">Finger</th><th className="py-2 pr-3">Reader</th><th className="py-2">Status</th></tr></thead>
-                  <tbody>
-                    {deviceFingerprints.fingerprints.map((fingerprint) => (
-                      <tr key={fingerprint.id} className="border-b border-slate-100">
-                        <td className="py-2 pr-3">{fingerprint.fingerprint_id ? `Slot ${fingerprint.fingerprint_id}` : "Unknown slot"}</td>
-                        <td className="py-2 pr-3">{fingerprint.card_reader_no ?? "—"}</td>
-                        <td className="py-2">{formatStatusLabel(fingerprint.status)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <p className="text-xs text-muted-foreground">{deviceFingerprints.hr_employee_id ? "Linked to an HR employee." : "Not linked to an HR employee. Fingerprints are associated using the device user number."}</p>
+              <ResizableTable<DeviceUserFingerprints["fingerprints"][number]>
+                title="Imported fingerprints"
+                data={deviceFingerprints.fingerprints}
+                getRowId={(fingerprint) => String(fingerprint.id)}
+                itemsPerPage={50}
+                storageKey="device-records:imported-fingerprints"
+                compact
+                modern
+                fluent
+                showToolbar={false}
+                columns={[
+                  { key: "finger", label: "Finger", defaultWidth: 140, sortable: false, render: (fingerprint) => fingerprint.fingerprint_id ? `Slot ${fingerprint.fingerprint_id}` : "Unknown slot" },
+                  { key: "reader", label: "Reader", defaultWidth: 120, sortable: false, render: (fingerprint) => fingerprint.card_reader_no ?? "—" },
+                  { key: "status", label: "Status", defaultWidth: 140, sortable: false, render: (fingerprint) => <DeviceStatusTag value={fingerprint.status} /> },
+                ]}
+              />
             </div>
           ) : null}
       </AppDrawer>
@@ -4570,60 +4362,38 @@ export function AttendanceDeviceDetailView({ deviceId }: { deviceId: string }) {
           }
         }}
         size="md"
-        icon={<KeyRoundIcon />}
+        icon={<HistoryIcon />}
         title="Access history"
         description={employeeLogsLabel || "Employee audit log"}
         footer={
-          <button
-            type="button"
-            className="rounded-md border border-border px-3 py-1.5 text-sm"
-            onClick={() => setEmployeeLogsOpen(false)}
-          >
+          <Button variant="outline" onClick={() => setEmployeeLogsOpen(false)}>
             Close
-          </button>
+          </Button>
         }
       >
           {employeeLogsLoading ? (
-            <p className="text-sm text-slate-500">Loading…</p>
+            <ProfileLoadingState label="Loading access history…" rows={2} />
           ) : employeeLogs.length === 0 ? (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               No audit events for this employee on this company yet.
             </p>
           ) : (
-            <div className="max-h-80 overflow-auto">
-              <StandardTable className="min-w-full text-sm">
-                <StandardTableHeader>
-                  <StandardTableRow className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <StandardTableHead className="py-2 pr-3">Action</StandardTableHead>
-                    <StandardTableHead className="py-2 pr-3">Status</StandardTableHead>
-                    <StandardTableHead className="py-2">When</StandardTableHead>
-                  </StandardTableRow>
-                </StandardTableHeader>
-                <StandardTableBody>
-                  {employeeLogs.map((row, index) => (
-                    <StandardTableRow
-                      key={`emp-audit-${readNumberFromRecord(row, ["id"]) ?? index}`}
-                      className="border-b border-slate-100"
-                    >
-                      <StandardTableCell className="py-2 pr-3">
-                        {readDisplayField(row, ["action", "event"]) || "—"}
-                      </StandardTableCell>
-                      <StandardTableCell className="py-2 pr-3">
-                        {readDisplayField(row, ["status"]) || "—"}
-                      </StandardTableCell>
-                      <StandardTableCell className="py-2">
-                        {readDisplayField(row, [
-                          "created_at",
-                          "createdAt",
-                          "updated_at",
-                          "updatedAt",
-                        ]) || "—"}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  ))}
-                </StandardTableBody>
-              </StandardTable>
-            </div>
+            <ResizableTable<AdminRecord>
+              title="Access history"
+              data={employeeLogs}
+              getRowId={(row, index) => `emp-audit-${readNumberFromRecord(row, ["id"]) ?? index}`}
+              itemsPerPage={25}
+              storageKey="device-records:employee-access-history"
+              compact
+              modern
+              fluent
+              showToolbar={false}
+              columns={[
+                { key: "action", label: "Action", defaultWidth: 180, sortable: false, render: (row) => readDisplayField(row, ["action", "event"]) || "—" },
+                { key: "status", label: "Status", defaultWidth: 130, sortable: false, render: (row) => <DeviceStatusTag value={readDisplayField(row, ["status"])} /> },
+                { key: "when", label: "When", defaultWidth: 180, sortable: false, render: (row) => readDisplayField(row, ["created_at", "createdAt", "updated_at", "updatedAt"]) || "—" },
+              ]}
+            />
           )}
       </AppDrawer>
     </PageShell>

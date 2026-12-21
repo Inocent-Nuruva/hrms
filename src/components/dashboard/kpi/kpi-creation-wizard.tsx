@@ -14,7 +14,7 @@ import { kpiNumericCodeFromName } from "./kpi-identifier"
 
 const initial: KpiDefinitionForm = {
   code: "", name: "", description: "", category: "", strategicObjective: "",
-  measurementType: "numeric", measurementUnit: "", direction: "higher", frequency: "monthly",
+  measurementType: "numeric", measurementUnit: "", direction: "higher", frequency: "monthly", activityAggregation: "manual",
 }
 
 const types = [
@@ -110,7 +110,8 @@ export function KpiCreationWizard({ token, periods, onCancel, onCreated }: {
 
     {step === 2 && <div className="grid gap-4 md:grid-cols-2">
       <div className="md:col-span-2"><h3 className="font-semibold">Choose a measurement rule</h3><p className="text-sm text-muted-foreground">The definition describes the measure. Actual values and targets are recorded later on assignments; scorecards use the existing scoring policy.</p></div>
-      <Field label="Measurement type" required className="min-w-0 content-start"><Choice label="Measurement type" value={form.measurementType} choices={types} onChange={(value) => setForm((current) => ({ ...current, measurementType: value, measurementUnit: value === "percentage" ? "%" : "", direction: ["binary", "milestone", "qualitative"].includes(value) ? "not_applicable" : "higher" }))} /></Field>
+      <Field label="Measurement type" required className="min-w-0 content-start"><Choice label="Measurement type" value={form.measurementType} choices={types} onChange={(value) => setForm((current) => ({ ...current, measurementType: value, measurementUnit: value === "percentage" ? "%" : "", direction: ["binary", "milestone", "qualitative"].includes(value) ? "not_applicable" : "higher", activityAggregation: "manual" }))} /></Field>
+      <Field label="Daily activity contribution" hint="Optional. Approved daily measurements can suggest a result; employees still review and submit it." className="min-w-0 content-start"><Choice label="Daily activity contribution" value={form.activityAggregation ?? "manual"} choices={form.measurementType === "numeric" ? [["manual", "Evidence only"], ["sum", "Sum approved values"]] : form.measurementType === "percentage" ? [["manual", "Evidence only"], ["ratio", "Approved numerator ÷ denominator"]] : [["manual", "Evidence only"]]} onChange={(value) => change("activityAggregation", value as KpiDefinitionForm["activityAggregation"])} /></Field>
       {!["binary", "milestone", "qualitative"].includes(form.measurementType) && <Field label="Performance direction" required hint="Higher is better for rates or volume; lower is better for time or cost." className="min-w-0 content-start"><Choice label="Performance direction" value={form.direction} choices={directions} onChange={(value) => change("direction", value)} /></Field>}
       {form.measurementType === "currency" && <Field label="Currency code" required hint="Use a three-letter ISO code such as TZS." className="min-w-0 content-start"><Input value={form.measurementUnit ?? ""} maxLength={3} onChange={(_, data) => change("measurementUnit", data.value.toUpperCase())} /></Field>}
       {form.measurementType === "duration" && <Field label="Duration unit" required className="min-w-0 content-start"><Choice label="Duration unit" value={form.measurementUnit ?? ""} choices={[["seconds", "Seconds"], ["minutes", "Minutes"], ["hours", "Hours"], ["days", "Days"]]} onChange={(value) => change("measurementUnit", value)} /></Field>}
@@ -131,7 +132,7 @@ export function KpiCreationWizard({ token, periods, onCancel, onCreated }: {
         ["Name", form.name], ["Code", form.code.toUpperCase()], ["Category", form.category],
         ["Description", form.description || "—"], ["Objective", form.strategicObjective || "—"],
         ["Measurement", types.find(([value]) => value === form.measurementType)?.[1] ?? form.measurementType],
-        ["Unit", form.measurementUnit || "—"], ["Direction", form.direction.replaceAll("_", " ")],
+        ["Unit", form.measurementUnit || "—"], ["Direction", form.direction.replaceAll("_", " ")], ["Daily activity contribution", form.activityAggregation ?? "manual"],
         ["Frequency", form.frequency], ["Next assignment period", matchingPeriods.find((period) => String(period.id) === periodId)?.label ?? "Choose later"],
       ].map(([key, value]) => <TableRow key={key}><TableCell className="font-medium">{key}</TableCell><TableCell>{value}</TableCell></TableRow>)}</TableBody></Table>
     </Card>}

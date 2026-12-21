@@ -119,7 +119,7 @@ Manages company setup, users, branches, departments, roles, and all settings wit
 | employee_positions | `employee_positions:correct-history` |
 | employee_salary | `employee_salary:assign`, `employee_salary:read` |
 | employee_timetables | `employee_timetables:create`, `employee_timetables:delete`, `employee_timetables:read`, `employee_timetables:update` |
-| employees | `employees:change-status`, `employees:create`, `employees:delete`, `employees:force-exit-status`, `employees:override-number`, `employees:read`, `employees:update` |
+| employees | `employees:change-status`, `employees:create`, `employees:delete`, `employees:force-exit-status`, `employees:read`, `employees:update` |
 | employment_contracts | `employment_contracts:manage`, `employment_contracts:read` |
 | field_locations | `field_locations:export`, `field_locations:read` |
 | field_visits | `field_visits:config`, `field_visits:hr-read`, `field_visits:manager-read`, `field_visits:manager-review`, `field_visits:self-service-read`, `field_visits:self-service-update` |
@@ -242,7 +242,7 @@ Manages HR operations: employees, leave, attendance, onboarding, offboarding, sh
 | employee_numbering | `employee_numbering:read`, `employee_numbering:update` |
 | employee_salary | `employee_salary:assign`, `employee_salary:read` |
 | employee_timetables | `employee_timetables:create`, `employee_timetables:delete`, `employee_timetables:read`, `employee_timetables:update` |
-| employees | `employees:change-status`, `employees:create`, `employees:delete`, `employees:force-exit-status`, `employees:override-number`, `employees:read`, `employees:update` |
+| employees | `employees:change-status`, `employees:create`, `employees:delete`, `employees:force-exit-status`, `employees:read`, `employees:update` |
 | employment_contracts | `employment_contracts:manage`, `employment_contracts:read`, `employment_contracts:self` |
 | field_locations | `field_locations:read` |
 | field_visits | `field_visits:config`, `field_visits:hr-read`, `field_visits:manager-read`, `field_visits:manager-review`, `field_visits:self-service-read`, `field_visits:self-service-update` |

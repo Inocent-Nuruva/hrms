@@ -558,8 +558,8 @@ export function PositionsView() {
         {typeof strictStaffing === "boolean" && <>
           <label className="flex items-center gap-2"><Checkbox checked={strictStaffing}
             disabled={changingPolicy || !canUpdatePositions || !canPerformPermission(actorPermissions,"data_scope:company")}
-            onCheckedChange={checked => void changeStaffingPolicy(checked)} />Enforce staffing limits across hiring and transfers</label>
-          <p className="text-muted-foreground">{strictStaffing ? "Active employees, employees joining, suspended employees and unexpired pending invitations take up seats in the selected department." : "Invitations warn when a position is full. Direct hires and position changes check occupied seats."}</p>
+            onCheckedChange={checked => void changeStaffingPolicy(checked)} />Enforce department staffing limits for transfers</label>
+          <p className="text-muted-foreground">Headcount is a planning figure for imports, registration, and onboarding. When transfer limits are enabled, active and suspended employees, employees in onboarding, and unexpired invitations count toward the department limit.</p>
         </>}
       </section>
       </PageShellBody>

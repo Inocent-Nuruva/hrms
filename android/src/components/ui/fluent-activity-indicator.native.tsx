@@ -21,7 +21,7 @@ export function FluentActivityIndicator({ size = 'medium', color, style, animati
       size={size}
       activityIndicatorColor={indicatorColor}
       color={indicatorColor}
-      style={style}
+      style={[{ alignSelf: 'center' }, style]}
       animating={animating}
     />
   );

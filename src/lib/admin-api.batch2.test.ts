@@ -136,34 +136,32 @@ describe("batch 2 admin API helpers", () => {
     )
   })
 
-  it("loads and updates employee numbering with PUT", async () => {
+  it("loads and previews employee numbering before updating the prefix", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
         jsonResponse({
-          data: {
-            prefix: "AICL",
-            padding: 5,
-            next_number: 121,
-          },
+          prefix: "OLDCO",
+          next_number: "10000",
+          preview: "OLDCO-10000",
         })
       )
+      .mockResolvedValueOnce(jsonResponse({ prefix: "OLDCO", next_number: "10000", preview: "NEWCO-10000" }))
       .mockResolvedValueOnce(
         jsonResponse({
           data: {
-            prefix: "AICL",
-            padding: 6,
-            next_number: 122,
+            prefix: "NEWCO",
+            next_number: "10000",
+            preview: "NEWCO-10000",
           },
         })
       )
     vi.stubGlobal("fetch", fetchMock)
 
     const current = await getEmployeeNumbering("token")
+    const draft = await getEmployeeNumbering("token", "NEWCO")
     const updated = await updateEmployeeNumbering("token", {
-      prefix: "AICL",
-      padding: 6,
-      next_number: 122,
+      prefix: "NEWCO",
     })
 
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -175,28 +173,32 @@ describe("batch 2 admin API helpers", () => {
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
+      "http://localhost:8888/api/employee-numbering?prefix=NEWCO",
+      expect.objectContaining({ method: "GET" })
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
       "http://localhost:8888/api/employee-numbering",
       expect.objectContaining({
         method: "PUT",
         body: JSON.stringify({
-          prefix: "AICL",
-          padding: 6,
-          next_number: 122,
+          prefix: "NEWCO",
         }),
       })
     )
     expect(current).toEqual(
       expect.objectContaining({
-        prefix: "AICL",
-        padding: 5,
+        prefix: "OLDCO",
+        next_number: "10000",
       })
     )
     expect(updated).toEqual(
       expect.objectContaining({
-        prefix: "AICL",
-        padding: 6,
+        prefix: "NEWCO",
+        next_number: "10000",
       })
     )
+    expect(draft).toEqual(expect.objectContaining({ prefix: "OLDCO", preview: "NEWCO-10000" }))
   })
 
   it("lists employee movements and related operations", async () => {

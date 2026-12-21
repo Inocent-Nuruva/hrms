@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions";
 import { readKpiToken, reportsEnabled } from "@/lib/kpi-session";
-import { kpiReportApi, type KpiReportDocument, type KpiReportKind } from "@/lib/kpi-report-api";
+import { kpiReportApi, type KpiReportDocument, type KpiReportFormat, type KpiReportKind } from "@/lib/kpi-report-api";
 import { kpiAnalyticsApi } from "@/lib/kpi-analytics-api";
 import { kpiApi, type KpiAssignment, type KpiPeriod } from "@/lib/kpi-api";
 import { evaluationApi, type EvaluationCycle } from "@/lib/evaluation-api";
@@ -27,6 +27,8 @@ export function personalReportPeriods(assignments: KpiAssignment[]): KpiPeriod[]
 
 export function KpiReportsWorkspace({ personal = false, embedded = false }: { personal?: boolean; embedded?: boolean }) {
   const actor = useDashboardActor();
+  const canExport = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.exportReports) ||
+    (personal && kpiCan(actor.permissionLabels, KPI_PERMISSIONS.exportOwnReports));
   const admin = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.administer);
   const manager = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.manage);
   const executive = kpiCan(actor.permissionLabels, KPI_PERMISSIONS.read) && !admin && !manager;
@@ -49,13 +51,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [entryMode, setEntryMode] = React.useState<KpiEntryMode>("manual");
   const [wizardStep, setWizardStep] = React.useState(0);
-  const [exportFormat, setExportFormat] = React.useState<"pdf" | "xlsx">("pdf");
+  const [exportFormat, setExportFormat] = React.useState<KpiReportFormat>("pdf");
   const wizardSteps = [
     { title: "Report type", description: "Choose an authorized report. Personal and executive access remains restricted." },
     { title: "Scope", description: "Filter by permitted organizational subjects." },
     { title: "Period and cycle", description: "Choose a reporting period or evaluation cycle." },
     { title: "Preview", description: "Review actual authorized data and any report limitations." },
-    { title: "Download", description: "Export the same report and filters to PDF or Excel." },
+    { title: "Download", description: "Export the same report and filters." },
   ];
   const requestSequence = React.useRef(0);
   const token = actor.ready ? readKpiToken() : "";
@@ -106,7 +108,8 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   }, [token, kind, filters, admin, personal, executive]);
   React.useEffect(() => { if (token && reportsEnabled) void load(); }, [token, load]);
 
-  async function download(format: "pdf" | "xlsx") {
+  async function download(format: KpiReportFormat) {
+    if (!canExport) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const file = await kpiReportApi.download(token, kind, filters, format);
@@ -139,22 +142,25 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   const statusSection = report?.sections.find((section) => section.title === "Assignment and approval status");
   const scorecardSection = report?.sections.find((section) => section.title === "Scorecards (current page)");
   const scorecardTotal = Number(scorecardSection?.note?.match(/^\d+/)?.[0] ?? 0);
+  const dataSections = report?.sections.filter((section) => section !== statusSection) ?? [];
+  const populatedSections = dataSections.filter((section) => section.rows.length > 0);
+  const emptySections = dataSections.filter((section) => section.rows.length === 0);
   const reportPreview = report && (
-    <div className="space-y-8" aria-label="Report preview">
-      <section className="space-y-5 border-t border-border pt-6">
+    <div className="mx-auto w-full max-w-7xl space-y-5" aria-label="Report preview">
+      <section className="space-y-4 border-t border-border pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold">{report.title}</h2>
+            <h2 className="text-lg font-semibold">{report.title}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{report.company} · {report.period}</p>
           </div>
           <span className="text-xs text-muted-foreground">Updated {new Date(report.generatedAt).toLocaleString()}</span>
         </div>
         {statusSection ? (
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             {statusSection.rows.filter((row) => row.Status === "Total assignments" || Number(row.Count) > 0).map((row) => (
-              <div key={text(row.Status)} className="border-l-2 border-primary/30 py-1 pl-4">
-                <dt className="text-sm font-medium text-muted-foreground">{row.Status === "Total assignments" ? "Assigned KPIs" : text(row.Status)}</dt>
-                <dd className="mt-1 text-3xl font-bold tabular-nums" style={{ fontFamily: "var(--font-fredoka), sans-serif" }}>{text(row.Count)}</dd>
+              <div key={text(row.Status)} className="min-w-0 border-l-2 border-primary/30 py-1 pl-3">
+                <dt className="text-xs font-medium text-muted-foreground">{row.Status === "Total assignments" ? "Assigned KPIs" : text(row.Status)}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{text(row.Count)}</dd>
               </div>
             ))}
           </dl>
@@ -162,7 +168,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
           <p className="text-sm text-muted-foreground">{report.summary.join(" ")}</p>
         )}
       </section>
-      {report.sections.filter((section) => section !== statusSection).map((section) => {
+      {populatedSections.length === 0 ? (
+        <div className="border border-border bg-muted/20 px-4 py-4 text-sm">
+          <p className="font-medium text-foreground">No report rows for the current filters</p>
+          <p className="mt-1 text-muted-foreground">Assigned KPI counts can appear before approved results, scorecards or evaluations are available.</p>
+        </div>
+      ) : null}
+      {populatedSections.map((section) => {
         const scorecards = section.title === "Scorecards (current page)";
         const columns = scorecards
           ? section.columns.filter((column) =>
@@ -171,31 +183,40 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
             )
           : section.columns;
         return (
-          <section key={section.title} className="space-y-4 border-t border-border pt-6">
+          <section key={section.title} className="space-y-3 border-t border-border pt-5">
             <div>
-              <h3 className="text-xl font-bold">{scorecards ? "Scorecards" : section.title}</h3>
+              <h3 className="text-base font-semibold">{scorecards ? "Scorecards" : section.title}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{scorecards ? `${section.rows.length} shown · Page ${page}` : section.note}</p>
             </div>
-            {section.rows.length === 0 ? (
-              <p className="rounded-lg bg-muted/30 px-4 py-5 text-sm text-muted-foreground">No records match this report.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border">
+              <div className="overflow-x-auto border border-border">
                 <Table className="w-full min-w-[640px] text-left text-sm">
                   <TableHeader><TableRow>{columns.map((column) => <TableHeaderCell key={column} className="bg-muted/40 px-3 py-3 font-semibold">{column === "Subject" ? "Employee / subject" : column}</TableHeaderCell>)}</TableRow></TableHeader>
                   <TableBody>{section.rows.map((row, index) => <TableRow key={index}>{columns.map((column) => <TableCell key={column} className="border-t border-border px-3 py-3 align-top">{reportCell(column, row[column])}</TableCell>)}</TableRow>)}</TableBody>
                 </Table>
               </div>
-            )}
           </section>
         );
       })}
+      {emptySections.length > 0 ? (
+        <details className="border-t border-border pt-4 text-sm">
+          <summary className="cursor-pointer font-medium text-foreground">Sections without results ({emptySections.length})</summary>
+          <ul className="mt-3 grid gap-2 text-muted-foreground sm:grid-cols-2">
+            {emptySections.map((section) => (
+              <li key={section.title} className="border border-border px-3 py-2">
+                <span className="font-medium text-foreground">{section.title === "Scorecards (current page)" ? "Scorecards" : section.title}</span>
+                {section.note ? <span className="ml-2 text-xs">{section.note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {(report.summary.length > 0 || report.limitations.length > 0) && (
         <details className="border-t border-border pt-5 text-sm text-muted-foreground">
           <summary className="cursor-pointer font-semibold text-foreground">Report details and notes</summary>
           <ul className="mt-3 list-disc space-y-1 pl-5">{report.summary.map((line, index) => <li key={`summary-${index}`}>{line}</li>)}{report.limitations.map((line, index) => <li key={`note-${index}`}>{line}</li>)}</ul>
         </details>
       )}
-      {scorecardSection && (
+      {scorecardSection && scorecardTotal > report.pageSize && (
         <nav className="flex items-center gap-3 text-sm" aria-label="Report pages">
           <Button appearance="secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</Button>
           <span>Page {page}</span>
@@ -214,7 +235,7 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
   );
   const content = (
     <>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-2">
             {!personal && kinds.length > 1 && (
@@ -229,8 +250,9 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
             <Button appearance="subtle" icon={<DocumentEdit24Regular />} onClick={() => { setFiltersOpen(false); setWizardStep(0); setEntryMode("guided"); }}>Guided builder</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button appearance="secondary" icon={<DocumentPdf24Regular />} disabled={busy || !report} onClick={() => void download("pdf")}>PDF</Button>
-            <Button appearance="secondary" icon={<TableSimple24Regular />} disabled={busy || !report} onClick={() => void download("xlsx")}>Excel</Button>
+            <Button appearance="secondary" icon={<DocumentPdf24Regular />} disabled={busy || !report || !canExport} onClick={() => void download("pdf")}>PDF</Button>
+            <Button appearance="secondary" icon={<TableSimple24Regular />} disabled={busy || !report || !canExport} onClick={() => void download("xlsx")}>Excel</Button>
+            <Button appearance="secondary" disabled={busy || !report || !canExport} onClick={() => void download("csv")}>CSV</Button>
           </div>
         </div>
       {entryMode === "manual" && error && <KpiFeedback intent="error">{error}</KpiFeedback>}
@@ -260,13 +282,13 @@ export function KpiReportsWorkspace({ personal = false, embedded = false }: { pe
         icon={<DocumentTable24Regular />}
         title="Guided report builder"
         footer={<div className="flex w-full flex-col gap-2">
-          <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
+          <KpiWizardControls steps={wizardSteps} step={wizardStep} busy={busy} finishDisabled={!report || !canExport} error={error} onBack={() => setWizardStep((step) => step - 1)} onNext={() => { if (wizardStep === 2) void load(); setWizardStep((step) => step + 1); }} onCancel={() => setEntryMode("manual")} onFinish={() => void download(exportFormat)} finishLabel={`Download ${exportFormat.toUpperCase()}`} />
         </div>}
       >
             <div className="flex min-w-0 flex-col gap-4">
               <KpiWizardProgress steps={wizardSteps} step={wizardStep} compact />
               <section aria-label="Guided report fields">{filterFields}</section>
-              {wizardStep === 4 && <label className="block max-w-xs text-sm">Export format<KpiFluentSelect aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as "pdf" | "xlsx")}><option value="pdf">PDF</option><option value="xlsx">Excel</option></KpiFluentSelect></label>}
+              {wizardStep === 4 && <label className="block max-w-xs text-sm">Export format<KpiFluentSelect aria-label="Export format" value={exportFormat} onChange={(event) => setExportFormat(event.target.value as KpiReportFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel</option><option value="csv">CSV</option></KpiFluentSelect></label>}
               {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
               {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
               {busy && !report && <Spinner size="small" label="Loading report" />}

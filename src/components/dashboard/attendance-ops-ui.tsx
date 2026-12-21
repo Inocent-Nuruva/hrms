@@ -2,17 +2,6 @@
 
 import * as React from "react"
 import {
-  ArrowTrending20Regular,
-  Calendar20Regular,
-  CheckmarkCircle20Regular,
-  Clock20Regular,
-  DismissCircle20Regular,
-  People20Regular,
-  PersonQuestionMark20Regular,
-  Warning20Regular,
-} from "@fluentui/react-icons"
-
-import {
   ARRIVAL_STATUS,
   DEPARTURE_STATUS,
   PRIMARY_STATUS,
@@ -21,14 +10,17 @@ import {
   primaryStatusLabel,
   readAttendanceDimensions,
 } from "@/lib/attendance-status"
+import { ArrowDownload16Regular } from "@fluentui/react-icons"
+
 import { PageShellHeader } from "@/components/dashboard/page-shell"
+import type { PageShellToolbarAction } from "@/components/dashboard/page-shell-toolbar"
 import type { PageStat } from "@/components/ui/page-header"
 import { cn } from "@/lib/utils"
 
 /**
- * Shared building blocks for the Attendance Operations pages (daily
- * summaries, processing exceptions, recalculation jobs, unmatched logs,
- * mobile punches, device sync logs, exemptions). The data table, toolbar,
+ * Shared building blocks for the attendance list pages (daily attendance,
+ * punch problems, recalculation jobs, mobile punches, device sync logs,
+ * exemptions). The data table, toolbar,
  * filters, pagination and phone card layout come from ResizableTable; these
  * pieces add the page head, clickable status counters, status badges and the
  * shift timeline so every attendance page looks the same.
@@ -36,47 +28,41 @@ import { cn } from "@/lib/utils"
 
 export type AttendanceTone = "neutral" | "ok" | "late" | "warn" | "bad" | "info"
 
-const TONE: Record<AttendanceTone, { dot: string; text: string; badge: string; ring: string; bar: string }> = {
+const TONE: Record<AttendanceTone, { dot: string; text: string; badge: string; bar: string }> = {
   neutral: {
     dot: "bg-muted-foreground",
     text: "text-foreground",
     badge: "bg-muted text-muted-foreground",
-    ring: "border-primary ring-1 ring-primary",
     bar: "bg-muted-foreground",
   },
   ok: {
     dot: "bg-emerald-600 dark:bg-emerald-400",
     text: "text-emerald-700 dark:text-emerald-400",
     badge: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
-    ring: "border-emerald-600 ring-1 ring-emerald-600 dark:border-emerald-400 dark:ring-emerald-400",
     bar: "bg-emerald-600 dark:bg-emerald-400",
   },
   late: {
     dot: "bg-violet-600 dark:bg-violet-400",
     text: "text-violet-700 dark:text-violet-400",
     badge: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
-    ring: "border-violet-600 ring-1 ring-violet-600 dark:border-violet-400 dark:ring-violet-400",
     bar: "bg-violet-600 dark:bg-violet-400",
   },
   warn: {
     dot: "bg-amber-600 dark:bg-amber-400",
     text: "text-amber-700 dark:text-amber-400",
     badge: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
-    ring: "border-amber-600 ring-1 ring-amber-600 dark:border-amber-400 dark:ring-amber-400",
     bar: "bg-amber-600 dark:bg-amber-400",
   },
   bad: {
     dot: "bg-rose-600 dark:bg-rose-400",
     text: "text-rose-700 dark:text-rose-400",
     badge: "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
-    ring: "border-rose-600 ring-1 ring-rose-600 dark:border-rose-400 dark:ring-rose-400",
     bar: "bg-rose-600 dark:bg-rose-400",
   },
   info: {
     dot: "bg-sky-600 dark:bg-sky-400",
     text: "text-sky-700 dark:text-sky-400",
     badge: "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
-    ring: "border-sky-600 ring-1 ring-sky-600 dark:border-sky-400 dark:ring-sky-400",
     bar: "bg-sky-600 dark:bg-sky-400",
   },
 }
@@ -174,9 +160,9 @@ export function AttendanceStatusStack({
 }
 
 /**
- * Page title, description, optional count tiles and the page-level actions
- * (date, export, refresh). Renders the standard `PageShellHeader`, so it must
- * sit at the top of a `PageShell` (see `docs/ui-standard.md`).
+ * Page title, description, inline counts and the page's main action, in the
+ * dense `PageShellHeader`. Sits at the top of a `PageShell spacing="tight-top"`
+ * (see "Full-height list pages" in `docs/ui-standard.md`).
  */
 export function AttendancePageHead({
   title,
@@ -186,8 +172,6 @@ export function AttendancePageHead({
   actions,
   withTabs,
 }: {
-  /** Kept for older callers; the module menu already names the section. */
-  section?: React.ReactNode
   title: React.ReactNode
   description?: React.ReactNode
   icon?: React.ComponentProps<typeof PageShellHeader>["icon"]
@@ -203,6 +187,7 @@ export function AttendancePageHead({
       stats={stats}
       withTabs={withTabs}
       actions={actions}
+      dense
     />
   )
 }
@@ -215,23 +200,31 @@ export type AttendanceCounter = {
   tone?: AttendanceTone
 }
 
-/** Clickable count boxes; the pressed one narrows the list to that status. */
+/**
+ * One row of clickable counts between the header and the toolbar; the pressed
+ * one narrows the list to that status. Scrolls sideways when it does not fit.
+ */
 export function AttendanceStatusCounters({
   items,
   value,
   onChange,
-  note,
-  className,
+  ariaLabel = "Filter by status",
+  children,
 }: {
-  items: AttendanceCounter[]
+  items: (AttendanceCounter & { title?: string })[]
   value: string
-  onChange?: (key: string) => void
-  note?: React.ReactNode
-  className?: string
+  onChange: (key: string) => void
+  ariaLabel?: string
+  /** Extra content under the chips, such as a distribution bar. */
+  children?: React.ReactNode
 }) {
   return (
-    <div className={cn("space-y-1", className)}>
-      <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="min-w-0 border-b border-border px-4 py-2 sm:px-6">
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className="flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {items.map((item) => {
           const pressed = value === item.key
           const tone = TONE[item.tone ?? "neutral"]
@@ -240,33 +233,26 @@ export function AttendanceStatusCounters({
               key={item.key || "all"}
               type="button"
               aria-pressed={pressed}
-              disabled={!onChange}
-              onClick={() => onChange?.(pressed && item.key ? "" : item.key)}
+              title={item.title}
+              onClick={() => onChange(pressed && item.key ? "" : item.key)}
               className={cn(
-                "flex min-w-[7rem] flex-1 flex-col gap-0.5 rounded-xl border border-border bg-card px-2.5 py-2 text-left transition sm:min-w-32 sm:px-3 sm:py-2.5",
-                "hover:border-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
-                pressed && tone.ring,
+                "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+                "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+                pressed
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background text-muted-foreground hover:text-foreground",
               )}
             >
-              <span
-                className={cn(
-                  "text-[19px] font-extrabold leading-tight tabular-nums tracking-tight sm:text-[22px]",
-                  pressed ? tone.text : "text-foreground",
-                )}
-              >
-                {item.count}
-              </span>
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                {item.tone && item.tone !== "neutral" ? (
-                  <span aria-hidden="true" className={cn("size-2 rounded-full", tone.dot)} />
-                ) : null}
-                {item.label}
-              </span>
+              {item.tone && item.tone !== "neutral" ? (
+                <span aria-hidden="true" className={cn("size-1.5 rounded-full", pressed ? "bg-current" : tone.dot)} />
+              ) : null}
+              {item.label}
+              <span className={cn("font-semibold tabular-nums", pressed ? "text-primary-foreground" : "text-foreground")}>{item.count.toLocaleString()}</span>
             </button>
           )
         })}
       </div>
-      {note ? <p className="text-[11px] text-muted-foreground">{note}</p> : null}
+      {children}
     </div>
   )
 }
@@ -291,7 +277,7 @@ export function AttendanceDailySummaryRibbon({
 }) {
   const total = items.find((item) => item.key === "")?.count ?? 0
   const primaryItems = items.filter((item) => item.key.startsWith("primary:"))
-  const legacyExclusive = new Set(["PRESENT", "ABSENT", "ON_LEAVE", "LEAVE", "NOT_YET_CHECKED_IN", "HALF_DAY", "OFFICIAL_DUTY", "OFF_DAY", "HOLIDAY", "NO_SHIFT_SCHEDULE", "UNDETERMINED", "NOT_APPLICABLE"])
+  const legacyExclusive = new Set(["PRESENT", "ABSENT", "ON_LEAVE", "LEAVE", "PENDING", "NOT_YET_CHECKED_IN", "HALF_DAY", "OFFICIAL_DUTY", "OFF_DAY", "HOLIDAY", "NO_SHIFT_SCHEDULE", "UNDETERMINED", "NOT_APPLICABLE"])
   const distributionItems = (hasPrimaryDimensions
     ? primaryItems
     : items.filter((item) => legacyExclusive.has(item.key)))
@@ -299,71 +285,45 @@ export function AttendanceDailySummaryRibbon({
   const distributionTotal = distributionItems.reduce((sum, item) => sum + item.count, 0)
   const distributionAvailable = available && total > 0 && distributionTotal === total
 
-  if (loading && !available) return <div role="status" className="py-5 text-sm text-muted-foreground">Loading attendance statistics…</div>
-  if (!available) return <div role="status" className="py-5 text-sm text-muted-foreground">Attendance statistics are unavailable.</div>
-
-  const iconFor = (key: string) => {
-    if (!key) return People20Regular
-    if (key === "primary:PRESENT" || key === "PRESENT") return CheckmarkCircle20Regular
-    if (key === "primary:ABSENT" || key === "ABSENT") return DismissCircle20Regular
-    if (key === "primary:LEAVE" || key === "ON_LEAVE" || key === "LEAVE") return Calendar20Regular
-    if (key.includes("LATE") || key.includes("EARLY")) return Clock20Regular
-    if (key.includes("MISSING") || key.includes("INVALID")) return Warning20Regular
-    return PersonQuestionMark20Regular
+  if (!available) {
+    return (
+      <div role="status" className="flex min-h-11 items-center border-b border-border px-4 text-xs text-muted-foreground sm:px-6">
+        {loading ? "Loading attendance statistics…" : "Attendance statistics are unavailable."}
+      </div>
+    )
   }
 
+  const percent = (count: number) => `${((count / total) * 100).toFixed(1)}%`
+
   return (
-    <section aria-label="Attendance overview" className="min-w-0 py-2">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Attendance overview</h2>
-          <p className="text-sm text-muted-foreground">Daily workforce attendance</p>
+    <AttendanceStatusCounters
+      ariaLabel="Attendance overview"
+      value={value}
+      onChange={onChange}
+      items={items.map((item) => ({
+        ...item,
+        label: item.key ? item.label : "All employees",
+        title: item.key && total > 0 ? `${item.label}: ${percent(item.count)} of ${total.toLocaleString()}` : undefined,
+      }))}
+    >
+      {distributionAvailable ? (
+        <div
+          role="img"
+          aria-label={distributionItems.map((item) => `${item.label} ${percent(item.count)}`).join(", ")}
+          className="mt-2 flex h-1 w-full overflow-hidden rounded-full bg-muted"
+        >
+          {distributionItems.map((item) => (
+            <span
+              key={item.key}
+              title={`${item.label} ${percent(item.count)}`}
+              className={TONE[item.tone ?? "neutral"].bar}
+              style={{ width: `${(item.count / total) * 100}%` }}
+            />
+          ))}
         </div>
-        <ArrowTrending20Regular className="mt-1 shrink-0 text-primary" aria-hidden="true" />
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-y-3 sm:grid-cols-4 2xl:grid-cols-[repeat(var(--attendance-metric-count),minmax(0,1fr))]" style={{ "--attendance-metric-count": items.length } as React.CSSProperties}>
-        {items.map((item, index) => {
-          const Icon = iconFor(item.key)
-          const pressed = value === item.key
-          const tone = TONE[item.tone ?? "neutral"]
-          return (
-            <button
-              key={item.key || "all"}
-              type="button"
-              aria-pressed={pressed}
-              onClick={() => onChange(pressed && item.key ? "" : item.key)}
-              className={cn(
-                "relative flex min-w-0 flex-col items-start gap-1 border-l border-border px-3 pb-3 text-left transition-colors first:border-l-0 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
-                index % 2 === 0 && "max-sm:border-l-0",
-                index % 4 === 0 && "max-2xl:sm:border-l-0",
-                "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-transparent sm:after:inset-x-4",
-                pressed && "after:bg-primary",
-              )}
-            >
-              <Icon aria-hidden="true" className={cn("size-5", item.tone && item.tone !== "neutral" ? tone.text : "text-primary")} />
-              <span className="text-3xl font-semibold leading-none tabular-nums text-foreground">{item.count.toLocaleString()}</span>
-              <span className="min-w-0 text-xs leading-snug text-muted-foreground">{item.key ? item.label : "All employees"}</span>
-            </button>
-          )
-        })}
-      </div>
-      <div className="mt-4 border-t border-border pt-3">
-        <div role="img" aria-label={distributionAvailable ? distributionItems.map((item) => `${item.label} ${((item.count / total) * 100).toFixed(1)}%`).join(", ") : total === 0 ? "No attendance records" : "Attendance distribution unavailable"} className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          {distributionAvailable ? distributionItems.map((item) => (
-            <span key={item.key} className={TONE[item.tone ?? "neutral"].bar} style={{ width: `${(item.count / total) * 100}%` }} />
-          )) : null}
-        </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {distributionAvailable ? distributionItems.map((item) => (
-            <span key={item.key} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", TONE[item.tone ?? "neutral"].dot)} />
-              {item.label} {((item.count / total) * 100).toFixed(1)}%
-            </span>
-          )) : <span>{total === 0 ? "No attendance records for this selection" : "Distribution unavailable"}</span>}
-        </div>
-      </div>
-      {note ? <p className="mt-2 text-[11px] text-muted-foreground">{note}</p> : null}
-    </section>
+      ) : null}
+      {note ? <p className="mt-1.5 text-[11px] text-muted-foreground">{note}</p> : null}
+    </AttendanceStatusCounters>
   )
 }
 
@@ -530,27 +490,6 @@ export function AttendanceBulkBar({
   )
 }
 
-/** Primary/secondary head button with the design's 36px sizing. */
-export function AttendanceHeadButton({
-  primary = false,
-  className,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={cn(
-        "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
-        primary
-          ? "border-primary bg-primary text-primary-foreground hover:brightness-95"
-          : "border-border bg-card text-foreground hover:border-muted-foreground/60",
-        className,
-      )}
-    />
-  )
-}
-
 export type AttendanceExportColumn<T> = { label: string; value: (row: T) => unknown }
 
 /** Downloads the given rows as a CSV file (opens in Excel). */
@@ -579,28 +518,39 @@ export function downloadAttendanceCsv<T>(filename: string, columns: AttendanceEx
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** The header's Export button. Disabled when there is nothing to export. */
-export function AttendanceExportButton({
-  onExport,
-  disabled,
-  count,
-}: {
-  onExport: () => void
-  disabled?: boolean
-  count?: number
-}) {
+/** Toolbar action that downloads the listed rows. */
+export function attendanceExportAction(onExport: () => void, count: number, disabled = false): PageShellToolbarAction {
+  return {
+    id: "export",
+    label: "Export",
+    icon: <ArrowDownload16Regular />,
+    title: `Export ${count} row${count === 1 ? "" : "s"} to CSV`,
+    onClick: onExport,
+    disabled: disabled || count === 0,
+    showFrom: "wide",
+  }
+}
+
+/** Edge-to-edge table that fills the page under a `PageShellToolbar`. */
+export const ATTENDANCE_TABLE_PROPS = {
+  compact: true,
+  modern: true,
+  fluent: true,
+  fillHeight: true,
+  pinFirstColumn: true,
+  showToolbar: false,
+  showExport: false,
+  frameClassName: "rounded-none border-0 shadow-none",
+  className: "[&>div:last-child]:mb-2 [&>div:last-child:not(:has(table))]:px-4 sm:[&>div:last-child:not(:has(table))]:px-6",
+} as const
+
+/** Load error above the table. */
+export function AttendanceListError({ children }: { children: React.ReactNode }) {
+  if (!children) return null
   return (
-    <AttendanceHeadButton
-      primary
-      onClick={onExport}
-      disabled={disabled || count === 0}
-      title={count != null ? `Export ${count} row${count === 1 ? "" : "s"} to CSV` : "Export to CSV"}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
-      </svg>
-      Export
-    </AttendanceHeadButton>
+    <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/25 dark:text-rose-300">
+      {children}
+    </div>
   )
 }
 

@@ -10,6 +10,7 @@ type Def = { label: string; tone: AttendanceStatusTone }
 
 // Spec colours: Green=ok, Red=bad, Orange=warn, Blue=info, Grey=neutral.
 export const PRIMARY_STATUS: Record<string, Def> = {
+  PENDING: { label: "Pending", tone: "neutral" },
   PRESENT: { label: "Present", tone: "ok" },
   ABSENT: { label: "Absent", tone: "bad" },
   HALF_DAY: { label: "Half Day", tone: "warn" },
@@ -28,8 +29,10 @@ export const PUNCH_STATUS: Record<string, Def> = {
   MISSING_CHECK_IN: { label: "Missing Check-In", tone: "bad" },
   MISSING_CHECK_OUT: { label: "Missing Check-Out", tone: "bad" },
   MISSING_BOTH: { label: "Missing Both Punches", tone: "bad" },
-  IN_PROGRESS: { label: "In Progress", tone: "info" },
-  INVALID: { label: "In Progress", tone: "info" },
+  IN_PROGRESS: { label: "Awaiting Check-Out", tone: "info" },
+  NOT_YET_CHECKED_IN: { label: "Not Yet Checked In", tone: "neutral" },
+  PENDING_REVIEW: { label: "Pending Review", tone: "warn" },
+  INVALID: { label: "Invalid Punches", tone: "bad" },
   NOT_REQUIRED: { label: "Not Required", tone: "neutral" },
 }
 
@@ -38,6 +41,7 @@ export const ARRIVAL_STATUS: Record<string, Def> = {
   EARLY_ARRIVAL: { label: "Early Arrival", tone: "ok" },
   LATE: { label: "Late Arrival", tone: "warn" },
   NOT_YET_CHECKED_IN: { label: "Not Yet Checked In", tone: "neutral" },
+  OVERDUE_CHECK_IN: { label: "Overdue Check-In", tone: "warn" },
   UNKNOWN: { label: "Unknown", tone: "warn" },
   NOT_APPLICABLE: { label: "N/A", tone: "neutral" },
 }
@@ -56,6 +60,7 @@ export type AttendanceDimensions = {
   punch: string | null
   arrival: string | null
   departure: string | null
+  hasCheckIn: boolean
   isProvisional: boolean
   leaveTypeName: string | null
 }
@@ -81,6 +86,7 @@ export function readAttendanceDimensions(row: Row | null | undefined): Attendanc
     punch: pick(row, ["punchStatus", "punch_status"]),
     arrival: pick(row, ["arrivalStatus", "arrival_status"]),
     departure: pick(row, ["departureStatus", "departure_status"]),
+    hasCheckIn: Boolean(row.checkInAt ?? row.check_in_at),
     isProvisional: row.isProvisional === true || row.is_provisional === true,
     leaveTypeName: typeof leave === "string" && leave.trim() ? leave.trim() : null,
   }
@@ -89,7 +95,8 @@ export function readAttendanceDimensions(row: Row | null | undefined): Attendanc
 export function primaryStatusLabel(dims: AttendanceDimensions): string {
   if (dims.primary === "LEAVE" && dims.leaveTypeName) return dims.leaveTypeName
   const label = PRIMARY_STATUS[dims.primary ?? ""]?.label ?? dims.primary ?? "—"
-  return dims.isProvisional && dims.primary !== "PRESENT" ? `${label} (Provisional)` : label
+  if (dims.primary === "PRESENT" && (dims.hasCheckIn || dims.punch === "IN_PROGRESS")) return label
+  return dims.isProvisional ? `${label} (Provisional)` : label
 }
 
 export function dimensionDef(table: Record<string, Def>, value: string | null): Def {

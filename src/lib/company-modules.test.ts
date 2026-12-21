@@ -110,6 +110,15 @@ describe("company modules", () => {
     ).toBe(true)
   })
 
+  it("keeps company feature settings and applies parent and submodule access", () => {
+    const features = { "payroll": false, "payroll.payroll-runs": true, "access-control.attendance-devices": false }
+    const modules = parseCompanyModules({ roles: true, permissions: true, features })
+    expect(toCompanyModulesPayload(modules)).toEqual({ roles: true, permissions: true, features })
+    expect(isDashboardRouteEnabledForCompanyModules("/dashboard/payroll/activation", modules)).toBe(false)
+    expect(isDashboardRouteEnabledForCompanyModules("/dashboard/access-control/devices/19", modules)).toBe(false)
+    expect(isDashboardRouteEnabledForCompanyModules("/dashboard/access-control/groups/33", modules)).toBe(true)
+  })
+
   it("keeps platform roles and permissions available", () => {
     stubSession()
     publishCompanyModules(PLATFORM_COMPANY_MODULES)

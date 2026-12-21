@@ -10,7 +10,6 @@ import {
   Card,
   Divider,
   Field,
-  Switch,
   Table,
   TableBody,
   TableCell,
@@ -21,7 +20,6 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import * as React from "react";
-import { numericActivityTotal } from "@/lib/kpi-activity-total";
 import { KpiLinkedDailyActivities } from "./kpi-linked-daily-activities";
 import { useRouter } from "next/navigation";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
@@ -175,7 +173,9 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
   const [switcherOpen, setSwitcherOpen] = React.useState(false);
   const [record, setRecord] = React.useState<Achievement | null>(null);
   const [actual, setActual] = React.useState("");
-  const [useActivityTotal, setUseActivityTotal] = React.useState(false);
+  const [activityPreview, setActivityPreview] = React.useState<Awaited<ReturnType<typeof kpiApi.activityResultPreview>> | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [previewError, setPreviewError] = React.useState("");
   const [comments, setComments] = React.useState("");
   const [modePickerOpen, setModePickerOpen] = React.useState(false);
   const [flowStep, setFlowStep] = React.useState<AchievementFlowStep>("mode");
@@ -189,6 +189,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
   const [error, setError] = React.useState("");
   const [activityFormError, setActivityFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [trainingProgress, setTrainingProgress] = React.useState<Awaited<ReturnType<typeof achievementApi.verifiedTraining>>>(null);
   const loadSequence = React.useRef(0);
   const initialFlowStarted = React.useRef(false);
 
@@ -197,6 +198,7 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
     const sequence = ++loadSequence.current;
     setLoading(true);
     setAssignment(null);
+    setTrainingProgress(null);
     setRecord(null);
     setSelectedActivityId(null);
     setActivityOpen(false);
@@ -211,9 +213,17 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
       const found = records.find((row) => row.assignmentId === assignmentId) ?? null;
       setRecord(found);
       setActual(initialActual(found?.current?.actual));
-      setUseActivityTotal(false);
       setComments(found?.current?.comments ?? "");
       setError("");
+      const source = item.organizationSnapshot?.generation;
+      if (source?.trainingProgramCode || source?.operationalSource) {
+        const loadProgress = source.operationalSource ? achievementApi.verifiedOperational : achievementApi.verifiedTraining;
+        void loadProgress(token, item.id).then((progress) => {
+          if (sequence === loadSequence.current) setTrainingProgress(progress);
+        }).catch((cause: Error) => {
+          if (sequence === loadSequence.current) setError(cause.message);
+        });
+      }
     } catch (e) {
       if (sequence === loadSequence.current) setError(e instanceof Error ? e.message : "Unable to load achievement");
     } finally {
@@ -248,11 +258,13 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
   const canEditDraft = draft && !blockedAchievement;
   const measurementType = assignment?.definitionVersion?.measurementType ?? "numeric";
   const activities = record?.current?.activities ?? [];
-  const activityTotal = measurementType === "numeric" ? numericActivityTotal(activities.map((activity) => activity.measurableResult)) : null;
-  const summedActivityValue = activityTotal?.total;
   React.useEffect(() => {
-    if (useActivityTotal && summedActivityValue) setActual(summedActivityValue);
-  }, [useActivityTotal, summedActivityValue]);
+    if (!modePickerOpen || !assignment || !["sum", "ratio"].includes(assignment.definitionVersion?.activityAggregation ?? "manual")) return;
+    let active = true;
+    setActivityPreview(null); setPreviewLoading(true); setPreviewError("");
+    void kpiApi.activityResultPreview(token, assignmentId).then((result) => { if (active) setActivityPreview(result); }).catch((error: unknown) => { if (active) setPreviewError(error instanceof Error ? error.message : "Could not load approved activities."); }).finally(() => { if (active) setPreviewLoading(false); });
+    return () => { active = false; };
+  }, [modePickerOpen, assignment, assignmentId, token]);
   const previousRevisions = record?.revisions.filter((revision) => revision.id !== record.current.id) ?? [];
   const selectedActivity = activities.find((activity) => activity.id === selectedActivityId) ?? null;
   const hasFinalResult = record?.current.actual !== null && record?.current.actual !== undefined;
@@ -432,6 +444,15 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
     >
     <div className="flex min-w-0 flex-col gap-4">
       {!loading && assignment && <>
+        {assignment.status === "active" && (assignment.acknowledgedAt
+          ? <p className="text-sm">Acknowledged on {displayDateTime(assignment.acknowledgedAt)}</p>
+          : <Button className="self-start" disabled={busy} onClick={() => {
+            setBusy(true);
+            setError("");
+            void kpiApi.acknowledgeAssignment(token, assignment.id).then(({ acknowledgedAt }) => {
+              setAssignment((current) => current ? { ...current, acknowledgedAt } : current);
+            }).catch((cause: Error) => setError(cause.message)).finally(() => setBusy(false));
+          }}>Acknowledge assignment</Button>)}
         <section aria-label="KPI performance summary" className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col justify-between rounded-xl bg-primary p-4 text-primary-foreground">
             <div className="flex items-center justify-between gap-3"><p className="text-sm font-medium opacity-85">Assigned target</p><Target20Regular aria-hidden="true" /></div>
@@ -524,8 +545,18 @@ export function EmployeeAchievement({ assignmentId, startAction }: { assignmentI
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">{assignment!.definitionVersion?.name} · {assignment!.period?.label}</p>
               <KpiFeedback intent="info">Your {activities.length === 1 ? "activity is" : `${activities.length} activities are`} saved as supporting work. Enter the final result, then submit the complete achievement to your manager.</KpiFeedback>
-              <div className="grid gap-3 sm:grid-cols-2"><Field label={`Final actual achievement${assignment!.definitionVersion?.measurementUnit ? ` (${assignment!.definitionVersion.measurementUnit})` : ""}`} required><KpiFluentInput value={actual} readOnly={useActivityTotal} onChange={(event) => setActual(event.target.value)} placeholder="Enter the reporting-period result" /></Field><Field label="Supporting comments"><KpiFluentTextarea value={comments} onChange={(event) => setComments(event.target.value)} maxLength={4000} rows={3} /></Field></div>
-              {activityTotal && <div className="flex flex-wrap items-center gap-3"><Switch checked={useActivityTotal} onChange={(_, data) => { setUseActivityTotal(data.checked); if (data.checked) setActual(activityTotal.total) }} label="Use activity total as final result" /><span className="text-sm text-muted-foreground">Adds {activityTotal.count} numeric {activityTotal.count === 1 ? "activity result" : "activity results"}. Turn off to enter a result manually.</span></div>}
+              {trainingProgress && <div className="flex flex-wrap items-center gap-2 rounded border p-3 text-sm">
+                <span>{trainingProgress.value === null ? "Verified result unavailable for this period" :
+                  "Verified result " + trainingProgress.value} · {trainingProgress.programCode}</span>
+                {trainingProgress.value !== null && <Button size="small" onClick={() => {
+                  setActual(String(trainingProgress.value));
+                  const references = trainingProgress.evidence.slice(0, 20).map(({ id, reference, trainingDate }) => (reference ?? id) + " (" + trainingDate + ")").join(", ");
+                  const evidenceComment = "Verified source " + trainingProgress.programCode + "\n" + references;
+                  setComments((current) => current.includes(evidenceComment) ? current : [current, evidenceComment].filter(Boolean).join("\n").slice(0, 4000));
+                }}>Use verified result</Button>}
+              </div>}
+              {["sum", "ratio"].includes(assignment?.definitionVersion?.activityAggregation ?? "manual") && <section className="space-y-2 border border-border p-3" aria-label="Approved daily activity suggestion"><h3 className="font-semibold">Approved daily activity suggestion</h3>{previewLoading ? <p className="text-sm text-muted-foreground">Loading approved activities…</p> : previewError ? <p role="alert" className="text-sm text-destructive">{previewError}</p> : activityPreview?.available && activityPreview.value !== null ? <><p className="text-lg font-semibold tabular-nums">{activityPreview.value}{activityPreview.mode === "ratio" ? "%" : ` ${activityPreview.unit ?? ""}`}</p>{activityPreview.mode === "ratio" && <p className="text-sm text-muted-foreground">{activityPreview.numerator} completed of {activityPreview.denominator} eligible</p>}<ul className="list-inside list-disc text-sm">{activityPreview.sources.map((source) => <li key={source.id}>{source.activityDate} · {source.title} · {activityPreview.mode === "sum" ? source.measurement.value : `${source.measurement.numerator}/${source.measurement.denominator}`}</li>)}</ul><Button appearance="secondary" size="small" onClick={() => setActual(String(activityPreview.value))}>Use suggested result</Button></> : <p className="text-sm text-muted-foreground">{activityPreview?.reason ?? "No suggestion available."}</p>}{activityPreview?.excluded.length ? <p className="text-xs text-muted-foreground">{activityPreview.excluded.length} activities excluded: {activityPreview.excluded.map((item) => `${item.title} (${item.reason})`).join("; ")}</p> : null}<p className="text-xs text-muted-foreground">The suggestion does not change your result until you choose it and submit.</p></section>}
+              <div className="grid gap-3 sm:grid-cols-2"><Field label={`Final actual achievement${assignment!.definitionVersion?.measurementUnit ? ` (${assignment!.definitionVersion.measurementUnit})` : ""}`} required><KpiFluentInput value={actual} onChange={(event) => setActual(event.target.value)} placeholder="Enter the reporting-period result" /></Field><Field label="Supporting comments"><KpiFluentTextarea value={comments} onChange={(event) => setComments(event.target.value)} maxLength={4000} rows={3} /></Field></div>
             </div>
                       </>}
           {flowStep === "activities" && <>

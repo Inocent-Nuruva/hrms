@@ -646,6 +646,7 @@ function RatingPanel({ ratings }: { ratings: RatingDistribution }) {
       {[
         { title: "Finalized KPI ratings", rows: kpi },
         { title: "Competency responses", rows: competency },
+        { title: "Finalized composite ratings", rows: (ratings.combined ?? []).map(({ templateVersionId, rating, count }) => ({ name: `Template ${templateVersionId} · ${rating}`, count })) },
       ].map((group) => (
         <Card key={group.title}>
           <CardHeader>

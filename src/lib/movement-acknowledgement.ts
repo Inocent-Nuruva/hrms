@@ -11,6 +11,7 @@ export function movementAcknowledgement(row: AdminRecord | null | undefined) {
   )
     return "Not required"
   if (row.status === "APPLIED") return "Needed"
+  if (row.pre_effective_acknowledgement === true && ["APPROVED", "SCHEDULED"].includes(String(row.status))) return "Needed"
   if (row.status === "CANCELLED" || row.status === "REJECTED")
     return "Not applicable"
   return "After application"

@@ -4,10 +4,16 @@ import { AttendanceActivityClient } from "@/components/dashboard/attendance-acti
 import { AttendanceManagementClient } from "@/components/dashboard/attendance-management-client"
 import { HrAttendanceCorrectionApprovalsView } from "@/components/dashboard/hr-attendance-correction-approvals-view"
 import { ScheduleManagementClient } from "@/components/dashboard/schedule-management-client"
-import { AccessControlActivityClient } from "@/components/dashboard/access-control-activity-client"
 import { AttendanceExemptionsClient } from "@/components/dashboard/attendance-exemptions-client"
 import { OvertimeRequestsPanel } from "@/components/dashboard/overtime-requests-panel"
-import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
+import { AttendancePeriodsView } from "@/components/dashboard/attendance-periods-view"
+import { AttendanceScopeAssignmentsView } from "@/components/dashboard/attendance-scope-assignments-view"
+import { AttendanceRestDayRotationView } from "@/components/dashboard/attendance-rest-day-rotation-view"
+import { AttendanceScheduleRequestsView } from "@/components/dashboard/attendance-schedule-requests-view"
+import { AttendanceUnlinkedPeopleView } from "@/components/dashboard/attendance-unlinked-people-view"
+import { WorkingTimeLimitsView } from "@/components/dashboard/working-time-limits-view"
+import { ExtraShiftsView } from "@/components/dashboard/extra-shifts-view"
+import { mergedAttendanceViews } from "@/lib/dashboard-sections"
 
 const ALLOWED_VIEWS = new Set([
   "settings",
@@ -25,6 +31,8 @@ const ALLOWED_VIEWS = new Set([
   "holidays",
   "device-sync-logs",
   "daily-summaries",
+  "working-time",
+  "extra-shifts",
   "processing-exceptions",
   "recalculation-jobs",
   "unmatched-logs",
@@ -36,22 +44,16 @@ const ALLOWED_VIEWS = new Set([
   "correction-requests",
   "overtime",
   "shifts",
-  "shift-breaks",
-  "shift-assignments",
   "shift-schedules",
   "timetable-generated-schedules",
-  "shift-rotation-groups",
-  "shift-rotation-rules",
   "timetables",
-  "timetable-days",
-  "timetable-shift-rules",
-  "timetable-holiday-rules",
-  "timetable-rotations",
-  "timetable-rotation-rules",
-  "employee-timetables",
   "work-from-home-requests",
-  "biometric-access",
   "exemptions",
+  "periods",
+  "scope-assignments",
+  "rest-day-rotations",
+  "schedule-change-requests",
+  "my-schedule-requests",
 ])
 
 const ACCESS_CONTROL_ATTENDANCE_VIEWS = new Set([
@@ -64,26 +66,15 @@ const ACCESS_CONTROL_ATTENDANCE_VIEWS = new Set([
 
 const SCHEDULE_ATTENDANCE_VIEWS = new Set([
   "shifts",
-  "shift-breaks",
-  "shift-assignments",
   "shift-schedules",
   "timetable-generated-schedules",
-  "shift-rotation-groups",
-  "shift-rotation-rules",
   "timetables",
-  "timetable-days",
-  "timetable-shift-rules",
-  "timetable-holiday-rules",
-  "timetable-rotations",
-  "timetable-rotation-rules",
-  "employee-timetables",
 ])
 
 const ACTIVITY_ATTENDANCE_VIEWS = new Set([
   "daily-summaries",
   "processing-exceptions",
   "recalculation-jobs",
-  "unmatched-logs",
   "today",
   "punch-action",
   "attendance-history",
@@ -95,7 +86,7 @@ interface AttendanceViewPageProps {
   params: Promise<{
     view: string
   }>
-  searchParams?: Promise<{ tab?: string }>
+  searchParams?: Promise<{ tab?: string; device_id?: string | string[] }>
 }
 
 export default async function AttendanceViewPage({ params, searchParams }: AttendanceViewPageProps) {
@@ -105,6 +96,16 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
 
   if (ACCESS_CONTROL_ATTENDANCE_VIEWS.has(normalized)) {
     redirect(`/dashboard/access-control/${normalized}`)
+  }
+
+  if (normalized === "biometric-access") {
+    const devicesPath = "/dashboard/access-control/devices"
+    const deviceId = sp.device_id
+    redirect(
+      typeof deviceId === "string" && /^[1-9]\d*$/.test(deviceId) && Number.isSafeInteger(Number(deviceId))
+        ? `${devicesPath}/${deviceId}?tab=biometric-access`
+        : devicesPath,
+    )
   }
 
   // Business trips live under Leave Management now.
@@ -127,6 +128,14 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
     redirect("/dashboard/attendance/policies")
   }
 
+  // Today's Attendance was folded into Daily Summaries; keep old links working.
+  if (normalized === "operations-today") {
+    redirect("/dashboard/attendance/daily-summaries")
+  }
+
+  const mergedInto = mergedAttendanceViews[normalized]
+  if (mergedInto) redirect(`/dashboard/attendance/${mergedInto}`)
+
   if (!ALLOWED_VIEWS.has(normalized)) {
     redirect("/dashboard/attendance")
   }
@@ -136,7 +145,7 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
   }
 
   if (normalized === "overtime") {
-    return <PageShell><PageShellBody><OvertimeRequestsPanel /></PageShellBody></PageShell>
+    return <OvertimeRequestsPanel />
   }
 
   if (normalized === "work-from-home-requests") {
@@ -147,9 +156,14 @@ export default async function AttendanceViewPage({ params, searchParams }: Atten
     return <AttendanceExemptionsClient />
   }
 
-  if (normalized === "biometric-access") {
-    return <AccessControlActivityClient section="access-credentials" moduleTitle="Technical Access" />
-  }
+  if (normalized === "periods") return <AttendancePeriodsView />
+  if (normalized === "unmatched-logs") return <AttendanceUnlinkedPeopleView />
+  if (normalized === "working-time") return <WorkingTimeLimitsView />
+  if (normalized === "extra-shifts") return <ExtraShiftsView />
+  if (normalized === "scope-assignments") return <AttendanceScopeAssignmentsView />
+  if (normalized === "rest-day-rotations") return <AttendanceRestDayRotationView />
+  if (normalized === "schedule-change-requests") return <AttendanceScheduleRequestsView mine={false} />
+  if (normalized === "my-schedule-requests") return <AttendanceScheduleRequestsView mine />
 
   if (SCHEDULE_ATTENDANCE_VIEWS.has(normalized)) {
     return <ScheduleManagementClient section={normalized} />

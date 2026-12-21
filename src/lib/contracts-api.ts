@@ -21,7 +21,7 @@ export type ContractValidity =
   | "SUPERSEDED"
   | "TERMINATED"
 
-export type ContractType = "UNSPECIFIED" | "FIXED_TERM" | "SPECIFIC_TASK"
+export type ContractType = "PERMANENT" | "FIXED_TERM" | "SPECIFIC_TASK"
 
 export type ContractSection = {
   id: string
@@ -185,23 +185,6 @@ export type ContractTemplate = {
   version: number
   is_default: boolean
   updated_at: string | null
-}
-
-export type PayrollContractWarnings = {
-  payroll_run_id: number
-  period_end_date: string
-  warnings: Array<{
-    employee_id: number
-    employee_name: string
-    employee_no: string | null
-    code: "NO_SIGNED_CONTRACT" | "CONTRACT_EXPIRED" | "CONTRACT_EXPIRING"
-    message: string
-    contract_id: number | null
-    end_date: string | null
-  }>
-  warnings_hash: string
-  acknowledged: boolean
-  acknowledged_at: string | null
 }
 
 export const CONTRACT_TOKENS = [
@@ -373,14 +356,6 @@ export const revokeSignatory = (token: string, id: number, reason: string) =>
 export const reactivateSignatory = (token: string, id: number) =>
   post<Signatory>(token, `/api/contract-signatories/${id}/reactivate`)
 
-export const getPayrollContractWarnings = (token: string, runId: number) =>
-  adminRequest<PayrollContractWarnings>(`${BASE}/payroll-runs/${runId}/warnings`, { token })
-export const acknowledgePayrollContractWarnings = (token: string, runId: number, warningsHash: string, note?: string) =>
-  post<PayrollContractWarnings>(token, `${BASE}/payroll-runs/${runId}/warnings/acknowledge`, {
-    warnings_hash: warningsHash,
-    note,
-  })
-
 export type Base64File = { fileName: string; fileSize: number; mimeType: string; fileString: string }
 
 export async function fileToBase64(file: File): Promise<Base64File> {
@@ -479,6 +454,10 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   contract_type: "Contract type",
   start_date: "Start date",
   end_date: "End date",
+  fixed_term_reason: "Fixed-term reason",
+  fixed_term_details: "Supporting facts and reference",
+  fixed_term_basis_end_date: "Project, season, programme or funding end date",
+  task_completion_conditions: "Task completion conditions",
   probation_months: "Probation (months)",
   hours_of_work: "Hours of work",
   salary: "Basic salary",

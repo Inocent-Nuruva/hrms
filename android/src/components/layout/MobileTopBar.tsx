@@ -9,13 +9,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { ButtonV1 as FluentButtonV1 } from '@fluentui-react-native/button';
+import { Menu } from 'lucide-react-native';
 
-import { api } from '../../lib/api';
 import { COLORS } from '../../lib/config';
-import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteColor, profilePaletteForeground } from '../../lib/profile-card-background';
+import type { ProfileCardArtworkId } from '../../lib/profile-card-background';
 import { TouchableScale } from '../ui/touchable-scale';
 import { ProfileCardDoodles } from '../ui/profile-card-doodles';
 import type { UseAuthReturn } from '../../hooks/useAuth';
@@ -23,6 +23,7 @@ import { useNotifications } from '../../hooks/useNotifications';
 import { useThemePreference } from '../../hooks/useThemePreference';
 import { useAppAccent } from '../../hooks/useAppAccent';
 import { Text } from '../ui/text';
+import { FluentText } from '../ui/fluent-text';
 import { FluentSystemIcon } from '../ui/fluent-system-icon';
 import type { TextStyle } from 'react-native';
 
@@ -37,35 +38,35 @@ interface Props {
   menuPresentation?: 'drawer' | 'dropdown';
   neutralBackground?: boolean;
   hideDivider?: boolean;
+  dashboardAppearance?: {
+    backgroundColor: string;
+    foregroundColor: string;
+    artwork: ProfileCardArtworkId;
+    onLight: boolean;
+  };
 }
 
 export function MobileTopBar({
   auth,
-  subtitle,
   title,
   titleWeight,
-  variant = 'compact',
   showBackButton = false,
   onBackPress,
   menuPresentation = 'drawer',
-  neutralBackground = false,
   hideDivider = false,
+  dashboardAppearance,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const { isDark, toggleTheme } = useThemePreference();
   const notifications = useNotifications();
   const { width: screenWidth } = useWindowDimensions();
-  const profileCardStyleQuery = useQuery({
-    queryKey: ['dashboardCardStyle'],
-    queryFn: () => api.getMyDashboardCardStyle(),
-    enabled: auth.isAuthenticated,
-  });
+  const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   const [slideAnim] = React.useState(() => new Animated.Value(-400));
 
-  const drawerWidth = React.useMemo(() => Math.min(Math.max(screenWidth * 0.78, 290), 380, screenWidth - 24), [screenWidth]);
+  const drawerWidth = React.useMemo(() => Math.min(Math.max(screenWidth * 0.82, 288), 360, screenWidth - 24), [screenWidth]);
 
   const openMenu = () => {
     if (menuPresentation === 'drawer') {
@@ -101,137 +102,68 @@ export function MobileTopBar({
     auth.user?.fullName ||
     [auth.employee?.first_name, auth.employee?.last_name].filter(Boolean).join(' ') ||
     'Employee';
-  const initials = employeeName
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   const drawerItems: Array<{ label: string; route: string; icon: React.ComponentProps<typeof FluentSystemIcon>['name'] }> = [
     { label: 'Home', route: '/', icon: 'home' },
     { label: 'Notifications', route: '/notifications', icon: 'notifications' },
-    { label: 'Attendance', route: '/attendance', icon: 'attendance' },
-    { label: 'Attendance history', route: '/my-attendance', icon: 'history' },
-    { label: 'Leave', route: '/leave', icon: 'leave' },
+    { label: 'Attendance history', route: '/attendance/history', icon: 'history' },
     { label: 'Profile', route: '/profile', icon: 'profile' },
     { label: 'Promotions', route: '/promotions', icon: 'promotion' },
     { label: 'Shift', route: '/shift', icon: 'shift' },
-    { label: 'Payroll', route: '/payroll', icon: 'payroll' },
+    { label: 'My KPIs', route: '/kpi', icon: 'work' },
+    { label: 'My Scorecards', route: '/scorecards', icon: 'documents' },
+    { label: 'My Evaluations', route: '/evaluations', icon: 'work' },
     { label: 'Field work', route: '/field', icon: 'field' },
     { label: 'My location', route: '/my-location', icon: 'field' },
     { label: 'Finance', route: '/finance', icon: 'finance' },
-    { label: 'Activities', route: '/activities', icon: 'work' },
+    { label: 'Daily activities', route: '/activities', icon: 'work' },
     { label: 'Documents', route: '/documents', icon: 'documents' },
   ];
 
   const headerTitle = title || employeeName;
-  const headerSubtitle = subtitle || readGreeting();
-  const selectedCardStyle = normalizeProfileCardStyle(profileCardStyleQuery.data ?? DEFAULT_PROFILE_CARD_STYLE);
-  const useProfileColor = !neutralBackground;
-  const barBackground = useProfileColor
-    ? profilePaletteColor(selectedCardStyle.palette, isDark)
-    : isDark ? COLORS.backgroundDark : COLORS.background;
-  const topBarBackground = neutralBackground ? 'transparent' : barBackground;
-  const headerForeground = useProfileColor
-    ? profilePaletteForeground(barBackground)
-    : isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
-  const lightPalette = headerForeground !== '#FFFFFF';
-  const primaryTextColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
-  const actionIconBg = 'transparent';
+  const barBackground = dashboardAppearance?.backgroundColor ?? (isDark ? COLORS.surfaceDark : COLORS.surface);
+  const headerForeground = dashboardAppearance?.foregroundColor ?? (isDark ? COLORS.onSurfaceDark : COLORS.onSurface);
+  const dividerColor = isDark ? COLORS.outlineDark : COLORS.outline;
   const actionIconColor = headerForeground;
-  const avatarBackground = lightPalette ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.14)';
-  const avatarBorder = lightPalette ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.38)';
-  const avatarTextColor = headerForeground;
 
   return (
     <>
       <SafeAreaView
         edges={['top']}
-        style={{
-          backgroundColor: topBarBackground,
-          borderBottomWidth: hideDivider ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: hideDivider || neutralBackground
-            ? 'transparent'
-            : lightPalette ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.2)',
-        }}
+        style={{ backgroundColor: barBackground, borderBottomWidth: hideDivider ? 0 : StyleSheet.hairlineWidth, borderBottomColor: dividerColor }}
       >
-        <View
-          style={[
-            styles.shell,
-            variant === 'dashboard' ? styles.shellDashboard : styles.shellCompact,
-            { backgroundColor: topBarBackground },
-          ]}
-        >
-          {useProfileColor ? <ProfileCardDoodles artwork={selectedCardStyle.artwork} onLight={lightPalette} /> : null}
-          <View style={styles.actionsRow}>
-            <View style={styles.leadingActionRow}>
-              {showBackButton ? (
-                <TouchableScale
-                  style={[styles.iconButton, { backgroundColor: actionIconBg, borderColor: 'transparent' }]}
-                  pressedScale={0.92}
-                  onPress={onBackPress}
-                >
-                  <FluentSystemIcon name="chevron-left" size={22} color={actionIconColor} />
-                </TouchableScale>
-              ) : (
-                <TouchableScale
-                  style={[styles.menuButton, { backgroundColor: actionIconBg, borderRadius: 8 }]}
-                  pressedScale={0.92}
-                  onPress={openMenu}
-                >
-                  <FluentSystemIcon name="menu" size={22} color={actionIconColor} />
-                </TouchableScale>
-              )}
-            </View>
-
-            {variant === 'centered' ? (
-              <Text style={[styles.centeredTitle, { color: headerForeground }, titleWeight ? { fontWeight: titleWeight } : null]} numberOfLines={1}>
-                {headerTitle}
-              </Text>
-            ) : null}
-
-            <View style={styles.topRightActions}>
-              <TouchableScale
-                style={[styles.menuButton, { backgroundColor: actionIconBg, borderRadius: 8 }]}
-                pressedScale={0.92}
-                onPress={toggleTheme}
-              >
-                <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                  {isDark ? (
-                    <FluentSystemIcon name="sun" size={20} color={actionIconColor} />
-                  ) : (
-                    <FluentSystemIcon name="moon" size={20} color={actionIconColor} />
-                  )}
-                </View>
-              </TouchableScale>
-
-              <TouchableScale
-                style={[styles.menuButton, { backgroundColor: actionIconBg, borderRadius: 8 }]}
-                pressedScale={0.92}
-                onPress={() => router.navigate('/notifications' as never)}
-              >
-                <FluentSystemIcon name="notifications" size={22} color={actionIconColor} />
-                {notifications.unreadCount ? (
-                  <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>{notifications.unreadCount > 99 ? '99+' : notifications.unreadCount}</Text>
-                  </View>
-                ) : null}
-              </TouchableScale>
-            </View>
-          </View>
-
-          {variant === 'dashboard' ? (
-            <View style={styles.identityRow}>
-              <View style={[styles.avatarShell, { backgroundColor: avatarBackground, borderColor: avatarBorder }]}>
-                <Text style={[styles.avatarText, { color: avatarTextColor }]}>{initials}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.identityName, { color: headerForeground }]}>{headerTitle}</Text>
-              <Text style={[styles.identitySubtitle, { color: lightPalette ? '#64748B' : 'rgba(255,255,255,0.78)' }]}>{headerSubtitle}</Text>
-              </View>
+        <View style={styles.appBar}>
+          {dashboardAppearance ? (
+            <View pointerEvents="none" style={styles.appBarArtwork}>
+              <ProfileCardDoodles artwork={dashboardAppearance.artwork} onLight={dashboardAppearance.onLight} />
             </View>
           ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showBackButton ? 'Go back' : 'Open menu'}
+            onPress={showBackButton ? (onBackPress ?? (() => router.back())) : openMenu}
+            style={styles.appBarAction}
+          >
+            {showBackButton
+              ? <FluentSystemIcon name="chevron-left" size={24} color={actionIconColor} />
+              : <Menu size={26} color={actionIconColor} strokeWidth={2.5} />}
+          </Pressable>
+          <FluentText numberOfLines={1} style={[styles.appBarTitle, { color: headerForeground }, titleWeight ? { fontWeight: titleWeight } : null]}>{headerTitle}</FluentText>
+          <View style={styles.topRightActions}>
+            <FluentButtonV1 appearance="subtle" accessibilityLabel={isDark ? 'Use light theme' : 'Use dark theme'} onClick={toggleTheme} style={styles.appBarAction}>
+              <FluentSystemIcon name={isDark ? 'sun' : 'moon'} size={20} color={actionIconColor} />
+            </FluentButtonV1>
+            <View>
+              <FluentButtonV1 appearance="subtle" accessibilityLabel={notifications.unreadCount ? `Notifications, ${notifications.unreadCount} unread` : 'Notifications'} onClick={() => router.navigate('/notifications' as never)} style={styles.appBarAction}>
+                <FluentSystemIcon name="notifications" size={22} color={actionIconColor} />
+              </FluentButtonV1>
+              {notifications.unreadCount ? (
+                <View pointerEvents="none" style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>{notifications.unreadCount > 99 ? '99+' : notifications.unreadCount}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
         </View>
       </SafeAreaView>
 
@@ -243,12 +175,12 @@ export function MobileTopBar({
               <Animated.View style={[styles.drawerPanel, {
                 backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
                 width: drawerWidth,
+                paddingTop: Math.max(insets.top, 24) + 12,
                 borderTopRightRadius: 0,
                 borderBottomRightRadius: 0,
                 transform: [{ translateX: slideAnim }],
               }]}>
                 <MenuContent
-                  closeLabelIcon={<FluentSystemIcon name="menu" size={22} color={primaryTextColor} />}
                   closeMenu={closeMenu}
                   drawerItems={drawerItems}
                   pathname={pathname}
@@ -263,7 +195,6 @@ export function MobileTopBar({
           ) : (
             <View style={[styles.dropdownPanel, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
               <MenuContent
-                closeLabelIcon={null}
                 closeMenu={closeMenu}
                 drawerItems={drawerItems}
                 pathname={pathname}
@@ -281,71 +212,47 @@ export function MobileTopBar({
   );
 }
 
-function readGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good Morning';
-  if (hour < 17) return 'Good Afternoon';
-  return 'Good Evening';
-}
-
 const styles = StyleSheet.create({
-  shell: {
-    position: 'relative',
-    overflow: 'hidden',
-    paddingHorizontal: 16,
-    backgroundColor: 'transparent',
-  },
-  shellDashboard: {
-    paddingTop: 8,
-    paddingBottom: 12,
+  appBar: {
     minHeight: 56,
-  },
-  shellCompact: {
-    paddingTop: 10,
-    paddingBottom: 12,
-    minHeight: 52,
-  },
-  actionsRow: {
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
+    gap: 8,
+    overflow: 'visible',
+  },
+  appBarArtwork: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: '60%',
+    opacity: 0.65,
+  },
+  appBarAction: {
+    width: 40,
+    minWidth: 40,
+    height: 40,
+    minHeight: 40,
+    paddingHorizontal: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appBarTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 18,
+    fontWeight: '700',
   },
   topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  leadingActionRow: {
-    minWidth: 40,
-  },
-  centeredTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    paddingHorizontal: 16,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.outline,
-  },
-  menuButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
   },
   notificationBadge: {
     position: 'absolute',
-    top: -2,
-    right: -2,
+    top: 1,
+    right: 1,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
@@ -359,46 +266,18 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
-  identityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginTop: 12,
-  },
-  avatarShell: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  avatarText: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  identityName: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  identitySubtitle: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
   drawerOverlay: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.34)',
+    backgroundColor: 'rgba(0, 0, 0, 0.38)',
   },
   dropdownOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.24)',
   },
   drawerPanel: {
-    paddingTop: 24,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
+    paddingHorizontal: 12,
+    paddingBottom: 14,
   },
   drawerBackdrop: {
     flex: 1,
@@ -435,36 +314,32 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 5,
   },
-  drawerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  drawerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  drawerCloseButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+  drawerAccount: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  drawerAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  drawerAvatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  drawerAccountCopy: { flex: 1, minWidth: 0 },
+  drawerAccountName: { fontSize: 14, fontWeight: '700' },
+  drawerAccountEmail: { fontSize: 11, marginTop: 3 },
+  drawerSection: {
+    marginTop: 22,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    fontSize: 12,
+    fontWeight: '600',
   },
   drawerItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    gap: 12,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
     marginBottom: 1,
-    borderRadius: 9,
+    borderRadius: 6,
   },
-  drawerItemMarker: { width: 3, height: 18, marginRight: -8 },
+  drawerItemMarker: { width: 3, height: 22, borderRadius: 2, marginLeft: -14, marginRight: -4 },
   drawerItemText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '400',
   },
   drawerNotificationBadge: {
@@ -519,7 +394,6 @@ const styles = StyleSheet.create({
 });
 
 function MenuContent({
-  closeLabelIcon,
   closeMenu,
   drawerItems,
   pathname,
@@ -528,7 +402,6 @@ function MenuContent({
   unreadCount,
   router,
 }: {
-  closeLabelIcon: React.ReactNode;
   closeMenu: () => void;
   drawerItems: Array<{ label: string; route: string; icon: React.ComponentProps<typeof FluentSystemIcon>['name'] }>;
   pathname: string;
@@ -539,33 +412,42 @@ function MenuContent({
 }) {
   const appAccent = useAppAccent();
   const primaryTextColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
+  const mutedTextColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
+  const groups = [
+    { title: 'Workspace', labels: ['Home', 'Notifications', 'Profile', 'Attendance history'] },
+    { title: 'My work', labels: ['Shift', 'Field work', 'My location', 'Promotions'] },
+    { title: 'Performance', labels: ['My KPIs', 'Daily activities', 'My Scorecards', 'My Evaluations'] },
+    { title: 'Records', labels: ['Finance', 'Documents'] },
+  ];
   return (
     <>
-      <View style={styles.drawerHeader}>
-        <Text style={[styles.drawerTitle, { color: primaryTextColor }]}>Menu</Text>
-        {closeLabelIcon ? (
-          <TouchableScale
-            style={styles.drawerCloseButton}
-            onPress={closeMenu}
-            pressedScale={0.92}
-          >
-            {closeLabelIcon}
-          </TouchableScale>
-        ) : null}
+      <View style={[styles.drawerAccount, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+        <View style={[styles.drawerAvatar, { backgroundColor: appAccent }]}>
+          <Text style={styles.drawerAvatarText}>{(auth.user?.fullName || 'Employee').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</Text>
+        </View>
+        <View style={styles.drawerAccountCopy}>
+          <FluentText numberOfLines={1} style={[styles.drawerAccountName, { color: primaryTextColor }]}>{auth.user?.fullName || 'Employee'}</FluentText>
+          <FluentText numberOfLines={1} style={[styles.drawerAccountEmail, { color: mutedTextColor }]}>{auth.user?.email || 'HRMS account'}</FluentText>
+        </View>
       </View>
 
       <ScrollView style={styles.drawerList} showsVerticalScrollIndicator={false}>
-        {drawerItems.map((item) => {
+        {groups.map((group) => (
+          <React.Fragment key={group.title}>
+            <FluentText style={[styles.drawerSection, { color: mutedTextColor }]}>{group.title}</FluentText>
+            {group.labels.map((label) => {
+              const item = drawerItems.find((candidate) => candidate.label === label);
+              if (!item) return null;
           const active = pathnameMatches(pathname, item.route);
           return (
             <TouchableScale
               key={item.label}
-              style={styles.drawerItem}
+              style={[styles.drawerItem, active ? { backgroundColor: isDark ? '#243044' : '#f1f1f1' } : null]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               onPress={() => {
                 closeMenu();
-                router.push(item.route as never);
+                router.navigate(item.route as never);
               }}
               pressedScale={0.98}
             >
@@ -573,14 +455,14 @@ function MenuContent({
               <FluentSystemIcon
                 name={item.icon}
                 active={active}
-                size={25}
-                color={active ? appAccent : isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant}
+                size={24}
+                color={active ? appAccent : mutedTextColor}
               />
-              <Text style={[
+              <FluentText numberOfLines={1} style={[
                 styles.drawerItemText,
-                { color: isDark ? COLORS.onSurfaceDark : COLORS.onSurface },
+                { color: active ? primaryTextColor : mutedTextColor },
                 active && styles.drawerItemTextActive,
-              ]}>{item.label}</Text>
+              ]}>{item.label}</FluentText>
               {item.label === 'Notifications' && unreadCount > 0 ? (
                 <View style={styles.drawerNotificationBadge}>
                   <Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
@@ -588,7 +470,9 @@ function MenuContent({
               ) : null}
             </TouchableScale>
           );
-        })}
+            })}
+          </React.Fragment>
+        ))}
       </ScrollView>
 
       <TouchableScale
@@ -600,7 +484,7 @@ function MenuContent({
         pressedScale={0.98}
       >
         <FluentSystemIcon name="logout" size={20} color={appAccent} />
-        <Text style={[styles.logoutText, { color: appAccent }]}>Logout</Text>
+        <Text style={[styles.logoutText, { color: appAccent }]}>{auth.biometricEnabled ? 'Lock app' : 'Logout'}</Text>
       </TouchableScale>
     </>
   );

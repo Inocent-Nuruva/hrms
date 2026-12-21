@@ -11,16 +11,14 @@ describe("localSupportAnswer", () => {
     expect(result.links).toEqual([])
   })
 
-  it("explains company payroll vs my payroll", () => {
-    const result = localSupportAnswer("payroll", "", "admin")
-    expect(result.links.some((link) => link.url.includes("/operations/payroll"))).toBe(true)
-    expect(result.reply.toLowerCase()).toContain("payslip")
-    expect(result.reply).toContain("These are different pages")
+  it("sends HR to payroll setup", () => {
+    const result = localSupportAnswer("payroll setup", "", "admin")
+    expect(result.links[0]?.url).toBe("/dashboard/payroll/setup")
   })
 
-  it("sends employees to their own payroll when they say my payroll", () => {
-    const result = localSupportAnswer("my payroll", "", "employee")
-    expect(result.links[0]?.url).toBe("/dashboard/me/finance/payroll")
+  it("sends employees to their loans and advances", () => {
+    const result = localSupportAnswer("my loan", "", "employee")
+    expect(result.links[0]?.url).toBe("/dashboard/me/finance/applications")
   })
 
   it("explains clock-in setup vs personal punches", () => {

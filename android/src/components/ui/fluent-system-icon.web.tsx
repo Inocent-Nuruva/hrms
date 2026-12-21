@@ -1,6 +1,7 @@
 import React from 'react';
 // Keep the browser bundle small by loading only these generated Fluent icon chunks.
 import { MailColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-0';
+import { InfoRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-12';
 import { EyeOffRegular, EyeRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-15';
 import { ShieldCheckmarkColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-21';
 import { SettingsColor, SettingsRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-4';
@@ -54,6 +55,7 @@ const ICONS = {
   work: BriefcaseColor,
   people: PeopleColor,
   menu: TextBulletListSquareColor,
+  info: InfoRegular,
   'menu-close': PanelLeftContractRegular,
   notifications: AlertColor,
   logout: ArrowExitRegular,

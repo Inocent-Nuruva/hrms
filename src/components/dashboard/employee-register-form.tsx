@@ -12,6 +12,7 @@ import { env } from "@/lib/env"
 import { isValidPhone, PhoneInput, toE164 } from "@/components/ui/phone-input"
 import { CountrySelect } from "@/components/ui/country-select"
 import { FormField } from "@/components/ui/form-field"
+import { EMPLOYEE_CATEGORIES, WORKING_ARRANGEMENTS } from "@/lib/employment-classification"
 
 import {
   BadgeCheckIcon,
@@ -102,6 +103,8 @@ type RegisterFormState = {
   profilePhotoUrl: string
   roleId: string | number
   employmentType: EmploymentType
+  employeeCategory: keyof typeof EMPLOYEE_CATEGORIES | ""
+  workingArrangement: keyof typeof WORKING_ARRANGEMENTS | ""
   reportsTo: string
 }
 
@@ -272,6 +275,8 @@ const EMPTY_FORM: RegisterFormState = {
   profilePhotoUrl: "",
   roleId: "",
   employmentType: "full_time",
+  employeeCategory: "",
+  workingArrangement: "",
   reportsTo: "",
 }
 
@@ -279,12 +284,27 @@ const EMPLOYMENT_TYPE_OPTIONS = [
   { value: "full_time", label: "Permanent" },
   { value: "part_time", label: "Part Time" },
   { value: "contract", label: "Contract" },
-  { value: "probation", label: "Probation" },
   { value: "intern", label: "Intern" },
   { value: "consultant", label: "Consultant" },
   { value: "temporary", label: "Temporary" },
-  { value: "probation", label: "Probation" },
 ] as const
+
+const PROBATION_PERIOD_OPTIONS = [
+  { value: "none", label: "No probation" },
+  { value: "3_months", label: "3 months" },
+  { value: "6_months", label: "6 months" },
+  { value: "custom", label: "Custom date range" },
+] as const
+
+type ProbationPeriod = (typeof PROBATION_PERIOD_OPTIONS)[number]["value"]
+
+function addProbationMonths(startDate: string, months: number): string {
+  const date = new Date(`${startDate}T00:00:00Z`)
+  const day = date.getUTCDate()
+  date.setUTCMonth(date.getUTCMonth() + months + 1, 0)
+  date.setUTCDate(Math.min(day, date.getUTCDate()))
+  return date.toISOString().slice(0, 10)
+}
 
 const EMPTY_INITIALIZED_FIELDS: InitializedRegistrationFields = {
   employeeNo: "",
@@ -1110,9 +1130,11 @@ const LEGACY_REGISTER_DRAFT_STORAGE_KEY = "hrms.employee.register.draft.v2"
 type StoredRegisterDraft = {
   currentStep?: RegisterStep
   isInviteMode?: boolean
-  form?: RegisterFormState
+  form?: Omit<RegisterFormState, "employmentType"> & { employmentType: EmploymentType | "probation" }
   dob?: string | null
   hireDate?: string | null
+  probationPeriod?: ProbationPeriod
+  probationStartDate?: string
   probationEndDate?: string | null
   inviteContact?: InviteContactFormState
   contacts?: ContactFormState[]
@@ -1278,7 +1300,23 @@ export function EmployeeRegisterForm() {
   >([])
   const [experienceDetails, setExperienceDetails] = React.useState<ExperienceDetailFormState[]>([])
   const [hireDate, setHireDate] = React.useState<Date | undefined>(undefined)
-  const [probationEndDate, setProbationEndDate] = React.useState<Date | undefined>(undefined)
+  const [probationPeriod, setProbationPeriod] = React.useState<ProbationPeriod>("none")
+  const [probationStartDate, setProbationStartDate] = React.useState("")
+  const [probationCustomEndDate, setProbationCustomEndDate] = React.useState("")
+  const hireDateValue = hireDate?.toISOString().slice(0, 10) ?? ""
+  const hasProbation = isRegisteringOthers && probationPeriod !== "none"
+  const probationStart = hasProbation ? probationStartDate || hireDateValue : ""
+  const probationEnd = probationPeriod === "custom"
+    ? probationCustomEndDate
+    : probationStart
+      ? addProbationMonths(probationStart, probationPeriod === "3_months" ? 3 : 6)
+      : ""
+  const preferredName = isRegisteringOthers
+    ? [form.firstName, form.middleName, form.lastName]
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .join(" ")
+    : form.preferredName
   const [isContactDialogOpen, setIsContactDialogOpen] = React.useState(false)
   const [draftContact, setDraftContact] = React.useState<ContactFormState>({
     ...EMPTY_CONTACT,
@@ -1358,7 +1396,6 @@ export function EmployeeRegisterForm() {
   const [, setRolesError] = React.useState<string | null>(null)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
   const [submitConflicts, setSubmitConflicts] = React.useState<RoleConflict[]>([])
-  const [employeeNoTouched, setEmployeeNoTouched] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [createdEmployeeResult, setCreatedEmployeeResult] = React.useState<CreateEmployeeResponse | null>(null)
   const [initializedFields, setInitializedFields] =
@@ -1374,7 +1411,6 @@ export function EmployeeRegisterForm() {
       firstName: false,
       middleName: false,
       lastName: false,
-      preferredName: false,
       branch: !isRegisteringOthers && Boolean(initializedFields.branch),
       department: !isRegisteringOthers && Boolean(initializedFields.department),
       position: !isRegisteringOthers && Boolean(initializedFields.position),
@@ -1797,7 +1833,7 @@ export function EmployeeRegisterForm() {
             ) ||
             Boolean(dob) ||
             Boolean(hireDate) ||
-            Boolean(probationEndDate)
+            hasProbation
           )
         case "contacts":
           return contacts.length > 0
@@ -1841,7 +1877,7 @@ export function EmployeeRegisterForm() {
       form.reportsTo,
       hireDate,
       identifications.length,
-      probationEndDate,
+      hasProbation,
       professionalQualifications.length,
       relatives.length,
     ]
@@ -2550,6 +2586,24 @@ export function EmployeeRegisterForm() {
       return
     }
 
+    if (isRegisteringOthers) {
+      setInitializedFields(EMPTY_INITIALIZED_FIELDS)
+      setSelfRegistrationStatus("")
+      setForm((previous) => ({
+        ...previous,
+        employeeNo: "",
+        firstName: "",
+        middleName: "",
+        lastName: "",
+        branch: "",
+        department: "",
+        position: "",
+        roleId: previous.roleId || resolveDefaultRoleId(roles),
+      }))
+      setRegistrationContextResolved(true)
+      return
+    }
+
     let isActive = true
 
     const hydrateInitializedFields = async () => {
@@ -2575,24 +2629,6 @@ export function EmployeeRegisterForm() {
         readString(currentEmployee, ["employment_status", "status", "employmentStatus"]) ||
         readString(storedUser, ["employment_status", "status", "employmentStatus"])
       setSelfRegistrationStatus((employeeStatus ?? "").toLowerCase())
-      if (isRegisteringOthers) {
-        setInitializedFields(EMPTY_INITIALIZED_FIELDS)
-        setEmployeeNoTouched(false)
-        setForm((previous) => ({
-          ...previous,
-          employeeNo: "",
-          firstName: "",
-          middleName: "",
-          lastName: "",
-          branch: "",
-          department: "",
-          position: "",
-          roleId: previous.roleId || resolveDefaultRoleId(roles),
-        }))
-        setRegistrationContextResolved(true)
-        return
-      }
-
       setIsInviteMode(false)
 
       const nextInitializedFields = resolveInitializedRegistrationFields(initializationSources)
@@ -2603,7 +2639,6 @@ export function EmployeeRegisterForm() {
         ...nextInitializedFields,
         roleId: nextRoleId,
       })
-      setEmployeeNoTouched(false)
 
       setForm((previous) => ({
         ...previous,
@@ -2658,7 +2693,9 @@ export function EmployeeRegisterForm() {
       form,
       dob: dob ? dob.toISOString() : null,
       hireDate: hireDate ? hireDate.toISOString() : null,
-      probationEndDate: probationEndDate ? probationEndDate.toISOString() : null,
+      probationPeriod,
+      probationStartDate,
+      probationEndDate: probationCustomEndDate,
       inviteContact,
       contacts,
       addresses,
@@ -2678,7 +2715,9 @@ export function EmployeeRegisterForm() {
     form,
     dob,
     hireDate,
-    probationEndDate,
+    probationPeriod,
+    probationStartDate,
+    probationCustomEndDate,
     inviteContact,
     contacts,
     addresses,
@@ -2718,6 +2757,14 @@ export function EmployeeRegisterForm() {
       if (!form.department.trim()) errors.department = "Department is required."
       if (requiredFields.position && !form.position.trim()) errors.position = "Position is required."
       if (requiredFields.hireDate && !hireDate) errors.hireDate = "Hire date is required for an active employee."
+      if (hasProbation) {
+        if (!probationStart) errors.probationStart = "Probation start date is required."
+        if (probationPeriod === "custom" && !probationEnd) {
+          errors.probationEnd = "Probation end date is required."
+        } else if (probationStart && probationEnd < probationStart) {
+          errors.probationEnd = "Probation end date must be on or after the start date."
+        }
+      }
       if (!form.gender) errors.gender = "Gender is required."
       if (isInviteMode) {
         const inviteEmail = inviteContact.email.trim()
@@ -2747,6 +2794,8 @@ export function EmployeeRegisterForm() {
 
   const FIELD_ELEMENT_IDS: Record<string, string> = {
     hireDate: "hire-date",
+    probationStart: "probation-start-date",
+    probationEnd: "probation-end-date",
     invitePhone: "invite-phone",
     inviteEmail: "invite-email",
   }
@@ -2776,11 +2825,11 @@ export function EmployeeRegisterForm() {
       keys.forEach((key) => {
         if (current[key]) next[key] = current[key]
       })
-      return Object.keys(next).length === keys.length ? previous : next
+      return keys.every((key) => next[key] === previous[key]) ? previous : next
     })
     // getStepErrors reads exactly these values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, hireDate, contacts, inviteContact, isInviteMode, isOnboardingStatus])
+  }, [form, hireDate, contacts, inviteContact, isInviteMode, isOnboardingStatus, hasProbation, probationPeriod, probationStart, probationEnd])
 
   // Returns false (and shows why) when moving forward from `from` to `to`
   // would skip a step that still has errors.
@@ -2814,8 +2863,6 @@ export function EmployeeRegisterForm() {
       return
     }
 
-    const normalizedEmployeeNo = form.employeeNo.trim()
-    const employeeNoForCreate = employeeNoTouched && normalizedEmployeeNo ? normalizedEmployeeNo : undefined
 
     if (isRegisteringOthers && !form.branch.trim()) {
       setCurrentStep("details")
@@ -3070,7 +3117,6 @@ export function EmployeeRegisterForm() {
       plannedStartDate: onboarding.plannedStartDate,
       plannedCompletionDate: onboarding.plannedCompletionDate,
       submit: onboarding.submit,
-      fallbackEmployeeNo: employeeNoForCreate,
       provisioningDraft,
     })
     if (onboardingError) {
@@ -3081,26 +3127,27 @@ export function EmployeeRegisterForm() {
     setIsSubmitting(true)
     try {
       const employeePayload: CreateEmployeePayload = {
-        employee_no: employeeNoForCreate,
         primary_branch_id: selectedBranchId ?? undefined,
         primary_department_id: selectedDepartmentId ?? undefined,
         primary_position_id: selectedPositionId ?? undefined,
         position_id: selectedPositionId ?? undefined,
         employment_status: isOnboardingStatus ? "onboarding" : "active",
-        employment_type: (form.employmentType || "full_time") as
-          "full_time" | "part_time" | "contract" | "intern" | "consultant" | "temporary" | "probation",
+        employee_category: form.employeeCategory || undefined,
+        working_arrangement: form.workingArrangement || undefined,
         reports_to: selectedReportsToId ?? undefined,
         first_name: form.firstName.trim(),
         middle_name: form.middleName.trim(),
         last_name: form.lastName.trim(),
-        preferred_name: form.preferredName.trim() || undefined,
+        preferred_name: preferredName.trim() || undefined,
         gender: form.gender || undefined,
         date_of_birth: dob ? dob.toISOString().slice(0, 10) : undefined,
         marital_status: form.maritalStatus || undefined,
         nationality: form.nationality || undefined,
         profile_photo_url: form.profilePhotoUrl.trim() || undefined,
-        hire_date: hireDate ? hireDate.toISOString().slice(0, 10) : undefined,
-        probation_end_date: probationEndDate ? probationEndDate.toISOString().slice(0, 10) : undefined,
+        hire_date: hireDateValue || undefined,
+        probation_required: isRegisteringOthers ? hasProbation : undefined,
+        probation_start_date: hasProbation ? probationStart : undefined,
+        probation_end_date: hasProbation ? probationEnd : undefined,
         departments: selectedDepartmentId
           ? [
               {
@@ -3266,7 +3313,9 @@ export function EmployeeRegisterForm() {
     setProfessionalQualifications([])
     setExperienceDetails([])
     setHireDate(undefined)
-    setProbationEndDate(undefined)
+    setProbationPeriod("none")
+    setProbationStartDate("")
+    setProbationCustomEndDate("")
     setDraftContact({ ...EMPTY_CONTACT })
     setDraftContactPhoneError("")
     setDraftContactEmailError("")
@@ -3296,7 +3345,6 @@ export function EmployeeRegisterForm() {
     setOnboarding(createEmptyOnboardingForm())
     setPendingDelete(null)
     setSubmitError(null)
-    setEmployeeNoTouched(false)
     setSavedRegisterDraft(null)
     if (typeof window !== "undefined") {
       window.sessionStorage.removeItem(REGISTER_DRAFT_STORAGE_KEY)
@@ -3315,10 +3363,11 @@ export function EmployeeRegisterForm() {
       setIsInviteMode(draft.isInviteMode)
     }
     if (draft.form) {
-      const { employeeNo: draftEmployeeNo, ...restForm } = draft.form
+      const { employeeNo: draftEmployeeNo, employmentType, ...restForm } = draft.form
       setForm((previous) => ({
         ...previous,
         ...restForm,
+        employmentType: EMPLOYMENT_TYPE_OPTIONS.find((option) => option.value === employmentType)?.value ?? EMPTY_FORM.employmentType,
         employeeNo: isRegisteringOthers ? "" : (draftEmployeeNo ?? previous.employeeNo),
       }))
     }
@@ -3333,7 +3382,11 @@ export function EmployeeRegisterForm() {
     }
     restoreDate(draft.dob, setDob)
     restoreDate(draft.hireDate, setHireDate)
-    restoreDate(draft.probationEndDate, setProbationEndDate)
+    const draftProbationEnd = draft.probationEndDate?.slice(0, 10) ?? ""
+    const hadLegacyProbation = Boolean(draftProbationEnd) || draft.form?.employmentType === "probation"
+    setProbationPeriod(draft.probationPeriod ?? (hadLegacyProbation ? "custom" : "none"))
+    setProbationStartDate(draft.probationStartDate ?? "")
+    setProbationCustomEndDate(draftProbationEnd)
     if (Array.isArray(draft.contacts)) setContacts(draft.contacts)
     if (Array.isArray(draft.addresses)) setAddresses(draft.addresses)
     if (Array.isArray(draft.relatives)) setRelatives(draft.relatives)
@@ -3534,28 +3587,6 @@ export function EmployeeRegisterForm() {
             <TabsContents className="[&_[data-slot=input]]:h-9 [&_[data-slot=input]]:px-3 [&_[data-slot=select-trigger]]:h-9 [&_[data-slot=select-trigger]]:px-3 [&_[data-slot=select-content]]:p-1 [&_[data-slot=select-item]]:px-2.5 [&_[data-slot=select-item]]:py-1.5">
               <TabsContent value="details" className={getStepTransitionClass("details")}>
                 <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
-                  <Field
-                    label="Employee Number (Optional)"
-                    htmlFor="employeeNo"
-                    delayMs={30}
-                    hint="Leave blank to auto-assign the next unused number."
-                  >
-                    <Input
-                      id="employeeNo"
-                      name="hrms-new-employee-number"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={form.employeeNo}
-                      onChange={(event) => {
-                        setEmployeeNoTouched(true)
-                        updateField("employeeNo", event.target.value)
-                      }}
-                      placeholder="Leave blank to auto-assign"
-                      disabled={lockedFields.employeeNo}
-                    />
-                  </Field>
-
                   <Field label="First Name" htmlFor="firstName" required={requiredFields.firstName} error={fieldErrors.firstName} delayMs={40}>
                     <Input
                       id="firstName"
@@ -3730,7 +3761,7 @@ export function EmployeeRegisterForm() {
                     </Field>
                   ) : null}
 
-                  <Field label="Employment Type" htmlFor="employmentType" delayMs={258}>
+                  {isInviteMode ? <Field label="Employment Type" htmlFor="employmentType" delayMs={258}>
                     <Select
                       value={form.employmentType || "full_time"}
                       onValueChange={(value) =>
@@ -3751,32 +3782,96 @@ export function EmployeeRegisterForm() {
                         ))}
                       </SelectContent>
                     </Select>
-                  </Field>
+                  </Field> : <>
+                    <Field label="Employee Category" htmlFor="employeeCategory" delayMs={258}>
+                      <Select value={form.employeeCategory || undefined} onValueChange={(value) => updateField("employeeCategory", (value ?? "") as RegisterFormState["employeeCategory"])}>
+                        <SelectTrigger id="employeeCategory" className="w-full"><SelectValue placeholder="Select category" /></SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(EMPLOYEE_CATEGORIES).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field label="Working Arrangement" htmlFor="workingArrangement" delayMs={259}>
+                      <Select value={form.workingArrangement || undefined} onValueChange={(value) => updateField("workingArrangement", (value ?? "") as RegisterFormState["workingArrangement"])}>
+                        <SelectTrigger id="workingArrangement" className="w-full"><SelectValue placeholder="Select working arrangement" /></SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(WORKING_ARRANGEMENTS).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </>}
 
                   <Field label="Preferred Name" htmlFor="preferredName" delayMs={260}>
                     <Input
                       id="preferredName"
-                      value={form.preferredName}
-                      onChange={(event) => updateField("preferredName", event.target.value)}
-                      placeholder="Preferred / display name"
+                      value={preferredName}
+                      readOnly={isRegisteringOthers}
+                      onChange={isRegisteringOthers ? undefined : (event) => updateField("preferredName", event.target.value)}
                     />
                   </Field>
 
                   <Field label="Hire Date" htmlFor="hire-date" required={requiredFields.hireDate} error={fieldErrors.hireDate} delayMs={265}>
                     <DatePickerPresets
-                      value={hireDate ? hireDate.toISOString().slice(0, 10) : ""}
+                      id="hire-date"
+                      value={hireDateValue}
                       onChange={(v) => setHireDate(v ? new Date(v) : undefined)}
                       placeholder="Select hire date"
                     />
                   </Field>
 
-                  <Field label="Probation End Date" htmlFor="probation-date" delayMs={268}>
-                    <DatePickerPresets
-                      value={probationEndDate ? probationEndDate.toISOString().slice(0, 10) : ""}
-                      onChange={(v) => setProbationEndDate(v ? new Date(v) : undefined)}
-                      placeholder="Select probation end date"
-                    />
-                  </Field>
+                  {isRegisteringOthers ? (
+                    <>
+                      <Field label="Probation Period" htmlFor="probation-period" delayMs={268}>
+                        <Select
+                          value={probationPeriod}
+                          onValueChange={(value) => {
+                            const period = PROBATION_PERIOD_OPTIONS.find((option) => option.value === value)?.value ?? "none"
+                            setProbationPeriod(period)
+                            if (period === "none") {
+                              setProbationStartDate("")
+                              setProbationCustomEndDate("")
+                            }
+                          }}
+                        >
+                          <SelectTrigger id="probation-period" className="w-full">
+                            <SelectValue>
+                              {PROBATION_PERIOD_OPTIONS.find((option) => option.value === probationPeriod)?.label}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PROBATION_PERIOD_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      {hasProbation ? (
+                        <>
+                          <Field label="Probation Start Date" htmlFor="probation-start-date" required error={fieldErrors.probationStart} delayMs={270}>
+                            <DatePickerPresets
+                              id="probation-start-date"
+                              value={probationStart}
+                              onChange={setProbationStartDate}
+                              placeholder="Select probation start date"
+                            />
+                          </Field>
+                          <Field label="Probation End Date" htmlFor="probation-end-date" required={probationPeriod === "custom"} error={fieldErrors.probationEnd} delayMs={272}>
+                            {probationPeriod === "custom" ? (
+                              <DatePickerPresets
+                                id="probation-end-date"
+                                value={probationEnd}
+                                min={probationStart || undefined}
+                                onChange={setProbationCustomEndDate}
+                                placeholder="Select probation end date"
+                              />
+                            ) : (
+                              <Input id="probation-end-date" type="date" value={probationEnd} readOnly />
+                            )}
+                          </Field>
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
 
                   {isInviteMode ? (
                     <>
@@ -3939,12 +4034,8 @@ export function EmployeeRegisterForm() {
                         />
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/shift-assignments">
-                          Manage shift assignments
-                        </Link>
-                        <span className="text-muted-foreground">·</span>
-                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/employee-timetables">
-                          Manage employee timetables
+                        <Link className="font-medium text-primary hover:underline" href="/dashboard/attendance/scope-assignments">
+                          Manage schedule assignments
                         </Link>
                       </div>
                     </div>
@@ -4191,6 +4282,7 @@ export function EmployeeRegisterForm() {
                                 onChange={(event) => updateShiftAssignmentField("effectiveTo", event.target.value)}
                               />
                             </Field>
+                            {rotationGroupOptions.length > 0 || onboarding.shiftAssignment.rotationGroupId ? (
                             <Field
                               label="Rotation Group (optional)"
                               htmlFor="provisioning-rotation-group"
@@ -4226,6 +4318,7 @@ export function EmployeeRegisterForm() {
                                 </SelectContent>
                               </Select>
                             </Field>
+                            ) : null}
                             <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                               <div className="min-w-0 space-y-0.5">
                                 <p className="text-sm font-medium text-foreground">Primary shift</p>

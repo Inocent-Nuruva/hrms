@@ -71,6 +71,7 @@ export function KpiDefinitionEditDialog({ definitionId, onClose, onSaved }: {
         measurementUnit: draft.measurementUnit ?? "",
         direction: draft.direction,
         frequency: draft.frequency,
+        activityAggregation: draft.activityAggregation ?? "manual",
         preferredPeriodId: draft.preferredPeriodId ?? undefined,
         ownerEmployeeId: draft.ownerEmployeeId ?? undefined,
       })
@@ -135,7 +136,8 @@ export function KpiDefinitionEditDialog({ definitionId, onClose, onSaved }: {
               <Field label="Description" className="sm:col-span-2"><Textarea value={form.description ?? ""} rows={3} onChange={(_, data) => change("description", data.value)} /></Field>
             </div>
             <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-              <FluentSelect label="Measurement type" value={form.measurementType} options={measurementOptions} onChange={(value) => setForm((current) => current ? { ...current, measurementType: value, measurementUnit: value === "percentage" ? "%" : "", direction: ["binary", "milestone", "qualitative"].includes(value) ? "not_applicable" : "higher" } : current)} />
+              <FluentSelect label="Measurement type" value={form.measurementType} options={measurementOptions} onChange={(value) => setForm((current) => current ? { ...current, measurementType: value, measurementUnit: value === "percentage" ? "%" : "", direction: ["binary", "milestone", "qualitative"].includes(value) ? "not_applicable" : "higher", activityAggregation: "manual" } : current)} />
+              <FluentSelect label="Daily activity contribution" value={form.activityAggregation ?? "manual"} options={form.measurementType === "numeric" ? [{ value: "manual", label: "Evidence only" }, { value: "sum", label: "Sum approved values" }] : form.measurementType === "percentage" ? [{ value: "manual", label: "Evidence only" }, { value: "ratio", label: "Approved numerator ÷ denominator" }] : [{ value: "manual", label: "Evidence only" }]} onChange={(value) => change("activityAggregation", value as KpiDefinitionForm["activityAggregation"])} />
               <FluentSelect label="Performance direction" value={form.direction} options={directionOptions.filter((option) => ["binary", "milestone", "qualitative"].includes(form.measurementType) ? option.value === "not_applicable" : option.value !== "not_applicable")} onChange={(value) => change("direction", value)} />
               <Field label="Measurement unit" hint={form.measurementType === "currency" ? "Use a three-letter currency code such as TZS." : form.measurementType === "duration" ? "Use seconds, minutes, hours or days." : undefined}><Input value={form.measurementUnit ?? ""} disabled={form.measurementType === "percentage" || form.measurementType === "binary"} maxLength={60} onChange={(_, data) => change("measurementUnit", form.measurementType === "currency" ? data.value.toUpperCase() : data.value)} /></Field>
               <FluentSelect label="Reporting frequency" value={form.frequency} options={frequencyOptions} onChange={(value) => setForm((current) => current ? { ...current, frequency: value, preferredPeriodId: undefined } : current)} />

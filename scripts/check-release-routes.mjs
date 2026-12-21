@@ -5,9 +5,18 @@ export function verifyRoutes(routes, env) {
   const configured = env.INTERNAL_BACKEND_URL?.trim() || env.BACKEND_ORIGIN?.trim() || env.NEXT_PUBLIC_BACKEND_ORIGIN?.trim() || env.NEXT_PUBLIC_API_BASE_URL?.trim();
   const fallback = env.APP_ENV === "uat" ? "http://127.0.0.1:9999" : "http://localhost:8888";
   const expected = new URL(!configured || configured === "/api" ? fallback : configured).origin;
-  for (const [group, source, suffix] of [["beforeFiles", "/uploads/:path*", "/uploads/:path*"], ["afterFiles", "/api/:path*", "/api/:path*"], ["afterFiles", "/socket.io/:path*", "/socket.io/:path*"]]) {
+  const rewrites = [
+    ["beforeFiles", "/uploads/:path*"],
+    ["afterFiles", "/socket.io", "/socket.io/"],
+    ["afterFiles", "/socket.io/:path*"],
+    ["fallback", "/api/:path*"],
+  ];
+  for (const [group, source, destination = source] of rewrites) {
     const route = routes.rewrites?.[group]?.find((item) => item.source === source);
-    if (route?.destination !== expected + suffix) throw new Error(`Unexpected ${source} destination for ${env.APP_ENV}.`);
+    if (route?.destination !== expected + destination) throw new Error(`Unexpected ${source} destination for ${env.APP_ENV}.`);
+  }
+  if (!routes.dynamicRoutes?.some(({ page }) => page === "/api/profile-media/[companyId]/[filename]")) {
+    throw new Error("The standalone release is missing the protected profile media route.");
   }
 }
 

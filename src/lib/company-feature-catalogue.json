@@ -1,0 +1,754 @@
+[
+  {
+    "id": "access-control",
+    "label": "Access control",
+    "submodules": [
+      {
+        "id": "access-control.access-doors",
+        "label": "Access Doors"
+      },
+      {
+        "id": "access-control.access-groups",
+        "label": "Access Groups"
+      },
+      {
+        "id": "access-control.access-organizations",
+        "label": "Access Organizations"
+      },
+      {
+        "id": "access-control.access-reconciliation-operations",
+        "label": "Access Reconciliation Operations"
+      },
+      {
+        "id": "access-control.access-schedule-templates",
+        "label": "Access Schedule Templates"
+      },
+      {
+        "id": "access-control.access-week-plans",
+        "label": "Access Week Plans"
+      },
+      {
+        "id": "access-control.attendance-devices",
+        "label": "Attendance Devices"
+      },
+      {
+        "id": "access-control.device-command-logs",
+        "label": "Device Command Logs"
+      },
+      {
+        "id": "access-control.device-reconciliation",
+        "label": "Device Reconciliation"
+      },
+      {
+        "id": "access-control.device-setup-preview",
+        "label": "Device Setup Preview"
+      },
+      {
+        "id": "access-control.effective-access",
+        "label": "Effective Access"
+      },
+      {
+        "id": "access-control.employee-access-credentials",
+        "label": "Employee Access Credentials"
+      },
+      {
+        "id": "access-control.employee-device-access-audit-logs",
+        "label": "Employee Device Access Audit Logs"
+      },
+      {
+        "id": "access-control.employee-device-assignments",
+        "label": "Employee Device Assignments"
+      },
+      {
+        "id": "access-control.hikvision-attendance",
+        "label": "Hikvision Attendance"
+      },
+      {
+        "id": "access-control.hikvision-people-credential-sync",
+        "label": "Hikvision People Credential Sync"
+      },
+      {
+        "id": "access-control.hikvision-sync-logs",
+        "label": "Hikvision Sync Logs"
+      },
+      {
+        "id": "access-control.schedule-deployments",
+        "label": "Schedule Deployments"
+      },
+      {
+        "id": "access-control.schedule-impact",
+        "label": "Schedule Impact"
+      }
+    ]
+  },
+  {
+    "id": "activities",
+    "label": "Activities",
+    "submodules": [
+      {
+        "id": "activities.manager-activities",
+        "label": "Manager Activities"
+      },
+      {
+        "id": "activities.manager-field-visits",
+        "label": "Manager Field Visits"
+      },
+      {
+        "id": "activities.my-daily-activities",
+        "label": "My Daily Activities"
+      },
+      {
+        "id": "activities.my-field-visits",
+        "label": "My Field Visits"
+      },
+      {
+        "id": "activities.work-activities-admin",
+        "label": "Work Activities Admin"
+      }
+    ]
+  },
+  {
+    "id": "attendance",
+    "label": "Attendance",
+    "submodules": [
+      {
+        "id": "attendance.attendance-business-trips",
+        "label": "Attendance Business Trips"
+      },
+      {
+        "id": "attendance.attendance-checkpoints",
+        "label": "Attendance Checkpoints"
+      },
+      {
+        "id": "attendance.attendance-device-sync-logs",
+        "label": "Attendance Device Sync Logs"
+      },
+      {
+        "id": "attendance.attendance-geofences",
+        "label": "Attendance Geofences"
+      },
+      {
+        "id": "attendance.attendance-holiday-groups",
+        "label": "Attendance Holiday Groups"
+      },
+      {
+        "id": "attendance.attendance-holidays",
+        "label": "Attendance Holidays"
+      },
+      {
+        "id": "attendance.attendance-mobile-punches",
+        "label": "Attendance Mobile Punches"
+      },
+      {
+        "id": "attendance.attendance-policies",
+        "label": "Attendance Policies"
+      },
+      {
+        "id": "attendance.attendance-processing",
+        "label": "Attendance Processing"
+      },
+      {
+        "id": "attendance.attendance-retention-governance",
+        "label": "Attendance Retention Governance"
+      },
+      {
+        "id": "attendance.attendance-schedule-preview",
+        "label": "Attendance Schedule Preview"
+      },
+      {
+        "id": "attendance.attendance-setup",
+        "label": "Attendance Setup"
+      },
+      {
+        "id": "attendance.attendance-wifi-networks",
+        "label": "Attendance Wifi Networks"
+      },
+      {
+        "id": "attendance.attendance-work-from-home",
+        "label": "Attendance Work From Home"
+      },
+      {
+        "id": "attendance.employee-timetables",
+        "label": "Employee Timetables"
+      },
+      {
+        "id": "attendance.employee-work-schedules",
+        "label": "Employee Work Schedules"
+      },
+      {
+        "id": "attendance.shift-assignments",
+        "label": "Shift Assignments"
+      },
+      {
+        "id": "attendance.shift-breaks",
+        "label": "Shift Breaks"
+      },
+      {
+        "id": "attendance.shift-rotation-groups",
+        "label": "Shift Rotation Groups"
+      },
+      {
+        "id": "attendance.shift-rotation-rules",
+        "label": "Shift Rotation Rules"
+      },
+      {
+        "id": "attendance.shift-schedules",
+        "label": "Shift Schedules"
+      },
+      {
+        "id": "attendance.shifts",
+        "label": "Shifts"
+      },
+      {
+        "id": "attendance.timetable-day-shift-options",
+        "label": "Timetable Day Shift Options"
+      },
+      {
+        "id": "attendance.timetable-days",
+        "label": "Timetable Days"
+      },
+      {
+        "id": "attendance.timetable-holiday-rules",
+        "label": "Timetable Holiday Rules"
+      },
+      {
+        "id": "attendance.timetable-rotation-rules",
+        "label": "Timetable Rotation Rules"
+      },
+      {
+        "id": "attendance.timetable-rotations",
+        "label": "Timetable Rotations"
+      },
+      {
+        "id": "attendance.timetables",
+        "label": "Timetables"
+      }
+    ]
+  },
+  {
+    "id": "documents",
+    "label": "Contracts and letters",
+    "submodules": [
+      {
+        "id": "documents.contract-signatories",
+        "label": "Contract Signatories"
+      },
+      {
+        "id": "documents.employee-letters",
+        "label": "Employee Letters"
+      },
+      {
+        "id": "documents.employment-contracts",
+        "label": "Employment Contracts"
+      },
+      {
+        "id": "documents.employment-letters",
+        "label": "Employment Letters"
+      },
+      {
+        "id": "documents.letter-templates",
+        "label": "Letter Templates"
+      },
+      {
+        "id": "documents.letter-verification",
+        "label": "Letter Verification"
+      }
+    ]
+  },
+  {
+    "id": "employee-finance",
+    "label": "Staff finance",
+    "submodules": [
+      {
+        "id": "employee-finance.employee-finance-applications",
+        "label": "Employee Finance Applications"
+      },
+      {
+        "id": "employee-finance.employee-finance-delegations",
+        "label": "Employee Finance Delegations"
+      },
+      {
+        "id": "employee-finance.employee-finance-integrations",
+        "label": "Employee Finance Integrations"
+      },
+      {
+        "id": "employee-finance.employee-finance-loan-reports",
+        "label": "Employee Finance Loan Reports"
+      },
+      {
+        "id": "employee-finance.employee-finance-migration",
+        "label": "Employee Finance Migration"
+      },
+      {
+        "id": "employee-finance.employee-finance-products",
+        "label": "Employee Finance Products"
+      },
+      {
+        "id": "employee-finance.employee-finance-reconciliation",
+        "label": "Employee Finance Reconciliation"
+      },
+      {
+        "id": "employee-finance.employee-finance-reports",
+        "label": "Employee Finance Reports"
+      },
+      {
+        "id": "employee-finance.employee-finance-templates",
+        "label": "Employee Finance Templates"
+      },
+      {
+        "id": "employee-finance.finance-employee-finance",
+        "label": "Finance Employee Finance"
+      },
+      {
+        "id": "employee-finance.hr-employee-finance",
+        "label": "Hr Employee Finance"
+      },
+      {
+        "id": "employee-finance.management-employee-finance",
+        "label": "Management Employee Finance"
+      },
+      {
+        "id": "employee-finance.manager-employee-finance",
+        "label": "Manager Employee Finance"
+      },
+      {
+        "id": "employee-finance.my-employee-finance",
+        "label": "My Employee Finance"
+      }
+    ]
+  },
+  {
+    "id": "employees",
+    "label": "Employees",
+    "submodules": [
+      {
+        "id": "employees.default-avatars",
+        "label": "Default Avatars"
+      },
+      {
+        "id": "employees.employee-family-contacts",
+        "label": "Employee Family Contacts"
+      },
+      {
+        "id": "employees.employee-number",
+        "label": "Employee Number"
+      },
+      {
+        "id": "employees.employee-status-change",
+        "label": "Employee Status Change"
+      },
+      {
+        "id": "employees.employees",
+        "label": "Employees"
+      },
+      {
+        "id": "employees.employment-history",
+        "label": "Employment History"
+      },
+      {
+        "id": "employees.family-contact-policy",
+        "label": "Family Contact Policy"
+      },
+      {
+        "id": "employees.hr-profile-record-changes",
+        "label": "Hr Profile Record Changes"
+      },
+      {
+        "id": "employees.my-family-contacts",
+        "label": "My Family Contacts"
+      },
+      {
+        "id": "employees.my-profile-records",
+        "label": "My Profile Records"
+      }
+    ]
+  },
+  {
+    "id": "forms-feedback",
+    "label": "Forms and feedback",
+    "submodules": [
+      {
+        "id": "forms-feedback.employee-forms-feedback",
+        "label": "Employee Forms Feedback"
+      },
+      {
+        "id": "forms-feedback.forms-feedback",
+        "label": "Forms Feedback"
+      }
+    ]
+  },
+  {
+    "id": "insights",
+    "label": "Insights and dashboards",
+    "submodules": [
+      {
+        "id": "insights.analytics",
+        "label": "Analytics"
+      },
+      {
+        "id": "insights.dashboards",
+        "label": "Dashboards"
+      }
+    ]
+  },
+  {
+    "id": "kpi",
+    "label": "KPI and performance",
+    "submodules": [
+      {
+        "id": "kpi.achievement",
+        "label": "Achievement"
+      },
+      {
+        "id": "kpi.evaluation",
+        "label": "Evaluation"
+      },
+      {
+        "id": "kpi.kpi-analytics",
+        "label": "Kpi Analytics"
+      },
+      {
+        "id": "kpi.kpi",
+        "label": "Kpi"
+      },
+      {
+        "id": "kpi.kpi-report",
+        "label": "Kpi Report"
+      },
+      {
+        "id": "kpi.kpi-workflow",
+        "label": "Kpi Workflow"
+      },
+      {
+        "id": "kpi.scorecard",
+        "label": "Scorecard"
+      }
+    ]
+  },
+  {
+    "id": "leave",
+    "label": "Leave",
+    "submodules": [
+      {
+        "id": "leave.leave-accrual",
+        "label": "Leave Accrual"
+      },
+      {
+        "id": "leave.leave-acting-assignments",
+        "label": "Leave Acting Assignments"
+      },
+      {
+        "id": "leave.leave-carry-forward",
+        "label": "Leave Carry Forward"
+      },
+      {
+        "id": "leave.leave-comp-off",
+        "label": "Leave Comp Off"
+      },
+      {
+        "id": "leave.leave",
+        "label": "Leave"
+      },
+      {
+        "id": "leave.leave-delegations",
+        "label": "Leave Delegations"
+      },
+      {
+        "id": "leave.leave-engine",
+        "label": "Leave Engine"
+      },
+      {
+        "id": "leave.leave-exit-settlements",
+        "label": "Leave Exit Settlements"
+      },
+      {
+        "id": "leave.leave-management-rules",
+        "label": "Leave Management Rules"
+      },
+      {
+        "id": "leave.leave-opening-reviews",
+        "label": "Leave Opening Reviews"
+      },
+      {
+        "id": "leave.leave-operations",
+        "label": "Leave Operations"
+      },
+      {
+        "id": "leave.leave-recalculation",
+        "label": "Leave Recalculation"
+      },
+      {
+        "id": "leave.leave-reports",
+        "label": "Leave Reports"
+      },
+      {
+        "id": "leave.leave-signatures",
+        "label": "Leave Signatures"
+      },
+      {
+        "id": "leave.leave-verification",
+        "label": "Leave Verification"
+      },
+      {
+        "id": "leave.my-leave-signatures",
+        "label": "My Leave Signatures"
+      }
+    ]
+  },
+  {
+    "id": "movements",
+    "label": "Movements",
+    "submodules": [
+      {
+        "id": "movements.employee-movements",
+        "label": "Employee Movements"
+      }
+    ]
+  },
+  {
+    "id": "notifications",
+    "label": "Notifications",
+    "submodules": [
+      {
+        "id": "notifications.attendance-sync-alerts",
+        "label": "Attendance Sync Alerts"
+      },
+      {
+        "id": "notifications.notifications",
+        "label": "Notifications"
+      }
+    ]
+  },
+  {
+    "id": "offboarding",
+    "label": "Offboarding",
+    "submodules": [
+      {
+        "id": "offboarding.offboarding",
+        "label": "Offboarding"
+      }
+    ]
+  },
+  {
+    "id": "onboarding",
+    "label": "Onboarding",
+    "submodules": [
+      {
+        "id": "onboarding.employee-invitations",
+        "label": "Employee Invitations"
+      },
+      {
+        "id": "onboarding.hr-launch-readiness",
+        "label": "Hr Launch Readiness"
+      },
+      {
+        "id": "onboarding.onboarding",
+        "label": "Onboarding"
+      }
+    ]
+  },
+  {
+    "id": "payroll",
+    "label": "Payroll",
+    "submodules": [
+      {
+        "id": "payroll.employee-payroll-components",
+        "label": "Employee Payroll Components"
+      },
+      {
+        "id": "payroll.employee-payroll",
+        "label": "Employee Payroll"
+      },
+      {
+        "id": "payroll.employee-payroll-enrollments",
+        "label": "Employee Payroll Enrollments"
+      },
+      {
+        "id": "payroll.employee-payroll-source",
+        "label": "Employee Payroll Source"
+      },
+      {
+        "id": "payroll.my-finance-payroll",
+        "label": "My Finance Payroll"
+      },
+      {
+        "id": "payroll.payroll-activation",
+        "label": "Payroll Activation"
+      },
+      {
+        "id": "payroll.payroll-overtime-requests",
+        "label": "Payroll Overtime Requests"
+      },
+      {
+        "id": "payroll.payroll-runs",
+        "label": "Payroll Runs"
+      },
+      {
+        "id": "payroll.payroll-setup",
+        "label": "Payroll Setup"
+      },
+      {
+        "id": "payroll.published-payslips",
+        "label": "Published Payslips"
+      }
+    ]
+  },
+  {
+    "id": "privacy",
+    "label": "Privacy",
+    "submodules": [
+      {
+        "id": "privacy.data-protection",
+        "label": "Data Protection"
+      },
+      {
+        "id": "privacy.location-privacy",
+        "label": "Location Privacy"
+      },
+      {
+        "id": "privacy.public-policies-admin",
+        "label": "Public Policies Admin"
+      },
+      {
+        "id": "privacy.public-policies",
+        "label": "Public Policies"
+      }
+    ]
+  },
+  {
+    "id": "probation",
+    "label": "Probation",
+    "submodules": [
+      {
+        "id": "probation.probation",
+        "label": "Probation"
+      }
+    ]
+  },
+  {
+    "id": "recruitment",
+    "label": "Recruitment",
+    "submodules": [
+      {
+        "id": "recruitment.recruitment",
+        "label": "Recruitment"
+      },
+      {
+        "id": "recruitment.recruitment-offers",
+        "label": "Recruitment Offers"
+      }
+    ]
+  },
+  {
+    "id": "scheduled-reporting",
+    "label": "Scheduled reporting",
+    "submodules": [
+      {
+        "id": "scheduled-reporting.scheduled-reporting",
+        "label": "Scheduled Reporting"
+      }
+    ]
+  },
+  {
+    "id": "security",
+    "label": "Security",
+    "submodules": [
+      {
+        "id": "security.identity-audit",
+        "label": "Identity Audit"
+      },
+      {
+        "id": "security.security-events",
+        "label": "Security Events"
+      }
+    ]
+  },
+  {
+    "id": "self-service",
+    "label": "Employee self-service",
+    "submodules": [
+      {
+        "id": "self-service.employee-self-service-approval",
+        "label": "Employee Self Service Approval"
+      },
+      {
+        "id": "self-service.employee-self-service",
+        "label": "Employee Self Service"
+      },
+      {
+        "id": "self-service.hr-profile-change-requests",
+        "label": "Hr Profile Change Requests"
+      },
+      {
+        "id": "self-service.me-profile-change-requests",
+        "label": "Me Profile Change Requests"
+      }
+    ]
+  },
+  {
+    "id": "sms",
+    "label": "SMS",
+    "submodules": [
+      {
+        "id": "sms.sms-admin",
+        "label": "Sms Admin"
+      }
+    ]
+  },
+  {
+    "id": "structure",
+    "label": "Structure",
+    "submodules": [
+      {
+        "id": "structure.branches",
+        "label": "Branches"
+      },
+      {
+        "id": "structure.cost-centers",
+        "label": "Cost Centers"
+      },
+      {
+        "id": "structure.departments",
+        "label": "Departments"
+      },
+      {
+        "id": "structure.employee-grades",
+        "label": "Employee Grades"
+      },
+      {
+        "id": "structure.employee-positions",
+        "label": "Employee Positions"
+      },
+      {
+        "id": "structure.positions",
+        "label": "Positions"
+      }
+    ]
+  },
+  {
+    "id": "team",
+    "label": "Team",
+    "submodules": [
+      {
+        "id": "team.hr-manager-recommendations",
+        "label": "Hr Manager Recommendations"
+      },
+      {
+        "id": "team.manager-recommendations",
+        "label": "Manager Recommendations"
+      },
+      {
+        "id": "team.manager-self-service",
+        "label": "Manager Self Service"
+      },
+      {
+        "id": "team.review-recommendations",
+        "label": "Review Recommendations"
+      },
+      {
+        "id": "team.team-recommendations",
+        "label": "Team Recommendations"
+      }
+    ]
+  }
+]

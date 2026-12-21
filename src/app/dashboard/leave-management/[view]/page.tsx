@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 
 import { LeaveBalanceImportView } from "@/components/dashboard/leave-balance-import-view";
 import { LeaveManagementView } from "@/components/dashboard/leave-management-view";
-import { LeavePayrollIntegrationView } from "@/components/leave/leave-payroll-integration-view";
 import { LeaveRolloverView } from "@/components/leave/leave-rollover-view";
 import { LeaveStatutoryView } from "@/components/leave/leave-statutory-view";
 import { LeaveOperationsView } from "@/components/leave/leave-operations-view";
@@ -21,7 +20,6 @@ const ALLOWED_VIEWS = new Set([
   "workflows",
   "rollover",
   "statutory",
-  "payroll-integration",
   "operations",
 ]);
 
@@ -70,10 +68,6 @@ export default async function LeaveManagementViewPage({
 
   if (normalized === "operations") {
     return <LeaveOperationsView />;
-  }
-
-  if (normalized === "payroll-integration") {
-    return <LeavePayrollIntegrationView />;
   }
 
   return (

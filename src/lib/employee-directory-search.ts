@@ -8,6 +8,7 @@ const HISTORICAL_EMPLOYEE_STATUSES = new Set([
   "terminated",
   "retired",
   "deceased",
+  "contract_expired",
   "exited",
 ])
 

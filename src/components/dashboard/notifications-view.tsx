@@ -58,6 +58,10 @@ import { readStoredSessionTokens } from "@/lib/session-client"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { MailRoutingNotice } from "@/components/dashboard/mail-routing-notice"
 import { NotificationSettingsEditor } from "@/components/dashboard/notification-settings-editor"
+import { NotificationAutomationPanel, NotificationCompanyGroups } from "@/components/dashboard/notification-automation-panel"
+import { NotificationReportPanel } from "@/components/dashboard/notification-report-panel"
+import { BirthdayRegisterPanel, NotificationGroupReport, NotificationQueueHealth } from "@/components/dashboard/notification-report-extras"
+import { NotificationDeliveryActions, NotificationTemplateActions } from "@/components/dashboard/notification-operation-actions"
 import { canPerformPermission, decodeJwtPayload } from "@/lib/dashboard-permissions"
 import { Badge } from "@/components/ui/badge"
 import { FluentSelect } from "@/components/ui/fluent-select"
@@ -128,8 +132,14 @@ const CHANNEL_OPTIONS: Array<{ value: NotificationChannel; label: string }> = [
 
 const DELIVERY_STATUSES: NotificationDeliveryStatus[] = [
   "PENDING",
+  "SENDING",
+  "ACCEPTED",
   "DELIVERED",
   "FAILED",
+  "RETRYING",
+  "PERMANENT_FAILURE",
+  "UNKNOWN",
+  "CANCELLED",
   "SKIPPED",
 ]
 
@@ -373,6 +383,7 @@ function deliveryChannelLabel(row: AdminRecord | null | undefined) {
 
 function deliveryStatusLabel(row: AdminRecord | null | undefined) {
   const status = readString(row, ["status", "delivery_status", "deliveryStatus"]).toUpperCase()
+  if (status === "ACCEPTED") return "Accepted by provider"
   return status ? formatLabel(status) : "—"
 }
 
@@ -2156,6 +2167,24 @@ export function NotificationsView() {
           <MailRoutingNotice key={tab} platform={tab === "platform-mail-logs"} />
         </div>
       )}
+      {tab === "rules" && actor.scope === "company" && canPerformPermission(actor.permissionLabels, "notifications:settings-read") && (
+        <NotificationAutomationPanel token={readStoredToken()} canEdit={canEditConfiguration}
+          canViewHistory={canPerformPermission(actor.permissionLabels, "notifications:delivery-logs-read")}
+          canExport={canPerformPermission(actor.permissionLabels, "notifications:delivery-logs-read") &&
+            canPerformPermission(actor.permissionLabels, "reports:export")} />
+      )}
+      {tab === "deliveries" && actor.scope === "company" && canPerformPermission(actor.permissionLabels, "notifications:delivery-logs-read") && (
+        <><NotificationQueueHealth token={readStoredToken()} /><NotificationReportPanel token={readStoredToken()}
+          canExport={canPerformPermission(actor.permissionLabels, "reports:export")} /></>
+      )}
+      {(tab === "inbox" || tab === "deliveries") && actor.scope === "company" && <NotificationGroupReport token={readStoredToken()} />}
+      {tab === "rules" && actor.scope === "company" && canPerformPermission(actor.permissionLabels, "notifications:settings-read") &&
+        canPerformPermission(actor.permissionLabels, "employees:read") && <BirthdayRegisterPanel token={readStoredToken()}
+          canExport={canPerformPermission(actor.permissionLabels, "reports:export")} />}
+      {tab === "platform-settings" && actor.scope === "platform" && canPerformPermission(actor.permissionLabels, "notifications:settings-read") && (
+        <NotificationCompanyGroups token={readStoredToken()}
+          canEdit={canPerformPermission(actor.permissionLabels, "notifications:settings-update")} />
+      )}
 
       {error ? (
         <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
@@ -2544,6 +2573,12 @@ export function NotificationsView() {
                       ["Module", readString(selectedRow, ["related_module", "relatedModule", "module"], "—")],
                       ["Created", formatDateTime(selectedRow.created_at ?? selectedRow.createdAt)],
                     ])}
+                    {readNumber(selectedRow, ["id", "delivery_id", "deliveryId"]) !== null &&
+                      <NotificationDeliveryActions key={selectedKey}
+                        id={readNumber(selectedRow, ["id", "delivery_id", "deliveryId"])!}
+                        token={readStoredToken()} editable={canEditConfiguration}
+                        status={readString(selectedRow, ["status", "delivery_status"]).toUpperCase()}
+                        onChanged={() => void loadRows()} />}
                     {readString(selectedRow, ["error_message", "errorMessage"]) ? (
                       <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
                         {readString(selectedRow, ["error_message", "errorMessage"])}
@@ -2669,6 +2704,13 @@ export function NotificationsView() {
                         {templateEnabled(selectedRow) ? "Deactivate template" : "Activate template"}
                       </button>
                     </div>}
+                    {readTemplateId(selectedRow) !== null &&
+                      <NotificationTemplateActions key={selectedKey} id={readTemplateId(selectedRow)!}
+                        token={readStoredToken()} editable={canEditConfiguration}
+                        onChanged={updated => {
+                          if (updated) updateRow("templates", selectedKey, updated)
+                          else void loadRows()
+                        }} />}
                     {renderSummaryCards([
                       ["Code", readTemplateCode(selectedRow) || "—"],
                       ["Status", templateStatusLabel(selectedRow)],

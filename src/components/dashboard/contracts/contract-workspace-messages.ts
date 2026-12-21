@@ -106,7 +106,7 @@ export const contractWorkspaceMessages = {
   offline: "Offline — changes are waiting to be saved.",
   reasonLabel: "Reason for probation change",
   reasonRequired: "Enter a reason of at least three characters.",
-  probationRange: "Enter a whole number from 0 to 24.",
+  probationRange: "Enter a whole number from 0 to 12.",
   endRequired: "A fixed-term contract needs an end date.",
   endBeforeStart: "The end date must not be before the start date.",
   search: "Search",
@@ -230,7 +230,7 @@ export const contractWorkspaceMessages = {
   resetLegacyFirst:
     "Reset the existing text override before selecting a reference.",
   contractTypes: {
-    UNSPECIFIED: "Contract for an unspecified period",
+    PERMANENT: "Permanent (Unspecified Period)",
     FIXED_TERM: "Fixed-term contract",
     SPECIFIC_TASK: "Contract for a specific task",
   },

@@ -1,11 +1,11 @@
-import {
-  canAccessDashboardRoute,
-  type DashboardAccessMode,
-} from "@/lib/dashboard-permissions";
+import { canAccessDashboardRoute } from "@/lib/dashboard-permissions";
 
 export type DashboardSectionTab = {
   title: string;
   url: string;
+  overflow?: boolean;
+  /** Pages of one group that name the same tab share it, and show as views under it. */
+  tab?: string;
 };
 
 export type DashboardSectionTabGroup = {
@@ -19,6 +19,7 @@ const employeeOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "All Employees", url: "/dashboard/employees/all" },
       { title: "Inactive Employees", url: "/dashboard/employees/inactive" },
+      { title: "Employment classification", url: "/dashboard/employees/classification" },
       {
         title: "Profile Updates",
         url: "/dashboard/employees/profile-update-approvals",
@@ -28,6 +29,7 @@ const employeeOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
         url: "/dashboard/employees/profile-change-requests",
       },
       { title: "Offboarding", url: "/dashboard/employees/offboarding" },
+      { title: "Retirement", url: "/dashboard/employees/retirement" },
     ],
   },
   {
@@ -37,6 +39,7 @@ const employeeOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Registration", url: "/dashboard/employees/registration" },
       { title: "Onboarding", url: "/dashboard/employees/onboarding" },
       { title: "Contracts", url: "/dashboard/employees/contracts" },
+      { title: "External workers", url: "/dashboard/employees/external-workers" },
       { title: "Letters", url: "/dashboard/employees/letters" },
       {
         title: "Salary approvals",
@@ -59,7 +62,6 @@ export const employeeSelfSectionTabGroups: DashboardSectionTabGroup[] = [
       },
       { title: "My Organization", url: "/dashboard/me/organization" },
       { title: "My Request History", url: "/dashboard/me/requests/timeline" },
-      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
         title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",
@@ -84,136 +86,74 @@ export const employeeSectionTabGroups: DashboardSectionTabGroup[] = [
 
 export const toDoQueues: DashboardSectionTab[] = [
   { title: "Requests Awaiting My Action", url: "/dashboard/me/requests/actions" },
-  { title: "Correction Requests", url: "/dashboard/attendance/correction-requests" },
+  { title: "My payroll approvals", url: "/dashboard/payroll/approvals" },
   { title: "Profile Update Approvals", url: "/dashboard/employees/profile-update-approvals" },
   { title: "Review recommendations", url: "/dashboard/to-do/recommendations" },
 ];
 
 export const attendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "Biometric Access",
+    title: "Daily Attendance",
     items: [
-      {
-        title: "Biometric Access",
-        url: "/dashboard/attendance/biometric-access",
-      },
+      { title: "Daily Attendance", url: "/dashboard/attendance/daily-summaries" },
     ],
   },
   {
-    title: "Attendance Operations",
+    title: "To Review",
     items: [
-      {
-        title: "Daily Summaries",
-        url: "/dashboard/attendance/daily-summaries",
-      },
-      {
-        title: "Mobile Punch Review",
-        url: "/dashboard/attendance/mobile-punches",
-      },
-      {
-        title: "Processing Exceptions",
-        url: "/dashboard/attendance/processing-exceptions",
-      },
-      {
-        title: "Recalculation Jobs",
-        url: "/dashboard/attendance/recalculation-jobs",
-      },
-      {
-        title: "Exemptions",
-        url: "/dashboard/attendance/exemptions",
-      },
-      { title: "Unmatched Logs", url: "/dashboard/attendance/unmatched-logs" },
-      {
-        title: "Device Sync Logs",
-        url: "/dashboard/attendance/device-sync-logs",
-      },
+      { title: "Corrections", url: "/dashboard/attendance/correction-requests" },
+      { title: "Schedule Requests", url: "/dashboard/attendance/schedule-change-requests" },
+      { title: "Overtime Requests", url: "/dashboard/attendance/overtime" },
+      { title: "Mobile Punches", url: "/dashboard/attendance/mobile-punches" },
+      { title: "Punch Problems", url: "/dashboard/attendance/processing-exceptions" },
+      { title: "Unlinked People", url: "/dashboard/attendance/unmatched-logs" },
     ],
   },
   {
-    title: "Attendance Setup",
+    title: "Schedules",
     items: [
-      { title: "Policies", url: "/dashboard/attendance/policies" },
-      { title: "Holiday Groups", url: "/dashboard/attendance/holiday-groups" },
-      { title: "Holidays", url: "/dashboard/attendance/holidays" },
-      { title: "Geofences", url: "/dashboard/attendance/geofences" },
-      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks" },
-      { title: "Checkpoints", url: "/dashboard/attendance/checkpoints" },
+      { title: "Week Calendar", url: "/dashboard/attendance/shift-schedules", tab: "Calendar" },
+      { title: "Rosters", url: "/dashboard/attendance/timetable-generated-schedules", tab: "Calendar" },
+      { title: "Rest Days", url: "/dashboard/attendance/rest-day-rotations", tab: "Calendar" },
+      { title: "Extra Shifts & On-call", url: "/dashboard/attendance/extra-shifts", tab: "Calendar" },
+      { title: "Assignments", url: "/dashboard/attendance/scope-assignments" },
     ],
   },
   {
-    title: "Shift Management",
+    title: "Month Close",
     items: [
-      {
-        title: "Shift Schedules",
-        url: "/dashboard/attendance/shift-schedules",
-      },
-      {
-        title: "Generated Schedules",
-        url: "/dashboard/attendance/timetable-generated-schedules",
-      },
+      { title: "Review and Transfer", url: "/dashboard/attendance/periods" },
+      { title: "Attendance Reports", url: "/dashboard/operations/reports?tab=attendance" },
+    ],
+  },
+  {
+    title: "Settings",
+    items: [
       { title: "Shifts", url: "/dashboard/attendance/shifts" },
-      { title: "Shift Breaks", url: "/dashboard/attendance/shift-breaks" },
-      {
-        title: "Shift Assignments",
-        url: "/dashboard/attendance/shift-assignments",
-      },
-      {
-        title: "Rotation Groups",
-        url: "/dashboard/attendance/shift-rotation-groups",
-      },
-      {
-        title: "Rotation Rules",
-        url: "/dashboard/attendance/shift-rotation-rules",
-      },
-    ],
-  },
-  {
-    title: "Timetable Management",
-    items: [
-      { title: "Timetables", url: "/dashboard/attendance/timetables" },
-      { title: "Timetable Days", url: "/dashboard/attendance/timetable-days" },
-      {
-        title: "Timetable Shift Options",
-        url: "/dashboard/attendance/timetable-shift-rules",
-      },
-      {
-        title: "Timetable Holiday Rules",
-        url: "/dashboard/attendance/timetable-holiday-rules",
-      },
-      {
-        title: "Timetable Rotations",
-        url: "/dashboard/attendance/timetable-rotations",
-      },
-      {
-        title: "Timetable Rotation Rules",
-        url: "/dashboard/attendance/timetable-rotation-rules",
-      },
-      {
-        title: "Employee Timetables",
-        url: "/dashboard/attendance/employee-timetables",
-      },
+      { title: "Work Schedules", url: "/dashboard/attendance/timetables" },
+      { title: "Attendance Policies", url: "/dashboard/attendance/policies", tab: "Rules" },
+      { title: "Exemptions", url: "/dashboard/attendance/exemptions", tab: "Rules" },
+      { title: "Working-time Limits", url: "/dashboard/attendance/working-time", tab: "Rules" },
+      { title: "Holidays", url: "/dashboard/attendance/holidays", tab: "Holidays" },
+      { title: "Holiday Calendars", url: "/dashboard/attendance/holiday-groups", tab: "Holidays" },
+      { title: "Checkpoints", url: "/dashboard/attendance/checkpoints", tab: "Punch Locations" },
+      { title: "Geofences", url: "/dashboard/attendance/geofences", tab: "Punch Locations" },
+      { title: "Wi-Fi Networks", url: "/dashboard/attendance/wifi-networks", tab: "Punch Locations" },
+      { title: "Recalculation Jobs", url: "/dashboard/attendance/recalculation-jobs", tab: "System Logs" },
+      { title: "Device Sync Logs", url: "/dashboard/attendance/device-sync-logs", tab: "System Logs" },
     ],
   },
 ];
 
 export const employeeAttendanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "My attendance",
+    title: "My Attendance",
     items: [
-      {
-        title: "My Attendance History",
-        url: "/dashboard/attendance/attendance-history",
-      },
+      { title: "My Attendance History", url: "/dashboard/attendance/attendance-history" },
       { title: "My Schedule", url: "/dashboard/attendance/schedule-preview" },
-      {
-        title: "My Attendance Correction Requests",
-        url: "/dashboard/attendance/corrections",
-      },
+      { title: "My Attendance Correction Requests", url: "/dashboard/attendance/corrections", tab: "My Requests" },
+      { title: "My Schedule Requests", url: "/dashboard/attendance/my-schedule-requests", tab: "My Requests" },
     ],
-  },
-  {
-    title: "Overtime",
-    items: [{ title: "Overtime requests", url: "/dashboard/attendance/overtime" }],
   },
 ];
 
@@ -223,34 +163,42 @@ export const attendanceWorkspaceSectionTabGroups: DashboardSectionTabGroup[] = [
 ];
 
 /**
- * HR staff can intentionally use the employee shell while retaining access to
- * operational attendance pages. Route permissions, rather than the shell
- * label alone, decide whether Attendance opens the HR or personal workspace.
+ * Where /dashboard/attendance can open. The shared reports page belongs to
+ * another module, so it is never the landing page.
  */
-export function resolveAttendanceSectionTabGroups(
-  permissionLabels: string[],
-  accessMode: DashboardAccessMode,
-  isAdmin: boolean,
-): DashboardSectionTabGroup[] {
-  const canAccessAttendanceOperations = Boolean(
-    findFirstAccessibleSectionUrl(
-      attendanceSectionTabGroups,
-      permissionLabels,
-      accessMode,
-    ),
-  );
+export const attendanceLandingTabGroups: DashboardSectionTabGroup[] = [
+  ...attendanceSectionTabGroups,
+  ...employeeAttendanceSectionTabGroups,
+].map((group) => ({
+  ...group,
+  items: group.items.filter(({ url }) => url.startsWith("/dashboard/attendance/")),
+}));
 
-  return isAdmin || canAccessAttendanceOperations
-    ? attendanceWorkspaceSectionTabGroups
-    : employeeAttendanceSectionTabGroups;
-}
+/**
+ * Attendance pages that were merged into another page. Old bookmarks and
+ * notification links are sent to the page that now does the job.
+ */
+export const mergedAttendanceViews: Readonly<Record<string, string>> = {
+  overview: "daily-summaries",
+  "punch-imports": "daily-summaries?action=import",
+  "shift-assignments": "scope-assignments",
+  "employee-timetables": "scope-assignments",
+  "shift-breaks": "shifts",
+  "shift-rotation-groups": "timetables",
+  "shift-rotation-rules": "timetables",
+  "timetable-days": "timetables",
+  "timetable-shift-rules": "timetables",
+  "timetable-holiday-rules": "timetables",
+  "timetable-rotations": "timetables",
+  "timetable-rotation-rules": "timetables",
+  "configuration-versions": "shifts",
+};
 
 export const selfRequestSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My requests",
     items: [
       { title: "My Request History", url: "/dashboard/me/requests/timeline" },
-      { title: "My Documents", url: "/dashboard/me/requests/documents" },
       {
         title: "My Profile Changes",
         url: "/dashboard/me/requests/profile-changes",
@@ -403,11 +351,13 @@ export const selfFinanceSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "My finance",
     items: [
-      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
-      {
-        title: "My Loans & Advances",
-        url: "/dashboard/me/finance/applications",
-      },
+      { title: "Overview", url: "/dashboard/me/finance" },
+      { title: "Payslips", url: "/dashboard/me/finance/payslips" },
+      { title: "Earnings & Allowances", url: "/dashboard/me/finance/earnings" },
+      { title: "Deductions & Contributions", url: "/dashboard/me/finance/deductions" },
+      { title: "Arrears", url: "/dashboard/me/finance/arrears" },
+      { title: "Loans & Advances", url: "/dashboard/me/finance/loans" },
+      { title: "Salary History", url: "/dashboard/me/finance/history" },
     ],
   },
 ];
@@ -416,23 +366,21 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
   {
     title: "Payroll",
     items: [
-      {
-        title: "Payroll setup & operations",
-        url: "/dashboard/operations/payroll",
-      },
-      {
-        title: "Payroll deductions",
-        url: "/dashboard/finance/payroll",
-      },
+      { title: "Setup", url: "/dashboard/payroll/setup" },
+      { title: "Opening balances", url: "/dashboard/payroll/opening-balances" },
+      { title: "Enrollment", url: "/dashboard/payroll/enrollment" },
+      { title: "Activation", url: "/dashboard/payroll/activation" },
+      { title: "Arrears & Recovery", url: "/dashboard/payroll/arrears" },
+      { title: "Deductions", url: "/dashboard/payroll/deductions" },
+      { title: "Final settlements", url: "/dashboard/payroll/final-settlements" },
     ],
   },
   {
     title: "My finance",
     items: [
-      { title: "My Payroll", url: "/dashboard/me/finance/payroll" },
       {
-        title: "My Loans & Advances",
-        url: "/dashboard/me/finance/applications",
+        title: "My Finance",
+        url: "/dashboard/me/finance",
       },
     ],
   },
@@ -457,6 +405,7 @@ const movementOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Overview", url: "/dashboard/movements/overview" },
       { title: "Cases", url: "/dashboard/movements/cases" },
       { title: "Operations", url: "/dashboard/movements/operations" },
+      { title: "Intercompany", url: "/dashboard/movements/intercompany" },
       { title: "Settings", url: "/dashboard/movements/settings" },
     ],
   },
@@ -527,7 +476,7 @@ export const structureSectionTabGroups: DashboardSectionTabGroup[] = [
     items: [
       { title: "Cost centers", url: "/dashboard/structure/cost-centers" },
       { title: "Grades", url: "/dashboard/structure/grades" },
-      { title: "Numbering", url: "/dashboard/structure/numbering" },
+      { title: "Employee numbering", url: "/dashboard/structure/numbering" },
     ],
   },
 ];
@@ -570,10 +519,6 @@ const leaveOperationsSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Workflows", url: "/dashboard/leave-management/workflows" },
       { title: "Year-end Rollover", url: "/dashboard/leave-management/rollover" },
       { title: "Statutory Rules", url: "/dashboard/leave-management/statutory" },
-      {
-        title: "Leave Payroll",
-        url: "/dashboard/leave-management/payroll-integration",
-      },
       { title: "Leave Operations", url: "/dashboard/leave-management/operations" },
     ],
   },
@@ -584,50 +529,56 @@ export const leaveManagementSectionTabGroups: DashboardSectionTabGroup[] = [
   ...leaveOperationsSectionTabGroups,
 ];
 
-const ACCESS_CONTROL_DEVICE_TABS: DashboardSectionTab[] = [
-  { title: "Devices", url: "/dashboard/access-control/devices" },
-  { title: "Doors", url: "/dashboard/access-control/doors" },
-  { title: "Templates", url: "/dashboard/access-control/templates" },
-  { title: "Week Plans", url: "/dashboard/access-control/week-plans" },
-  { title: "Organization", url: "/dashboard/access-control/organizations" },
-  { title: "Groups", url: "/dashboard/access-control/groups" },
-  { title: "Credentials", url: "/dashboard/access-control/access-credentials" },
-  { title: "Audit Logs", url: "/dashboard/access-control/audit-logs" },
-  {
-    title: "Command Logs",
-    url: "/dashboard/access-control/device-command-logs",
-  },
-  { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs" },
+// One row, like the Employees menu; the logs sit in the "More" overflow.
+const ACCESS_CONTROL_OPERATIONS: DashboardSectionTabGroup[] = [
+  { title: "Access Control", items: [
+    { title: "Devices", url: "/dashboard/access-control/devices" },
+    { title: "Groups", url: "/dashboard/access-control/groups" },
+    { title: "Organizations", url: "/dashboard/access-control/organizations" },
+    { title: "Templates", url: "/dashboard/access-control/templates" },
+    { title: "Week Plans", url: "/dashboard/access-control/week-plans" },
+    { title: "Credentials", url: "/dashboard/access-control/access-credentials" },
+    { title: "Audit Logs", url: "/dashboard/access-control/audit-logs", overflow: true },
+    { title: "Command Logs", url: "/dashboard/access-control/device-command-logs", overflow: true },
+    { title: "Sync Logs", url: "/dashboard/access-control/hikvision-sync-logs", overflow: true },
+  ] },
 ];
 
-const ACCESS_GOVERNANCE_TABS: DashboardSectionTab[] = [
+export const ROLES_AND_PERMISSIONS_TITLE = "Roles & Permissions";
+
+const ROLES_AND_PERMISSIONS_TABS: DashboardSectionTab[] = [
   { title: "Roles", url: "/dashboard/roles" },
   { title: "Permissions", url: "/dashboard/permissions" },
-  { title: "Access review", url: "/dashboard/access-review" },
 ];
 
 export const accessControlDeviceSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: ACCESS_CONTROL_DEVICE_TABS },
+  ...ACCESS_CONTROL_OPERATIONS,
 ];
 
 export const accessGovernanceSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: ACCESS_GOVERNANCE_TABS },
+  { items: ROLES_AND_PERMISSIONS_TABS },
 ];
 
 export const accessControlSectionTabGroups: DashboardSectionTabGroup[] = [
-  { items: [...ACCESS_CONTROL_DEVICE_TABS, ...ACCESS_GOVERNANCE_TABS, { title: "Users", url: "/dashboard/users" }] },
+  {
+    title: "Access Control",
+    items: [
+      ...ACCESS_CONTROL_OPERATIONS[0].items.filter((item) => !item.overflow),
+      ...ROLES_AND_PERMISSIONS_TABS,
+      { title: "Users", url: "/dashboard/users" },
+      ...ACCESS_CONTROL_OPERATIONS[0].items.filter((item) => item.overflow),
+    ],
+  },
 ];
 
 export const officialDutySectionTabGroups: DashboardSectionTabGroup[] = [
   {
-    title: "Duty requests",
     items: [
-      { title: "Activity Requests", url: "/dashboard/official-duty/activities" },
-      { title: "Work from Home", url: "/dashboard/official-duty/work-from-home" },
+      { title: "Requests", url: "/dashboard/official-duty/activities" },
+      { title: "Approvals", url: "/dashboard/official-duty/approvals" },
+      { title: "Daily Reports", url: "/dashboard/official-duty/daily-activities" },
     ],
   },
-  ...fieldSectionTabGroups,
-  ...activitySectionTabGroups,
 ];
 
 export function allDashboardSectionTabGroups(): DashboardSectionTabGroup[] {

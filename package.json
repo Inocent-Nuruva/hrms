@@ -16,7 +16,6 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:payroll-tabs": "node scripts/payroll-tabs.playwright.mjs",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

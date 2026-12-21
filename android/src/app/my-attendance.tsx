@@ -1,8 +1,7 @@
-import React from 'react';
-import { MyAttendanceScreen } from '../screens/MyAttendanceScreen';
-import { useAuth } from '../hooks/useAuth';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function MyAttendancePage() {
-  const auth = useAuth();
-  return <MyAttendanceScreen auth={auth} />;
+  const { date } = useLocalSearchParams<{ date?: string }>();
+
+  return <Redirect href={{ pathname: '/(tabs)/attendance/history', params: { date } }} />;
 }

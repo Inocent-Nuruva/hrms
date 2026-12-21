@@ -1,5 +1,7 @@
 "use client"
 
+import { MY_FAMILY_CONTACTS_URL, type ContactRequirements } from "@/lib/family-contacts"
+
 import { IconBadge } from "@/components/ui/icon-badge"
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { useDashboardHeroBackground } from "@/hooks/use-dashboard-hero-background"
@@ -8,7 +10,7 @@ import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicat
 import * as React from "react"
 import { BankSelect } from "@/components/common/bank-select"
 import { Button as FluentButton, Badge as FluentBadge, PresenceBadge, Switch as FluentSwitch } from "@fluentui/react-components"
-import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, Wallet20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Receipt32Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
+import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, Wallet20Regular, DocumentFolder20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Receipt32Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
 import { WelcomeCardBackground, type WelcomeBackground } from "./welcome-card-background"
 import { DateInput } from "@/components/ui/date-input"
 import Link from "next/link"
@@ -22,6 +24,7 @@ import { CountryFlag } from "@/components/country-flag"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { toast } from "@/components/ui/fluent-toast-store"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -36,7 +39,6 @@ import {
   getMyProfile,
   getCurrentEmployee,
   getMyAttendanceToday,
-  listMyPayslips,
   listMyAttendancePunches,
   listMyLeaveBalances,
   listLeaveTypes,
@@ -275,7 +277,6 @@ type EmployeeDashboardViewProps = {
   leaveBalances?: AdminRecord[]
   leaveBalanceTotals?: Record<string, number>
   leaveTypes?: AdminRecord[]
-  payslips?: AdminRecord[]
 }
 
 type LeaveBalanceSummary = {
@@ -289,7 +290,7 @@ type LeaveBalanceSummary = {
 const REQUIRED_ONBOARDING_ITEMS: Array<{ key: string; label: string; description: string; icon: React.ReactNode; optional?: boolean }> = [
   { key: "contacts", label: "Contacts", description: "Add phone, email and primary contact info", icon: <Users className="h-5 w-5" /> },
   { key: "addresses", label: "Addresses", description: "Your home and work addresses", icon: <MapPin className="h-5 w-5" /> },
-  { key: "relatives", label: "Relatives", description: "Emergency contacts and family members", icon: <User className="h-5 w-5" /> },
+  { key: "relatives", label: "Family & Contacts", description: "Next of kin, emergency contacts and relatives", icon: <User className="h-5 w-5" /> },
   { key: "identifications", label: "Identifications", description: "ID, passport and official documents", icon: <CreditCard className="h-5 w-5" /> },
   { key: "bank_accounts", label: "Bank Accounts", description: "Salary and payment account details", icon: <Landmark className="h-5 w-5" /> },
   { key: "departments", label: "Departments", description: "Your assigned department information", icon: <Building2 className="h-5 w-5" /> },
@@ -298,6 +299,61 @@ const REQUIRED_ONBOARDING_ITEMS: Array<{ key: string; label: string; description
   { key: "experience_details", label: "Experience Details", description: "Previous jobs and work history", icon: <Briefcase className="h-5 w-5" />, optional: true },
   { key: "documents", label: "Documents", description: "Supporting files and attachments", icon: <FileText className="h-5 w-5" /> },
 ]
+
+function ProfileCompletionToast({
+  userId,
+  itemsJson,
+  onboarding,
+  onOpen,
+  onDismiss,
+}: {
+  userId: string | number
+  itemsJson: string
+  onboarding: boolean
+  onOpen: (key: string) => void
+  onDismiss: () => void
+}) {
+  const openRef = React.useRef(onOpen)
+  const dismissRef = React.useRef(onDismiss)
+  React.useEffect(() => { openRef.current = onOpen }, [onOpen])
+  React.useEffect(() => { dismissRef.current = onDismiss }, [onDismiss])
+
+  React.useEffect(() => {
+    const items = JSON.parse(itemsJson) as Array<{ key: string; label: string }>
+    const id = `profile-completion-${userId}`
+    toast.info(onboarding ? "Finish setting up your profile" : "Complete your profile", {
+      id,
+      duration: -1,
+      onDismiss: () => dismissRef.current(),
+      description: (
+        <div className="min-w-0 space-y-2">
+          <p className="text-sm leading-relaxed">{items.length} {items.length === 1 ? "section" : "sections"} remaining. Add these details to keep your employee record up to date.</p>
+          <ul className="max-h-52 min-w-0 space-y-1 overflow-y-auto" aria-label="Missing profile sections">
+            {items.map((item) => (
+              <li key={item.key}>
+                <FluentButton
+                  appearance="subtle"
+                  size="small"
+                  type="button"
+                  icon={<ChevronRight16Regular />}
+                  iconPosition="after"
+                  className="!min-h-9 !w-full !justify-between !px-2 !text-left !font-medium !text-primary hover:!bg-primary/10 focus-visible:!outline-primary"
+                  title={`Add ${item.label}`}
+                  onClick={() => openRef.current(item.key)}
+                >
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </FluentButton>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ),
+    })
+    return () => toast.dismiss(id)
+  }, [itemsJson, onboarding, userId])
+
+  return null
+}
 
 const PROFILE_SECTION_ALIASES: Record<string, string[]> = {
   contacts: ["contacts", "contact_details", "contactDetails"],
@@ -390,6 +446,7 @@ function mergeEmployeeSectionRecords(
 ) {
   if (!extra) return base
   const next = { ...base }
+  if (extra.family_contact_requirements) next.family_contact_requirements = extra.family_contact_requirements
   for (const aliases of Object.values(PROFILE_SECTION_ALIASES)) {
     for (const alias of aliases) {
       const extraValue = extra[alias]
@@ -1078,55 +1135,6 @@ function flattenDashboardLeaveBalances(leavePayload: unknown): AdminRecord[] {
   return rows
 }
 
-function readMoneyAmount(record: AdminRecord | null | undefined, keys: string[]) {
-  if (!record) return null
-  for (const key of keys) {
-    const value = record[key]
-    if (typeof value === "number" && Number.isFinite(value)) return value
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Number(value)
-      if (Number.isFinite(parsed)) return parsed
-    }
-  }
-  return null
-}
-
-function formatMoneyAmount(amount: number | null, currency?: string | null) {
-  if (amount === null) return "—"
-  const prefix = currency?.trim() ? `${currency.trim()} ` : ""
-  return `${prefix}${amount.toLocaleString()}`
-}
-
-function readPayslipPeriodLabel(record: AdminRecord | null | undefined) {
-  if (!record) return "Latest payslip"
-  const direct =
-    readString(record ?? null, ["period_label", "periodLabel", "label", "name"]) ||
-    readString(asRecord(record.period), ["label", "name", "title"]) ||
-    ""
-  if (direct) return direct
-
-  const year = readString(record ?? null, ["year"]) || readString(asRecord(record.period), ["year"])
-  const month =
-    readString(record ?? null, ["month_name", "monthName", "month"]) ||
-    readString(asRecord(record.period), ["month_name", "monthName", "month"])
-  if (month || year) {
-    return [month, year].filter(Boolean).join(" ")
-  }
-  return "Latest payslip"
-}
-
-function readPayslipStatusLabel(record: AdminRecord | null | undefined) {
-  const raw =
-    readString(record ?? null, ["status", "payslip_status", "payslipStatus"]) ||
-    readString(asRecord(record?.period), ["status"]) ||
-    "Available"
-  return raw
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part[0]?.toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ")
-}
-
 function readNumericish(record: AdminRecord | null | undefined, keys: string[]): number | null {
   if (!record) return null
   for (const key of keys) {
@@ -1702,6 +1710,8 @@ function pickAttendanceState(today: AdminRecord): string | undefined {
 
   // Prefer day-level attendance status over raw punch_state ("in"/"out").
   return (
+    readString(today, ["primary_status", "primaryStatus"]) ||
+    readString(summary, ["primary_status", "primaryStatus"]) ||
     readString(today, [
       "attendance_status",
       "attendanceStatus",
@@ -2160,7 +2170,6 @@ export function EmployeeDashboardView({
   leaveBalances,
   leaveBalanceTotals,
   leaveTypes,
-  payslips,
 }: EmployeeDashboardViewProps) {
   const { url: myProfilePhotoUrl } = useMyProfilePhoto()
   const actor = useDashboardActor()
@@ -2252,7 +2261,6 @@ export function EmployeeDashboardView({
     linksRecord?.attendance_schedule,
     "/dashboard/attendance/schedule-preview",
   )
-  const payrollHref = "/dashboard/me/finance/payroll"
 
   const employeeProfilePhotoUrl =
     myProfilePhotoUrl || resolveDashboardProfilePhotoUrl(dashboardData) || undefined
@@ -2426,21 +2434,6 @@ export function EmployeeDashboardView({
       "pending_request_count",
       "pendingRequestCount",
     ]) ?? 0
-  const latestPayslip = Array.isArray(payslips) && payslips.length > 0 ? payslips[0] : null
-  const latestPayslipCurrency =
-    readString(latestPayslip, ["currency", "pay_currency", "payCurrency"]) ||
-    readString(asRecord(latestPayslip?.period), ["currency"]) ||
-    ""
-  const latestPayslipNet = formatMoneyAmount(
-    readMoneyAmount(latestPayslip, ["net_pay", "netPay", "net_salary", "netSalary"]),
-    latestPayslipCurrency
-  )
-  const latestPayslipGross = formatMoneyAmount(
-    readMoneyAmount(latestPayslip, ["gross_pay", "grossPay", "gross_salary", "grossSalary"]),
-    latestPayslipCurrency
-  )
-  const latestPayslipPeriod = readPayslipPeriodLabel(latestPayslip)
-  const latestPayslipStatus = readPayslipStatusLabel(latestPayslip)
 
   const snapshotChips = [
     {
@@ -2662,10 +2655,12 @@ export function EmployeeDashboardView({
             {[
               { href: attendanceHref, title: "My attendance", icon: <Clock20Regular /> },
               { href: leaveRequestHref, title: "Request leave", icon: <CalendarClock20Regular /> },
-              { href: payrollHref, title: "My payroll", icon: <Wallet20Regular /> },
+              { href: MY_FAMILY_CONTACTS_URL, title: "Family & Contacts", icon: <Users /> },
+              { href: "/dashboard/me/finance", title: "My finance", icon: <Wallet20Regular /> },
+              { href: "/dashboard/me/documents", title: "My documents", icon: <DocumentFolder20Regular /> },
             ].filter((action) =>
               actor.ready &&
-              canSeeDashboardPage(action.href, actor.permissionLabels, actor.accessMode)
+              canSeeDashboardPage(action.href.split("?")[0], actor.permissionLabels, actor.accessMode)
             ).map((action, index) => (
               <motion.div
                 key={action.href}
@@ -2798,70 +2793,6 @@ export function EmployeeDashboardView({
               {leaveFiscalYear
                 ? `No leave balance information is available for FY ${leaveFiscalYear} yet.`
                 : "No leave balance information available yet."}
-            </div>
-          )}
-        </section>
-      </motion.div>
-
-      <motion.div variants={dashboardItem}>
-        <section aria-labelledby="payroll-summary-title" className="rounded-lg border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-1 pt-4">
-            <div className="flex items-center gap-2.5">
-              <IconBadge icon={Wallet20Regular} size="sm" />
-              <div>
-                <h2 id="payroll-summary-title" className="text-sm font-semibold text-foreground">Payroll</h2>
-              </div>
-            </div>
-            <FluentButton
-      data-dashboard-action="true"
-              as="a"
-              href={payrollHref}
-              className="!px-4 !py-2"
-              appearance="subtle"
-              size="small"
-              icon={<Wallet20Regular />}
-              style={{ color: "var(--primary)", backgroundColor: "color-mix(in srgb, var(--primary) 8%, transparent)" }}
-            >
-              Open payroll
-            </FluentButton>
-          </div>
-          {latestPayslip ? (
-            <div className="grid gap-3 px-3 py-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Period
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipPeriod}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{latestPayslipStatus}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Net pay
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipNet}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Gross pay
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{latestPayslipGross}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-3 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  Available payslips
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{payslips?.length ?? 0}</p>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-4 mt-3 flex items-center gap-3 border-t border-border py-5">
-              <Receipt32Regular
-                aria-hidden="true"
-                className="shrink-0 text-primary"
-              />
-              <p className="text-sm font-medium leading-5 text-foreground">
-                Your first payslip will appear here
-              </p>
             </div>
           )}
         </section>
@@ -3148,12 +3079,11 @@ export function EmployeeHomeDashboard() {
   const [leaveBalances, setLeaveBalances] = React.useState<AdminRecord[]>([])
   const [leaveBalanceTotals, setLeaveBalanceTotals] = React.useState<Record<string, number> | undefined>(undefined)
   const [leaveTypes, setLeaveTypes] = React.useState<AdminRecord[]>([])
-  const [payslips, setPayslips] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [isAdmin, setIsAdmin] = React.useState(true)
   const [showOnboardingDialog, setShowOnboardingDialog] = React.useState(false)
-  const [profileBannerDismissed, setProfileBannerDismissed] = React.useState(false)
+  const [profileReminderDismissed, setProfileReminderDismissed] = React.useState(false)
   const [completedOnboardingItems, setCompletedOnboardingItems] = React.useState<string[]>([])
   const [onboardingDetailsSubmitted, setOnboardingDetailsSubmitted] = React.useState(false)
   const [unavailableOptionalItems, setUnavailableOptionalItems] = React.useState<string[]>([])
@@ -3197,7 +3127,7 @@ export function EmployeeHomeDashboard() {
     const load = async () => {
       try {
         const todayIso = localDateIso()
-        const [dash, attToday, punchesResult, leaveBalancesResult, types, payrollRows, currentEmployee, myProfile] = await Promise.all([
+        const [dash, attToday, punchesResult, leaveBalancesResult, types, currentEmployee, myProfile] = await Promise.all([
           loadEmployeeDashboardOverview(accessToken),
           getMyAttendanceToday(accessToken).catch(() => null),
           // Match Android: load recent punches, then filter to today client-side.
@@ -3234,7 +3164,6 @@ export function EmployeeHomeDashboard() {
           (hasPermission(readDashboardActorSnapshotFromBrowser().permissionLabels, "leave_types:read") ? listLeaveTypes(accessToken, { page: 1, limit: 100 })
             .then((r) => r.rows || [])
             .catch(() => []) : Promise.resolve([])),
-          (hasPermission(readDashboardActorSnapshotFromBrowser().permissionLabels, "payroll:payslips-self") ? listMyPayslips(accessToken).catch(() => []) : Promise.resolve([])),
           getCurrentEmployee(accessToken).catch(() => null),
           getMyProfile(accessToken).catch(() => null),
         ])
@@ -3272,7 +3201,6 @@ export function EmployeeHomeDashboard() {
         setLeaveBalances(leaveBalancesResult.rows)
         setLeaveBalanceTotals(leaveBalancesResult.totals)
         setLeaveTypes(types as AdminRecord[])
-        setPayslips(payrollRows as AdminRecord[])
 
         if (!resolvedDash) {
           setError(formatDashboardPayloadError(dash))
@@ -3282,7 +3210,9 @@ export function EmployeeHomeDashboard() {
             (item) =>
               EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key) &&
               !item.optional &&
-              !employeeSectionHasItems(mergedEmployee, item.key),
+              (item.key === "relatives" && mergedEmployee?.family_contact_requirements
+                ? Boolean((mergedEmployee.family_contact_requirements as ContactRequirements).include_in_profile_completion && !(mergedEmployee.family_contact_requirements as ContactRequirements).complete)
+                : !employeeSectionHasItems(mergedEmployee, item.key)),
           )
           if (hasPendingProfileItems && !sessionStorage.getItem(dismissedKey)) {
             setShowOnboardingDialog(true)
@@ -3517,8 +3447,11 @@ export function EmployeeHomeDashboard() {
     return null
   }
 
-  const unfilledItems = REQUIRED_ONBOARDING_ITEMS.filter((item) => {
+  const familyRequirements = (dashboardData.employee as Record<string, unknown>).family_contact_requirements as ContactRequirements | undefined
+  const profileItems = REQUIRED_ONBOARDING_ITEMS.filter((item) => item.key !== "relatives" || !familyRequirements || familyRequirements.include_in_profile_completion)
+  const unfilledItems = profileItems.filter((item) => {
     if (!EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key)) return false
+    if (item.key === "relatives" && familyRequirements) return !familyRequirements.complete
     const emp = dashboardData.employee as Record<string, unknown>
     return !employeeSectionHasItems(emp, item.key) &&
       !completedOnboardingItems.includes(item.key) &&
@@ -3527,7 +3460,7 @@ export function EmployeeHomeDashboard() {
   // Only required sections block completion; optional ones can be skipped.
   const pendingItems = unfilledItems.filter((item) => !item.optional)
   const optionalUnfilledItems = unfilledItems.filter((item) => item.optional)
-  const ownedProfileItemCount = REQUIRED_ONBOARDING_ITEMS.filter((item) =>
+  const ownedProfileItemCount = profileItems.filter((item) =>
     EMPLOYEE_OWNED_PROFILE_KEYS.has(item.key) && !item.optional,
   ).length
   const completedProfileItemCount = Math.max(
@@ -3585,6 +3518,10 @@ export function EmployeeHomeDashboard() {
   }
 
   const startFilling = (key: string) => {
+    if (key === "relatives") {
+      window.location.assign(MY_FAMILY_CONTACTS_URL)
+      return
+    }
     if (unavailableOptionalItems.includes(key)) {
       const nextUnavailable = unavailableOptionalItems.filter((item) => item !== key)
       setUnavailableOptionalItems(nextUnavailable)
@@ -3835,58 +3772,24 @@ export function EmployeeHomeDashboard() {
   }
 
   const isStillOnboarding = !isAdmin && dashboardData?.employee?.employment_status === "onboarding"
-  const showMissingProfileBanner =
-    !isAdmin && !showOnboardingDialog && !profileBannerDismissed && pendingItems.length > 0
+  const showProfileCompletionToast =
+    !isAdmin && !showOnboardingDialog && !profileReminderDismissed && pendingItems.length > 0
 
   return (
     <div className="flex min-w-0 flex-col gap-4 pt-4 pb-6 sm:pt-6 lg:pb-10">
-      {showMissingProfileBanner ? (
-        <section aria-labelledby="profile-completion-title" className="relative mb-0 flex flex-col gap-3 rounded-lg border border-border border-l-2 border-l-primary bg-card p-4 pr-12 sm:flex-row sm:items-center sm:gap-4">
-          <IconBadge icon={PersonInfo20Regular} size="md" className="hidden sm:inline-flex" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 id="profile-completion-title" className="text-sm font-semibold text-card-foreground">
-                {isStillOnboarding ? "Finish setting up your profile" : "Complete your profile"}
-              </h2>
-              <span className="text-xs text-muted-foreground">
-                {pendingItems.length} {pendingItems.length === 1 ? "section" : "sections"} remaining
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">Add the following details to keep your employee record up to date.</p>
-            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Missing profile sections">
-              {pendingItems.map((item) => (
-                <li key={item.key}>
-                  <FluentButton
-      data-dashboard-action="true"
-                    className="!px-4 !py-2"
-                    appearance="outline"
-                    size="small"
-                    type="button"
-                    onClick={() => {
-                      const dismissedKey = `onboarding_dialog_dismissed_${dashboardData.user?.id || "current"}`
-                      try { sessionStorage.removeItem(dismissedKey) } catch {}
-                      startFilling(item.key)
-                      setShowOnboardingDialog(true)
-                    }}
-                  >
-                    {item.label}
-                  </FluentButton>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <FluentButton
-      data-dashboard-action="true"
-            appearance="subtle"
-            size="small"
-            type="button"
-            icon={<Dismiss16Regular />}
-            aria-label="Dismiss profile completion reminder"
-            title="Dismiss reminder"
-            className="!absolute right-2 top-2"
-            onClick={() => setProfileBannerDismissed(true)}
-          />
-        </section>
+      {showProfileCompletionToast ? (
+        <ProfileCompletionToast
+          userId={dashboardData.user?.id || "current"}
+          itemsJson={JSON.stringify(pendingItems.map(({ key, label }) => ({ key, label })))}
+          onboarding={isStillOnboarding}
+          onOpen={(key) => {
+            const dismissedKey = `onboarding_dialog_dismissed_${dashboardData.user?.id || "current"}`
+            try { sessionStorage.removeItem(dismissedKey) } catch {}
+            startFilling(key)
+            setShowOnboardingDialog(true)
+          }}
+          onDismiss={() => setProfileReminderDismissed(true)}
+        />
       ) : null}
 
       <EmployeeDashboardView
@@ -3897,7 +3800,6 @@ export function EmployeeHomeDashboard() {
         leaveBalances={leaveBalances}
         leaveBalanceTotals={leaveBalanceTotals}
         leaveTypes={leaveTypes}
-        payslips={payslips}
       />
 
       <AppDrawer

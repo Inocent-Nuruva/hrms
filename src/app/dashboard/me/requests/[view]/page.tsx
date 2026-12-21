@@ -22,6 +22,9 @@ interface SelfRequestsViewPageProps {
 export default async function SelfRequestsViewPage({ params }: SelfRequestsViewPageProps) {
   const { view } = await params
   const normalized = view?.toLowerCase() as RequestsSelfTab
+  if (normalized === "documents") {
+    redirect("/dashboard/me/documents")
+  }
   if (!ALLOWED_VIEWS.has(normalized)) {
     redirect("/dashboard/me/requests/actions")
   }

@@ -40,7 +40,22 @@ try {
   assets.set(new URL("/assets/alliance-logo.png", base).href, /^image\/png\b/i);
   assets.set(new URL("/favicon.ico", base).href, /^image\/(?:x-icon|vnd\.microsoft\.icon)\b/i);
   for (const [url, type] of assets) await checkResponse(url, type);
-  console.log(`Asset check passed: both pages and ${assets.size} assets at ${base.origin}`);
+
+  const profileUrl = new URL("/api/profile-media/1/employee-1.webp", base);
+  const profile = await fetch(profileUrl, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  });
+  await profile.body?.cancel();
+  if (profile.status !== 401 || profile.headers.get("cross-origin-resource-policy") !== "same-origin") {
+    throw new Error(`${profileUrl}: expected the profile media handler to require authentication, got HTTP ${profile.status}`);
+  }
+
+  const socketUrl = new URL("/socket.io?EIO=4&transport=polling", base);
+  const handshake = await checkResponse(socketUrl, /^text\/plain\b/i);
+  if (!handshake.startsWith("0{")) throw new Error(`${socketUrl}: expected a Socket.IO handshake`);
+
+  console.log(`Release check passed: both pages, ${assets.size} assets, protected profile media, and Socket.IO at ${base.origin}`);
 } catch (error) {
   console.error(`Asset check failed: ${error.message}`);
   process.exitCode = 1;

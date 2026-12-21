@@ -43,6 +43,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...["/dashboard/official-duty/business-trips", "/dashboard/attendance/business-trips", "/dashboard/leave-management/business-trips"].map((source) => ({
+        source,
+        destination: "/dashboard/official-duty/activities?type=BUSINESS_TRIP",
+        permanent: false,
+      })),
       { source: "/dashboard/field/:view*", destination: "/dashboard/official-duty/field/:view*", permanent: false },
       { source: "/dashboard/me/field/:view*", destination: "/dashboard/official-duty/my-field/:view*", permanent: false },
       { source: "/dashboard/activities/:view(team|reviews)", destination: "/dashboard/official-duty/team-activities", permanent: false },
@@ -50,6 +55,8 @@ const nextConfig: NextConfig = {
       { source: "/dashboard/attendance/work-from-home-requests", destination: "/dashboard/official-duty/work-from-home", permanent: false },
       { source: "/probation/cases/:id(\\d+)", destination: "/dashboard/probation/team?case=:id", permanent: false },
       { source: "/me/probation", destination: "/dashboard/me/probation", permanent: false },
+      { source: "/me/finance/:view*", destination: "/dashboard/me/finance/:view*", permanent: false },
+      { source: "/dashboard/me/payroll", destination: "/dashboard/me/finance", permanent: false },
     ];
   },
   async rewrites() {
@@ -63,22 +70,23 @@ const nextConfig: NextConfig = {
           destination: `${backendOrigin}/uploads/:path*`,
         },
       ],
-      // Preserve locally implemented App Router API handlers before the API proxy.
       afterFiles: [
         {
           source: "/socket.io",
-          destination: `${backendOrigin}/socket.io`,
+          destination: `${backendOrigin}/socket.io/`,
         },
         {
           source: "/socket.io/:path*",
           destination: `${backendOrigin}/socket.io/:path*`,
         },
+      ],
+      // Serve local API handlers, including dynamic profile media, before proxying.
+      fallback: [
         {
           source: "/api/:path*",
           destination: `${backendOrigin}/api/:path*`,
         },
       ],
-      fallback: [],
     };
   },
 };

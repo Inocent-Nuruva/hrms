@@ -10,10 +10,10 @@ export default function HomeTab() {
     <HomeScreen
       auth={auth}
       onTabChange={(tab) => {
-        if (tab === 'profile') router.push('/(tabs)/profile');
-        if (tab === 'attendance') router.push('/(tabs)/attendance');
-        if (tab === 'leave') router.push('/(tabs)/leave');
-        if (tab === 'calendar') router.push({ pathname: '/(tabs)/leave', params: { tab: 'holidays' } });
+        if (tab === 'profile') router.navigate('/(tabs)/profile');
+        if (tab === 'attendance') router.navigate('/(tabs)/attendance');
+        if (tab === 'leave') router.navigate('/(tabs)/leave');
+        if (tab === 'calendar') router.navigate({ pathname: '/(tabs)/leave', params: { tab: 'holidays' } });
       }}
     />
   );

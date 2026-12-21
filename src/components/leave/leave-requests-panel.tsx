@@ -3,6 +3,7 @@
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import * as React from "react"
 import Link from "next/link"
+import { CalendarLtr20Regular, CheckmarkCircle20Regular, Clock20Regular, DismissCircle20Regular, PersonClock20Regular } from "@fluentui/react-icons"
 import {
   ArrowDownUp,
   CalendarPlus,
@@ -87,6 +88,8 @@ export type LeaveRequestsPanelProps = {
   reviewHref: (id: number) => string
   /** The page header already shows the title: keep only the action buttons. */
   hideHeading?: boolean
+  /** The parent page header owns the actions on the self-service route. */
+  hideActions?: boolean
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -376,19 +379,19 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
   ]
 
   const stats = [
-    { label: "Total requests", value: summary?.total },
-    { label: "Open", value: summary?.open, tone: "text-amber-700 dark:text-amber-300" },
-    { label: "Approved", value: summary?.approved, tone: "text-emerald-700 dark:text-emerald-300" },
-    { label: "Rejected", value: summary?.rejected, tone: "text-rose-700 dark:text-rose-300" },
+    { label: "Total requests", value: summary?.total, icon: CalendarLtr20Regular, tone: "text-primary" },
+    { label: "Open", value: summary?.open, icon: Clock20Regular, tone: "text-amber-600 dark:text-amber-400" },
+    { label: "Approved", value: summary?.approved, icon: CheckmarkCircle20Regular, tone: "text-[var(--success)]" },
+    { label: "Rejected", value: summary?.rejected, icon: DismissCircle20Regular, tone: "text-destructive" },
     ...(isApprover && summary?.pending_my_approval !== null && summary?.pending_my_approval !== undefined
-      ? [{ label: "Pending my approval", value: summary.pending_my_approval, tone: "text-primary" }]
+      ? [{ label: "Pending my approval", value: summary.pending_my_approval, icon: PersonClock20Regular, tone: "text-primary" }]
       : []),
   ]
 
   return (
     <div className="min-w-0 space-y-4">
       {/* Header */}
-      <header
+      {!props.hideHeading || !props.hideActions ? <header
         className={cn(
           "flex flex-col gap-3 sm:flex-row sm:items-start",
           props.hideHeading ? "sm:justify-end" : "sm:justify-between",
@@ -402,7 +405,7 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
             </p>
           </div>
         )}
-        <div className="flex shrink-0 items-center gap-2">
+        {!props.hideActions ? <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -417,19 +420,28 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
             <CalendarPlus className="size-4" />
             New Leave Request
           </Button>
-        </div>
-      </header>
+        </div> : null}
+      </header> : null}
 
       {/* Summary */}
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4 lg:flex">
-        {stats.map((stat) => (
-          <div key={stat.label} className="min-w-0 flex-1 bg-card px-4 py-3">
-            <dt className="truncate text-xs font-medium text-muted-foreground">{stat.label}</dt>
-            <dd className={cn("mt-0.5 text-xl font-semibold tabular-nums text-foreground", stat.tone)}>
-              {stat.value ?? "—"}
-            </dd>
+      <dl className={cn("grid min-w-0 grid-cols-2 gap-y-4 border-b border-border py-3 sm:grid-cols-4", stats.length > 4 && "lg:grid-cols-5")} aria-label="Leave request totals">
+        {stats.map((stat, index) => {
+          const Icon = stat.icon
+          return <div key={stat.label} className={cn(
+            "flex min-w-0 items-start gap-3 border-l border-border px-3 sm:px-4",
+            index % 2 === 0 && "max-sm:border-l-0",
+            index % 4 === 0 && "sm:border-l-0",
+            index === 4 && "lg:border-l",
+          )}>
+            <Icon className={cn("mt-0.5 size-5 shrink-0", stat.tone)} aria-hidden="true" />
+            <div className="flex min-w-0 flex-col">
+              <dt className="order-2 mt-1.5 break-words text-xs font-medium text-muted-foreground">{stat.label}</dt>
+              <dd className="order-1 text-2xl font-semibold leading-none tabular-nums text-foreground" aria-label={`${stat.label}: ${stat.value ?? "unavailable"}`}>
+                {stat.value ?? "—"}
+              </dd>
+            </div>
           </div>
-        ))}
+        })}
       </dl>
 
       {/* View switch (approvers only) */}
@@ -493,7 +505,8 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
         </div>
       ) : null}
 
-      {/* Toolbar */}
+      {/* Toolbar and floating filters */}
+      <div className="relative z-20" onKeyDown={(event) => { if (event.key === "Escape") setFiltersOpen(false) }}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -543,7 +556,9 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
       {filtersOpen ? (
         <div
           id="leave-request-filters"
-          className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-3"
+          role="region"
+          aria-label="Leave request filters"
+          className="absolute right-0 top-full z-30 mt-2 grid max-h-[min(70vh,32rem)] w-full max-w-3xl gap-3 overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-lg sm:grid-cols-3"
         >
           <FormField label="Leave type">
             <FluentSelect
@@ -565,6 +580,7 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
           </FormField>
         </div>
       ) : null}
+      </div>
 
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-900 dark:text-rose-200">

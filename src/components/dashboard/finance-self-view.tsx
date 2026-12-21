@@ -438,14 +438,18 @@ function FinanceEmptyState({ title, description, icon }: {
 }
 
 export function FinanceSelfView() {
-  const [financeTab, setFinanceTab] = React.useState("applications");
-  const [sortContainer, setSortContainer] = React.useState<HTMLDivElement | null>(null);
-  const leaveIfForbidden = useLeaveIfForbidden();
   const session = React.useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,
     getServerSessionSnapshot,
   );
+  return <FinanceLoanWorkspace key={`${session.subject}:${session.companyId}`} session={session} />;
+}
+
+function FinanceLoanWorkspace({ session }: { session: ReturnType<typeof getSessionSnapshot> }) {
+  const [financeTab, setFinanceTab] = React.useState("applications");
+  const [sortContainer, setSortContainer] = React.useState<HTMLDivElement | null>(null);
+  const leaveIfForbidden = useLeaveIfForbidden();
   const [checkpoint, setCheckpoint] = React.useState<FinanceCheckpoint | null>(
     null,
   );
@@ -606,6 +610,7 @@ export function FinanceSelfView() {
     setDocumentFiles({});
     setCreateOpen(false);
     setApplications([]);
+    setAccounts([]);
     setProducts([]);
     setGuarantorRequests([]);
     if (!recoveryKey) return;
@@ -1407,6 +1412,7 @@ export function FinanceSelfView() {
           icon={<DocumentBulletList24Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My applications"
           data={applications}
           columns={columns}
@@ -1437,6 +1443,7 @@ export function FinanceSelfView() {
           icon={<Person20Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My guarantor requests"
           data={guarantorRequests}
           columns={guarantorColumns}
@@ -1467,6 +1474,7 @@ export function FinanceSelfView() {
           icon={<Wallet24Regular />}
         />
         <ResizableTable
+          wrapCells
           title="My loans"
           data={accounts}
           columns={[
@@ -1783,14 +1791,14 @@ export function FinanceSelfView() {
               </p>
             ) : null}
             <fieldset disabled={saving} className="contents">
-              <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted/40 p-1 sm:gap-2">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/40 p-1 @lg/drawer:grid-cols-4 @lg/drawer:gap-2">
                 {wizardSteps.map((step, index) => (
                   <Button
                     key={step}
                     type="button"
                     appearance={wizardStep === index ? "primary" : "subtle"}
                     size="small"
-                    className="!min-w-0 !px-1 text-xs sm:!px-3"
+                    className="!min-w-0 !px-1 !whitespace-normal text-xs @lg/drawer:!px-3"
                     aria-current={wizardStep === index ? "step" : undefined}
                     disabled={
                       saving || (index > wizardStep && currentWizardStepBlocked)

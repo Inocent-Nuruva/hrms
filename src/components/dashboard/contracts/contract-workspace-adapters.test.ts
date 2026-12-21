@@ -6,7 +6,7 @@ import {
 
 const base: ContractWorkspaceModel = {
   mode: "live",
-  contractType: "UNSPECIFIED",
+  contractType: "PERMANENT",
   startDate: "2026-01-01",
   endDate: "",
   title: "Contract",

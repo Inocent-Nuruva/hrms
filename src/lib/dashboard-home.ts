@@ -219,7 +219,7 @@ export function isCompanyLeaveRequestsPath(url: string) {
 }
 
 /**
- * Company-wide leave request queues belong to HR, not company admin.
+ * Leave oversight can be assigned separately from the actor's home dashboard.
  */
 export function canSeeHrLeaveRequestsQueue(input: {
   homeDashboardKind?: HomeDashboardKind | null
@@ -236,5 +236,6 @@ export function canSeeHrLeaveRequestsQueue(input: {
       permissionLabels: input.permissionLabels,
       roleNames: input.roleNames ?? [],
     })
-  return kind === "hr" && hasLeaveRequestWorkPermission(input.permissionLabels)
+  const hasOversightGrant = hasAny(input.permissionLabels, ["leave_requests:read-draft", "leave_requests:record-return", "leave_requests:reassign", "leave_reports:export"])
+  return (kind === "hr" || (input.scope === "company" && input.accessMode !== "employee" && hasOversightGrant)) && hasLeaveRequestWorkPermission(input.permissionLabels)
 }

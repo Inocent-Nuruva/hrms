@@ -20,6 +20,10 @@ export const LEGACY_FIELDS: Record<string, string> = {
   benefits: "benefits",
   employee_address: "permanent_address",
   task_description: "task_description",
+  task_completion_conditions: "task_completion_conditions",
+  fixed_term_reason: "fixed_term_reason",
+  fixed_term_details: "fixed_term_details",
+  fixed_term_basis_end_date: "fixed_term_basis_end_date",
   title: "title",
 };
 
@@ -67,11 +71,14 @@ export function serializeLegacyChanges(
             ? null
             : Number(value)
           : key === "end_date" ||
+              key === "fixed_term_basis_end_date" ||
+              key === "fixed_term_reason" ||
               key === "salary" ||
               key === "currency" ||
               key === "pay_frequency"
             ? value || null
             : value;
+      if (key === "contract_type" && value === "PERMANENT") body.end_date = null;
     } else overrides[key] = value;
     included.push(revision);
   }
@@ -80,7 +87,7 @@ export function serializeLegacyChanges(
   if (
     state.revisions["legacy:probation_months"] !== undefined &&
     probation &&
-    (!/^\d+$/.test(probation) || Number(probation) > 24)
+    (!/^\d+$/.test(probation) || Number(probation) > 12)
   )
     issue = "probation_range";
   const salary = state.legacyValues.salary;
@@ -181,7 +188,7 @@ export function serializeContractWorkspace(
     contract_type: model.contractType,
     start_date: model.startDate,
     end_date:
-      model.mode === "live" && model.contractType === "UNSPECIFIED"
+      model.mode === "live" && model.contractType === "PERMANENT"
         ? null
         : model.endDate || null,
     title: model.title,

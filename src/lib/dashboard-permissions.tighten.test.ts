@@ -9,6 +9,15 @@ import {
 } from "./dashboard-permissions"
 
 describe("tightened dashboard permissions", () => {
+  it("keeps company-wide capabilities separate from narrower grants", () => {
+    const snapshot = buildDashboardActorSnapshotFromSources({
+      scope: "company",
+      permissions: ["payroll:runs-read", "payroll:runs-export"],
+      companyWidePermissions: ["payroll:runs-read"],
+    })
+    expect(snapshot.permissionLabels).toContain("payroll:runs-export")
+    expect(snapshot.companyWidePermissionLabels).toEqual(["payroll:runs-read"])
+  })
   it("fails closed on unmapped dashboard routes", () => {
     expect(canAccessDashboardRoute("/dashboard/users", ["employees:read"], "admin")).toBe(false)
     expect(canAccessDashboardRoute("/dashboard/unknown-module", ["company_dashboard:read"], "admin")).toBe(

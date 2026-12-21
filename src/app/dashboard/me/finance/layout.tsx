@@ -7,8 +7,8 @@ export default function SelfFinanceLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-0">
-      <DashboardSectionTabs groups={selfFinanceSectionTabGroups} />
+    <div className="flex min-w-0 flex-col">
+      <DashboardSectionTabs groups={selfFinanceSectionTabGroups} ariaLabel="My Finance sections" />
       <div className="min-w-0">{children}</div>
     </div>
   )

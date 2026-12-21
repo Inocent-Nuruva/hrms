@@ -10,10 +10,9 @@ export const SUPPORT_PAGES: SupportPage[] = [
   { title: "My Employee Profile", url: "/dashboard/me/profile", hint: "Name, photo, and contact details", keywords: ["profile", "photo", "name", "contact", "me"], audience: "self" },
   { title: "My Attendance History", url: "/dashboard/attendance/attendance-history", hint: "Today’s punches and timesheet", keywords: ["attendance", "punch", "clock", "clock-in", "timesheet", "today"], audience: "self" },
   { title: "My Leave Requests", url: "/dashboard/me/leave/requests", hint: "Request leave and see balances", keywords: ["leave", "holiday", "vacation", "balance", "time off", "off"], audience: "self" },
-  { title: "My Payroll", url: "/dashboard/me/finance/payroll", hint: "Your own payslips and salary details", keywords: ["payslip", "payslips", "salary", "wage", "my payroll"], audience: "self" },
   { title: "My Probation", url: "/dashboard/me/probation", hint: "Your confirmation case", keywords: ["probation", "confirmation"], audience: "self" },
   { title: "My Field Visits", url: "/dashboard/official-duty/my-field/visits", hint: "Visits, plans, and follow-ups", keywords: ["field", "visit", "customer"], audience: "self" },
-  { title: "My Finance", url: "/dashboard/me/finance/payroll", hint: "Your loans, advances, and payslips", keywords: ["advance", "loan", "finance"], audience: "self" },
+  { title: "My Finance", url: "/dashboard/me/finance/applications", hint: "Your loans and advances", keywords: ["advance", "loan", "finance"], audience: "self" },
   { title: "My Activities", url: "/dashboard/official-duty/daily-activities", hint: "Daily activity reports", keywords: ["activity", "daily report"], audience: "self" },
   { title: "My Movements", url: "/dashboard/me/movements", hint: "Transfers and role changes", keywords: ["movement", "transfer"], audience: "self" },
   { title: "My Team Overview", url: "/dashboard/me/team/overview", hint: "People who report to you", keywords: ["team", "direct reports"], audience: "self" },
@@ -40,7 +39,7 @@ export const SUPPORT_PAGES: SupportPage[] = [
   { title: "Grades", url: "/dashboard/structure/grades", hint: "Pay grades and ranks", keywords: ["grade", "structure"] },
   { title: "Employee numbering", url: "/dashboard/structure/numbering", hint: "Prefix and next employee number", keywords: ["numbering", "prefix", "employee number"] },
   { title: "Invite and register", url: "/dashboard/employees/invite", hint: "Invites and new hires", keywords: ["invite", "register", "recruit", "hire"] },
-  { title: "Payroll setup & operations", url: "/dashboard/operations/payroll", hint: "Company payroll runs, inputs, and configuration (HR/finance)", keywords: ["payroll", "setup", "run", "salary processing"], audience: "company" },
+  { title: "Payroll setup", url: "/dashboard/payroll/setup", hint: "Company payroll configuration: calendars, statutory rates, salary components and structures (HR/finance)", keywords: ["payroll", "setup", "salary structure", "statutory", "paye", "nssf"], audience: "company" },
   { title: "Reports", url: "/dashboard/operations/reports", hint: "Attendance downloads", keywords: ["report", "download", "export"], audience: "company" },
   { title: "Notifications", url: "/dashboard/operations/notifications", hint: "Company alerts", keywords: ["notification", "inbox"], audience: "company" },
   { title: "SMS", url: "/dashboard/sms/overview", hint: "Send texts, templates, and message logs", keywords: ["sms", "text", "message", "test sms"], audience: "company" },
@@ -188,13 +187,7 @@ export function localSupportAnswer(
     if (pages.length === 1) {
       return formatSupportMatch(pages)
     }
-    const payrollMix = pages.some((page) => page.url === "/dashboard/operations/payroll") && pages.some((page) => page.url === "/dashboard/me/finance/payroll")
-    return formatSupportMatch(
-      pages,
-      payrollMix
-        ? "These are different pages. Payroll is for HR/finance processing company runs. My payroll is your own payslip. Pick the one you need:"
-        : "These are different pages. Pick the one that matches what you need:",
-    )
+    return formatSupportMatch(pages, "These are different pages. Pick the one that matches what you need:")
   }
 
   return {

@@ -35,6 +35,7 @@ import { IconBadge } from "@/components/ui/icon-badge"
 import type { KpiWorkflowGuidance } from "@/lib/kpi-workflow-api"
 import overviewStyles from "./kpi-library-overview.module.css"
 import { ReportingPeriodsWorkspace } from "./reporting-periods-workspace"
+import { PositionKpiSuggestions } from "./position-kpi-suggestions"
 
 const fields: KpiDefinitionForm = { code: "", name: "", description: "", category: "", strategicObjective: "", measurementType: "numeric", measurementUnit: "", direction: "higher", frequency: "monthly" }
 const pageCopy: Record<string, { title: string; description: string }> = {
@@ -129,7 +130,8 @@ function assignmentSubjectLabel(row: AdminRecord, type: string) {
 
 function assignmentSubjectName(row: KpiAssignment, labels: Record<string, string>) {
   const embedded = row as KpiAssignment & { subjectName?: string; employeeName?: string; subject?: AdminRecord }
-  return embedded.subjectName || embedded.employeeName ||
+  const organizationalSubject = row.organizationSnapshot as { subjectName?: string } | undefined
+  return embedded.subjectName || organizationalSubject?.subjectName || embedded.employeeName ||
     (embedded.subject ? assignmentSubjectLabel(embedded.subject, row.subjectType) : "") ||
     labels[`${row.subjectType}:${row.subjectId}`] || `${row.subjectType.replaceAll("_", " ")} #${row.subjectId}`
 }
@@ -156,6 +158,7 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
   const [proposals, setProposals] = React.useState<(KpiProposal & { employeeName: string })[]>([])
   const [reviewProposal, setReviewProposal] = React.useState<(KpiProposal & { employeeName: string }) | null>(null)
   const [proposalReason, setProposalReason] = React.useState("")
+  const [proposalTarget, setProposalTarget] = React.useState("")
   const [workflowGuidance, setWorkflowGuidance] = React.useState<KpiWorkflowGuidance | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -355,7 +358,7 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     {view === "create" && canCreateDefinition && !editingId && creationMode === "guided" && <KpiCreationWizard token={token} periods={periods} onCancel={() => router.push("/dashboard/kpi")} />}
     {view === "templates" && canDefine && <AppDrawer open={showTemplateForm && !editingId && setupMode === "guided"} onOpenChange={(open) => { if (!open) { setShowTemplateForm(false); setSetupMode("choose") } }} busy={busy} size="lg" icon={<DocumentCopy20Regular />} title="Create KPI template" description="Save a reusable KPI setup. Set targets when you assign it."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiTemplateWizard token={token} definitions={definitions} onCancel={() => { setShowTemplateForm(false); setSetupMode("choose") }} onDone={() => { setShowTemplateForm(false); setSetupMode("choose"); void load() }} /></div></AppDrawer>}
     {view === "periods" && canDefine && <AppDrawer open={showPeriodForm} onOpenChange={(open) => { if (!open) setShowPeriodForm(false) }} busy={busy} size="lg" icon={<CalendarLtr20Regular />} title="Create reporting period" description="Set the dates used by KPI assignments and scorecards."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiPeriodWizard token={token} onCreated={(period) => setPeriods((rows) => [period, ...rows.filter((row) => row.id !== period.id)].sort((a, b) => b.startDate.localeCompare(a.startDate)))} onCancel={() => setShowPeriodForm(false)} onDone={() => setShowPeriodForm(false)} /></div></AppDrawer>}
-    {(view === "assignments" || (view === "library" && showAssignmentForm)) && canAssign && !blockedAssignment && <AppDrawer open={showAssignmentForm} onOpenChange={(open) => { if (!open) setShowAssignmentForm(false) }} busy={busy} size="lg" icon={<PersonAdd16Regular />} title="Assign a KPI" description="Choose the KPI, who it applies to, the reporting period and the target."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiAssignmentWizard token={token} definitions={assignableDefinitions} periods={periods} initialDefinitionId={assignmentPrefill.definitionId} initialPeriodId={assignmentPrefill.periodId} onCancel={() => setShowAssignmentForm(false)} onDone={() => { setShowAssignmentForm(false); void load({ silent: view === "library" }); window.dispatchEvent(new Event("hrms:refresh-page-data")) }} /></div></AppDrawer>}
+    {(view === "assignments" || (view === "library" && showAssignmentForm)) && canAssign && !blockedAssignment && <AppDrawer open={showAssignmentForm} onOpenChange={(open) => { if (!open) setShowAssignmentForm(false) }} busy={busy} size="lg" icon={<PersonAdd16Regular />} title="Assign a KPI" description="Choose the KPI, who it applies to, the reporting period and the target."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiAssignmentWizard token={token} companyInitiatives={canDefine} definitions={assignableDefinitions} periods={periods} initialDefinitionId={assignmentPrefill.definitionId} initialPeriodId={assignmentPrefill.periodId} onCancel={() => setShowAssignmentForm(false)} onDone={() => { setShowAssignmentForm(false); void load({ silent: view === "library" }); window.dispatchEvent(new Event("hrms:refresh-page-data")) }} /></div></AppDrawer>}
     {view === "library" && canCreateDefinition && <AppDrawer open={createDialogOpen} onOpenChange={setCreateDialogOpen} size="lg" icon={<Add20Regular />} title="Create KPI" description="Configure a reusable measure. Drafts can be edited before publication."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}{notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}<KpiCreationWizard token={token} periods={periods} onCancel={() => setCreateDialogOpen(false)} onCreated={(definition) => { const currentVersion = definition.currentVersion ?? definition.versions?.find((version) => !!version.publishedAt) ?? definition.versions?.[0] ?? null; const updatedDefinition = { ...definition, currentVersion, draftVersion: definition.draftVersion ?? definition.versions?.find((version) => !version.publishedAt) ?? null }; setDefinitions((rows) => [updatedDefinition, ...rows.filter((row) => row.id !== definition.id)]); if (definition.status === "published") setAssignableDefinitions((rows) => [updatedDefinition, ...rows.filter((row) => row.id !== definition.id)]); setCreateDialogOpen(false); setNotice(definition.status === "published" ? "KPI published and ready to assign." : "KPI draft saved."); void load({ silent: true }) }} /></div></AppDrawer>}
     <AppDrawer open={selectedDefinitionId !== null} onOpenChange={(open) => { if (!open) { setSelectedDefinitionId(null); void load({ silent: true }) } }} size="lg" icon={<Library20Regular />} title={selectedDefinitionName} footer={<Button appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} onClick={() => { setSelectedDefinitionId(null); void load({ silent: true }) }}>Close</Button>}>
       {selectedDefinitionId !== null && <KpiDefinitionDetail key={selectedDefinitionId} id={selectedDefinitionId} embedded onTitleChange={(name) => setSelectedDefinitionTitle({ id: selectedDefinitionId, name })} onAssign={canAssign ? (definitionId) => { const selected = definitions.find((row) => row.id === definitionId); setAssignmentPrefill({ definitionId: String(definitionId), periodId: selected?.currentVersion?.preferredPeriodId ? String(selected.currentVersion.preferredPeriodId) : "" }); setSelectedDefinitionId(null); setShowAssignmentForm(true) } : undefined} />}
@@ -390,13 +393,14 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     {view === "templates" && <AppDrawer open={viewTemplateId !== null} onOpenChange={(open) => { if (!open) setViewTemplateId(null) }} icon={<DocumentCopy20Regular />} title={templates.find((row) => row.id === viewTemplateId)?.name ?? "KPI template details"} footer={<Button appearance="secondary" onClick={() => setViewTemplateId(null)}>Close</Button>}><div className="flex min-w-0 flex-col gap-4">{(() => { const template = templates.find((row) => row.id === viewTemplateId); if (!template) return null; return <><p className="text-sm text-muted-foreground">Review the reusable KPI settings below.</p><div className="overflow-x-auto"><Table aria-label="KPI template details" className="w-full text-left text-sm"><TableHeader><TableRow><TableHeaderCell className="w-1/3">Setting</TableHeaderCell><TableHeaderCell>Value</TableHeaderCell></TableRow></TableHeader><TableBody>{[["Template code", template.code], ["Category", template.category], ["Measurement", `${template.measurementType.replaceAll("_", " ")}${template.measurementUnit ? ` · ${template.measurementUnit}` : ""}`], ["Direction", template.direction.replaceAll("_", " ")], ["Frequency", template.frequency], ["Department", template.departmentClassification || "Not set"], ["Description", template.description || "No description provided."], ["Strategic objective", template.strategicObjective || "Not set"]].map(([label, value]) => <TableRow key={label}><TableCell className="font-medium">{label}</TableCell><TableCell>{value}</TableCell></TableRow>)}</TableBody></Table></div></> })()}</div></AppDrawer>}
     {view === "templates" && <AppDrawer open={useTemplateId !== null} onOpenChange={(open) => { if (!open) { setUseTemplateId(null); setNewKpiCode(""); setNewTemplatePeriodId(""); setError("") } }} busy={busy} icon={<DocumentCopy20Regular />} title="Review KPI from template" footer={<><Button appearance="subtle" disabled={busy} onClick={() => { setUseTemplateId(null); setNewKpiCode(""); setNewTemplatePeriodId(""); setError("") }}>Cancel</Button><Button appearance="secondary" disabled={busy} onClick={() => void createKpiFromTemplate(false)}>{busy ? "Saving…" : "Save as draft"}</Button>{newTemplatePeriodId && <Button appearance="primary" disabled={busy} onClick={() => void createKpiFromTemplate(true)}>{busy ? "Saving…" : "Publish KPI"}</Button>}</>}><div className="flex min-w-0 flex-col gap-4">{(() => { const template = templates.find((row) => row.id === useTemplateId); if (!template) return null; return <><div><h2 className="font-semibold">Check the copied KPI details</h2><p className="text-sm text-muted-foreground">Review what will be copied, then save it for later or publish it for use.</p></div><dl className="grid gap-3 rounded-lg border border-border p-4 text-sm sm:grid-cols-2">{[["Template", `${template.name} · ${template.code}`], ["Category", template.category], ["Measurement", `${template.measurementType.replaceAll("_", " ")}${template.measurementUnit ? ` · ${template.measurementUnit}` : ""}`], ["Direction", template.direction.replaceAll("_", " ")], ["Frequency", template.frequency], ["Department", template.departmentClassification || "Not set"], ["Description", template.description || "No description provided."], ["Strategic objective", template.strategicObjective || "Not set"]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}</dl><Field label="New KPI identifier" value={newKpiCode} onChange={setNewKpiCode} required /><FluentDropdownSelect label="Reporting period" value={newTemplatePeriodId} onChange={setNewTemplatePeriodId} options={[{ value: "", label: "Choose a period" }, ...periods.filter((period) => period.frequency === template.frequency).map((period) => ({ value: String(period.id), label: period.label }))]} />{error && <KpiFeedback intent="error">{error}</KpiFeedback>}</> })()}</div></AppDrawer>}
     {view === "periods" && canDefine && <ReportingPeriodsWorkspace periods={periods} loading={loading} error={error} token={token} onUpdated={(updated) => setPeriods((rows) => rows.map((item) => item.id === updated.id ? updated : item))} />}
+    {view === "assignments" && canAssign && <PositionKpiSuggestions token={token} canConfigure={canDefine} periods={periods} definitions={assignableDefinitions} onSubmitted={() => void load()} />}
     {view === "assignments" && canAssign && proposals.length > 0 && (
-      <section className="space-y-3 border border-border p-4" aria-label="Employee KPI proposals">
-        <h2 className="font-semibold">Employee KPI proposals awaiting approval</h2>
+      <section className="space-y-3 border border-border p-4" aria-label="KPI proposals">
+        <h2 className="font-semibold">KPI proposals awaiting approval</h2>
         <div className="overflow-x-auto">
-          <Table aria-label="Employee KPI proposals" size="small" className="min-w-[40rem] w-full">
+          <Table aria-label="KPI proposals" size="small" className="min-w-[40rem] w-full">
             <TableHeader><TableRow>
-              <TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Employee</TableHeaderCell>
+              <TableHeaderCell>KPI</TableHeaderCell><TableHeaderCell>Assigned to</TableHeaderCell>
               <TableHeaderCell>Period</TableHeaderCell><TableHeaderCell>Target</TableHeaderCell><TableHeaderCell>Review</TableHeaderCell>
             </TableRow></TableHeader>
             <TableBody>{proposals.map((proposal) => <TableRow key={proposal.id}>
@@ -405,7 +409,7 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
               <TableCell>{proposal.period?.label ?? "?"}</TableCell>
               <TableCell>{targetText(proposal.currentTarget?.target)}</TableCell>
               <TableCell><Button size="small" disabled={busy} onClick={() => {
-                setProposalReason(""); setError(""); setReviewProposal(proposal);
+                setProposalReason(""); setProposalTarget(""); setError(""); setReviewProposal(proposal);
               }}>Review proposal</Button></TableCell>
             </TableRow>)}</TableBody>
           </Table>
@@ -422,17 +426,32 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
         <Button disabled={busy} onClick={() => setReviewProposal(null)}>Cancel</Button>
         <Button disabled={busy || !proposalReason.trim()} onClick={() => void action(
           () => kpiApi.rejectProposal(token, reviewProposal.id, reviewProposal.proposalRevision, proposalReason.trim()),
-          "Employee KPI proposal rejected",
+          "KPI proposal rejected",
         ).then((saved) => { if (saved) setReviewProposal(null) })}>Reject proposal</Button>
         <Button disabled={busy} appearance="primary" onClick={() => void action(
-          () => kpiApi.approveProposal(token, reviewProposal.id, reviewProposal.proposalRevision),
-          "Employee KPI approved and activated",
+          async () => kpiApi.approveProposal(token, reviewProposal.id, reviewProposal.proposalRevision, proposalTarget.trim()
+            ? targetFor(reviewProposal.definitionVersion.measurementType, reviewProposal.definitionVersion.direction, proposalTarget) : undefined),
+          "KPI approved and activated",
         ).then((saved) => { if (saved) setReviewProposal(null) })}>Approve proposal</Button>
       </>}
     >
       <div className="space-y-4">
         <p><strong>Reporting period:</strong> {reviewProposal.period?.label ?? "?"}</p>
         <p><strong>Target:</strong> {targetText(reviewProposal.currentTarget?.target)}</p>
+        {reviewProposal.organizationSnapshot?.generation && (
+          <p>{reviewProposal.organizationSnapshot.generation.responsibility} · {reviewProposal.organizationSnapshot.generation.deliverable}</p>
+        )}
+        {reviewProposal.organizationSnapshot?.replacesAssignmentId && (
+          <div className="rounded border p-3 text-sm">
+            <p>Replaces assignment #{reviewProposal.organizationSnapshot.replacesAssignmentId} on approval.</p>
+            <p>{reviewProposal.organizationSnapshot.replacementReason}</p>
+          </div>
+        )}
+        {(reviewProposal.organizationSnapshot?.generation || reviewProposal.organizationSnapshot?.assignmentProposal) &&
+          <FormField label="Revised target" hint="Leave empty to approve the proposed target.">
+            <Input value={proposalTarget} onChange={(event) => setProposalTarget(event.target.value)} />
+          </FormField>
+        }
         {reviewProposal.definitionVersion?.description && <p className="whitespace-pre-wrap">{reviewProposal.definitionVersion.description}</p>}
         <FormField label="Rejection reason" hint="Required to reject. The employee can read this reason.">
           <Textarea formatting={false} maxLength={2000} rows={4} value={proposalReason} onChange={(event) => setProposalReason(event.target.value)} />

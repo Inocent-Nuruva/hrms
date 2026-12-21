@@ -1,6 +1,10 @@
 import { kpiEnabled } from "@/lib/kpi-session"
 import { KPI_PERMISSIONS, kpiCan } from "@/lib/kpi-permissions"
 
+export const PAYROLL_SETUP_PATH = "/dashboard/payroll/setup"
+export const PAYE_SETUP_PATH = `${PAYROLL_SETUP_PATH}/paye`
+export const PENSION_SETUP_PATH = `${PAYROLL_SETUP_PATH}/pension`
+
 export function mergeUniqueNavItems<T extends { url?: string; title: string }>(
   ...groups: T[][]
 ): T[] {
@@ -67,6 +71,7 @@ const PERSONAL_ATTENDANCE_ROUTES = new Set([
   "/dashboard/attendance/schedule-preview",
   "/dashboard/attendance/corrections",
   "/dashboard/attendance/work-from-home-requests",
+  "/dashboard/attendance/my-schedule-requests",
 ])
 
 export function isSelfServiceDashboardRoute(url: string) {
@@ -105,7 +110,7 @@ export function selfServiceHomeFor(url: string): string | null {
     return "/dashboard/official-duty/my-field/visits"
   }
   if (path.startsWith("/dashboard/me/finance") || path.startsWith("/dashboard/finance")) {
-    return "/dashboard/me/finance/payroll"
+    return "/dashboard/me/finance"
   }
   if (path.startsWith("/dashboard/me/activities") || path.startsWith("/dashboard/activities") ||
       path === "/dashboard/official-duty/team-activities") {
@@ -119,9 +124,6 @@ export function selfServiceHomeFor(url: string): string | null {
   }
   if (path.startsWith("/dashboard/me/leave") || path.startsWith("/dashboard/leave-management")) {
     return "/dashboard/me/leave/requests"
-  }
-  if (path.startsWith("/dashboard/me/payroll") || path.startsWith("/dashboard/operations/payroll")) {
-    return "/dashboard/me/finance/payroll"
   }
   if (path.startsWith("/dashboard/me/requests")) {
     return "/dashboard/me/requests/actions"

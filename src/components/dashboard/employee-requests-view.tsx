@@ -1,5 +1,8 @@
 "use client"
 
+import Link from "next/link"
+import { MY_FAMILY_CONTACTS_URL } from "@/lib/family-contacts"
+
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import { DateInput } from "@/components/ui/date-input"
 import * as React from "react"
@@ -777,12 +780,13 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
                 { value: "CONTACT_INFORMATION", label: "Phone or email" },
                 { value: "PERSONAL_INFORMATION", label: "Name or personal details" },
                 { value: "ADDRESS_INFORMATION", label: "Address" },
-                { value: "EMERGENCY_CONTACT", label: "Emergency contact" },
+                ...(form.request_type === "EMERGENCY_CONTACT" ? [{ value: "EMERGENCY_CONTACT", label: "Emergency contact" }] : []),
                 { value: "PROFILE_PHOTO", label: "Profile photo" },
                 { value: "OTHER_PROFILE_INFORMATION", label: "Something else" },
               ]}
             />
           </FormField>
+          <Link href={MY_FAMILY_CONTACTS_URL} className="text-sm text-primary underline underline-offset-4">Update Family & Contacts</Link>
           {form.request_type === "PROFILE_PHOTO" ? (
             <FormField label="Photo">
               <div className="flex flex-wrap items-center gap-2">
@@ -843,8 +847,8 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
 
   if (activeTab === "actions") {
     return (
-      <section className="flex h-[calc(100dvh-4rem)] w-full min-w-0 flex-col overflow-hidden">
-        <header className="flex min-w-0 flex-col gap-3 border-b border-border bg-background px-3 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-4">
+      <section className="flex w-full min-w-0 flex-col gap-4 px-3 pb-6 pt-4 sm:px-4">
+        <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">My requests</h1>
             <span className="text-xs tabular-nums text-muted-foreground">

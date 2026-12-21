@@ -21,7 +21,7 @@ function makeCard(count: number, state: "scored" | "partial" | "strategic" = "sc
 }
 
 async function setup(page: Page, getCard: () => ReturnType<typeof makeCard>, getTheme: () => "light" | "dark", manager = false) {
-  const baseUser = await installDashboardFixture(page, manager ? "company" : "employee", manager ? ["kpi_assignments:read"] : []);
+  const baseUser = await installDashboardFixture(page, manager ? "company" : "employee", manager ? ["kpi_assignments:read", "kpi:manage"] : []);
   const user = manager ? { ...baseUser, roles: ["HR_MANAGER"] } : baseUser;
   if (manager) await page.addInitScript(() => {
     const raw = localStorage.getItem("hrms.auth.session.v1");
@@ -53,6 +53,8 @@ test("individual report handles one, two, five and ten KPIs plus incomplete and 
   card = makeCard(2);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("67.33%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create draft revision" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
   await expect(page.getByText("13.33", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("54.00", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("img", { name: /Policies issued: 54.00 points/ }).first()).toBeVisible();
@@ -123,7 +125,7 @@ test("individual report is responsive, theme-aware, and retains navigation and l
   await expect(page).toHaveURL(/\/dashboard\/me\/scorecards$/);
 });
 
-test("manager retains scorecard configuration actions while employee does not", async ({ page }) => {
+test("manager with the KPI management grant can access scorecard configuration actions", async ({ page }) => {
   await setup(page, () => makeCard(2), () => "light", true);
   await page.goto("/dashboard/kpi/scorecards/2", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Bosco November KPI scorecard" })).toBeVisible();

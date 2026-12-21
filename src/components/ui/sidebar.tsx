@@ -30,8 +30,8 @@ const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-const SIDEBAR_WIDTH_STORAGE_KEY = "hrms.sidebar.width.fluent.v2"
-const SIDEBAR_DEFAULT_WIDTH_PX = 248
+const SIDEBAR_WIDTH_STORAGE_KEY = "hrms.sidebar.width.admin-density.v1"
+const SIDEBAR_DEFAULT_WIDTH_PX = 280
 const SIDEBAR_MIN_WIDTH_PX = 248
 const SIDEBAR_MAX_WIDTH_PX = 380
 
@@ -311,7 +311,7 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div ref={mobileNavigation} tabIndex={-1} className="flex h-full min-h-0 w-full flex-col overflow-hidden outline-none">
+          <div ref={mobileNavigation} tabIndex={-1} className="flex h-full min-h-0 w-full flex-col overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sidebar-ring">
             {children}
           </div>
         </SheetContent>
@@ -350,7 +350,7 @@ function Sidebar({
           variant === "floating"
             ? "p-1.5 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3))+2px)]"
             : variant === "inset"
-              ? "pb-1.5 pl-1.5 pt-0 pr-0 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3))+2px)]"
+              ? "p-0 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
           className
         )}
@@ -437,7 +437,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       }}
       title="Toggle Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-4 transition-[left,right,transform,background-color] ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -458,7 +458,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
         // Flush to the browser top; soft outer frame only on right/bottom.
         // Height accounts for inset margins so the page body never also scrolls.
         // min-h-0 so nested overflow-y-auto scroll regions can size correctly.
-        "relative flex h-svh max-h-svh w-full min-h-0 flex-1 flex-col overflow-hidden bg-card text-card-foreground md:peer-data-[variant=inset]:mt-0 md:peer-data-[variant=inset]:mb-1.5 md:peer-data-[variant=inset]:mr-1.5 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:h-[calc(100svh-0.375rem)] md:peer-data-[variant=inset]:max-h-[calc(100svh-0.375rem)] md:peer-data-[variant=inset]:rounded-br-xl md:peer-data-[variant=inset]:rounded-tr-none md:peer-data-[variant=inset]:rounded-l-none md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-1.5 md:peer-data-[variant=inset]:peer-data-[state=collapsed]:rounded-tl-xl md:peer-data-[variant=inset]:peer-data-[state=collapsed]:rounded-bl-xl",
+          "relative flex h-svh max-h-svh w-full min-h-0 flex-1 flex-col overflow-hidden bg-card text-card-foreground md:peer-data-[variant=inset]:mt-0 md:peer-data-[variant=inset]:mb-0 md:peer-data-[variant=inset]:mr-0 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:h-svh md:peer-data-[variant=inset]:max-h-svh md:peer-data-[variant=inset]:rounded-none md:peer-data-[variant=inset]:shadow-none",
         className
       )}
       {...props}

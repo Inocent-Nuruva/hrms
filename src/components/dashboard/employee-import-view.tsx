@@ -15,12 +15,12 @@ import {
   listEmployeeImportHistory,
   previewEmployeeImport,
   type AdminRecord,
+  type EmployeeImportActivationMode,
   type EmployeeImportExecutionMode,
   type EmployeeImportMode,
   type EmployeeImportResultResponse,
 } from "@/lib/admin-api";
-import { subscribeToDashboardActorSnapshot } from "@/lib/dashboard-permissions";
-import { readStoredSessionTokens } from "@/lib/session-client";
+import { getSessionSnapshot, subscribeSession } from "@/lib/auth-session-store";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,6 +57,23 @@ const IMPORT_MODES: Array<{
     value: "CREATE_OR_UPDATE",
     label: "Add & update",
     hint: "New people plus updates",
+  },
+];
+
+const ACTIVATION_MODES: Array<{
+  value: EmployeeImportActivationMode;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "CREATE_ONBOARDING",
+    label: "New hires (onboarding)",
+    hint: "New employees start in onboarding and receive leave balances from policy.",
+  },
+  {
+    value: "MIGRATE_AS_ACTIVE",
+    label: "Existing staff (Active)",
+    hint: "Employees are created as Active. You can import their available annual and sick leave days.",
   },
 ];
 
@@ -122,9 +139,12 @@ type PreviewDetails = {
   overview: ImportOverview;
   issues: ImportIssue[];
   rows: PreviewRowDetails[];
+  /** File-level notes, such as columns that were ignored. */
+  fileWarnings: string[];
 };
 
 type PreviewRowIssue = {
+  /** Template header of the column (e.g. "Hire Date"), else the field key. */
   field: string;
   value?: unknown;
   message: string;
@@ -145,11 +165,8 @@ type PreviewRowDetails = {
   errors: string[];
   warnings: string[];
   issues: PreviewRowIssue[];
-  deviceAssignmentStatus: string;
-  deviceAssignmentMessage: string;
-  deviceCodes: string[];
-  providedDeviceEmployeeNumber: string;
-  effectiveDeviceEmployeeNumber: string;
+  annualLeaveBalance: number | null;
+  sickLeaveBalance: number | null;
 };
 
 type BatchDetails = {
@@ -311,10 +328,6 @@ function ImportStepActions({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
-}
-
-function readStoredToken(): string {
-  return readStoredSessionTokens().accessToken.trim();
 }
 
 function asRecord(value: unknown): AdminRecord | null {
@@ -548,31 +561,16 @@ function normalizePreviewRows(
       errors: readStringArray(row.errors),
       warnings: readStringArray(row.warnings),
       issues: (asRecordArray(row.issues) ?? []).map((issue) => ({
-        field: readString(issue, ["field"], "—"),
+        field: readString(issue, ["column", "field"], "—"),
         value: issue.value,
         message: readString(issue, ["message"], "Validation issue"),
         suggestion: readString(issue, ["suggestion"], ""),
       })),
-      deviceAssignmentStatus: readString(
-        row,
-        ["deviceAssignmentStatus", "device_assignment_status"],
-        "NO_DEVICE_ASSIGNMENT",
+      annualLeaveBalance: readOptionalNumber(
+        row.annualLeaveBalance ?? row.annual_leave_balance,
       ),
-      deviceAssignmentMessage: readString(
-        row,
-        ["deviceAssignmentMessage", "device_assignment_message"],
-        "",
-      ),
-      deviceCodes: readStringArray(row.deviceCodes ?? row.device_codes),
-      providedDeviceEmployeeNumber: readString(
-        row,
-        ["providedDeviceEmployeeNumber", "provided_device_employee_number"],
-        "",
-      ),
-      effectiveDeviceEmployeeNumber: readString(
-        row,
-        ["effectiveDeviceEmployeeNumber", "effective_device_employee_number"],
-        "",
+      sickLeaveBalance: readOptionalNumber(
+        row.sickLeaveBalance ?? row.sick_leave_balance,
       ),
     };
   });
@@ -583,34 +581,33 @@ function previewRowDetailText(row: PreviewRowDetails) {
     row.issues[0]?.message ||
     row.errors[0] ||
     row.warnings[0] ||
-    (row.deviceAssignmentStatus !== "NO_DEVICE_ASSIGNMENT"
-      ? row.deviceAssignmentMessage
-      : "") ||
     (row.importAction
       ? `${row.importAction.toLowerCase()} on confirm`
       : "Ready")
   );
 }
 
-function previewRowDeviceSummary(row: PreviewRowDetails) {
-  if (
-    row.deviceAssignmentStatus === "NO_DEVICE_ASSIGNMENT" &&
-    row.deviceCodes.length === 0 &&
-    !row.providedDeviceEmployeeNumber &&
-    !row.effectiveDeviceEmployeeNumber
-  ) {
-    return "";
+function readOptionalNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
+  return null;
+}
 
-  const codes = row.deviceCodes.length > 0 ? row.deviceCodes.join(", ") : "";
-  const deviceEmployeeNumber =
-    row.effectiveDeviceEmployeeNumber || row.providedDeviceEmployeeNumber;
-  const parts = [
-    codes ? `Devices: ${codes}` : "",
-    deviceEmployeeNumber ? `Device No: ${deviceEmployeeNumber}` : "",
-  ].filter(Boolean);
-
-  return parts.join(" • ");
+/** Second line under the employee name in the preview. */
+function previewRowExtraSummary(row: PreviewRowDetails) {
+  return [
+    ["Annual leave", row.annualLeaveBalance],
+    ["Sick leave", row.sickLeaveBalance],
+  ]
+    .flatMap(([label, days]) =>
+      typeof days === "number"
+        ? [`${label}: ${days} day${days === 1 ? "" : "s"}`]
+        : [],
+    )
+    .join(" · ");
 }
 
 function formatDateTime(value: string) {
@@ -919,7 +916,7 @@ function normalizeIssue(row: AdminRecord): ImportIssue | null {
       "",
     ) || "—";
   const fieldLabel =
-    readString(row, ["field", "column", "attribute"], "") ||
+    readString(row, ["column", "field", "attribute"], "") ||
     Object.keys(
       asRecord(row.field_errors) ?? asRecord(row.fieldErrors) ?? {},
     )[0] ||
@@ -1069,6 +1066,11 @@ function extractPreviewDetails(
     overview: buildOverview(records),
     issues: extractIssues(payload, records),
     rows: normalizePreviewRows(payload),
+    fileWarnings: readStringArray(
+      records
+        .map((record) => record.fileWarnings ?? record.file_warnings)
+        .find(Array.isArray),
+    ),
   };
 }
 
@@ -1255,7 +1257,7 @@ function isSupportedEmployeeImportFile(file: File | null) {
   }
 
   const normalizedName = file.name.trim().toLowerCase();
-  return normalizedName.endsWith(".xlsx");
+  return /\.(xlsx|csv)$/.test(normalizedName);
 }
 
 function formatStatusLabel(value: string) {
@@ -1973,12 +1975,18 @@ function BatchDetailsBody({
 
 export function EmployeeImportView() {
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
-  const [token, setToken] = React.useState("");
+  const token = React.useSyncExternalStore<string | undefined>(
+    subscribeSession,
+    () => getSessionSnapshot().tokens?.accessToken.trim() ?? "",
+    () => undefined,
+  );
   const [importMode, setImportMode] =
     React.useState<EmployeeImportMode>("CREATE_ONLY");
   const [executionMode, setExecutionMode] =
     React.useState<EmployeeImportExecutionMode>("NORMAL");
   const [processValidRowsOnly, setProcessValidRowsOnly] = React.useState(true);
+  const [activationMode, setActivationMode] =
+    React.useState<EmployeeImportActivationMode>("CREATE_ONBOARDING");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [wizardStep, setWizardStep] =
     React.useState<ImportWizardStep>("upload");
@@ -2022,40 +2030,6 @@ export function EmployeeImportView() {
     React.useState("");
   const [downloadingTemplate, setDownloadingTemplate] = React.useState(false);
 
-  const syncTokenFromSession = React.useCallback(() => {
-    const nextToken = readStoredToken();
-    setToken((currentToken) =>
-      currentToken === nextToken ? currentToken : nextToken,
-    );
-  }, []);
-
-  React.useEffect(() => {
-    syncTokenFromSession();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        syncTokenFromSession();
-      }
-    };
-
-    const handleFocus = () => {
-      syncTokenFromSession();
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleFocus);
-
-    const unsubscribe = subscribeToDashboardActorSnapshot(() => {
-      syncTokenFromSession();
-    });
-
-    return () => {
-      unsubscribe();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [syncTokenFromSession]);
-
   const loadHistory = React.useCallback(async () => {
     if (!token) return;
     setLoadingHistory(true);
@@ -2078,6 +2052,8 @@ export function EmployeeImportView() {
   }, [historyLimit, historyPage, token]);
 
   React.useEffect(() => {
+    // Wait for the browser session snapshot after hydration.
+    if (token === undefined) return;
     if (!token) {
       setError("Authentication token not found. Please log in again.");
       return;
@@ -2406,7 +2382,7 @@ export function EmployeeImportView() {
           fileInputRef.current.value = "";
         }
         setError(
-          nextFile ? "Only .xlsx employee import files are supported." : null,
+          nextFile ? "Only .xlsx and .csv employee import files are supported." : null,
         );
         setMessage(null);
         return;
@@ -2418,7 +2394,7 @@ export function EmployeeImportView() {
       setLatestBatch(null);
       setError((currentError) =>
         currentError === "Excel file is required." ||
-        currentError === "Only .xlsx employee import files are supported."
+        currentError === "Only .xlsx and .csv employee import files are supported."
           ? null
           : currentError,
       );
@@ -2443,6 +2419,7 @@ export function EmployeeImportView() {
         {
           import_mode: importMode,
           process_valid_rows_only: processValidRowsOnly,
+          activation_mode: activationMode,
         },
         selectedFile,
         selectedFile.name,
@@ -2472,7 +2449,13 @@ export function EmployeeImportView() {
     } finally {
       setPreviewing(false);
     }
-  }, [importMode, processValidRowsOnly, selectedFile, token]);
+  }, [
+    activationMode,
+    importMode,
+    processValidRowsOnly,
+    selectedFile,
+    token,
+  ]);
 
   const handleConfirm = React.useCallback(async () => {
     if (!token) return;
@@ -2545,13 +2528,13 @@ export function EmployeeImportView() {
     token,
   ]);
 
-  const handleTemplateDownload = React.useCallback(async () => {
+  const handleTemplateDownload = React.useCallback(async (format: "xlsx" | "csv") => {
     if (!token) return;
     setDownloadingTemplate(true);
     setError(null);
     setMessage(null);
     try {
-      const result = await downloadEmployeeImportTemplate(token);
+      const result = await downloadEmployeeImportTemplate(token, format);
       downloadBlob(result.blob, result.filename);
       setMessage("Template downloaded.");
     } catch (downloadError) {
@@ -2566,6 +2549,9 @@ export function EmployeeImportView() {
   }, [token]);
 
   const selectedMode = IMPORT_MODES.find((mode) => mode.value === importMode);
+  const selectedActivationMode = ACTIVATION_MODES.find(
+    (mode) => mode.value === activationMode,
+  );
   const selectedExecutionMode = IMPORT_EXECUTION_MODES.find(
     (mode) => mode.value === executionMode,
   );
@@ -2786,7 +2772,7 @@ export function EmployeeImportView() {
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-foreground">Bulk import</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Upload one Excel file to add or update many employees at once.
+                Upload an Excel or CSV file to add or update employees.
               </p>
             </div>
           </div>
@@ -2794,7 +2780,7 @@ export function EmployeeImportView() {
             type="button"
             variant="outline"
             className="h-9 w-full shrink-0 sm:w-auto"
-            onClick={handleTemplateDownload}
+            onClick={() => void handleTemplateDownload("xlsx")}
             disabled={downloadingTemplate || !token}
           >
             {downloadingTemplate ? (
@@ -2802,7 +2788,10 @@ export function EmployeeImportView() {
             ) : (
               <DownloadIcon className="size-4" />
             )}
-            Download template
+            Excel template
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void handleTemplateDownload("csv")} disabled={downloadingTemplate || !token}>
+            CSV template
           </Button>
         </div>
 
@@ -2810,7 +2799,7 @@ export function EmployeeImportView() {
           ref={fileInputRef}
           id="employee-import-file"
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           className="hidden"
           onChange={handleFileSelection}
         />
@@ -2831,7 +2820,7 @@ export function EmployeeImportView() {
               <ImportStepHeading
                 step={1}
                 title="Upload the employee file"
-                description="Use the template so the columns match. Excel (.xlsx) only."
+                description="Use the Excel or CSV template so the columns match."
               />
               {selectedFile ? (
                 <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -2880,7 +2869,7 @@ export function EmployeeImportView() {
                     Choose an Excel file <span className="text-primary">to upload</span>
                   </span>
                   <span className="max-w-sm text-xs text-muted-foreground">
-                    Download the template first so the columns match. Accepts .xlsx only.
+                    Use the template so the columns match. Accepts .xlsx and .csv.
                   </span>
                 </button>
               )}
@@ -2922,6 +2911,24 @@ export function EmployeeImportView() {
                     </SelectTrigger>
                     <SelectContent>
                       {IMPORT_MODES.map((mode) => (
+                        <SelectItem key={mode.value} value={mode.value}>
+                          {mode.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField label="Employees are" htmlFor="employee-import-activation-mode" hint={selectedActivationMode?.hint}>
+                  <Select
+                    value={activationMode}
+                    onValueChange={(value) => setActivationMode(value as EmployeeImportActivationMode)}
+                  >
+                    <SelectTrigger id="employee-import-activation-mode" className="w-full">
+                      <SelectValue placeholder="Choose">{selectedActivationMode?.label}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ACTIVATION_MODES.map((mode) => (
                         <SelectItem key={mode.value} value={mode.value}>
                           {mode.label}
                         </SelectItem>
@@ -3216,6 +3223,20 @@ export function EmployeeImportView() {
                           </div>
                         ) : null}
 
+                        {previewDetails?.fileWarnings.length ? (
+                          <div
+                            role="status"
+                            className="space-y-0.5 rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[11px] leading-snug text-amber-800 dark:text-amber-300"
+                          >
+                            {previewDetails.fileWarnings.map((warning) => (
+                              <p key={warning} className="flex items-start gap-1">
+                                <CircleAlertIcon className="mt-0.5 size-3 shrink-0" />
+                                <span>{warning}</span>
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
+
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -3276,8 +3297,8 @@ export function EmployeeImportView() {
                                     row.rowId !== null &&
                                     selectedPreviewRowIds.includes(row.rowId);
                                   const detailText = previewRowDetailText(row);
-                                  const deviceSummary =
-                                    previewRowDeviceSummary(row);
+                                  const extraSummary =
+                                    previewRowExtraSummary(row);
 
                                   return (
                                     <StandardTableRow
@@ -3327,12 +3348,12 @@ export function EmployeeImportView() {
                                           >
                                             {row.identifier}
                                           </p>
-                                          {deviceSummary ? (
+                                          {extraSummary ? (
                                             <p
                                               className="truncate text-[10px] text-muted-foreground"
-                                              title={deviceSummary}
+                                              title={extraSummary}
                                             >
-                                              {deviceSummary}
+                                              {extraSummary}
                                             </p>
                                           ) : null}
                                         </div>
@@ -3688,9 +3709,9 @@ export function EmployeeImportView() {
                                             {row.matchedBy.join(", ")}
                                           </p>
                                         ) : null}
-                                        {previewRowDeviceSummary(row) ? (
+                                        {previewRowExtraSummary(row) ? (
                                           <p className="truncate text-[11px] text-muted-foreground">
-                                            {previewRowDeviceSummary(row)}
+                                            {previewRowExtraSummary(row)}
                                           </p>
                                         ) : null}
                                       </div>

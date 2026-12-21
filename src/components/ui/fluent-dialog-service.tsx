@@ -11,6 +11,7 @@ import {
   DialogTitle,
   Field,
   Input,
+  Select,
   Textarea,
 } from "@fluentui/react-components";
 import { AppDrawer } from "@/components/ui/app-drawer";
@@ -18,7 +19,8 @@ import { AppDrawer } from "@/components/ui/app-drawer";
 export type FormField = {
   name: string;
   label: string;
-  type?: "text" | "number" | "date" | "textarea";
+  type?: "text" | "number" | "date" | "textarea" | "select";
+  options?: { value: string; label: string }[];
   defaultValue?: string;
   required?: boolean;
   hint?: string;
@@ -188,7 +190,12 @@ export function FluentDialogService() {
               required={f.required}
               hint={f.hint}
             >
-              {f.type === "textarea" ? (
+              {f.type === "select" ? (
+                <Select value={values[f.name] ?? ""} onChange={(_event, data) => setField(f.name, data.value)}>
+                  <option value="">Select {f.label.toLowerCase()}</option>
+                  {f.options?.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </Select>
+              ) : f.type === "textarea" ? (
                 <Textarea
                   autoFocus={index === 0}
                   placeholder={f.placeholder}

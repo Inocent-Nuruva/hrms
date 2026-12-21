@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { PageHeader } from "@/components/ui/page-header"
+import { useScrollSelectedTab } from "@/hooks/use-scroll-selected-tab"
 import { cn } from "@/lib/utils"
 
 /**
@@ -21,14 +22,25 @@ export function PageShell({
   children,
   className,
   surface = "card",
+  spacing = "default",
 }: {
   children: React.ReactNode
   className?: string
+  /**
+   * `tight` puts the card right under the section menu and close to the page
+   * bottom, for list pages whose table fills the screen. `tight-top` adds a
+   * small gap above, where the page layout leaves none.
+   */
+  spacing?: "default" | "tight" | "tight-top"
   /** Use a plain layout when the body already has its own cards or table frames. */
   surface?: "card" | "plain"
 }) {
   return (
-    <div className={cn("mx-auto w-full min-w-0 pt-4 pb-6 sm:pt-6 lg:pb-10", PAGE_SHELL_WIDTH)}>
+    <div className={cn(
+      "mx-auto w-full min-w-0",
+      spacing === "default" ? "pt-4 pb-6 sm:pt-6 lg:pb-10" : spacing === "tight-top" && "pt-3",
+      PAGE_SHELL_WIDTH,
+    )}>
       <section className={cn(
         "flex min-w-0 flex-col",
         surface === "card" && "rounded-[var(--hrms-control-radius)] border border-border bg-card",
@@ -50,6 +62,8 @@ export function PageShellHeader({
   actions,
   hidden,
   withTabs = false,
+  compact = false,
+  dense = false,
   as,
 }: {
   title: React.ReactNode
@@ -62,11 +76,14 @@ export function PageShellHeader({
   hidden?: boolean
   /** Tabs follow directly below: no bottom rule here (the tab row draws it). */
   withTabs?: boolean
+  compact?: boolean
+  /** Shortest header, for list pages with `PageShellToolbar`. */
+  dense?: boolean
   as?: React.ComponentProps<typeof PageHeader>["as"]
 }) {
   return (
-    <div hidden={hidden} className={cn("px-4 pt-4 sm:px-6", withTabs ? "pb-0" : "border-b border-border pb-4")}>
-      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} as={as} />
+    <div hidden={hidden} className={cn("px-4 sm:px-6", compact || dense ? "pt-3" : "pt-4", withTabs ? "pb-0" : cn("border-b border-border", dense ? "pb-3" : "pb-4"))}>
+      <PageHeader className="min-w-0" title={title} titleAddon={titleAddon} description={description} icon={icon} stats={stats} actions={actions} compact={compact} dense={dense} as={as} />
     </div>
   )
 }
@@ -87,6 +104,7 @@ export function PageShellTabs<T extends string>({
   ariaLabel,
   idPrefix,
   hidden,
+  dense = false,
 }: {
   tabs: ReadonlyArray<PageShellTab<T>>
   active: T
@@ -95,13 +113,18 @@ export function PageShellTabs<T extends string>({
   /** Unique per page, used for tab/panel ids. */
   idPrefix: string
   hidden?: boolean
+  /** Less space above the tabs, to go with a `dense` header. */
+  dense?: boolean
 }) {
+  const railRef = useScrollSelectedTab(hidden ? null : active)
+
   return (
     <div
+      ref={railRef}
       hidden={hidden}
       role="tablist"
       aria-label={ariaLabel}
-      className="mt-3 flex gap-1 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] sm:px-6"
+      className={cn("flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border px-2 sm:px-6", dense ? "mt-1" : "mt-3")}
     >
       {tabs.map((tab, index) => {
         const selected = tab.id === active
@@ -121,10 +144,10 @@ export function PageShellTabs<T extends string>({
               event.preventDefault()
               const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]
               onChange(next.id)
-              document.getElementById(`${idPrefix}-tab-${next.id}`)?.focus()
+              document.getElementById(`${idPrefix}-tab-${next.id}`)?.focus({ preventScroll: true })
             }}
             className={cn(
-              "-mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+              "inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:px-3",
               selected
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
@@ -171,6 +194,24 @@ export function PageShellBody({
       aria-labelledby={idPrefix && tabId ? `${idPrefix}-tab-${tabId}` : undefined}
       className={cn("min-w-0", !flush && "px-4 py-5 sm:px-6 sm:py-6", className)}
     >
+      {children}
+    </div>
+  )
+}
+
+/** One labelled control in the Filters popover; `wide` spans two columns. */
+export function PageShellField({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string
+  wide?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5 [&>*]:w-full [&>*]:!max-w-none", wide && "sm:col-span-2")}>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {children}
     </div>
   )

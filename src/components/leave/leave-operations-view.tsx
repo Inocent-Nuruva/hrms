@@ -21,7 +21,6 @@ import {
   listLeaveBackfillBatches,
   listLeaveOperationsHistory,
   previewLeaveBackfill,
-  retryEncashmentHandoffs,
   revertLeaveBackfillBatch,
   type BackfillBatch,
   type BackfillPlan,
@@ -47,7 +46,7 @@ const TONE: Record<string, string> = {
   DIFF: "bg-amber-100 text-amber-800",
   MISMATCH: "bg-red-100 text-red-800",
   FAILED: "bg-red-100 text-red-800",
-  MISSING_PAYROLL_RESULT: "bg-amber-100 text-amber-800",
+  SUBMITTED: "bg-sky-100 text-sky-800",
   NOT_SUBMITTED: "bg-amber-100 text-amber-800",
 }
 const chip = (value: string) => (
@@ -58,7 +57,7 @@ const chip = (value: string) => (
 
 const TABS = [
   { key: "readiness", label: "Configuration readiness" },
-  { key: "reconciliation", label: "Payroll reconciliation" },
+  { key: "reconciliation", label: "Encashment reconciliation" },
   { key: "backfill", label: "Allocation backfill" },
   { key: "notifications", label: "Notifications" },
   { key: "history", label: "History" },
@@ -66,7 +65,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["key"]
 
 /**
- * Leave Operations: configuration readiness, payroll reconciliation, the
+ * Leave Operations: configuration readiness, encashment reconciliation, the
  * historical allocation backfill and notification settings, for authorised
  * administrators. Mutating actions need leave_operations:execute, ask for
  * confirmation, and are audited on the server.
@@ -82,7 +81,7 @@ export function LeaveOperationsView() {
         withTabs
         icon={Wrench20Regular}
         title="Leave operations"
-        description="Check the leave set-up, reconcile leave with payroll, run the historical allocation backfill and manage leave notifications. Changes need confirmation and are recorded in the history."
+        description="Check the leave set-up, reconcile encashments and exit settlements, run the historical allocation backfill and manage leave notifications. Changes need confirmation and are recorded in the history."
         actions={<RecalculateLeaveBalanceButton token={token() || null} />}
       />
       <PageShellTabs
@@ -97,7 +96,7 @@ export function LeaveOperationsView() {
           Leave balance administration: preview and apply balance recalculations (one employee, a department, a branch or the whole company) and review their history.
         </p>
         {tab === "readiness" ? <ReadinessTab /> : null}
-        {tab === "reconciliation" ? <ReconciliationTab canExecute={canExecute} /> : null}
+        {tab === "reconciliation" ? <ReconciliationTab /> : null}
         {tab === "backfill" ? <BackfillTab canExecute={canExecute} /> : null}
         {tab === "notifications" ? <LeaveNotificationsPanel /> : null}
         {tab === "history" ? <HistoryTab /> : null}
@@ -178,7 +177,7 @@ function ReadinessTab() {
   )
 }
 
-function ReconciliationTab({ canExecute }: { canExecute: boolean }) {
+function ReconciliationTab() {
   const [from, setFrom] = React.useState(`${today().slice(0, 4)}-01-01`)
   const [to, setTo] = React.useState(today())
   const [data, setData] = React.useState<ReconciliationResult | null>(null)
@@ -193,16 +192,6 @@ function ReconciliationTab({ canExecute }: { canExecute: boolean }) {
       showErrorAlert(errorText(e, "Could not reconcile."))
     } finally {
       setLoading(false)
-    }
-  }
-  async function retry() {
-    if (!window.confirm("Send approved year-end encashments that are not yet in payroll to the next open payroll period?")) return
-    try {
-      const r = await retryEncashmentHandoffs(token())
-      showSuccessAlert(`${r.handed_off} sent to payroll, ${r.failed} still failing.`)
-      await run()
-    } catch (e) {
-      showErrorAlert(errorText(e, "Retry failed."))
     }
   }
   const ok = new Set(["MATCH", "PAID", "VOID", "NOT_PAYABLE"])
@@ -222,11 +211,6 @@ function ReconciliationTab({ canExecute }: { canExecute: boolean }) {
         <Button size="sm" onClick={() => void run()} disabled={loading || !from || !to}>
           {loading ? "Reconciling…" : "Reconcile"}
         </Button>
-        {canExecute ? (
-          <Button size="sm" variant="outline" onClick={() => void retry()}>
-            Retry encashment handoffs
-          </Button>
-        ) : null}
         <label className="flex items-center gap-2 text-sm sm:ml-auto">
           <Checkbox checked={onlyIssues} onCheckedChange={(checked) => setOnlyIssues(checked)} />
           Show only items needing attention
@@ -244,7 +228,7 @@ function ReconciliationTab({ canExecute }: { canExecute: boolean }) {
               ["approved_days", "Days"],
               ["payable_amount", "Amount"],
               ["payroll_period_code", "Period"],
-              ["payroll_input_status", "Payroll input"],
+              ["payroll_handoff_reference", "Handoff reference"],
               ["payment_status", "Payment"],
             ]}
           />
@@ -259,17 +243,6 @@ function ReconciliationTab({ canExecute }: { canExecute: boolean }) {
               ["leave_status", "Leave status"],
               ["final_settlement_item_status", "Final settlement"],
               ["final_settlement_amount", "Amount"],
-            ]}
-          />
-          <ReconTable
-            title="Leave days in payroll"
-            rows={filter(data.leave_days)}
-            columns={[
-              ["period_code", "Period"],
-              ["employee_id", "Employee"],
-              ["recorded_days", "Payroll days"],
-              ["expected_days", "Leave days"],
-              ["payroll_run_status", "Run"],
             ]}
           />
         </>

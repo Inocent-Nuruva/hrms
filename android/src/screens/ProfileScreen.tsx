@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,9 +11,11 @@ import {
 import { useRouter } from 'expo-router';
 import { Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
 import { BadgeCheck, BellRing, BriefcaseBusiness, Building2, CreditCard, Fingerprint, Mail, Phone, UserRound } from 'lucide-react-native';
 
 import { COLORS } from '../lib/config';
+import { api } from '../lib/api';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import {
   getNotificationSoundPreference,
@@ -69,6 +72,13 @@ export function ProfileScreen({ auth }: Props) {
 
   const [activeSection, setActiveSection] = useState<ProfileSection>('summary');
   const [notificationSound, setNotificationSound] = useState<NotificationSoundPreference>('device-default');
+  const [failedPhotoUri, setFailedPhotoUri] = useState<string | null>(null);
+  const photoQuery = useQuery({
+    queryKey: ['mobileHomeProfilePhoto'],
+    queryFn: () => api.getMyProfilePhotoUrl(),
+    enabled: auth.isAuthenticated,
+  });
+  const photoUri = photoQuery.data || null;
 
 
 
@@ -101,6 +111,7 @@ export function ProfileScreen({ auth }: Props) {
   const department = readString(employee, ['department_name']) || readString(employee?.department || {}, ['name']) || readString(employee?.primary_department || {}, ['name']) || 'Not assigned';
   const position = readString(employee, ['position_name']) || readString(employee?.position || {}, ['name']) || readString(employee?.primary_position || {}, ['name']) || 'Not assigned';
   const email = readString(user, ['email']) || '—';
+  const biometricLinkedElsewhere = Boolean(auth.biometricAccountEmail && auth.biometricAccountEmail !== email.trim().toLowerCase());
   const phoneDisplay = readString(employee, ['phone', 'phone_number'], '—');
   const employmentStatus = readString(employee, ['employment_status', 'status']) || 'Active';
   const hireDate = formatDate(employee?.hire_date || employee?.joining_date);
@@ -165,21 +176,28 @@ export function ProfileScreen({ auth }: Props) {
         <ScreenTransition style={styles.profileStack}>
           <View style={[styles.identityCard, { backgroundColor: surfaceColor, borderColor }]}>
             <View style={[styles.identityAccent, { backgroundColor: accentColor }]} />
-            <View style={[styles.avatar, { backgroundColor: isDark ? '#21394A' : '#E8F3FA' }]}>
+            <View style={[styles.avatar, { backgroundColor: isDark ? COLORS.surfaceVariantDark : COLORS.surfaceVariant }]}>
               <Text style={[styles.avatarText, { color: accentColor }]}>{avatarInitials}</Text>
-              <View style={[styles.avatarStatus, { backgroundColor: employmentStatus.toLowerCase() === 'active' ? '#169B72' : '#D69200', borderColor: surfaceColor }]} />
+              {photoUri && failedPhotoUri !== photoUri ? (
+                <Image
+                  alt={`${fullName} profile photo`}
+                  accessibilityLabel={`${fullName} profile photo`}
+                  source={{ uri: photoUri }}
+                  style={styles.avatarImage}
+                  onError={() => setFailedPhotoUri(photoUri)}
+                />
+              ) : null}
+              <View style={[styles.avatarStatus, { backgroundColor: employmentStatus.toLowerCase() === 'active' ? COLORS.success : COLORS.warning, borderColor: surfaceColor }]} />
             </View>
             <View style={styles.identityCopy}>
               <Text numberOfLines={2} style={[styles.userName, { color: textColor }]}>{fullName}</Text>
-              <Text numberOfLines={1} style={[styles.userMeta, { color: mutedColor }]}>{position}</Text>
+              <Text numberOfLines={2} style={[styles.userMeta, { color: mutedColor }]}>{position}</Text>
               <View style={styles.identityMetaRow}>
                 <FluentSystemIcon name="work" size={13} color={mutedColor} />
                 <Text numberOfLines={1} style={[styles.identityMeta, { color: mutedColor }]}>{department}</Text>
-                <View style={[styles.statusPill, { backgroundColor: isDark ? '#17392F' : '#E7F7F0' }]}>
-                  <Text style={[styles.statusText, { color: isDark ? '#90E4C0' : '#14734F' }]}>{employmentStatus}</Text>
-                </View>
               </View>
             </View>
+            <Text style={[styles.statusText, { color: employmentStatus.toLowerCase() === 'active' ? COLORS.success : COLORS.warning }]}>{employmentStatus}</Text>
           </View>
 
           <View style={[styles.profileTabs, { borderBottomColor: borderColor }]} accessibilityRole="tablist">
@@ -221,7 +239,9 @@ export function ProfileScreen({ auth }: Props) {
                   label={biometricLabel}
                   value={
                     auth.biometricEnabled
-                      ? 'Enabled for this device'
+                      ? `Linked to ${email}`
+                      : biometricLinkedElsewhere
+                        ? 'Linked to another account on this device'
                       : Platform.OS === 'web'
                         ? 'Available in the Android app only'
                       : auth.biometricSupported && auth.biometricEnrolled
@@ -231,6 +251,11 @@ export function ProfileScreen({ auth }: Props) {
                   textColor={textColor}
                   mutedColor={mutedColor}
                 />
+                <Text style={{ color: mutedColor, fontSize: 12, marginTop: 8 }}>
+                  {biometricLinkedElsewhere
+                    ? 'Only the linked account can turn off biometric sign-in before another account enables it.'
+                    : 'Signing out locks this account. Its saved biometric session stays available until you turn this setting off or the session expires.'}
+                </Text>
                 <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 8 }} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text style={{ color: textColor, fontSize: 15, fontWeight: '600' }}>
@@ -241,7 +266,7 @@ export function ProfileScreen({ auth }: Props) {
                     onValueChange={() => void onToggleBiometric()}
                     trackColor={{ false: isDark ? '#3f3f46' : '#d1d5db', true: accentColor }}
                     thumbColor={auth.biometricEnabled ? '#fff' : '#f4f3f4'}
-                    disabled={Platform.OS === 'web' || !auth.biometricSupported || !auth.biometricEnrolled}
+                    disabled={Platform.OS === 'web' || !auth.biometricSupported || !auth.biometricEnrolled || biometricLinkedElsewhere}
                   />
                 </View>
               </View>
@@ -441,20 +466,20 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   identityAccent: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 4 },
-  avatar: { width: 62, height: 62, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  avatar: { width: 56, height: 56, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 28 },
+  avatarImage: { position: 'absolute', top: 0, left: 0, width: 56, height: 56, borderRadius: 28 },
   avatarText: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
   avatarStatus: { position: 'absolute', right: 0, bottom: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
   identityCopy: { flex: 1, minWidth: 0, gap: 2 },
   identityMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
   identityMeta: { flex: 1, minWidth: 0, fontSize: 10, lineHeight: 14 },
-  statusPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  statusText: { fontSize: 9, lineHeight: 12, fontWeight: '600', textTransform: 'capitalize' },
+  statusText: { alignSelf: 'flex-start', fontSize: 11, lineHeight: 16, fontWeight: '600', textTransform: 'capitalize' },
   profileTabs: { minHeight: 68, flexDirection: 'row', borderBottomWidth: 1 },
   profileTab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 8, position: 'relative' },
   profileTabLabel: { fontSize: 10, lineHeight: 14, fontWeight: '500' },
   profileTabLabelActive: { fontWeight: '700' },
   profileTabIndicator: { position: 'absolute', bottom: -1, width: '58%', height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  dataCard: { marginBottom: 0, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  dataCard: { marginBottom: 0, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12 },
   userName: {
     fontSize: 18,
     lineHeight: 25,

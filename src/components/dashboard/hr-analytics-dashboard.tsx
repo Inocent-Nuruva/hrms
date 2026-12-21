@@ -23,15 +23,8 @@ import {
   UserMinusIcon,
   UserXIcon,
   MoreHorizontalIcon,
-  FileTextIcon,
-  BellRingIcon,
-  BriefcaseBusinessIcon,
   ChevronRightIcon,
-  CircleCheckBigIcon,
-  Clock3Icon,
-  ListChecksIcon,
   SparklesIcon,
-  UserRoundPlusIcon,
 } from "lucide-react";
 import {
   getAnalyticsDashboard,
@@ -41,8 +34,6 @@ import {
   listAttendanceHolidays,
   listOnboardingRequests,
   listOffboardingRequests,
-  listPayrollRuns,
-  listPayrollPayslipsForRun,
   type AdminRecord,
 } from "@/lib/admin-api";
 import { isHistoricalEmployeeStatus } from "@/lib/employee-directory-search";
@@ -59,16 +50,9 @@ import {
 import { DatePickerPresets } from "@/components/ui/date-picker-presets";
 import {
   Card as UiCard,
-  CardAction as UiCardAction,
   CardContent as UiCardContent,
-  CardDescription as UiCardDescription,
-  CardFooter as UiCardFooter,
-  CardHeader as UiCardHeader,
-  CardTitle as UiCardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AppDrawer } from "@/components/ui/app-drawer";
 import { IconBadge } from "@/components/ui/icon-badge";
 import {
   Badge as FluentBadge,
@@ -86,7 +70,6 @@ import {
   SkeletonItem,
   Text as FluentText,
 } from "@fluentui/react-components";
-import { FluentSearchBox } from "@/components/common/fluent-search-box";
 import {
   CalendarLtr20Regular,
   PaintBrush20Regular,
@@ -686,19 +669,6 @@ interface HrAnalyticsDashboardProps {
   showHrAnalytics?: boolean;
 }
 
-type DashboardPriorityTone = "urgent" | "warning" | "info";
-
-interface DashboardPriority {
-  id: string;
-  title: string;
-  description: string;
-  owner: string;
-  count: number;
-  href?: string;
-  tone: DashboardPriorityTone;
-  icon: React.ReactNode;
-}
-
 interface LifecycleStage {
   label: string;
   count: number;
@@ -711,61 +681,6 @@ interface LifecycleStage {
 interface DashboardInsight {
   title: string;
   href?: string;
-}
-
-const priorityToneClasses = {
-  urgent: "before:bg-destructive text-destructive",
-  warning: "before:bg-primary text-primary",
-  info: "before:bg-muted-foreground text-foreground",
-} satisfies Record<DashboardPriorityTone, string>;
-
-function DashboardPriorityCard({ priority }: { priority: DashboardPriority }) {
-  return (
-    <UiCard
-      size="sm"
-      className={cn(
-        "relative h-full gap-0 rounded-lg border-border/70 bg-card py-0 shadow-sm transition before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-r-full hover:-translate-y-px hover:border-primary/25 hover:shadow-md",
-        priorityToneClasses[priority.tone],
-      )}
-    >
-      <UiCardHeader className="border-b border-border/60 py-3">
-        <div className="flex items-start gap-2.5">
-          <IconBadge size="sm" tone="neutral" className="mt-0.5">
-            {priority.icon}
-          </IconBadge>
-          <div className="min-w-0">
-            <UiCardTitle className="text-foreground">
-              {priority.title}
-            </UiCardTitle>
-            <UiCardDescription className="mt-0.5 text-xs">
-              Responsible: {priority.owner}
-            </UiCardDescription>
-          </div>
-        </div>
-        <UiCardAction>
-          <Badge variant="secondary" className="tabular-nums">
-            {priority.count}
-          </Badge>
-        </UiCardAction>
-      </UiCardHeader>
-      <UiCardContent className="py-3">
-        <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
-          {priority.description}
-        </p>
-      </UiCardContent>
-      {priority.href ? (
-        <UiCardFooter className="justify-end border-border/60 bg-muted/20 py-2.5">
-          <Link
-            href={priority.href}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-          >
-            Review
-            <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-          </Link>
-        </UiCardFooter>
-      ) : null}
-    </UiCard>
-  );
 }
 
 function DashboardLifecycle({ stages }: { stages: LifecycleStage[] }) {
@@ -835,7 +750,7 @@ function DashboardIntelligence({ insights }: { insights: DashboardInsight[] }) {
           </p>
         </div>
       </div>
-      <div className="mt-3 grid sm:grid-cols-3 sm:divide-x sm:divide-border/70">
+      <div className="mt-3 grid sm:grid-cols-2 sm:divide-x sm:divide-border/70">
         {insights.map((insight) => (
           <div key={insight.title} className="flex min-h-16 flex-col px-3 py-2">
             <p className="text-sm font-medium text-foreground">
@@ -1389,32 +1304,14 @@ function WorkforceInsightPanels({
   );
 }
 
-function formatDashboardCurrency(value: unknown, currency = "TZS") {
-  const amount = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toLocaleString()}`;
-  }
-}
-
 function PeopleExperiencePanels({
   canReadForms,
-  canReadPayrollPayslips,
   satisfactionScore,
   satisfactionCategories,
   satisfactionUnavailable,
   satisfactionDistribution,
-  payrollRows,
-  canOpenPayroll,
 }: {
   canReadForms: boolean;
-  canReadPayrollPayslips: boolean;
   satisfactionScore: number | null;
   satisfactionUnavailable: boolean;
   satisfactionDistribution: {
@@ -1423,38 +1320,13 @@ function PeopleExperiencePanels({
     needsAttention: number;
   } | null;
   satisfactionCategories: Array<{ label: string; value: number }>;
-  payrollRows: AdminRecord[];
-  canOpenPayroll: boolean;
 }) {
-  const [payrollSearch, setPayrollSearch] = React.useState("");
-  const filteredPayrollRows = payrollRows.filter((row) => {
-    if (!payrollSearch.trim()) return true;
-    const employee = asRecord(row.employee);
-    const haystack = [
-      readStringDeep(row, [
-        "employee_name",
-        "full_name",
-        "employee_no",
-        "employeeNo",
-      ]),
-      readStringDeep(employee, [
-        "full_name",
-        "name",
-        "employee_no",
-        "employeeNo",
-      ]),
-      readStringDeep(row, ["job_title", "designation_name", "position_name"]),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(payrollSearch.trim().toLowerCase());
-  });
   const gaugeLength = 126;
   const gaugeProgress =
     gaugeLength * (Math.min(100, Math.max(0, satisfactionScore ?? 0)) / 100);
 
   return (
-    <div className="mt-3 grid w-full gap-3 lg:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.15fr)]">
+    <div className="mt-3 grid w-full gap-3">
       {canReadForms ? <section className="h-full min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">
@@ -1548,143 +1420,6 @@ function PeopleExperiencePanels({
         )}
       </section> : null}
 
-      {canReadPayrollPayslips ? <section className="h-full min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Payroll summary
-            </h2>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
-              Latest generated employee payslips
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <FluentSearchBox
-              size="small"
-              value={payrollSearch}
-              onChange={(_event, data) => setPayrollSearch(data.value)}
-              placeholder="Search employee"
-              aria-label="Search payroll employees"
-              className="hidden !w-44 sm:flex"
-            />
-            {canOpenPayroll ? (
-              <Link
-                href="/dashboard/operations/payroll"
-                className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-[10px] font-semibold !text-primary-foreground !no-underline hover:!no-underline"
-              >
-                View payroll
-              </Link>
-            ) : null}
-          </div>
-        </div>
-        {filteredPayrollRows.length > 0 ? (
-          <div className="overflow-x-auto">
-            <StandardTable className="w-full min-w-[680px] text-left">
-              <StandardTableHeader className="bg-muted/35 text-[10px] text-muted-foreground">
-                <StandardTableRow>
-                  <StandardTableHead className="px-4 py-2 font-medium">Employee</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Job title</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Gross</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Deductions</StandardTableHead>
-                  <StandardTableHead className="px-3 py-2 font-medium">Net pay</StandardTableHead>
-                  <StandardTableHead className="px-4 py-2 text-right font-medium">Payslip</StandardTableHead>
-                </StandardTableRow>
-              </StandardTableHeader>
-              <StandardTableBody className="divide-y divide-border/60">
-                {filteredPayrollRows.slice(0, 6).map((row, index) => {
-                  const employee = asRecord(row.employee);
-                  const name =
-                    readStringDeep(row, ["employee_name", "full_name"]) ||
-                    readStringDeep(employee, ["full_name", "name"]) ||
-                    `Employee ${index + 1}`;
-                  const number =
-                    readStringDeep(row, ["employee_no", "employeeNo"]) ||
-                    readStringDeep(employee, ["employee_no", "employeeNo"]);
-                  const title =
-                    readStringDeep(row, [
-                      "job_title",
-                      "designation_name",
-                      "position_name",
-                    ]) ||
-                    readStringDeep(employee, [
-                      "job_title",
-                      "designation_name",
-                      "position_name",
-                    ]) ||
-                    "—";
-                  const currency =
-                    readStringDeep(row, ["currency", "currency_code"]) || "TZS";
-                  return (
-                    <StandardTableRow
-                      key={`${readNumber(row, ["id", "payslip_id"]) ?? index}`}
-                      className="text-xs text-foreground hover:bg-muted/20"
-                    >
-                      <StandardTableCell className="px-4 py-2.5">
-                        <p className="font-medium">{name}</p>
-                        <p className="text-[9px] text-muted-foreground">
-                          {number || "—"}
-                        </p>
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 text-muted-foreground">
-                        {title}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 tabular-nums">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "gross_pay",
-                            "grossPay",
-                            "total_gross_pay",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 tabular-nums">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "total_deductions",
-                            "deductions",
-                            "deduction_amount",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-3 py-2.5 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                        {formatDashboardCurrency(
-                          readDeepValue(row, [
-                            "net_pay",
-                            "netPay",
-                            "total_net_pay",
-                          ]),
-                          currency,
-                        )}
-                      </StandardTableCell>
-                      <StandardTableCell className="px-4 py-2.5 text-right">
-                        {canOpenPayroll ? (
-                          <Link
-                            href="/dashboard/operations/payroll"
-                            className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-500/10 px-2 text-[10px] font-medium text-emerald-700 !no-underline hover:!no-underline"
-                          >
-                            <FileTextIcon className="size-3" />
-                            Open
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </StandardTableCell>
-                    </StandardTableRow>
-                  );
-                })}
-              </StandardTableBody>
-            </StandardTable>
-          </div>
-        ) : (
-          <div className="flex min-h-56 items-center justify-center px-6 text-center text-xs text-muted-foreground">
-            {canOpenPayroll
-              ? "No generated payslips are available for the latest payroll run."
-              : "Payroll access is not available for this account."}
-          </div>
-        )}
-      </section> : null}
     </div>
   );
 }
@@ -1803,7 +1538,6 @@ export default function HrAnalyticsDashboard({
 
   const toggleWelcomeBackground = () =>
     saveWelcomeBackground(nextWelcomeBackground);
-  const [reviewOpen, setReviewOpen] = React.useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = React.useState<Date | null>(null);
 
   const [employees, setEmployees] = React.useState<AdminRecord[]>(
@@ -1829,9 +1563,6 @@ export default function HrAnalyticsDashboard({
   const [offboardingRequests, setOffboardingRequests] = React.useState<
     AdminRecord[]
   >(warm?.offboardingRequests ?? []);
-  const [payrollPayslips, setPayrollPayslips] = React.useState<AdminRecord[]>(
-    [],
-  );
   const [analyticsSummary, setAnalyticsSummary] =
     React.useState<AdminRecord | null>(null);
   const [surveySatisfaction, setSurveySatisfaction] = React.useState<{
@@ -1859,7 +1590,6 @@ export default function HrAnalyticsDashboard({
   const canReadHolidays = actor.ready && hasPermission(actor.permissionLabels, "attendance_holidays:read");
   const canReadOnboarding = actor.ready && hasPermission(actor.permissionLabels, "onboarding_requests:read");
   const canReadOffboarding = actor.ready && hasPermission(actor.permissionLabels, "offboarding_requests:read");
-  const canReadPayrollPayslips = actor.ready && hasPermission(actor.permissionLabels, "payroll:runs-read") && hasPermission(actor.permissionLabels, "payroll:payslips-read");
   const [workforceSummary, setWorkforceSummary] =
     React.useState<AdminRecord | null>(null);
   const [upcomingHoliday, setUpcomingHoliday] =
@@ -1920,13 +1650,6 @@ export default function HrAnalyticsDashboard({
         actor.permissionLabels,
         actor.accessMode,
       ));
-  const canOpenPayroll =
-    actor.ready &&
-    canAccessDashboardRoute(
-      "/dashboard/operations/payroll",
-      actor.permissionLabels,
-      actor.accessMode,
-    );
   const attendanceHref = canOpenAttendance
     ? canAccessDashboardRoute(
         "/dashboard/attendance/daily-summaries",
@@ -2185,34 +1908,6 @@ export default function HrAnalyticsDashboard({
             markReady("offboarding");
           }),
 
-        canReadPayrollPayslips
-          ? listPayrollRuns(token, {
-              page: 1,
-              limit: 1,
-              sortBy: "created_at",
-              sortOrder: "DESC",
-            })
-              .then(async (result) => {
-                const run = result.rows[0];
-                const runId = run
-                  ? readNumber(run, ["id", "payroll_run_id", "payrollRunId"])
-                  : null;
-                setPayrollPayslips(
-                  runId === null
-                    ? []
-                    : await listPayrollPayslipsForRun(token, runId).catch(
-                        () => {
-                          recordError("Payroll payslips");
-                          return [];
-                        },
-                      ),
-                );
-              })
-              .catch(() => {
-                recordError("Payroll payslips");
-                setPayrollPayslips([]);
-              })
-          : Promise.resolve().then(() => setPayrollPayslips([])),
       ];
 
       await Promise.allSettled(tasks);
@@ -2229,7 +1924,6 @@ export default function HrAnalyticsDashboard({
       canReadHolidays,
       canReadOnboarding,
       canReadOffboarding,
-      canReadPayrollPayslips,
       fromDate,
       toDate,
       markReady,
@@ -2752,24 +2446,6 @@ export default function HrAnalyticsDashboard({
     },
   ];
 
-  const pendingLeaveRequests = leaveRequests.filter((request) => {
-    const status = getLeaveStatus(request);
-    return (
-      !status ||
-      status.includes("pending") ||
-      status.includes("submitted") ||
-      status.includes("review")
-    );
-  }).length;
-  const pendingActions =
-    readNumberDeep(analyticsSummary, [
-      "pending_actions",
-      "pending_approvals",
-      "actions_pending",
-    ]) ?? 0;
-  const riskIndicatorCount = Array.isArray(analyticsSummary?.risk_indicators)
-    ? analyticsSummary.risk_indicators.length
-    : 0;
   const invitedCount =
     readNumberDeep(analyticsSummary, [
       "pending_invitations",
@@ -2782,103 +2458,6 @@ export default function HrAnalyticsDashboard({
       "registrations",
       "registration_completed",
     ]) ?? 0;
-
-  const priorities: DashboardPriority[] = [
-    ...(pendingActions > 0
-      ? [
-          {
-            id: "approvals",
-            title: "Approvals waiting",
-            description:
-              "Requests are waiting for an assigned approver to make a decision.",
-            owner: "Assigned approvers",
-            count: pendingActions,
-            tone: "urgent" as const,
-            icon: <ListChecksIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingOnboarding > 0
-      ? [
-          {
-            id: "onboarding",
-            title: "Onboarding needs progress",
-            description:
-              "Open employee journeys still have readiness steps or responsible teams to follow up.",
-            owner: "HR and responsible teams",
-            count: pendingOnboarding,
-            href: canOpenOnboarding
-              ? "/dashboard/employees/onboarding"
-              : undefined,
-            tone: "warning" as const,
-            icon: <UserRoundPlusIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(todayAbsent > 0
-      ? [
-          {
-            id: "attendance",
-            title: "Attendance exceptions",
-            description:
-              "Employees are recorded absent today and may need verification or manager follow-up.",
-            owner: "HR and line managers",
-            count: todayAbsent,
-            href: attendanceHref,
-            tone: "urgent" as const,
-            icon: <Clock3Icon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingLeaveRequests > 0
-      ? [
-          {
-            id: "leave",
-            title: "Leave requests waiting",
-            description:
-              "Submitted leave requests are awaiting review or a final decision.",
-            owner: "Leave approvers",
-            count: pendingLeaveRequests,
-            href: canOpenLeaveRequests
-              ? "/dashboard/leave-management/requests"
-              : undefined,
-            tone: "info" as const,
-            icon: <CalendarIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(pendingOffboarding > 0
-      ? [
-          {
-            id: "offboarding",
-            title: "Offboarding in progress",
-            description:
-              "Exit journeys still require completion, clearance, or ownership follow-up.",
-            owner: "HR and line managers",
-            count: pendingOffboarding,
-            href: canOpenOffboarding
-              ? "/dashboard/employees/offboarding"
-              : undefined,
-            tone: "warning" as const,
-            icon: <BriefcaseBusinessIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-    ...(riskIndicatorCount > 0
-      ? [
-          {
-            id: "risks",
-            title: "Workforce risk signals",
-            description:
-              "Analytics detected workforce conditions that deserve a closer HR review.",
-            owner: "HR leadership",
-            count: riskIndicatorCount,
-            tone: "urgent" as const,
-            icon: <BellRingIcon aria-hidden="true" />,
-          },
-        ]
-      : []),
-  ];
 
   const lifecycleStages: LifecycleStage[] = [
     {
@@ -2924,12 +2503,6 @@ export default function HrAnalyticsDashboard({
   ];
 
   const insights: DashboardInsight[] = [
-    {
-      title:
-        priorities.length > 0
-          ? `${priorities.length} areas need attention`
-          : "Your queue is clear",
-    },
     {
       title: partialSourceErrors.includes("Attendance history")
         ? "Attendance unavailable"
@@ -3007,15 +2580,8 @@ export default function HrAnalyticsDashboard({
         ],
       },
       {
-        title: "Payroll and employee finance",
+        title: "Employee finance",
         items: [
-          {
-            label: "Locked payroll runs",
-            value: decimal(number(["locked_runs"])),
-          },
-          { label: "Gross pay", value: decimal(number(["gross_pay"])) },
-          { label: "Net pay", value: decimal(number(["net_pay"])) },
-          { label: "Employer cost", value: decimal(number(["employer_cost"])) },
           {
             label: "Outstanding finance",
             value: decimal(number(["total_outstanding"])),
@@ -3152,14 +2718,6 @@ export default function HrAnalyticsDashboard({
                     Available
                   </FluentBadge>
                 </div>
-                <FluentText
-                  as="p"
-                  className="mt-0.5 text-sm text-muted-foreground dark:text-foreground/75"
-                >
-                  {priorities.length > 0
-                    ? `${priorities.length} areas need attention.`
-                    : "No urgent items."}
-                </FluentText>
                 <div
                   className="mt-2 flex flex-wrap items-center gap-2"
                   aria-label="Assigned roles"
@@ -3334,110 +2892,6 @@ export default function HrAnalyticsDashboard({
           </div>
         </FluentCard>
       </header>
-      <AppDrawer
-        open={reviewOpen}
-        onOpenChange={setReviewOpen}
-        size="md"
-        icon={<SparklesIcon />}
-        title="Guided HR review"
-        description="Today’s priority items."
-        footer={
-          <div className="flex w-full items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">
-              Updated {lastUpdatedLabel}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setReviewOpen(false)}
-            >
-              Close
-            </Button>
-          </div>
-        }
-      >
-          <div className="flex flex-col">
-            <div className="flex items-center gap-2 border-b border-border/70 px-1 py-2 text-xs">
-              <SparklesIcon
-                className="size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <span className="font-medium text-foreground">
-                Daily briefing
-              </span>
-              <span className="truncate text-muted-foreground">
-                {priorities.length > 0
-                  ? `${priorities.length} areas · urgent first`
-                  : "No urgent items."}
-              </span>
-            </div>
-            {priorities.length > 0 ? (
-              <div className="divide-y divide-border/70">
-                {priorities.map((priority) => {
-                  const row = (
-                    <div className="flex min-h-16 items-center gap-2.5 px-1 py-2 transition hover:bg-muted/25">
-                      <IconBadge
-                        size="sm"
-                        tone={priority.tone === "urgent" ? "danger" : "muted"}
-                      >
-                        {priority.icon}
-                      </IconBadge>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {priority.title}
-                          </p>
-                          <Badge
-                            variant="secondary"
-                            className="shrink-0 tabular-nums"
-                          >
-                            {priority.count}
-                          </Badge>
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {priority.owner} · {priority.description}
-                        </p>
-                      </div>
-                      {priority.href ? (
-                        <ChevronRightIcon
-                          className="size-4 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </div>
-                  );
-                  return priority.href ? (
-                    <Link
-                      key={priority.id}
-                      href={priority.href}
-                      prefetch={false}
-                      className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                      {row}
-                    </Link>
-                  ) : (
-                    <div key={priority.id}>{row}</div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 px-1 py-4">
-                <CircleCheckBigIcon
-                  className="size-6 shrink-0 text-emerald-500"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Review complete
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    No action required.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-      </AppDrawer>
 
       <div className="w-full px-1 sm:px-2 lg:px-3">
         <motion.section
@@ -3445,70 +2899,6 @@ export default function HrAnalyticsDashboard({
           variants={motionPreset.item}
         >
           <div className="flex flex-col gap-3">
-            <section className="border-b border-border/70 pb-4">
-              <div className="flex flex-wrap items-start justify-between gap-3 px-1">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-foreground">
-                      Needs your attention
-                    </h2>
-                    <Badge
-                      variant={priorities.length > 0 ? "default" : "secondary"}
-                    >
-                      {priorities.length > 0
-                        ? `${priorities.length} areas`
-                        : "All clear"}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Approvals and workforce exceptions.
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => setReviewOpen(true)}
-                  className="gap-1.5"
-                  style={{
-                    backgroundColor: "var(--primary)",
-                    borderColor: "var(--primary)",
-                    color: "var(--primary-foreground)",
-                  }}
-                >
-                  <ListChecksIcon data-icon="inline-start" aria-hidden="true" />
-                  Review all
-                </Button>
-              </div>
-              <div className="mt-3">
-                {priorities.length > 0 ? (
-                  <div className="grid gap-3 lg:grid-cols-3">
-                    {priorities.slice(0, 3).map((priority) => (
-                      <DashboardPriorityCard
-                        key={priority.id}
-                        priority={priority}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-3 px-1 py-2">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center text-emerald-600 dark:text-emerald-400">
-                      <CircleCheckBigIcon
-                        className="size-4"
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <div>
-                      <p className="font-medium text-foreground">
-                        Nothing urgent is waiting
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        No urgent items right now.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-
             <DashboardLifecycle stages={lifecycleStages} />
             <DashboardIntelligence insights={insights} />
           </div>
@@ -3579,17 +2969,14 @@ export default function HrAnalyticsDashboard({
               "Attendance history",
             )}
           /> : null}
-          {canReadForms || canReadPayrollPayslips ? <PeopleExperiencePanels
+          {canReadForms ? <PeopleExperiencePanels
             canReadForms={canReadForms}
-            canReadPayrollPayslips={canReadPayrollPayslips}
             satisfactionUnavailable={partialSourceErrors.includes(
               "Satisfaction results",
             )}
             satisfactionDistribution={surveySatisfaction}
             satisfactionScore={satisfactionScore}
             satisfactionCategories={satisfactionCategories}
-            payrollRows={payrollPayslips}
-            canOpenPayroll={canOpenPayroll}
           /> : null}
         </motion.section>
 

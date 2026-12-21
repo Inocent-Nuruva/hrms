@@ -79,6 +79,7 @@ import {
   type UsersQueryParams,
 } from "@/lib/admin-api";
 import { usePublishedCompanyModules } from "@/hooks/use-company-modules";
+import companyFeatures from "@/lib/company-feature-catalogue.json";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -99,7 +100,7 @@ import {
 import {
   canAccessDashboardRoute,
   canPerformPermission,
-  COMPANY_MANAGEMENT_ROUTE_PERMISSION,
+  PLATFORM_COMPANIES_LIST_PERMISSION,
   requestDashboardAccessRefresh,
 } from "@/lib/dashboard-permissions";
 import { env } from "@/lib/env";
@@ -161,14 +162,15 @@ function CompanyModulesFields({
   value: CompanyModules;
   onChange: (next: CompanyModules) => void;
 }) {
+  const setFeature = (id: string, enabled: boolean) =>
+    onChange({ ...value, features: { ...value.features, [id]: enabled } })
   return (
     <fieldset className="grid gap-2 sm:col-span-2">
       <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Roles and permissions
+        Company modules
       </legend>
       <p className="text-sm text-muted-foreground">
-        Enable or deny each catalog independently for this company. Platform
-        administrators keep Access Governance regardless.
+        Enable the workspaces and submodules this company can use. Role permissions still apply inside enabled modules.
       </p>
       <label className="flex items-start gap-2 border border-border bg-background px-3 py-2">
         <Checkbox
@@ -205,6 +207,32 @@ function CompanyModulesFields({
           </span>
         </span>
       </label>
+      {companyFeatures.map((feature) => (
+        <details key={feature.id} className="border border-border bg-background px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">
+            {feature.label}
+          </summary>
+          <div className="mt-2 grid gap-2">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={value.features?.[feature.id] !== false}
+                onCheckedChange={(checked) => setFeature(feature.id, checked)}
+              />
+              Enable {feature.label}
+            </label>
+            {feature.submodules.map((submodule) => (
+              <label key={submodule.id} className="ml-4 flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={value.features?.[submodule.id] !== false}
+                  disabled={value.features?.[feature.id] === false}
+                  onCheckedChange={(checked) => setFeature(submodule.id, checked)}
+                />
+                {submodule.label}
+              </label>
+            ))}
+          </div>
+        </details>
+      ))}
     </fieldset>
   );
 }
@@ -601,17 +629,18 @@ export function CompaniesView() {
   const isPlatformScope = actor.scope === "platform";
   const companyModules = usePublishedCompanyModules();
   const canUsePermissionCatalog = companyModules.permissions !== false;
+  const canListPlatformCompanies =
+    permissionsReady &&
+    isPlatformScope &&
+    canPerformPermission(actorPermissions, PLATFORM_COMPANIES_LIST_PERMISSION);
   const canAccessCompaniesRoute =
     permissionsReady &&
+    (!isPlatformScope || canListPlatformCompanies) &&
     canAccessDashboardRoute(
       "/dashboard/companies",
       actorPermissions,
       actor.accessMode,
     );
-  const canListPlatformCompanies =
-    permissionsReady &&
-    isPlatformScope &&
-    canPerformPermission(actorPermissions, COMPANY_MANAGEMENT_ROUTE_PERMISSION);
   const leaveIfForbidden = useLeaveIfForbidden();
   useForbiddenRouteGuard(canAccessCompaniesRoute);
   const [rows, setRows] = React.useState<AdminRecord[]>([]);
@@ -2116,7 +2145,7 @@ export function CompaniesView() {
         {editingMember ? (
           <>
             <label className="grid gap-1 text-sm">Find a permission
-              <Input type="search" value={grantSearch} onChange={event => setGrantSearch(event.target.value)} />
+              <Input type="search" value={grantSearch} onChange={(_, data) => setGrantSearch(data.value)} />
             </label>
             <details className="mt-2 text-sm"><summary>Effective permissions in this company</summary>
               <ul className="max-h-44 overflow-y-auto p-2">{(Array.isArray(editingMember.permission_names) ? editingMember.permission_names : []).filter((name): name is string => typeof name === "string" && name.toLowerCase().includes(grantSearch.trim().toLowerCase())).sort().map(name => <li key={name}>{name}</li>)}</ul>

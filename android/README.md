@@ -47,7 +47,7 @@ You can fully test the **real native iOS app** (including biometrics/Face ID, ex
 - Added `npm run start:dev-client`.
 
 ### 2. Critical: Make your backend reachable from the iPhone
-The default `http://192.168.1.30:8888` only works if:
+The default `http://192.168.1.30:9999` only works if:
 - Phone and dev machine are on the **same Wi-Fi**.
 - Your backend is listening on all interfaces (0.0.0.0 not localhost).
 - Firewall allows it.
@@ -133,7 +133,7 @@ Edit the API base URL in:
 
 ```ts
 src/lib/config.ts
-export const API_BASE_URL = 'http://192.168.1.30:8888';
+export const API_BASE_URL = 'http://192.168.1.30:9999';
 ```
 
 Change to your backend (must be reachable from the device/emulator; use your machine LAN IP, not localhost).

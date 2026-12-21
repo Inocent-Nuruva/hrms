@@ -6,6 +6,7 @@ import { PlugZap, RefreshCwIcon, UploadIcon } from "lucide-react";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
+import { TableScrollContainer } from "@/components/common/table-scroll-container";
 import { DateInput } from "@/components/ui/date-input";
 import { Textarea } from "@/components/ui/textarea";
 import { FileDropzone } from "@/components/ui/file-dropzone";
@@ -98,9 +99,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <div className="@container min-w-0 rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="min-w-0 flex-[1_1_20rem] wrap-anywhere">
           <h2 className="text-sm font-semibold">{title}</h2>
           {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
         </div>
@@ -113,7 +114,7 @@ function Card({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1.5 text-sm">
+    <label className="grid min-w-0 grid-cols-1 gap-1.5 text-sm wrap-anywhere">
       <span className="font-medium">{label}</span>
       {children}
     </label>
@@ -436,12 +437,12 @@ export function FinanceIntegrationsView() {
 
       <Card title="Transmission log" description="Every file produced and message sent. Failed direct sends retry automatically; you can also retry now.">
         {logs.length ? (
-          <div className="overflow-x-auto">
-            <StandardTable className="w-full text-left text-sm">
+          <TableScrollContainer responsive role="region" aria-label="Transmission log scroll area" tabIndex={0}>
+            <StandardTable aria-label="Transmission log" className="min-w-[44rem]">
               <StandardTableHeader className="bg-muted text-xs text-muted-foreground">
                 <StandardTableRow>
-                  {["When", "Channel", "Operation", "Mode", "Records", "Amount", "Status", ""].map((label) => (
-                    <StandardTableHead key={label} className="px-3 py-2">{label}</StandardTableHead>
+                  {["When", "Channel", "Operation", "Mode", "Records", "Amount", "Status", "Actions"].map((label) => (
+                    <StandardTableHead key={label} scope="col" data-numeric={label === "Records" || label === "Amount" || undefined}>{label}</StandardTableHead>
                   ))}
                 </StandardTableRow>
               </StandardTableHeader>
@@ -452,8 +453,8 @@ export function FinanceIntegrationsView() {
                     <StandardTableCell className="px-3 py-2">{readString(log, ["channel"])}</StandardTableCell>
                     <StandardTableCell className="px-3 py-2">{prettify(readString(log, ["operation"]))}</StandardTableCell>
                     <StandardTableCell className="px-3 py-2">{readString(log, ["mode"])} · {readString(log, ["environment"])}</StandardTableCell>
-                    <StandardTableCell className="px-3 py-2">{readString(log, ["recordCount", "record_count"], "0")}</StandardTableCell>
-                    <StandardTableCell className="px-3 py-2">{readString(log, ["totalAmount", "total_amount"], "0.00")}</StandardTableCell>
+                    <StandardTableCell data-numeric>{readString(log, ["recordCount", "record_count"], "0")}</StandardTableCell>
+                    <StandardTableCell data-numeric>{readString(log, ["totalAmount", "total_amount"], "0.00")}</StandardTableCell>
                     <StandardTableCell className="px-3 py-2">
                       <StatusChip value={readString(log, ["status"])} />
                       {readString(log, ["error"], "") ? <p className="text-xs text-rose-600">{readString(log, ["error"])}</p> : null}
@@ -469,7 +470,7 @@ export function FinanceIntegrationsView() {
                 ))}
               </StandardTableBody>
             </StandardTable>
-          </div>
+          </TableScrollContainer>
         ) : (
           <p className="text-sm text-muted-foreground">Nothing sent yet.</p>
         )}
@@ -487,7 +488,7 @@ export function FinanceIntegrationsView() {
           </button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-[1fr_180px_auto_auto] sm:items-end">
+        <div className="grid gap-3 @md:grid-cols-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_auto_auto] @2xl:items-end">
           <Field label="Completed template (.xlsx or .csv)">
             <FileDropzone accept=".xlsx,.csv" file={migrationFile} onFileChange={setMigrationFile} />
           </Field>
@@ -521,12 +522,12 @@ export function FinanceIntegrationsView() {
                 <MetricTile key={key} label={prettify(key)} value={String(value ?? "")} />
               ))}
             </div>
-            <div className="max-h-72 overflow-auto rounded-md border border-border">
-              <StandardTable className="w-full text-left text-xs">
+            <TableScrollContainer responsive role="region" aria-label="Migration preview scroll area" tabIndex={0} className="max-h-72 overflow-auto rounded-md border border-border">
+              <StandardTable aria-label="Migration preview" className="min-w-[38rem] text-xs">
                 <StandardTableHeader className="sticky top-0 bg-muted text-muted-foreground">
                   <StandardTableRow>
                     {["Row", "Reference", "Employee", "Outstanding", "First due", "Problems"].map((label) => (
-                      <StandardTableHead key={label} className="px-2 py-1.5">{label}</StandardTableHead>
+                      <StandardTableHead key={label} scope="col" data-numeric={label === "Row" || label === "Outstanding" || undefined}>{label}</StandardTableHead>
                     ))}
                   </StandardTableRow>
                 </StandardTableHeader>
@@ -536,10 +537,10 @@ export function FinanceIntegrationsView() {
                     const warnings = Array.isArray(row.warnings) ? row.warnings.map(String) : [];
                     return (
                       <StandardTableRow key={readString(row, ["row_number"])}>
-                        <StandardTableCell className="px-2 py-1.5">{readString(row, ["row_number"])}</StandardTableCell>
+                        <StandardTableCell data-numeric>{readString(row, ["row_number"])}</StandardTableCell>
                         <StandardTableCell className="px-2 py-1.5">{readString(row, ["loan_reference"])}</StandardTableCell>
                         <StandardTableCell className="px-2 py-1.5">{readString(row, ["employee_no"])}</StandardTableCell>
-                        <StandardTableCell className="px-2 py-1.5">{readString(row, ["outstanding_total"], "—")}</StandardTableCell>
+                        <StandardTableCell data-numeric>{readString(row, ["outstanding_total"], "—")}</StandardTableCell>
                         <StandardTableCell className="px-2 py-1.5">{readString(row, ["first_due_date"], "—")}</StandardTableCell>
                         <StandardTableCell className="px-2 py-1.5">
                           {errors.map((item) => <p key={item} className="text-rose-600">{item}</p>)}
@@ -551,7 +552,7 @@ export function FinanceIntegrationsView() {
                   })}
                 </StandardTableBody>
               </StandardTable>
-            </div>
+            </TableScrollContainer>
           </div>
         ) : null}
         <div className="mt-4">

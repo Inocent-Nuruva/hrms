@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest"
 import { employeeLabel } from "./talent-visuals"
 
 describe("employeeLabel", () => {
+  it("joins the name parts returned with a movement employee", () => {
+    expect(employeeLabel({
+      employeeId: 42,
+      employee: { first_name: "Taylor", middle_name: "Rose", last_name: "Test" },
+    })).toBe("Taylor Rose Test")
+  })
+
   it("uses the employee snapshot name before falling back to an id", () => {
     expect(
       employeeLabel({

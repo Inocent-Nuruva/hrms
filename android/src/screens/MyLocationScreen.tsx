@@ -1,8 +1,8 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React from 'react';
 import * as Location from 'expo-location';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   RefreshControl,
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock3, Globe2, MapPin, Navigation, Radio, ShieldCheck, Wifi } from 'lucide-react-native';
 
@@ -32,6 +33,8 @@ interface Props {
 type RecordValue = Record<string, unknown>;
 
 export function MyLocationScreen({ auth }: Props) {
+  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const queryClient = useQueryClient();
   const { isDark } = useThemePreference();
   const paletteQuery = useQuery({ queryKey: ['dashboardCardStyle'], queryFn: () => api.getMyDashboardCardStyle(), enabled: auth.isAuthenticated });
@@ -52,7 +55,7 @@ export function MyLocationScreen({ auth }: Props) {
     mutationFn: (noticeId: number) => api.acknowledgeMyLocationPrivacyNotice(noticeId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['mobileLocationPrivacyNotice'] });
-      Alert.alert('Acknowledgement recorded', 'Your acknowledgement of the current location notice has been recorded.');
+      showFluentDialog('Acknowledgement recorded', 'Your acknowledgement of the current location notice has been recorded.');
     },
   });
   const privacyResult = asRecord(privacyQuery.data);
@@ -138,7 +141,7 @@ export function MyLocationScreen({ auth }: Props) {
     const latitude = currentLocation?.latitude;
     const longitude = currentLocation?.longitude;
     if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
-    Alert.alert(
+    showFluentDialog(
       'Share location with Google Maps?',
       'Google receives these coordinates when Maps opens. Continue only if you want to share this location with Google.',
       [
@@ -150,7 +153,7 @@ export function MyLocationScreen({ auth }: Props) {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
-      <MobileTopBar auth={auth} variant="compact" />
+      <MobileTopBar auth={auth} variant="compact" showBackButton={from === 'attendance'} onBackPress={from === 'attendance' ? () => router.replace('/(tabs)/attendance') : undefined} />
       <ScrollView
         style={{ backgroundColor }}
         contentContainerStyle={styles.content}
@@ -356,8 +359,8 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 10, lineHeight: 15, fontWeight: '700', letterSpacing: 1.4 },
   pageTitle: { marginTop: 4, fontSize: 25, lineHeight: 33, fontWeight: '600', letterSpacing: -0.5 },
   pageDescription: { marginTop: 5, fontSize: 13, lineHeight: 19 },
-  locationCard: { marginHorizontal: 16, padding: 16, borderRadius: 18 },
-  privacyCard: { marginHorizontal: 16, marginBottom: 14, padding: 16, borderRadius: 18 },
+  locationCard: { marginHorizontal: 16, padding: 16, borderRadius: 8 },
+  privacyCard: { marginHorizontal: 16, marginBottom: 14, padding: 16, borderRadius: 8 },
   privacyBody: { marginTop: 12, fontSize: 13, lineHeight: 20 },
   privacyVersion: { marginTop: 10, fontSize: 11, lineHeight: 16 },
   demoLabel: { marginTop: 10, fontSize: 10, lineHeight: 14, fontWeight: '800', letterSpacing: 0.5 },
@@ -386,7 +389,7 @@ const styles = StyleSheet.create({
   mapButton: { marginTop: 16, minHeight: 44, minWidth: 190, alignSelf: 'center' },
   sectionHeader: { marginHorizontal: 20, marginTop: 23, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
-  detailsCard: { marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 16 },
+  detailsCard: { marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 8 },
   detailRow: { flexDirection: 'row', alignItems: 'center', minHeight: 64, gap: 12 },
   detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   detailCopy: { flex: 1, minWidth: 0, paddingVertical: 9 },

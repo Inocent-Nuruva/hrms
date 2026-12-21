@@ -112,23 +112,23 @@ export function AppDrawer({
         bodyClassName="!h-full !max-h-none !overflow-hidden !gap-0 !p-0"
       >
         <DialogHeader className="!mb-0 shrink-0 border-b border-border !px-4 !py-4 !pr-14 sm:!px-6 sm:!pr-14">
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
             {icon ? (
               <IconBadge size="sm" tone="muted" className="mt-0.5">
                 {icon}
               </IconBadge>
             ) : null}
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="block truncate">{title}</DialogTitle>
+            <div className="min-w-0 flex-[1_1_12rem] wrap-anywhere">
+              <DialogTitle>{title}</DialogTitle>
               {description ? <DialogDescription className="mt-1">{description}</DialogDescription> : null}
             </div>
-            {headerAside ? <div className="shrink-0">{headerAside}</div> : null}
+            {headerAside ? <div className="min-w-0 max-w-full">{headerAside}</div> : null}
           </div>
         </DialogHeader>
         <div
           data-slot="app-drawer-body"
           className={cn(
-            "min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-5 [scrollbar-gutter:stable] sm:px-6",
+            "@container/drawer min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-5 wrap-anywhere [scrollbar-gutter:stable] sm:px-6",
             bodyClassName,
           )}
         >

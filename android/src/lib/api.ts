@@ -23,6 +23,7 @@ export interface AuthUser {
   fullName: string;
   email: string;
   employeeId?: string;
+  employeeNumber?: string;
   role?: string;
   companyId?: number;
   companyName?: string;
@@ -262,11 +263,12 @@ async function request<T>(path: string, options: {
   token?: string;
   headers?: Record<string, string>;
   retryOnUnauthorized?: boolean;
+  anonymous?: boolean;
 } = {}): Promise<T> {
-  const { method = 'GET', body, token, headers, retryOnUnauthorized = true } = options;
+  const { method = 'GET', body, token, headers, retryOnUnauthorized = true, anonymous = false } = options;
 
   const url = path.startsWith('http') ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
-  const bearerToken = await getBearerToken(token);
+  const bearerToken = anonymous ? null : await getBearerToken(token);
 
   const res = await fetch(url, {
     method,
@@ -317,6 +319,30 @@ async function request<T>(path: string, options: {
 }
 
 export const api = {
+  startTwoFactorSetup() {
+    return request<unknown>('/api/users/2fa/setup', { method: 'POST' });
+  },
+  verifyTwoFactorSetup(code: string) {
+    return request<unknown>('/api/users/2fa/verify', { method: 'POST', body: { token: code } });
+  },
+  disableTwoFactor(code: string) {
+    return request<unknown>('/api/users/2fa/disable', { method: 'POST', body: { token: code } });
+  },
+  changeMyPassword(oldPassword: string, newPassword: string) {
+    return request<unknown>('/api/users/me/change-password', {
+      method: 'POST',
+      body: { old_password: oldPassword, new_password: newPassword },
+    });
+  },
+  getMyNotificationPreferences() {
+    return request<unknown>('/api/me/notifications/preferences');
+  },
+  setMyNotificationPreference(notificationType: string, channel: string, enabled: boolean) {
+    return request<unknown>('/api/me/notifications/preferences', {
+      method: 'POST',
+      body: { notification_type: notificationType, channel, is_enabled: enabled },
+    });
+  },
   sessionDeadlines(activity = false) {
     return request<{server_time:number;idle_expires_at:number;absolute_expires_at:number;refresh_expires_at:number}>(
       activity ? '/api/auth/sessions/activity' : '/api/auth/session-policy',{method:activity?'POST':'GET'});
@@ -327,6 +353,8 @@ export const api = {
     return request<unknown>('/api/auth/login', {
       method: 'POST',
       body: { email, password },
+      anonymous: true,
+      retryOnUnauthorized: false,
     });
   },
 
@@ -347,6 +375,8 @@ export const api = {
     return request<unknown>('/api/auth/2fa/complete-login', {
       method: 'POST',
       body: { temp_token: tempToken, code },
+      anonymous: true,
+      retryOnUnauthorized: false,
     });
   },
 
@@ -517,6 +547,10 @@ export const api = {
     return request<unknown>(`/api/me/leave/balances${q}`);
   },
 
+  async listMyApplicableLeavePolicies() {
+    return request<unknown>('/api/me/leave/policies');
+  },
+
   async listMyLeaveRequests(params: Record<string, unknown> = {}) {
     const q = buildQuery(params);
     return request<unknown>(`/api/me/leave/requests${q}`);
@@ -570,6 +604,17 @@ export const api = {
   async getMyAttendanceMobilePolicy() {
     return request<Record<string, unknown>>('/api/attendance/mobile-punches/my-policy');
   },
+  async requestAttendanceDeviceEnrollment(data: Record<string, unknown>) {
+    return request<Record<string, unknown>>('/api/attendance/mobile-punches/devices/request', {
+      method: 'POST', body: data,
+    });
+  },
+  async getMyPrimaryAttendanceDevice(deviceIdentifier: string) {
+    return request<{ status: 'NONE' | 'CURRENT_PRIMARY' | 'OTHER_PRIMARY'; can_check_in: boolean; can_enroll?: boolean; device_unavailable_reason?: 'ASSIGNED_TO_OTHER_EMPLOYEE' | null }>(`/api/attendance/mobile-punches/devices/my?deviceIdentifier=${encodeURIComponent(deviceIdentifier)}`);
+  },
+  async setPrimaryAttendanceDevice(data: { deviceIdentifier: string; deviceInfo: Record<string, unknown> }) {
+    return request<Record<string, unknown>>('/api/attendance/mobile-punches/devices/primary', { method: 'POST', body: data });
+  },
   async checkIn(data: Record<string, unknown> = {}) {
     return request<unknown>('/api/attendance/mobile-punches/check-in', {
       method: 'POST',
@@ -587,6 +632,22 @@ export const api = {
   async listMyPunches(params: Record<string, unknown> = {}) {
     const q = buildQuery(params);
     return request<unknown>(`/api/me/attendance/punches${q}`);
+  },
+
+  async getMyAttendanceSchedule(params: Record<string, unknown> = {}) {
+    return request<unknown>(`/api/me/attendance/schedule${buildQuery(params)}`);
+  },
+
+  async listMyScheduleChangeRequests() {
+    return request<unknown>('/api/attendance/my-schedule-change-requests');
+  },
+
+  async listRequestableShifts() {
+    return request<unknown>('/api/attendance/my-schedule-change-requests/shifts');
+  },
+
+  async createMyScheduleChangeRequest(data: Record<string, unknown>) {
+    return request<unknown>('/api/attendance/my-schedule-change-requests', { method: 'POST', body: data });
   },
 
   async listMyAttendanceHistory(params: Record<string, unknown> = {}) {
@@ -803,18 +864,161 @@ export const api = {
     });
   },
 
-  async listMyPayslips() {
-    return normalizeList(await request<unknown>('/api/me/payslips'));
-  },
-
-  async getMyPayrollSummary(year = new Date().getFullYear()) {
-    return request<Record<string, unknown>>(
-      `/api/me/payslips/summary/current?year=${encodeURIComponent(String(year))}`,
+  async listMyPayslips(page = 1, limit = 20) {
+    return request<{ items: Record<string, unknown>[]; total: number; page: number; limit: number }>(
+      `/api/me/finance/payslips?page=${encodeURIComponent(String(page))}&limit=${encodeURIComponent(String(limit))}`,
     );
   },
 
+  async getMyFinanceOverview() {
+    return request<Record<string, unknown>>('/api/me/finance/payroll/overview');
+  },
+
+  async getMyFinanceHistory(year = new Date().getFullYear()) {
+    return request<Record<string, unknown>>(`/api/me/finance/payroll/history?year=${encodeURIComponent(String(year))}`);
+  },
+
+  async listCompanyBanks() {
+    return normalizeList(await request<unknown>('/api/employees/bank-directory'));
+  },
+
+  async listMyKpiAssignments() {
+    return normalizeList(await request<unknown>('/api/hr/kpi/me/assignments'));
+  },
+
+  async listMyKpiAchievements() {
+    return normalizeList(await request<unknown>('/api/hr/kpi/me/achievements'));
+  },
+
+  async listMyKpiPeriods() {
+    return normalizeList(await request<unknown>('/api/hr/kpi/periods'));
+  },
+
+  async listMyScorecards() {
+    return normalizeList(await request<unknown>('/api/hr/kpi/scorecards/me'));
+  },
+
+  async getMyScorecard(id: string | number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/scorecards/${encodeURIComponent(String(id))}`);
+  },
+
+  async listMyEvaluations() {
+    return normalizeList(await request<unknown>('/api/hr/kpi/evaluations/me'));
+  },
+
+  async getMyEvaluation(id: string | number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/evaluations/${encodeURIComponent(String(id))}`);
+  },
+
+  async saveMyEvaluation(id: string | number, rowVersion: number, body: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/evaluations/${encodeURIComponent(String(id))}/self`, {
+      method: 'PATCH', body: { rowVersion, ...body },
+    });
+  },
+
+  async submitMyEvaluation(id: string | number, rowVersion: number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/evaluations/${encodeURIComponent(String(id))}/self/submit`, {
+      method: 'POST', body: { rowVersion },
+    });
+  },
+
+  async acknowledgeMyEvaluation(id: string | number, status: 'acknowledged' | 'disputed', comment?: string) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/evaluations/${encodeURIComponent(String(id))}/acknowledge`, {
+      method: 'POST', body: { status, comment },
+    });
+  },
+
+  async createMyKpiProposal(data: Record<string, unknown>) {
+    return request<Record<string, unknown>>('/api/hr/kpi/me/proposals', { method: 'POST', body: data });
+  },
+
+  async reviseMyKpiProposal(id: string | number, data: Record<string, unknown>, resubmit: boolean) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/me/proposals/${encodeURIComponent(String(id))}${resubmit ? '/resubmit' : ''}`, {
+      method: resubmit ? 'POST' : 'PATCH', body: data,
+    });
+  },
+
+  async withdrawMyKpiProposal(id: string | number, expectedRevision: number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/me/proposals/${encodeURIComponent(String(id))}/withdraw`, {
+      method: 'POST', body: { expectedRevision },
+    });
+  },
+
+  async createMyKpiAchievement(assignmentId: number, actual?: unknown, comments?: string) {
+    return request<Record<string, unknown>>('/api/hr/kpi/achievements', { method: 'POST', body: { assignmentId, actual, comments } });
+  },
+
+  async updateMyKpiAchievement(id: number, rowVersion: number, actual: unknown, comments: string) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${id}/draft`, { method: 'PATCH', body: { rowVersion, actual, comments } });
+  },
+
+  async submitMyKpiAchievement(id: number, rowVersion: number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${id}/submit`, { method: 'POST', body: { rowVersion } });
+  },
+
+  async addMyKpiActivity(id: number, data: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${id}/activities`, { method: 'POST', body: data });
+  },
+
+  async updateMyKpiActivity(id: number, activityId: number, data: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${id}/activities/${activityId}`, { method: 'PATCH', body: data });
+  },
+
+  async removeMyKpiActivity(id: number, activityId: number, rowVersion: number) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${id}/activities/${activityId}`, { method: 'DELETE', body: { rowVersion } });
+  },
+
+  async listMyKpiLinkedDailyActivities(assignmentId: number) {
+    return normalizeList(await request<unknown>(`/api/me/activities/kpi-assignments/${assignmentId}/entries`));
+  },
+  async getMyKpiActivityResultPreview(assignmentId: number) {
+    return request<{ mode: 'manual' | 'sum' | 'ratio'; available: boolean; value: number | null; unit?: string | null; numerator?: number; denominator?: number; reason?: string | null; sources: Array<{ id: number; title: string; activityDate: string; measurement: Record<string, number> }>; excluded: Array<{ id: number; title: string; reason: string }> }>(`/api/hr/kpi/me/assignments/${assignmentId}/activity-result-preview`);
+  },
+
+  async uploadMyKpiActivityEvidence(achievementId: number, activityId: number, rowVersion: number, file: { fileName: string; fileSize: number; mimeType: string; fileString: string }) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${achievementId}/activities/${activityId}/evidence`, {
+      method: 'POST', body: { rowVersion, file },
+    });
+  },
+
+  async uploadMyKpiAchievementEvidence(achievementId: number, rowVersion: number, file: { fileName: string; fileSize: number; mimeType: string; fileString: string }) {
+    return request<Record<string, unknown>>(`/api/hr/kpi/achievements/${achievementId}/evidence`, {
+      method: 'POST', body: { rowVersion, file },
+    });
+  },
+
+  async downloadMyKpiEvidence(achievementId: number, evidenceId: number, activityId?: number) {
+    const part = activityId ? `/activities/${activityId}` : '';
+    const url = `${API_BASE_URL}/api/hr/kpi/achievements/${achievementId}${part}/evidence/${evidenceId}`;
+    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetchFile(await getBearerToken());
+    if (response.status === 401) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) response = await fetchFile(refreshedToken);
+    }
+    if (!response.ok) throw new Error(`Evidence download failed (${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return { base64: globalThis.btoa(binary) };
+  },
+
+  async getMyPayslip(id: string | number) {
+    return request<Record<string, unknown>>(`/api/me/finance/payslips/${encodeURIComponent(String(id))}`);
+  },
+
+  async requestMyBankAccountChange(data: Record<string, string>, accountId?: string | number) {
+    const path = accountId
+      ? `/api/me/profile-records/bank_account/${encodeURIComponent(String(accountId))}`
+      : '/api/me/profile-records/bank_account';
+    return request<Record<string, unknown>>(path, {
+      method: accountId ? 'PATCH' : 'POST',
+      body: { data },
+    });
+  },
+
   async downloadMyPayslip(id: string | number) {
-    const url = `${API_BASE_URL}/api/me/payslips/${encodeURIComponent(String(id))}/download`;
+    const url = `${API_BASE_URL}/api/me/finance/payslips/${encodeURIComponent(String(id))}/download`;
     const fetchPdf = async (token: string | null) =>
       fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -852,6 +1056,11 @@ export const api = {
     return normalizeList(await request<unknown>('/api/me/activities?page=1&limit=50'));
   },
 
+  async listMyActivityReportsPage(page: number) {
+    const payload = await request<{ data?: Record<string, unknown>[]; meta?: { page?: number; total?: number; total_pages?: number } }>(`/api/me/activities?page=${Math.max(1, page)}&limit=50`);
+    return { rows: await normalizeList(payload), totalPages: Math.max(1, Number(payload.meta?.total_pages ?? 1)), total: Number(payload.meta?.total ?? 0) };
+  },
+
   async listMyActivityTasks() {
     return normalizeList(await request<unknown>('/api/me/activities/tasks?page=1&limit=100'));
   },
@@ -862,6 +1071,10 @@ export const api = {
 
   async getMyActivityToday() {
     return request<Record<string, unknown>>('/api/me/activities/today');
+  },
+
+  async listMyActivityKpiAssignments(activityDate: string) {
+    return normalizeList(await request<unknown>(`/api/me/activities/kpi-assignments?activity_date=${encodeURIComponent(activityDate)}`));
   },
 
   async createMyActivityTask(data: Record<string, unknown>) {
@@ -896,6 +1109,38 @@ export const api = {
 
   async addMyActivityEntry(reportId: number | string, data: Record<string, unknown>) {
     return request<Record<string, unknown>>(`/api/me/activities/reports/${reportId}/entries`, { method: 'POST', body: data });
+  },
+
+  async addMyActivityEvidence(entryId: number | string, documentId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence`, { method: 'POST', body: { document_id: Number(documentId) } });
+  },
+
+  async replaceMyActivityEvidence(entryId: number | string, evidenceId: number | string, documentId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence/${evidenceId}`, { method: 'PATCH', body: { document_id: Number(documentId) } });
+  },
+
+  async removeMyActivityEvidence(entryId: number | string, evidenceId: number | string) {
+    return request<Record<string, unknown>>(`/api/me/activities/entries/${entryId}/evidence/${evidenceId}`, { method: 'DELETE' });
+  },
+
+  async downloadMyActivityEvidenceDocument(documentId: number | string) {
+    const url = `${API_BASE_URL}/api/me/documents/${encodeURIComponent(String(documentId))}/download`;
+    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetchFile(await getBearerToken());
+    if (response.status === 401) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) response = await fetchFile(refreshedToken);
+    }
+    if (!response.ok) throw new Error(`Evidence could not be opened (${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    const disposition = response.headers.get('content-disposition') ?? '';
+    return { base64: globalThis.btoa(binary), fileName: disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `evidence-${documentId}`, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
+  },
+
+  async uploadMyActivityEvidenceDocument(data: { title: string; file: { fileName: string; fileSize: number; mimeType: string; fileString: string } }) {
+    return request<Record<string, unknown>>('/api/me/documents', { method: 'POST', body: data });
   },
 
   async updateMyActivityEntry(reportId: number | string, entryId: number | string, data: Record<string, unknown>) {
@@ -1035,17 +1280,6 @@ async function resolveMobileEmployeeId(): Promise<number | undefined> {
   } catch {}
 
   try {
-    const storedUser = await SecureStore.getItemAsync('hrms.user');
-    if (storedUser) {
-      const parsed = JSON.parse(storedUser) as Record<string, unknown>;
-      const employeeId = readNumericCandidate(parsed.employeeId ?? parsed.employee_id ?? parsed.id);
-      if (employeeId) {
-        return employeeId;
-      }
-    }
-  } catch {}
-
-  try {
     const employeePayload = await api.getCurrentEmployee();
     const employee = await normalizeSingle(employeePayload);
     const employeeId = readNumericCandidate(employee?.id ?? employee?.employee_id ?? employee?.employeeId);
@@ -1058,7 +1292,7 @@ async function resolveMobileEmployeeId(): Promise<number | undefined> {
   try {
     const userPayload = await api.getCurrentUser();
     const user = await normalizeSingle(userPayload);
-    const employeeId = readNumericCandidate(user?.employeeId ?? user?.employee_id ?? user?.id);
+    const employeeId = readNumericCandidate(user?.employee_id ?? user?.employeeId);
     if (employeeId && user) {
       await SecureStore.setItemAsync('hrms.user', JSON.stringify(user)).catch(() => {});
       return employeeId;
@@ -1106,6 +1340,18 @@ async function getAttendanceInstallationIdentifier(): Promise<string> {
   const identifier = randomUuid ?? `install-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   await SecureStore.setItemAsync(key, identifier);
   return identifier;
+}
+
+export async function getAttendanceDeviceDescriptor() {
+  return {
+    deviceIdentifier: await getAttendanceInstallationIdentifier(),
+    deviceInfo: {
+      platform: Platform.OS,
+      deviceModel: Device.modelName ?? Device.deviceName ?? undefined,
+      osVersion: Device.osVersion ?? undefined,
+      appVersion: readManifestVersion(),
+    },
+  };
 }
 
 export async function readMobilePunchContext() {

@@ -11,7 +11,6 @@ const api = vi.hoisted(() => ({
   applyLeaveBackfill: vi.fn(),
   listLeaveBackfillBatches: vi.fn(),
   revertLeaveBackfillBatch: vi.fn(),
-  retryEncashmentHandoffs: vi.fn(),
   listLeaveOperationsHistory: vi.fn(),
 }))
 const perms = vi.hoisted(() => ({ labels: [] as string[] }))
@@ -106,8 +105,7 @@ describe("LeaveOperationsView", () => {
     api.getLeavePayrollReconciliation.mockResolvedValue({
       from: "2026-01-01",
       to: "2026-11-18",
-      summary: { leave_days: {}, encashments: {}, exit_settlements: {} },
-      leave_days: [],
+      summary: { encashments: {}, exit_settlements: {} },
       exit_settlements: [],
       encashments: [
         { encashment_id: 1, status: "PAID", notes: "" },
@@ -115,7 +113,7 @@ describe("LeaveOperationsView", () => {
       ],
     })
     await render()
-    await click("Payroll reconciliation")
+    await click("Encashment reconciliation")
     await click("Reconcile")
     const text = document.body.textContent ?? ""
     expect(text).toContain("amount differs")

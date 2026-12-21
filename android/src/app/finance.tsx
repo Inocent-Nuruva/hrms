@@ -1,12 +1,12 @@
+import { showFluentDialog } from '../components/ui/fluent-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
+import { FluentInput } from '../components/ui/fluent-input';
 import {
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -120,14 +120,14 @@ export default function FinanceScreen() {
       ]);
       setApplicationDocuments(documents); setApplicationGuarantors(guarantors);
     } catch (loadError) {
-      Alert.alert('Could not load application requirements', loadError instanceof Error ? loadError.message : 'Please try again.');
+      showFluentDialog('Could not load application requirements', loadError instanceof Error ? loadError.message : 'Please try again.');
     }
   }
 
   async function saveApplicationChanges() {
     if (!activeApplication) return;
     if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(editAmount.trim()) || Number(editAmount) <= 0 || !Number.isInteger(Number(editTerm)) || Number(editTerm) < 1 || !editPurpose.trim()) {
-      Alert.alert('Check application details', 'Enter a valid amount, repayment term, and purpose.'); return;
+      showFluentDialog('Check application details', 'Enter a valid amount, repayment term, and purpose.'); return;
     }
     setWorking(true);
     try {
@@ -135,8 +135,8 @@ export default function FinanceScreen() {
         requested_amount: editAmount.trim(), requested_term_months: Number(editTerm), purpose: editPurpose.trim(),
       });
       setActiveApplication({ ...activeApplication, ...updated }); await refresh();
-      Alert.alert('Draft updated', 'Your corrected application details have been saved.');
-    } catch (updateError) { Alert.alert('Could not update application', updateError instanceof Error ? updateError.message : 'Please review the terms and try again.'); }
+      showFluentDialog('Draft updated', 'Your corrected application details have been saved.');
+    } catch (updateError) { showFluentDialog('Could not update application', updateError instanceof Error ? updateError.message : 'Please review the terms and try again.'); }
     finally { setWorking(false); }
   }
 
@@ -146,7 +146,7 @@ export default function FinanceScreen() {
     const cleanAmount = amount.trim();
     const requestedTerm = Number(term);
     if (!productId || !/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(cleanAmount) || Number(cleanAmount) <= 0 || !Number.isInteger(requestedTerm) || requestedTerm < 1 || !purpose.trim()) {
-      Alert.alert('Check application details', 'Enter a valid amount (up to two decimal places), repayment term, and purpose.');
+      showFluentDialog('Check application details', 'Enter a valid amount (up to two decimal places), repayment term, and purpose.');
       return;
     }
     setWorking(true);
@@ -157,9 +157,9 @@ export default function FinanceScreen() {
       setSelectedProduct(null); setAmount(''); setTerm(''); setPurpose('');
       await refresh();
       await openApplication({ ...draft, productSnapshot: selectedProduct });
-      Alert.alert('Draft saved', 'Complete the document and guarantor requirements below, then submit your application.');
+      showFluentDialog('Draft saved', 'Complete the document and guarantor requirements below, then submit your application.');
     } catch (submitError) {
-      Alert.alert('Could not save application', submitError instanceof Error ? submitError.message : 'Please try again.');
+      showFluentDialog('Could not save application', submitError instanceof Error ? submitError.message : 'Please try again.');
     } finally { setWorking(false); }
   }
 
@@ -170,7 +170,7 @@ export default function FinanceScreen() {
       if (result.canceled || !result.assets?.[0]) return;
       const file = result.assets[0] as PickedFile;
       if (!file.size || file.size > 8 * 1024 * 1024) {
-        Alert.alert('File too large', 'Choose a document smaller than 8 MB.'); return;
+        showFluentDialog('File too large', 'Choose a document smaller than 8 MB.'); return;
       }
       const fileString = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
       await api.uploadMyFinanceApplicationDocument(value(activeApplication, 'id'), {
@@ -178,16 +178,16 @@ export default function FinanceScreen() {
         file: { fileName: file.name, fileSize: file.size, mimeType: file.mimeType || 'application/octet-stream', fileString },
       });
       setApplicationDocuments(await api.listMyFinanceApplicationDocuments(value(activeApplication, 'id')));
-      Alert.alert('Document uploaded', `${documentType} was attached to your draft.`);
+      showFluentDialog('Document uploaded', `${documentType} was attached to your draft.`);
     } catch (uploadError) {
-      Alert.alert('Upload failed', uploadError instanceof Error ? uploadError.message : 'Could not upload the document.');
+      showFluentDialog('Upload failed', uploadError instanceof Error ? uploadError.message : 'Could not upload the document.');
     }
   }
 
   async function searchCandidates() {
-    if (candidateSearch.trim().length < 2) { Alert.alert('Search employees', 'Enter at least two characters.'); return; }
+    if (candidateSearch.trim().length < 2) { showFluentDialog('Search employees', 'Enter at least two characters.'); return; }
     try { setCandidates(await api.searchMyFinanceGuarantorCandidates(candidateSearch.trim())); }
-    catch (searchError) { Alert.alert('Search failed', searchError instanceof Error ? searchError.message : 'Could not find employees.'); }
+    catch (searchError) { showFluentDialog('Search failed', searchError instanceof Error ? searchError.message : 'Could not find employees.'); }
   }
 
   async function addGuarantor(candidate: Row) {
@@ -197,7 +197,7 @@ export default function FinanceScreen() {
       await api.addMyFinanceApplicationGuarantor(value(activeApplication, 'id'), value(candidate, 'id'));
       setApplicationGuarantors(await api.listMyFinanceApplicationGuarantors(value(activeApplication, 'id')));
       setCandidates([]); setCandidateSearch('');
-    } catch (addError) { Alert.alert('Could not add guarantor', addError instanceof Error ? addError.message : 'Please try again.'); }
+    } catch (addError) { showFluentDialog('Could not add guarantor', addError instanceof Error ? addError.message : 'Please try again.'); }
     finally { setWorking(false); }
   }
 
@@ -206,14 +206,14 @@ export default function FinanceScreen() {
     const missingDocs = requiredDocs(activeApplication).filter((type) => !applicationDocuments.some((doc) => value(doc, 'documentType', 'document_type').toUpperCase() === type.toUpperCase() && value(doc, 'status').toUpperCase() !== 'REJECTED'));
     const validGuarantors = applicationGuarantors.filter((item) => value(item, 'status').toUpperCase() !== 'REJECTED').length;
     if (missingDocs.length || validGuarantors < requiredGuarantors(activeApplication)) {
-      Alert.alert('Requirements incomplete', `${missingDocs.length ? `Missing documents: ${missingDocs.join(', ')}. ` : ''}${Math.max(0, requiredGuarantors(activeApplication) - validGuarantors)} more guarantor(s) required.`); return;
+      showFluentDialog('Requirements incomplete', `${missingDocs.length ? `Missing documents: ${missingDocs.join(', ')}. ` : ''}${Math.max(0, requiredGuarantors(activeApplication) - validGuarantors)} more guarantor(s) required.`); return;
     }
     setWorking(true);
     try {
       await api.submitMyFinanceApplication(value(activeApplication, 'id'));
       setActiveApplication(null); await refresh();
-      Alert.alert('Application submitted', 'Your application is now in the approval workflow.');
-    } catch (submitError) { Alert.alert('Could not submit application', submitError instanceof Error ? submitError.message : 'Please check the requirements and retry.'); }
+      showFluentDialog('Application submitted', 'Your application is now in the approval workflow.');
+    } catch (submitError) { showFluentDialog('Could not submit application', submitError instanceof Error ? submitError.message : 'Please check the requirements and retry.'); }
     finally { setWorking(false); }
   }
 
@@ -221,7 +221,7 @@ export default function FinanceScreen() {
     const id = value(account, 'id', 'account_id');
     if (!id) return;
     try { setStatement(await api.getMyFinanceAccountStatement(id)); setStatementAccountId(id); }
-    catch (statementError) { Alert.alert('Could not load statement', statementError instanceof Error ? statementError.message : 'Please try again.'); }
+    catch (statementError) { showFluentDialog('Could not load statement', statementError instanceof Error ? statementError.message : 'Please try again.'); }
   }
 
   async function downloadStatement(format: 'pdf' | 'xlsx') {
@@ -233,8 +233,8 @@ export default function FinanceScreen() {
       const path = `${FileSystem.cacheDirectory}${filename}`;
       await FileSystem.writeAsStringAsync(path, file.base64, { encoding: FileSystem.EncodingType.Base64 });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(path, { mimeType: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dialogTitle: 'Share loan statement' });
-      else Alert.alert('Statement downloaded', `Saved ${filename} to temporary app storage.`);
-    } catch (downloadError) { Alert.alert('Download failed', downloadError instanceof Error ? downloadError.message : 'Could not download this statement.'); }
+      else showFluentDialog('Statement downloaded', `Saved ${filename} to temporary app storage.`);
+    } catch (downloadError) { showFluentDialog('Download failed', downloadError instanceof Error ? downloadError.message : 'Could not download this statement.'); }
     finally { setDownloading(false); }
   }
 
@@ -247,15 +247,15 @@ export default function FinanceScreen() {
       const path = `${FileSystem.cacheDirectory}${filename}`;
       await FileSystem.writeAsStringAsync(path, file.base64, { encoding: FileSystem.EncodingType.Base64 });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(path, { mimeType: 'application/pdf', dialogTitle: 'Review sanction letter' });
-      else Alert.alert('Sanction letter downloaded', `Saved ${filename} to temporary app storage.`);
-    } catch (letterError) { Alert.alert('Could not open sanction letter', letterError instanceof Error ? letterError.message : 'Please try again.'); }
+      else showFluentDialog('Sanction letter downloaded', `Saved ${filename} to temporary app storage.`);
+    } catch (letterError) { showFluentDialog('Could not open sanction letter', letterError instanceof Error ? letterError.message : 'Please try again.'); }
     finally { setDownloading(false); }
   }
 
   async function acceptSanctionLetter(id: string) {
     setWorking(true);
-    try { await api.acceptMyFinanceApplication(id); await refresh(); Alert.alert('Loan accepted', 'Your acceptance has been recorded.'); }
-    catch (acceptError) { Alert.alert('Could not accept loan', acceptError instanceof Error ? acceptError.message : 'Please review the sanction letter and try again.'); }
+    try { await api.acceptMyFinanceApplication(id); await refresh(); showFluentDialog('Loan accepted', 'Your acceptance has been recorded.'); }
+    catch (acceptError) { showFluentDialog('Could not accept loan', acceptError instanceof Error ? acceptError.message : 'Please review the sanction letter and try again.'); }
     finally { setWorking(false); }
   }
 
@@ -266,24 +266,24 @@ export default function FinanceScreen() {
       const data = await api.getMyFinanceAccountStatement(id);
       const next = records(data.installments).find((item) => ['SCHEDULED', 'OVERDUE', 'PARTIALLY_PAID'].includes(value(item, 'status').toUpperCase()));
       const installmentId = next ? value(next, 'id', 'installment_id') : '';
-      if (!installmentId) { Alert.alert('No eligible instalment', 'A deferment can be requested when an upcoming instalment is available.'); return; }
+      if (!installmentId) { showFluentDialog('No eligible instalment', 'A deferment can be requested when an upcoming instalment is available.'); return; }
       setDefermentRequest({ accountId: id, installmentId }); setDefermentReason('');
-    } catch (deferError) { Alert.alert('Could not load instalments', deferError instanceof Error ? deferError.message : 'Please try again.'); }
+    } catch (deferError) { showFluentDialog('Could not load instalments', deferError instanceof Error ? deferError.message : 'Please try again.'); }
   }
 
   async function submitDeferment() {
-    if (!defermentRequest || !defermentReason.trim()) { Alert.alert('Reason required', 'Enter a reason for your deferment request.'); return; }
+    if (!defermentRequest || !defermentReason.trim()) { showFluentDialog('Reason required', 'Enter a reason for your deferment request.'); return; }
     setWorking(true);
     try {
       await api.requestMyFinanceDeferment(defermentRequest.accountId, { installment_id: Number(defermentRequest.installmentId), reason: defermentReason.trim() });
-      setDefermentRequest(null); setDefermentReason(''); await refresh(); Alert.alert('Request sent', 'Finance will review your deferment request.');
-    } catch (deferError) { Alert.alert('Could not request deferment', deferError instanceof Error ? deferError.message : 'Please try again.'); }
+      setDefermentRequest(null); setDefermentReason(''); await refresh(); showFluentDialog('Request sent', 'Finance will review your deferment request.');
+    } catch (deferError) { showFluentDialog('Could not request deferment', deferError instanceof Error ? deferError.message : 'Please try again.'); }
     finally { setWorking(false); }
   }
 
   async function decideGuarantor(id: string, decision: 'APPROVED' | 'REJECTED') {
     try { await api.decideMyFinanceGuarantorRequest(id, decision); await refresh(); }
-    catch (decisionError) { Alert.alert('Could not record decision', decisionError instanceof Error ? decisionError.message : 'Please try again.'); }
+    catch (decisionError) { showFluentDialog('Could not record decision', decisionError instanceof Error ? decisionError.message : 'Please try again.'); }
   }
 
   const activeRows = tab === 'products' ? products : tab === 'applications' ? applications : tab === 'accounts' ? accounts : guarantorRequests;
@@ -293,7 +293,7 @@ export default function FinanceScreen() {
   const statementInstallments = records(statement?.installments);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: background }]} edges={[]}>
       <MobileTopBar auth={auth} title="My finance" showBackButton variant="compact" />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}>
         <View style={styles.tabs}>
@@ -318,9 +318,9 @@ export default function FinanceScreen() {
         ))}
         {selectedProduct && tab === 'products' ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Apply: {value(selectedProduct, 'name')}</Text>
-          <TextInput accessibilityLabel="Requested amount in TZS" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={amount} onChangeText={setAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Repayment term in months" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={term} onChangeText={setTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={purpose} onChangeText={setPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Requested amount in TZS" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={amount} onChangeText={setAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Repayment term in months" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={term} onChangeText={setTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={purpose} onChangeText={setPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <Pressable disabled={working} style={[styles.action, { backgroundColor: accent, opacity: working ? 0.6 : 1 }]} onPress={() => void apply()}><Text style={styles.actionText}>{working ? 'Saving…' : 'Save application draft'}</Text></Pressable>
         </View> : null}
 
@@ -336,9 +336,9 @@ export default function FinanceScreen() {
         {tab === 'applications' && activeApplication ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Complete {value(activeApplication, 'applicationNo', 'application_no') || 'draft'}</Text>
           <Text style={[styles.copy, { color: muted }]}>You can correct these details before resubmitting.</Text>
-          <TextInput accessibilityLabel="Corrected requested amount" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={editAmount} onChangeText={setEditAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Corrected repayment term" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={editTerm} onChangeText={setEditTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
-          <TextInput accessibilityLabel="Corrected loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={editPurpose} onChangeText={setEditPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Corrected requested amount" keyboardType="decimal-pad" placeholder="Amount (TZS)" placeholderTextColor={muted} value={editAmount} onChangeText={setEditAmount} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Corrected repayment term" keyboardType="number-pad" placeholder="Term in months" placeholderTextColor={muted} value={editTerm} onChangeText={setEditTerm} style={[styles.input, { color: textColor, borderColor: muted }]} />
+          <FluentInput accessibilityLabel="Corrected loan purpose" placeholder="Purpose" placeholderTextColor={muted} value={editPurpose} onChangeText={setEditPurpose} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void saveApplicationChanges()}><Text style={styles.actionText}>{working ? 'Saving…' : 'Save corrected details'}</Text></Pressable>
           {requiredDocs(activeApplication).map((docType) => {
             const uploaded = applicationDocuments.some((doc) => value(doc, 'documentType', 'document_type').toUpperCase() === docType.toUpperCase() && value(doc, 'status').toUpperCase() !== 'REJECTED');
@@ -347,7 +347,7 @@ export default function FinanceScreen() {
           {applicationGuarantors.map((item) => <Text key={value(item, 'id')} style={[styles.copy, { color: textColor }]}>Guarantor {value(rowRecord(item.snapshot), 'full_name', 'employee_no') || value(item, 'guarantorEmployeeId', 'guarantor_employee_id')}: {value(item, 'status')}</Text>)}
           {requiredGuarantors(activeApplication) > applicationGuarantors.filter((item) => value(item, 'status').toUpperCase() !== 'REJECTED').length ? <>
             <Text style={[styles.copy, { color: muted }]}>Find an active colleague to invite as guarantor.</Text>
-            <TextInput accessibilityLabel="Search active employees" placeholder="Employee name or number" placeholderTextColor={muted} value={candidateSearch} onChangeText={setCandidateSearch} style={[styles.input, { color: textColor, borderColor: muted }]} />
+            <FluentInput accessibilityLabel="Search active employees" placeholder="Employee name or number" placeholderTextColor={muted} value={candidateSearch} onChangeText={setCandidateSearch} style={[styles.input, { color: textColor, borderColor: muted }]} />
             <Pressable style={[styles.action, { backgroundColor: accent }]} onPress={() => void searchCandidates()}><Text style={styles.actionText}>Search employees</Text></Pressable>
             {candidates.map((candidate) => <View key={value(candidate, 'id')} style={styles.inlineRow}><Text style={[styles.copy, { color: textColor }]}>{value(candidate, 'first_name')} {value(candidate, 'last_name')} · {value(candidate, 'employee_no')}</Text><Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void addGuarantor(candidate)}><Text style={styles.actionText}>Invite</Text></Pressable></View>)}
           </> : null}
@@ -364,7 +364,7 @@ export default function FinanceScreen() {
         ))}
         {tab === 'accounts' && defermentRequest ? <View style={[styles.card, { backgroundColor: surface }]}>
           <Text style={[styles.heading, { color: textColor }]}>Defer an instalment</Text>
-          <TextInput accessibilityLabel="Reason for deferment" placeholder="Reason for request" placeholderTextColor={muted} value={defermentReason} onChangeText={setDefermentReason} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
+          <FluentInput accessibilityLabel="Reason for deferment" placeholder="Reason for request" placeholderTextColor={muted} value={defermentReason} onChangeText={setDefermentReason} style={[styles.input, styles.multiline, { color: textColor, borderColor: muted }]} multiline />
           <View style={styles.actions}><Pressable disabled={working} style={[styles.action, { backgroundColor: accent }]} onPress={() => void submitDeferment()}><Text style={styles.actionText}>{working ? 'Sending…' : 'Send request'}</Text></Pressable><Pressable style={[styles.action, { backgroundColor: muted }]} onPress={() => setDefermentRequest(null)}><Text style={styles.actionText}>Cancel</Text></Pressable></View>
         </View> : null}
         {tab === 'guarantors' && guarantorRequests.map((request, index) => (

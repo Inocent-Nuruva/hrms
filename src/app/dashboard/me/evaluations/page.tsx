@@ -1,2 +1,3 @@
 import { EvaluationList } from "@/components/dashboard/kpi/evaluation-workspace";
-export default function Page() { return <EvaluationList personal />; }
+import { AdditionalEvaluationTasks } from "@/components/dashboard/kpi/evaluation-development";
+export default function Page() { return <><AdditionalEvaluationTasks /><EvaluationList personal /></>; }
