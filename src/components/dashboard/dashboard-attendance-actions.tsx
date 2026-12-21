@@ -16,7 +16,6 @@ import { useFluentToastResultState } from "@/components/ui/use-fluent-toast-stat
 import {
   createMyAttendanceCheckIn,
   createMyAttendanceCheckOut,
-  getCurrentEmployee,
   getMyAttendanceMobilePunchPolicy,
   getEmployeeDashboard,
   getMyAttendanceToday,
@@ -683,7 +682,6 @@ export function AttendancePunchActions({
 }
 
 type AttendanceQuickState = {
-  employeeId: number
   checkIn: string
   checkOut: string
   canCheckIn: boolean
@@ -706,8 +704,7 @@ export function DashboardAttendanceQuickActions({ mobile = false }: { mobile?: b
       return
     }
 
-    const [employeeResult, dashboardResult, todayResult] = await Promise.all([
-      getCurrentEmployee(token).catch(() => null),
+    const [dashboardResult, todayResult] = await Promise.all([
       canReadEmployeeDashboard ? getEmployeeDashboard(token).catch(() => null) : Promise.resolve(null),
       getMyAttendanceToday(token).catch(() => null),
     ])
@@ -715,18 +712,15 @@ export function DashboardAttendanceQuickActions({ mobile = false }: { mobile?: b
     const currentSession = getSessionSnapshot()
     if (currentSession.tokens?.accessToken !== token || currentSession.user?.employeeLinked === false) return
 
-    const employeeRecord = asRecord(employeeResult)
     const dashboardRecord = asRecord(dashboardResult)
-    const employeeId =
-      readEmployeeId(employeeRecord) ?? readEmployeeId(dashboardRecord)
+    const todayRecord = asRecord(todayResult)
 
-    if (!employeeId) {
+    if (typeof todayRecord?.date !== "string" && !readEmployeeId(dashboardRecord)) {
       setState(null)
       setChecked(true)
       return
     }
 
-    const todayRecord = asRecord(todayResult)
     // /me/attendance/today is the authoritative punch state (it counts punches
     // still awaiting approval). The employee dashboard endpoint can be
     // forbidden for admin-type accounts, so it is only a fallback.
@@ -741,7 +735,6 @@ export function DashboardAttendanceQuickActions({ mobile = false }: { mobile?: b
     const explicitCanCheckOut = readBoolean(actionFlags, ["can_check_out", "canCheckOut"])
 
     setState({
-      employeeId,
       checkIn,
       checkOut,
       canCheckIn: explicitCanCheckIn ?? !checkIn,
