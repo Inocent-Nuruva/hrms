@@ -68,12 +68,12 @@ const ACTIVATION_MODES: Array<{
   {
     value: "CREATE_ONBOARDING",
     label: "New hires (onboarding)",
-    hint: "Each employee starts in onboarding. Annual Leave Balance is not imported.",
+    hint: "New employees start in onboarding and receive leave balances from policy.",
   },
   {
     value: "MIGRATE_AS_ACTIVE",
     label: "Existing staff (Active)",
-    hint: "Employees are created as Active. Annual Leave Balance is imported.",
+    hint: "Employees are created as Active. You can import their available annual and sick leave days.",
   },
 ];
 
@@ -166,6 +166,7 @@ type PreviewRowDetails = {
   warnings: string[];
   issues: PreviewRowIssue[];
   annualLeaveBalance: number | null;
+  sickLeaveBalance: number | null;
 };
 
 type BatchDetails = {
@@ -568,6 +569,9 @@ function normalizePreviewRows(
       annualLeaveBalance: readOptionalNumber(
         row.annualLeaveBalance ?? row.annual_leave_balance,
       ),
+      sickLeaveBalance: readOptionalNumber(
+        row.sickLeaveBalance ?? row.sick_leave_balance,
+      ),
     };
   });
 }
@@ -594,9 +598,16 @@ function readOptionalNumber(value: unknown): number | null {
 
 /** Second line under the employee name in the preview. */
 function previewRowExtraSummary(row: PreviewRowDetails) {
-  return row.annualLeaveBalance !== null
-    ? `Annual leave: ${row.annualLeaveBalance} day${row.annualLeaveBalance === 1 ? "" : "s"}`
-    : "";
+  return [
+    ["Annual leave", row.annualLeaveBalance],
+    ["Sick leave", row.sickLeaveBalance],
+  ]
+    .flatMap(([label, days]) =>
+      typeof days === "number"
+        ? [`${label}: ${days} day${days === 1 ? "" : "s"}`]
+        : [],
+    )
+    .join(" · ");
 }
 
 function formatDateTime(value: string) {
