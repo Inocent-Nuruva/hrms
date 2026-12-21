@@ -73,6 +73,17 @@ function tenureLabel(value: unknown) {
   return rest ? `${years} yr ${rest} mo` : `${years} yr`
 }
 
+/** Contract dates for the header: none for permanent contracts, "start – end" otherwise. */
+function contractPeriodLabel(contract: AdminRecord | null) {
+  if (!contract || contract.contract_type === "PERMANENT") return null
+  const start = formatProfileDate(contract.start_date)
+  const end = formatProfileDate(contract.end_date)
+  if (start !== "-" && end !== "-") return `${start} – ${end}`
+  if (start !== "-") return `From ${start}`
+  if (end !== "-") return `Until ${end}`
+  return null
+}
+
 function statusPillClass(status: string) {
   const normalized = status.trim().toLowerCase()
   if (normalized === "active") return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
@@ -296,7 +307,9 @@ export function EmployeeProfileHero({
           hint={tenureLabel(hireValue)}
         />
         <ProfileFact icon={<Briefcase16Regular />} label="Employee category" value={category} hint={arrangement} />
-        <ProfileFact icon={<Briefcase16Regular />} label="Current contract" value={activeContract ? classificationLabel(CONTRACT_TYPES, activeContract.contract_type) : "No active contract"} />
+        <ProfileFact icon={<Briefcase16Regular />} label="Current contract" value={activeContract ? classificationLabel(CONTRACT_TYPES, activeContract.contract_type) : "No active contract"}
+          hint={contractPeriodLabel(activeContract)}
+        />
         <ProfileFact icon={<Building16Regular />} label="Location" value={branch} hint={department !== "-" ? department : null} />
         <ProfileFact
           icon={<Person16Regular />}
