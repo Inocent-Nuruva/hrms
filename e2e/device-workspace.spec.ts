@@ -395,8 +395,12 @@ test("manages configuration, access, synchronization and history for one device"
   await page.getByRole("tab", { name: "Access groups", exact: true }).click()
   await page.getByRole("button", { name: "Assign group", exact: true }).click()
   const drawer = page.getByRole("dialog", { name: "Assign access group" })
-  await drawer.getByRole("combobox", { name: "Access group", exact: true }).fill("Reception")
+  await drawer.getByRole("combobox", { name: /^Access group\b/ }).click()
+  await drawer.getByRole("combobox", { name: "Search Access group", exact: true }).fill("Reception")
   await drawer.getByRole("option", { name: "Reception staff" }).click()
+  expect(requests.some((request) =>
+    request.path === "/api/access-control/groups" && request.query.get("search") === "Reception",
+  )).toBe(true)
   await drawer.getByRole("button", { name: "Assign group" }).click()
   await page.getByRole("button", { name: "View rules" }).click()
   await expect(page.getByText("Door 2 · 9", { exact: true })).toBeVisible()
