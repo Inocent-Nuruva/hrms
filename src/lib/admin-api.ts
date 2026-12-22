@@ -8534,6 +8534,94 @@ export async function listAccessControlResources(
   );
 }
 
+/** One page of a server-side search, for search-as-you-type pickers. */
+export type SearchPageParams = {
+  search: string;
+  page?: number;
+  limit?: number;
+};
+
+/**
+ * Fetches one page of `path` filtered by `search` on the server. `signal`
+ * cancels a request that a newer search has replaced.
+ */
+async function searchCollectionPage(
+  path: string,
+  token: string,
+  { search, page = 1, limit = 20 }: SearchPageParams,
+  filters: Record<string, number | undefined> = {},
+  signal?: AbortSignal,
+): Promise<PaginatedUsersResult & { hasMore: boolean }> {
+  const query = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    limit: String(limit),
+  });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  const payload = await adminRequest<unknown>(`${path}?${query}`, {
+    token,
+    signal,
+  });
+  const rows = normalizeList(payload);
+  const pagination = extractUsersPagination(payload, page, limit);
+  return {
+    rows,
+    ...pagination,
+    // Without page metadata, a full page suggests there may be another.
+    hasMore:
+      pagination.totalPages !== null
+        ? page < pagination.totalPages
+        : rows.length >= limit,
+  };
+}
+
+export function searchAccessControlResources(
+  token: string,
+  resource: AccessControlResourceKey,
+  params: SearchPageParams & { device_id?: number },
+  signal?: AbortSignal,
+) {
+  const { device_id, ...search } = params;
+  return searchCollectionPage(
+    accessControlResourcePath(resource),
+    token,
+    search,
+    { device_id },
+    signal,
+  );
+}
+
+export function searchAttendanceDevices(
+  token: string,
+  params: SearchPageParams,
+  signal?: AbortSignal,
+) {
+  return searchCollectionPage(
+    "/api/access-control/attendance-devices",
+    token,
+    params,
+    {},
+    signal,
+  );
+}
+
+export function searchAccessOrganizationEmployees(
+  token: string,
+  organizationId: string | number,
+  params: SearchPageParams,
+  signal?: AbortSignal,
+) {
+  return searchCollectionPage(
+    `/api/access-control/organizations/${organizationId}/employees`,
+    token,
+    params,
+    {},
+    signal,
+  );
+}
+
 export async function getAccessControlResourceById(
   token: string,
   resource: AccessControlResourceKey,
