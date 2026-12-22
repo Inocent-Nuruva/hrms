@@ -378,7 +378,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           </div>
           {readerUserLabel && <p className="mt-1 text-sm text-muted-foreground">Reader user {readerUserLabel}</p>}
           {employeePicker && <div className="mt-3 grid gap-2 sm:max-w-xl">
-            <SearchableSelect ariaLabel="Employee" placeholder="Search by name or HRMS number" value={employee ? String(employee.id) : ""} disabled={busy}
+            <SearchableSelect ariaLabel="Employee" inlineList placeholder="Search by name or HRMS number" value={employee ? String(employee.id) : ""} disabled={busy}
               options={[...(employee && !people.some((person) => person.id === employee.id) ? [employee] : []), ...people].map(employeeOption)}
               onSearch={setEmployeeSearch}
               onChange={(value) => {
@@ -405,7 +405,7 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             {entry.group ? <FluentSelect label="Access group" value={String(entry.group.id)} disabled options={[{ value: String(entry.group.id), label: entry.group.label }]} onChange={() => undefined} />
               : <div className="grid gap-0.5">
                 <span className="text-xs font-semibold">Access group</span>
-                <SearchableSelect ariaLabel="Access group" placeholder={groups.state === "ready" ? "Search or select an access group" : "Loading access groups…"}
+                <SearchableSelect ariaLabel="Access group" inlineList placeholder={groups.state === "ready" ? "Search or select an access group" : "Loading access groups…"}
                   value={groupId ? String(groupId) : ""} disabled={busy || groups.state !== "ready"}
                   options={groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
                   onChange={(value) => { setGroupId(Number(value) || 0); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />

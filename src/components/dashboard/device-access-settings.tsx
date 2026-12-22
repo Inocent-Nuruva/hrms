@@ -181,6 +181,7 @@ function RecordPicker({
         <span className="text-xs font-semibold">{label}</span>
         <SearchableSelect
           ariaLabel={label}
+          inlineList
           placeholder={records.loading && !typed ? "Loading…" : `Search or select ${label.toLowerCase()}`}
           value={value}
           options={options}

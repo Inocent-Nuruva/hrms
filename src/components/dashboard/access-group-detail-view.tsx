@@ -1527,6 +1527,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             <span className="text-xs font-semibold">Door</span>
             <SearchableSelect
               ariaLabel="Door"
+              inlineList
               value={selectedDoorId}
               onChange={setSelectedDoorId}
               placeholder="Search or select door"
@@ -1553,6 +1554,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             <span className="text-xs font-semibold">Schedule template</span>
             <SearchableSelect
               ariaLabel="Schedule template"
+              inlineList
               value={selectedTemplateId}
               onChange={setSelectedTemplateId}
               placeholder="Search or select schedule template"
