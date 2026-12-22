@@ -39,6 +39,59 @@ interface AuthState {
   error: string | null;
 }
 
+/**
+ * Store the session returned by POST /users/me/change-password. The server
+ * ends every other session and returns new tokens for this one, so the user
+ * continues without signing in again.
+ */
+export function acceptPasswordChangeSession(payload: unknown): AuthTokens {
+  const record =
+    typeof payload === "object" && payload !== null
+      ? (payload as Record<string, unknown>)
+      : {};
+  const data =
+    typeof record.data === "object" && record.data !== null
+      ? (record.data as Record<string, unknown>)
+      : record;
+  const accessToken =
+    typeof data.accessToken === "string"
+      ? data.accessToken
+      : typeof data.access_token === "string"
+        ? data.access_token
+        : "";
+  const refreshToken =
+    typeof data.refreshToken === "string"
+      ? data.refreshToken
+      : typeof data.refresh_token === "string"
+        ? data.refresh_token
+        : "";
+  if (!accessToken || !refreshToken) {
+    throw new Error(
+      "Password changed, but the server did not return a refreshed session. Please sign in again.",
+    );
+  }
+  const nextTokens = { accessToken, refreshToken };
+
+  const userRecord =
+    typeof data.user === "object" && data.user !== null
+      ? AuthUserSchema.parse(data.user)
+      : getSessionSnapshot().user;
+  if (userRecord) {
+    const nextUser = { ...userRecord, requiresPasswordChange: false };
+    persistSessionTokens(accessToken, refreshToken, nextUser);
+    publishDashboardActorSnapshotFromSources(
+      nextUser,
+      nextTokens,
+      accessToken,
+    );
+  } else {
+    persistSessionTokens(accessToken, refreshToken, null);
+    publishDashboardActorSnapshotFromSources(nextTokens, accessToken);
+  }
+  requestDashboardAccessRefresh();
+  return nextTokens;
+}
+
 export function useAuth() {
   const session = useSyncExternalStore(
     subscribeSession,
@@ -193,53 +246,7 @@ export function useAuth() {
     return response;
   });
 
-  const acceptPasswordChangeTokens = (payload: unknown) => {
-    const record =
-      typeof payload === "object" && payload !== null
-        ? (payload as Record<string, unknown>)
-        : {};
-    const data =
-      typeof record.data === "object" && record.data !== null
-        ? (record.data as Record<string, unknown>)
-        : record;
-    const accessToken =
-      typeof data.accessToken === "string"
-        ? data.accessToken
-        : typeof data.access_token === "string"
-          ? data.access_token
-          : "";
-    const refreshToken =
-      typeof data.refreshToken === "string"
-        ? data.refreshToken
-        : typeof data.refresh_token === "string"
-          ? data.refresh_token
-          : "";
-    if (!accessToken || !refreshToken) {
-      throw new Error(
-        "Password changed, but the server did not return a refreshed session. Please sign in again.",
-      );
-    }
-    const nextTokens = { accessToken, refreshToken };
-
-    const userRecord =
-      typeof data.user === "object" && data.user !== null
-        ? AuthUserSchema.parse(data.user)
-        : storedUser;
-    if (userRecord) {
-      const nextUser = { ...userRecord, requiresPasswordChange: false };
-      persistSessionTokens(accessToken, refreshToken, nextUser);
-      publishDashboardActorSnapshotFromSources(
-        nextUser,
-        nextTokens,
-        accessToken,
-      );
-    } else {
-      persistSessionTokens(accessToken, refreshToken, null);
-      publishDashboardActorSnapshotFromSources(nextTokens, accessToken);
-    }
-    requestDashboardAccessRefresh();
-    return nextTokens;
-  };
+  const acceptPasswordChangeTokens = acceptPasswordChangeSession;
 
   const logout = async () => withAuthSessionLock(async () => {
     try {

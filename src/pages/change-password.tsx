@@ -24,6 +24,15 @@ function useClientReady() {
   return ready
 }
 
+/** Only an app page of this site; never an outside or protocol-relative URL. */
+function safeContinuePath(value: string | undefined) {
+  const path = value?.trim() ?? ""
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://") || path.includes("\\")) {
+    return "/dashboard"
+  }
+  return path.startsWith("/dashboard") || path.startsWith("/onboarding") ? path : "/dashboard"
+}
+
 export default function ChangePasswordPage() {
   const router = useRouter()
   const clientReady = useClientReady()
@@ -57,12 +66,14 @@ export default function ChangePasswordPage() {
 
     try {
       const response = await authService.changePassword(payload, tokens.accessToken)
+      // The server ended every other session and returned a new one for
+      // this browser: continue without signing in again.
+      acceptPasswordChangeTokens(response)
       if (requiresPasswordChange) {
-        clearSession()
-        window.location.assign(ROUTES.login)
+        const next = typeof router.query.next === "string" ? router.query.next : undefined
+        window.location.assign(safeContinuePath(next))
         return
       }
-      acceptPasswordChangeTokens(response)
       window.location.reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update password.")

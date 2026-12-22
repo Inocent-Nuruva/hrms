@@ -4522,6 +4522,90 @@ export async function downloadEmployeeImportResult(
   return downloadEmployeeImportErrorsReport(token, batchId);
 }
 
+export type EmployeeImportSignInSheetStatus = {
+  eligibleCount: number;
+  lastIssuedAt: string | null;
+  lastIssuedCount: number | null;
+};
+
+/**
+ * How many employees of an import would get a temporary password if the
+ * sign-in sheet were downloaded now, and when one was last issued.
+ */
+export async function getEmployeeImportSignInSheetStatus(
+  token: string,
+  batchId: string,
+): Promise<EmployeeImportSignInSheetStatus> {
+  const payload = await adminRequest<unknown>(
+    `/api/employees/import/${encodeURIComponent(batchId)}/sign-in-sheet`,
+    { token },
+  );
+  const root = asRecord(payload);
+  const record = asRecord(root?.data) ?? root;
+  const lastIssue = asRecord(record?.last_issue);
+  const eligible = Number(record?.eligible_count ?? 0);
+  const lastCount = Number(lastIssue?.account_count);
+  return {
+    eligibleCount: Number.isFinite(eligible) ? eligible : 0,
+    lastIssuedAt:
+      typeof lastIssue?.issued_at === "string" ? lastIssue.issued_at : null,
+    lastIssuedCount: Number.isFinite(lastCount) ? lastCount : null,
+  };
+}
+
+/**
+ * Download an import's sign-in sheet. This gives every employee of the batch
+ * who has not signed in yet a new temporary password; earlier sheets stop
+ * working for them.
+ */
+export async function downloadEmployeeImportSignInSheet(
+  token: string,
+  batchId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(
+    buildUrl(
+      `/api/employees/import/${encodeURIComponent(batchId)}/sign-in-sheet`,
+    ),
+    {
+      method: "POST",
+      headers: {
+        accept:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json, */*",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      cache: "no-store",
+    },
+  );
+  const contentType = response.headers.get("content-type");
+  const buffer = await response.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  if (!response.ok || !(isBinaryContentType(contentType) || isZipOrXlsxMagic(bytes))) {
+    const text = new TextDecoder().decode(buffer);
+    const payload = parseResponseBodyText(text, contentType);
+    const error = new Error(
+      response.ok
+        ? "Unexpected response when downloading the sign-in sheet."
+        : extractMessage(payload, response.status),
+    ) as Error & { status?: number; payload?: unknown };
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
+
+  return {
+    blob: new Blob([buffer], {
+      type:
+        contentType ||
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    filename: filenameFromContentDisposition(
+      response.headers.get("content-disposition"),
+      `${batchId}-sign-in-sheet.xlsx`,
+    ),
+  };
+}
+
 export async function listEmployeeImportHistory(
   token: string,
   params: { page?: number; limit?: number } = {},

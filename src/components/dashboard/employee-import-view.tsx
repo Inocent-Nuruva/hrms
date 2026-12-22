@@ -37,6 +37,7 @@ import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { FormField } from "@/components/ui/form-field";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
+import { EmployeeImportSignInSheet } from "@/components/dashboard/employee-import-sign-in-sheet";
 
 const IMPORT_MODES: Array<{
   value: EmployeeImportMode;
@@ -1921,6 +1922,7 @@ function ResultReportPanel({
 
 function BatchDetailsBody({
   batch,
+  token,
   checkingResult,
   fetchingReport,
   onFetchReport,
@@ -1928,6 +1930,8 @@ function BatchDetailsBody({
   dense = false,
 }: {
   batch: BatchDetails;
+  /** Shows the sign-in sheet once the import has run. */
+  token?: string;
   checkingResult?: boolean;
   fetchingReport?: boolean;
   onFetchReport?: () => void;
@@ -2004,7 +2008,27 @@ function BatchDetailsBody({
           dense={dense}
         />
       </div>
+
+      {token && batchHasRun(batch) ? (
+        <EmployeeImportSignInSheet
+          key={batch.batchId}
+          token={token}
+          batchId={batch.batchId}
+          dense={dense}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * The sign-in sheet panel hides itself when no employee of the batch is
+ * waiting; skip it only while the import has not run yet.
+ */
+function batchHasRun(batch: BatchDetails): boolean {
+  if (!batch.batchId || batch.batchId === "—") return false;
+  return !/^(preview|queued|importing|processing|pending)/i.test(
+    batch.status.trim(),
   );
 }
 
@@ -3545,6 +3569,7 @@ export function EmployeeImportView() {
                   <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
                     <BatchDetailsBody
                       batch={latestBatch!}
+                      token={token}
                       checkingResult={checkingResult}
                       fetchingReport={
                         loadingResultReportBatchId === latestBatch!.batchId
@@ -3777,6 +3802,7 @@ export function EmployeeImportView() {
 
                   <BatchDetailsBody
                     batch={viewedBatch}
+                    token={token}
                     checkingResult={checkingResult}
                     fetchingReport={
                       loadingResultReportBatchId === viewedBatch.batchId
