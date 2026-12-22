@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   assignAccessGroupDevices,
@@ -156,7 +158,10 @@ function RecordPicker({
   onChange: (id: string) => void
   deviceId?: string
 }) {
-  const [search, setSearch] = useState("")
+  const [typed, setTyped] = useState("")
+  const search = useDebouncedValue(typed.trim(), 250)
+  // The chosen record's label, kept when a new search or page no longer lists it.
+  const [picked, setPicked] = useState<{ value: string; label: string } | null>(null)
   const load = useCallback(
     (token: string, page: number) =>
       listAccessControlResources(token, resource, {
@@ -168,29 +173,27 @@ function RecordPicker({
     [resource, search, deviceId],
   )
   const records = useDeviceRecords(load)
+  const options = records.rows.map((row) => ({ value: String(row.id), label: nameOf(row) }))
+  if (value && picked?.value === value && !options.some((option) => option.value === value)) options.unshift(picked)
   return (
     <div className="grid gap-2">
-      <FluentSearchBox
-        aria-label={`Search ${label.toLowerCase()}`}
-        placeholder={`Search ${label.toLowerCase()}…`}
-        className="w-full"
-        value={search}
-        onChange={(_event, data) => {
-          setSearch(data.value)
-          records.setPage(1)
-          onChange("")
-        }}
-      />
-      <FluentSelect
-        label={label}
-        ariaLabel={label}
-        value={value}
-        onChange={onChange}
-        options={[
-          { value: "", label: records.loading ? "Loading…" : `Select ${label.toLowerCase()}` },
-          ...records.rows.map((row) => ({ value: String(row.id), label: nameOf(row) })),
-        ]}
-      />
+      <div className="grid gap-0.5">
+        <span className="text-xs font-semibold">{label}</span>
+        <SearchableSelect
+          ariaLabel={label}
+          placeholder={records.loading && !typed ? "Loading…" : `Search or select ${label.toLowerCase()}`}
+          value={value}
+          options={options}
+          onSearch={(query) => {
+            setTyped(query)
+            records.setPage(1)
+          }}
+          onChange={(next) => {
+            setPicked(options.find((option) => option.value === next) ?? null)
+            onChange(next)
+          }}
+        />
+      </div>
       {records.error && (
         <p role="alert" className="text-sm text-destructive">
           {records.error}

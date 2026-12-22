@@ -1524,16 +1524,14 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         <div className="grid gap-4">
           {assignError ? <ProfileNotice tone="danger">{assignError}</ProfileNotice> : null}
           <div className="grid gap-1">
-            <FluentSelect
-              label="Door"
+            <span className="text-xs font-semibold">Door</span>
+            <SearchableSelect
               ariaLabel="Door"
-              className="w-full"
               value={selectedDoorId}
               onChange={setSelectedDoorId}
-              placeholder="Select door"
-              options={[
-                { value: "", label: "Select door" },
-                ...assignableDoors.flatMap((door) => {
+              placeholder="Search or select door"
+              disabled={assignableDoors.length === 0}
+              options={assignableDoors.flatMap((door) => {
                   const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
                   if (doorId === null) return []
                   const doorName =
@@ -1543,8 +1541,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
                     value: String(doorId),
                     label: doorNo ? `${doorName} (#${doorNo})` : doorName,
                   }]
-                }),
-              ]}
+                })}
             />
             {assignableDoors.length === 0 ? (
               <p className="text-xs text-muted-foreground">
@@ -1552,25 +1549,23 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
               </p>
             ) : null}
           </div>
-          <FluentSelect
-            label="Schedule template"
-            ariaLabel="Schedule Template"
-            className="w-full"
-            value={selectedTemplateId}
-            onChange={setSelectedTemplateId}
-            placeholder="Select schedule template"
-            options={[
-              { value: "", label: "Select schedule template" },
-              ...templates.flatMap((template) => {
+          <div className="grid gap-1">
+            <span className="text-xs font-semibold">Schedule template</span>
+            <SearchableSelect
+              ariaLabel="Schedule template"
+              value={selectedTemplateId}
+              onChange={setSelectedTemplateId}
+              placeholder="Search or select schedule template"
+              options={templates.flatMap((template) => {
                 const templateId = readNumberFromRecord(template, ["id", "template_id", "templateId"])
                 if (templateId === null) return []
                 const templateName =
                   readStringFromRecord(template, ["template_name", "templateName", "name"]) ??
                   `Template ${templateId}`
                 return [{ value: String(templateId), label: templateName }]
-              }),
-            ]}
-          />
+              })}
+            />
+          </div>
         </div>
       </AppDrawer>
 

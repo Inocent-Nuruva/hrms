@@ -157,6 +157,11 @@ type PreviewRowDetails = {
   identifier: string;
   employeeName: string;
   employeeNumber: string;
+  numberChange: {
+    previousEmployeeNumber: string;
+    previousUserNumber: string;
+    employeeNumber: string;
+  } | null;
   status: string;
   selectable: boolean;
   selectedByDefault: boolean;
@@ -527,6 +532,7 @@ function normalizePreviewRows(
         "selected_by_default",
         "selected",
       ]) ?? importable;
+    const numberChange = asRecord(row.numberChange ?? row.number_change);
 
     return {
       rowId,
@@ -553,6 +559,13 @@ function normalizePreviewRows(
         ["employeeNumber", "employee_number", "employee_no", "employeeNo"],
         "—",
       ),
+      numberChange: numberChange
+        ? {
+            previousEmployeeNumber: readString(numberChange, ["previousEmployeeNumber"]),
+            previousUserNumber: readString(numberChange, ["previousUserNumber"]),
+            employeeNumber: readString(numberChange, ["employeeNumber"]),
+          }
+        : null,
       status,
       selectable,
       selectedByDefault,
@@ -598,16 +611,38 @@ function readOptionalNumber(value: unknown): number | null {
 
 /** Second line under the employee name in the preview. */
 function previewRowExtraSummary(row: PreviewRowDetails) {
-  return [
+  const action = row.importAction === "CREATE"
+    ? "New employee"
+    : row.importAction === "UPDATE" ? "Existing employee" : "";
+  const leave = [
     ["Annual leave", row.annualLeaveBalance],
     ["Sick leave", row.sickLeaveBalance],
-  ]
-    .flatMap(([label, days]) =>
+  ].flatMap(([label, days]) =>
       typeof days === "number"
         ? [`${label}: ${days} day${days === 1 ? "" : "s"}`]
         : [],
-    )
-    .join(" · ");
+  );
+  return [action, ...leave].filter(Boolean).join(" · ");
+}
+
+function PreviewEmployeeNumber({ row }: { row: PreviewRowDetails }) {
+  const change = row.numberChange;
+  if (!change) return row.employeeNumber || "—";
+  return (
+    <div className="space-y-0.5 break-all">
+      <p>
+        {change.previousEmployeeNumber && change.previousEmployeeNumber !== change.employeeNumber
+          ? `${change.previousEmployeeNumber} → ${change.employeeNumber}`
+          : change.employeeNumber}
+      </p>
+      {change.previousUserNumber !== change.employeeNumber && (
+        <p className="text-[11px] text-muted-foreground">
+          User {change.previousUserNumber ? `${change.previousUserNumber} → ` : ""}
+          {change.employeeNumber}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function formatDateTime(value: string) {
@@ -3356,10 +3391,15 @@ export function EmployeeImportView() {
                                               {extraSummary}
                                             </p>
                                           ) : null}
+                                          {row.numberChange ? (
+                                            <div className="mt-0.5 text-[11px] sm:hidden">
+                                              <PreviewEmployeeNumber row={row} />
+                                            </div>
+                                          ) : null}
                                         </div>
                                       </StandardTableCell>
                                       <StandardTableCell className="hidden px-1.5 py-1 align-middle tabular-nums sm:table-cell">
-                                        {row.employeeNumber || "—"}
+                                        <PreviewEmployeeNumber row={row} />
                                       </StandardTableCell>
                                       <StandardTableCell className="px-1.5 py-1 align-middle">
                                         <StatusText value={row.status} />
@@ -3717,7 +3757,7 @@ export function EmployeeImportView() {
                                       </div>
                                     </StandardTableCell>
                                     <StandardTableCell className="px-3 py-2">
-                                      {row.employeeNumber || "—"}
+                                      <PreviewEmployeeNumber row={row} />
                                     </StandardTableCell>
                                     <StandardTableCell className="px-3 py-2">
                                       <StatusText value={row.status} />

@@ -139,7 +139,7 @@ function readJobId(payload: unknown) {
   return text || null;
 }
 type DeviceSyncStepKey =
-  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints" | "cards";
+  "core" | "doors" | "templates" | "week-plans" | "users" | "fingerprints" | "cards" | "all";
 type DeviceSyncStepState = "idle" | "running" | "queued" | "success" | "error";
 type CredentialTypeValue =
   "CARD" | "FINGERPRINT" | "FACE" | "PASSWORD" | "QR" | "PIN";
@@ -285,6 +285,7 @@ function buildInitialDeviceSyncStatus(): DeviceSyncStatus {
     users: { state: "idle", message: "Not started." },
     fingerprints: { state: "idle", message: "Not started." },
     cards: { state: "idle", message: "Not started." },
+    all: { state: "idle" },
   };
 }
 
@@ -1096,7 +1097,6 @@ export function AttendanceDeviceDetailView({
   const canPreviewSetup = actor.ready && ["attendance_devices:read", "access_groups:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission));
   const canViewDeviceFingerprints = actor.ready && ["employee_device_assignments:read", "data_scope:company"].every((permission) => canPerformPermission(actor.permissionLabels, permission));
   const canManageDeviceCredentials = actor.ready && canPerformPermission(actor.permissionLabels, "employee_device_assignments:update");
-  const [managingDevice, setManagingDevice] = React.useState(false);
   const canSync = allows("access_control_sync:execute");
   const canUpdateDevice = allows("attendance_devices:update");
   const isHikvision = String(device?.integration_type ?? "").toLowerCase() === "hikvision"
@@ -1636,7 +1636,7 @@ export function AttendanceDeviceDetailView({
     if (!jobStorageKey) return;
     try {
       const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Partial<Record<DeviceSyncStepKey, string>>;
-      for (const step of ["users", "fingerprints"] as const) {
+      for (const step of ["users", "fingerprints", "all"] as const) {
         const jobId = stored[step];
         if (typeof jobId === "string" && /^\d+$/.test(jobId)) {
           setDeviceSyncStatus((current) => ({ ...current, [step]: { state: "queued", jobId, message: `Check the status of import job ${jobId}.` } }));
@@ -1644,6 +1644,14 @@ export function AttendanceDeviceDetailView({
       }
     } catch { /* Job tracking is optional when session storage is unavailable. */ }
   }, [jobStorageKey]);
+
+  const rememberSyncJob = (step: DeviceSyncStepKey, jobId: string) => {
+    if (!jobStorageKey) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
+      sessionStorage.setItem(jobStorageKey, JSON.stringify({ ...stored, [step]: jobId }));
+    } catch { /* The current page can still check job status. */ }
+  };
 
   const setSyncStepStatus = React.useCallback(
     (
@@ -1769,24 +1777,23 @@ export function AttendanceDeviceDetailView({
       setError("Authentication required. Please log in again.");
       return;
     }
-    setManagingDevice(true);
+    setSyncingResourceKey("all");
+    setSyncStepStatus("all", "running", "Starting device import.");
     try {
-      const payload = await manageHikvisionDevice(token, deviceId, { action: "SYNC_ALL" });
+      const payload = await manageHikvisionDevice(token, deviceId, { action: "SYNC_ALL", background: true });
       const jobId = readJobId(payload);
       if (jobId) {
-        const job = await getHikvisionSyncJob(token, jobId, deviceId);
-        const status =
-          readDisplayField(job, ["status", "state", "jobStatus"]) || "queued";
-        showSuccessAlert(`Hikvision manage job ${jobId} is ${status}.`);
-      } else {
-        const result = asRecord(payload);
-        const status = String(result?.status ?? "UNKNOWN").toUpperCase();
-        if (status === "FAILED" || status === "PARTIAL") {
-          throw new Error(`Device import ${status.toLowerCase()}; review synchronization history.`);
-        }
-        if (status !== "SUCCESS") throw new Error("Device import did not return a confirmed success status.");
-        showSuccessAlert("Device people and credential import completed.");
+        rememberSyncJob("all", jobId);
+        setSyncStepStatus("all", "queued", `Import job ${jobId} was queued.`, jobId);
+        setError(null);
+        return;
       }
+      const status = String(asRecord(payload)?.status ?? "UNKNOWN").toUpperCase();
+      if (status === "FAILED" || status === "PARTIAL") {
+        throw new Error(`Device import finished with ${status.toLowerCase()} results. Check synchronization history.`);
+      }
+      if (status !== "SUCCESS") throw new Error("Device import did not return a confirmed success status.");
+      setSyncStepStatus("all", "success", "Device people and credential import completed.");
       setError(null);
       await fetchDeviceData();
     } catch (errorObject) {
@@ -1794,10 +1801,9 @@ export function AttendanceDeviceDetailView({
         errorObject instanceof Error
           ? errorObject.message
           : "Manage command failed.";
-      setError(message);
-      showErrorAlert(message);
+      setSyncStepStatus("all", "error", message);
     } finally {
-      setManagingDevice(false);
+      setSyncingResourceKey("");
     }
   };
 
@@ -1859,7 +1865,7 @@ export function AttendanceDeviceDetailView({
   };
 
   const onSyncDeviceResource = async (
-    resource: Exclude<DeviceSyncStepKey, "core">,
+    resource: Exclude<DeviceSyncStepKey, "core" | "all">,
   ) => {
     const token = readStoredToken();
     if (!token) {
@@ -1903,12 +1909,7 @@ export function AttendanceDeviceDetailView({
         const payload = await withTimeout(action(), env.NEXT_PUBLIC_DEVICE_BULK_ACTION_TIMEOUT_MS, `${label} import request timed out.`);
         const jobId = readJobId(payload);
         if (!jobId) throw new Error(`${label} import did not return a job ID.`);
-        if (jobStorageKey) {
-          try {
-            const stored = JSON.parse(sessionStorage.getItem(jobStorageKey) ?? "{}") as Record<string, unknown>;
-            sessionStorage.setItem(jobStorageKey, JSON.stringify({ ...stored, [resource]: jobId }));
-          } catch { /* The current page can still check job status. */ }
-        }
+        rememberSyncJob(resource, jobId);
         setSyncStepStatus(resource, "queued", `Import job ${jobId} was queued. Select Check status to see its result.`, jobId);
         setMessage(`${label} import queued. Completion has not yet been confirmed.`);
         setError(null);
@@ -2892,7 +2893,7 @@ export function AttendanceDeviceDetailView({
     } finally { setDeletingDevice(false); }
   }
 
-  const syncSteps: { id: DeviceSyncStepKey; label: string; visible: boolean }[] = [
+  const syncSteps: { id: Exclude<DeviceSyncStepKey, "all">; label: string; visible: boolean }[] = [
     { id: "core", label: "Device information", visible: isHikvision && canUpdateDevice },
     { id: "doors", label: "Doors", visible: doorInventoryEnabled && supportsLiveOperations && allows("access_doors:update") },
     { id: "templates", label: "Schedule templates", visible: supportsLiveOperations && allows("access_schedule_templates:update") },
@@ -3474,8 +3475,17 @@ export function AttendanceDeviceDetailView({
             })}
             {supportsLiveOperations && canSync && <>
               <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div><p className="text-sm font-medium">Users and credentials</p><p className="text-xs text-muted-foreground">Import device users, fingerprints, and cards together.</p></div>
-                <Button variant="outline" size="sm" disabled={managingDevice || Boolean(syncingResourceKey)} onClick={() => void onManageHikvisionDevice()}>{managingDevice ? "Importing…" : "Import all"}</Button>
+                <div>
+                  <p className="text-sm font-medium">Users and credentials</p>
+                  <p className={cn("text-xs", deviceSyncStatus.all.state === "error" ? "text-destructive" : "text-muted-foreground")} role="status">
+                    {deviceSyncStatus.all.message ?? "Import device users, fingerprints, and cards together."}
+                  </p>
+                </div>
+                {deviceSyncStatus.all.state === "queued" && deviceSyncStatus.all.jobId ? (
+                  <Button variant="outline" size="sm" disabled={Boolean(syncingResourceKey)} onClick={() => void onCheckResourceJob("all", deviceSyncStatus.all.jobId!)}>Check status</Button>
+                ) : (
+                  <Button variant="outline" size="sm" disabled={Boolean(syncingResourceKey)} onClick={() => void onManageHikvisionDevice()}>{deviceSyncStatus.all.state === "running" ? "Starting…" : "Import all"}</Button>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>

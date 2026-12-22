@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -42,7 +43,8 @@ import { ManageReaderCredentials } from "./manage-reader-credentials";
 import { ProfileNotice } from "@/components/dashboard/employee-profile/profile-kit";
 import { DeviceHelpTip } from "./device-record-table";
 
-type Result<T> = { state: "idle" | "loading" } | { state: "error"; error: string } | { state: "ready"; data: T };
+/** `stale` is the last loaded data while a new key loads, so lists don't empty mid-search. */
+type Result<T> = { state: "idle" } | { state: "loading"; stale?: T } | { state: "error"; error: string } | { state: "ready"; data: T };
 type Tab = NonNullable<AccessEntry["tab"]>;
 type ReaderChoice = { kind: "new" } | { kind: "existing"; number: string };
 
@@ -73,7 +75,8 @@ function useAccessQuery<T>(key: string | null, load: () => Promise<T>): Result<T
     return () => { current = false; };
   }, [key]);
   if (key === null) return { state: "idle" };
-  return resolved?.key === key ? resolved.result : { state: "loading" };
+  if (resolved?.key === key) return resolved.result;
+  return { state: "loading", stale: resolved?.result.state === "ready" ? resolved.result.data : undefined };
 }
 
 function QueryNotice({ result, label, retry }: { result: Result<unknown>; label: string; retry: () => void }) {
@@ -155,7 +158,6 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const [employeeSearch, setEmployeeSearch] = React.useState(entry.readerUserName ?? "");
   const [employeePicker, setEmployeePicker] = React.useState(!entry.employee);
   const [groupId, setGroupId] = React.useState(entry.group?.id ?? 0);
-  const [groupSearch, setGroupSearch] = React.useState("");
   const [deviceId, setDeviceId] = React.useState(entry.device?.id ?? 0);
   const [readerInput, setReaderInput] = React.useState(entry.readerNumber ?? "");
   const [readerLookup, setReaderLookup] = React.useState(entry.readerNumber ?? "");
@@ -173,7 +175,6 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const [revision, setRevision] = React.useState(0);
   const refresh = () => setRevision((value) => value + 1);
   const employeeQuery = useDebouncedValue(employeeSearch.trim(), 250);
-  const groupQuery = useDebouncedValue(groupSearch.trim(), 250);
   const employeeId = employee?.id;
   const loadingKey = (section: string, ...parts: Array<number | string | undefined>) => token ? [section, actor.version, revision, ...parts].join(":") : null;
 
@@ -182,11 +183,12 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
       const person = accessEmployee(row);
       return person ? [person] : [];
     }));
-  const employeeDetail = useAccessQuery(employeeId && employee?.active === undefined ? loadingKey("employee", employeeId) : null,
+  const people = directory.state === "ready" ? directory.data : directory.state === "loading" ? directory.stale ?? [] : [];
+  const employeeDetail =useAccessQuery(employeeId && employee?.active === undefined ? loadingKey("employee", employeeId) : null,
     async () => accessEmployee(await getEmployeeById(employeeId!, token) ?? {}));
   const employeeActive = employee?.active ?? (employeeDetail.state === "ready" ? employeeDetail.data?.active : undefined);
-  const groups = useAccessQuery(tab === "add" ? loadingKey("groups", entry.device?.id, entry.door?.id, groupQuery) : null,
-    () => listManageAccessGroups(token, { device_id: entry.device?.id, door_id: entry.door?.id, search: groupQuery || undefined }));
+  const groups = useAccessQuery(tab === "add" ? loadingKey("groups", entry.device?.id, entry.door?.id) : null,
+    () => listManageAccessGroups(token, { device_id: entry.device?.id, door_id: entry.door?.id }));
   const groupDetails = useAccessQuery(tab === "add" && groupId ? loadingKey("group", groupId) : null,
     async () => {
       const [group, rules] = await Promise.all([getAccessControlResourceById(token, "groups", groupId), loadGroupAccessRules(token, groupId)]);
@@ -375,12 +377,12 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
             {!entry.employee && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEmployeePicker(!employeePicker)}>{employeePicker ? "Close search" : "Change employee"}</Button>}
           </div>
           {readerUserLabel && <p className="mt-1 text-sm text-muted-foreground">Reader user {readerUserLabel}</p>}
-          {employeePicker && <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Input type="search" aria-label="Search employees" placeholder="Search by name or HRMS number" value={employeeSearch} onChange={(_, data) => setEmployeeSearch(data.value)} />
-            <FluentSelect ariaLabel="Employee" placeholder="Select employee" value={employee ? String(employee.id) : ""} disabled={busy || directory.state !== "ready"} options={directory.state === "ready" ? directory.data.map(employeeOption) : []}
+          {employeePicker && <div className="mt-3 grid gap-2 sm:max-w-xl">
+            <SearchableSelect ariaLabel="Employee" placeholder="Search by name or HRMS number" value={employee ? String(employee.id) : ""} disabled={busy}
+              options={[...(employee && !people.some((person) => person.id === employee.id) ? [employee] : []), ...people].map(employeeOption)}
+              onSearch={setEmployeeSearch}
               onChange={(value) => {
-                if (directory.state !== "ready") return;
-                const next = directory.data.find((person) => String(person.id) === value);
+                const next = people.find((person) => String(person.id) === value);
                 if (!next) return;
                 setEmployee(next); setEmployeePicker(false); setAllowOrganizationAdd(false); setRemoveGroup(null);
                 setInspectReader(entry.door ? entry.device?.id ?? 0 : 0); setOperationGroup(entry.group?.id ?? 0); setFeedback([]); setError("");
@@ -400,10 +402,14 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
         {tab === "add" && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section className="min-w-0 space-y-3">
             <h3 className="text-sm font-semibold text-foreground">Group and reader</h3>
-            {!entry.group && <Input type="search" aria-label="Search access groups" placeholder="Search access groups" value={groupSearch} onChange={(_, data) => setGroupSearch(data.value)} />}
-            <FluentSelect label="Access group" value={groupId ? String(groupId) : ""} disabled={busy || Boolean(entry.group) || groups.state !== "ready"}
-              options={entry.group ? [{ value: String(entry.group.id), label: entry.group.label }] : groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
-              onChange={(value) => { setGroupId(Number(value)); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />
+            {entry.group ? <FluentSelect label="Access group" value={String(entry.group.id)} disabled options={[{ value: String(entry.group.id), label: entry.group.label }]} onChange={() => undefined} />
+              : <div className="grid gap-0.5">
+                <span className="text-xs font-semibold">Access group</span>
+                <SearchableSelect ariaLabel="Access group" placeholder={groups.state === "ready" ? "Search or select an access group" : "Loading access groups…"}
+                  value={groupId ? String(groupId) : ""} disabled={busy || groups.state !== "ready"}
+                  options={groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
+                  onChange={(value) => { setGroupId(Number(value) || 0); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />
+              </div>}
             {!entry.group && <QueryNotice result={groups} label="Loading access groups" retry={refresh} />}
             {entry.door && groups.state === "ready" && !groups.data.length && <p className="text-sm text-muted-foreground">No group matches this door. Configure a group for the door before adding an employee.</p>}
             <QueryNotice result={groupDetails} label="Loading group rules" retry={refresh} />
