@@ -15,6 +15,40 @@ export { resolveBackendMediaUrl } from "@/lib/backend-media-url";
 export type AdminResourceKey = "users" | "roles" | "permissions" | "companies";
 
 export type AdminRecord = Record<string, unknown>;
+
+export type EmployeeAccountActions = {
+  can_unlink: boolean;
+  can_deactivate: boolean;
+};
+
+export function readEmployeeAccountActions(record: AdminRecord): EmployeeAccountActions {
+  const actions = asRecord(record.account_actions);
+  return {
+    can_unlink: actions?.can_unlink === true,
+    can_deactivate: actions?.can_deactivate === true,
+  };
+}
+
+export function isMaskedEmployeeNumber(value: string): boolean {
+  return /[•*]/.test(value);
+}
+
+function assertEmployeeNumbersUnmasked(data: AdminRecord) {
+  for (const key of ["account_number", "identification_number"]) {
+    const number = data[key];
+    if (typeof number === "string" && isMaskedEmployeeNumber(number)) {
+      throw new Error("Enter the complete number or leave it unchanged.");
+    }
+  }
+  for (const key of ["bank_accounts", "identifications"]) {
+    const records = data[key];
+    if (!Array.isArray(records)) continue;
+    for (const item of records) {
+      const record = asRecord(item);
+      if (record) assertEmployeeNumbersUnmasked(record);
+    }
+  }
+}
 export type SortOrder = "ASC" | "DESC";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -14258,6 +14292,7 @@ async function createEmployeeDowngradingOnboarding(
 }
 
 async function postCreateEmployee(token: string, body: CreateEmployeePayload) {
+  assertEmployeeNumbersUnmasked({ ...body });
   const payload = await adminRequest<unknown>("/api/employees", {
     method: "POST",
     token,
@@ -14658,6 +14693,7 @@ export async function patchEmployeeById(
   token: string,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/${id}`, {
     method: "PATCH",
     token,
@@ -17039,6 +17075,7 @@ export async function patchEmployeeSectionItem(
   itemId: string | number,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(
     `/api/employees/${employeeId}/${section}/${itemId}`,
     {
@@ -17055,6 +17092,7 @@ export async function createEmployeeSectionItem(
   section: EmployeeProfileSection,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/${employeeId}/${section}`, {
     method: "POST",
     token,
@@ -17068,6 +17106,7 @@ export async function createMyEmployeeSectionItem(
   section: EmployeeProfileSection,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/me/${section}`, {
     method: "POST",
     token,

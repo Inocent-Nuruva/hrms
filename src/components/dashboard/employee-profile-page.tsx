@@ -42,6 +42,7 @@ import {
   cancelEmployeeMovement,
   deleteEmployeePosition,
   getEmployeeByNumber,
+  readEmployeeAccountActions,
   listBranches,
   listCostCenters,
   listDepartmentPositions,
@@ -177,6 +178,7 @@ const PROFILE_SECTION_DEFS: Array<{
 ]
 
 function resolveProfileSectionItems(employee: AdminRecord, def: (typeof PROFILE_SECTION_DEFS)[number]) {
+  const accountActions = readEmployeeAccountActions(employee)
   if (def.special === "company_user") {
     return firstRecordArray(
       employee.company_user ? [asRecord(employee.company_user) ?? {}] : [],
@@ -184,7 +186,8 @@ function resolveProfileSectionItems(employee: AdminRecord, def: (typeof PROFILE_
     ).map((companyUser) => ({
       ...companyUser,
       __linked_account: true,
-      __can_manage_linked_account: true,
+      __can_unlink_employee: accountActions.can_unlink,
+      __can_deactivate_company_access: accountActions.can_deactivate,
     }))
   }
   const items = getProfileSectionItems(employee, def.keys)
@@ -203,7 +206,8 @@ function resolveProfileSectionItems(employee: AdminRecord, def: (typeof PROFILE_
           ...accountContact,
           source: "Employee or company-user account",
           __linked_account: true,
-          __can_manage_linked_account: true,
+          __can_unlink_employee: accountActions.can_unlink,
+          __can_deactivate_company_access: accountActions.can_deactivate,
         },
       ]
     : []
