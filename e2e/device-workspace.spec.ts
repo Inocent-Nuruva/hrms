@@ -704,11 +704,14 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
 
   await page.getByRole("button", { name: "Manage access", exact: true }).click()
   for (const [label, query, option] of [["Employee", "Amina", /Amina Joseph Mwakalinga/], ["Access group", "Reception", "Reception staff"]] as const) {
-    const search = drawer.getByRole("combobox", { name: label, exact: true })
+    await drawer.getByRole("combobox", { name: new RegExp(`^${label}\\b`) }).click()
+    const search = drawer.getByRole("combobox", { name: `Search ${label}`, exact: true })
     await search.fill(query)
     await expect(drawer.getByRole("option", { name: option })).toBeVisible()
     await search.fill("")
     await expect(search).toHaveValue("")
+    await search.press("Escape")
+    await expect(search).toBeHidden()
     await expect(drawer).toBeVisible()
   }
   await closeDrawer.click()
@@ -716,12 +719,14 @@ test("manage access adds membership, retries the reader, enrolls a fingerprint, 
 
   await page.getByRole("button", { name: "Link reader user Amina Mwakalinga", exact: true }).click()
   await expect(drawer.getByText("Reader user Amina Mwakalinga · 00000072", { exact: true })).toBeVisible()
-  await expect.poll(() => employeeSearches).toContain("Amina Mwakalinga")
   const employeePicker = drawer.getByRole("combobox", { name: "Employee", exact: true })
-  await expect(employeePicker).toHaveValue("")
+  await expect(employeePicker).toHaveText("Select an employee")
   await employeePicker.click()
+  await expect(drawer.getByRole("combobox", { name: "Search Employee", exact: true })).toHaveValue("Amina Mwakalinga")
+  await expect.poll(() => employeeSearches).toContain("Amina Mwakalinga")
   await drawer.getByRole("option", { name: /Amina Joseph Mwakalinga/ }).click()
-  await drawer.getByRole("combobox", { name: "Access group", exact: true }).click()
+  await drawer.getByRole("combobox", { name: /^Access group/ }).click()
+  await drawer.getByRole("combobox", { name: "Search Access group", exact: true }).fill("Reception")
   await drawer.getByRole("option", { name: "Reception staff", exact: true }).click()
   await expect(drawer.getByText("Storage door", { exact: true })).toBeVisible()
   await expect(drawer.getByRole("combobox", { name: "Device user", exact: true })).toHaveText("Amina Mwakalinga (00000072)")
