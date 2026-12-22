@@ -3157,6 +3157,8 @@ export function AttendanceActivityView({ section }: { section: string }) {
     execution_mode: "background",
     execution: "async",
   })
+  const rebuildNeedsBackground =
+    Date.parse(recalculateValues.end_date) - Date.parse(recalculateValues.start_date) >= 31 * 86_400_000
 
   React.useEffect(() => {
     branchesRef.current = branches
@@ -3803,12 +3805,22 @@ export function AttendanceActivityView({ section }: { section: string }) {
     }
     setRecalcActionBusy(true)
     try {
-      const payload = buildRefreshSummariesPayload(recalculateValues)
-      await refreshAttendanceDailySummaries(token, payload)
+      const payload = buildRefreshSummariesPayload(rebuildNeedsBackground
+        ? { ...recalculateValues, execution_mode: "background" }
+        : recalculateValues)
+      const response = asRecordValue(await refreshAttendanceDailySummaries(token, payload))
+      const job = asRecordValue(response?.job)
+      const result = asRecordValue(response?.executionResult)
+      if (job?.status === "FAILED" || result?.status === "FAILED" || result?.status === "PARTIAL") {
+        const reason = job?.lastError ?? result?.errorMessage
+        throw new Error(typeof reason === "string" && reason
+          ? reason
+          : "Attendance refresh did not fully complete. Check the recalculation jobs for details.")
+      }
       setMessage(
-        payload.execution_mode === "immediate"
+        !job && payload.execution_mode === "immediate"
           ? "Attendance refresh completed."
-          : "Attendance refresh started in the background."
+          : "Attendance refresh queued. Check Recalculation Jobs for progress."
       )
       setError(null)
       setRebuildFormOpen(false)
@@ -5586,7 +5598,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
             ariaLabel="Execution mode"
             size="small"
             className="w-full"
-            value={recalculateValues.execution_mode}
+            value={rebuildNeedsBackground ? "background" : recalculateValues.execution_mode}
             onChange={(execution_mode) => {
               setRecalculateValues((current) => ({
                 ...current,
@@ -5596,9 +5608,10 @@ export function AttendanceActivityView({ section }: { section: string }) {
             }}
             options={[
               { value: "background", label: "Background" },
-              { value: "immediate", label: "Immediate" },
+              { value: "immediate", label: "Immediate", disabled: rebuildNeedsBackground },
             ]}
           />
+          {rebuildNeedsBackground ? <p className="text-xs text-muted-foreground">Ranges longer than 31 days run in the background.</p> : null}
         </div>
       </AppDrawer>
 
