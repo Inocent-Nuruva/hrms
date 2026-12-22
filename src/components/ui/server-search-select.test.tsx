@@ -4,7 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { ServerSearchSelect, type ServerSearchFn, type ServerSearchPage } from "./server-search-select"
+import { ServerSearchSelect, searchLocalOptions, type ServerSearchFn, type ServerSearchPage } from "./server-search-select"
 
 type Device = { id: number; name: string; serial: string; assigned?: boolean }
 
@@ -241,6 +241,64 @@ describe("ServerSearchSelect", () => {
     await key(searchBox(), "Escape")
     await act(async () => {})
     expect(trigger().textContent).toBe("Main Gate")
+  })
+
+  it("starts the search from a pre-filled query when opened", async () => {
+    const search = vi.fn<ServerSearchFn<Device>>(async (query) => matching(query))
+    await act(async () =>
+      root.render(
+        <ServerSearchSelect<Device>
+          aria-label="Employee"
+          defaultQuery="house"
+          value=""
+          onChange={() => {}}
+          search={search}
+          getOptionValue={(device) => String(device.id)}
+          getOptionLabel={(device) => device.name}
+        />,
+      ),
+    )
+    expect(search).not.toHaveBeenCalled()
+    await open()
+    expect(searchBox().value).toBe("house")
+    await wait(300)
+    expect(search).toHaveBeenCalledWith("house", expect.objectContaining({ page: 1 }))
+    expect(options().map((option) => option.textContent)).toEqual(["Gate House"])
+  })
+
+  it("lists a page's own options as soon as it opens and narrows them as the user types", async () => {
+    const onChange = vi.fn()
+    await act(async () =>
+      root.render(
+        <ServerSearchSelect<Device>
+          label="Shift"
+          minChars={0}
+          debounceMs={0}
+          value=""
+          onChange={onChange}
+          search={searchLocalOptions(devices, (device) => `${device.name} ${device.serial}`)}
+          getOptionValue={(device) => String(device.id)}
+          getOptionLabel={(device) => device.name}
+        />,
+      ),
+    )
+    await open()
+    expect(statusText()).not.toContain("Type at least")
+    expect(options().map((option) => option.textContent)).toEqual(["Main Gate", "Back Gate", "Gate House"])
+
+    await type("sn-003")
+    await wait(0)
+    expect(options().map((option) => option.textContent)).toEqual(["Gate House"])
+    await act(async () => options()[0].click())
+    expect(onChange).toHaveBeenCalledWith("3", devices[2])
+  })
+
+  it("pages local options like server results", async () => {
+    const search = searchLocalOptions(devices, (device) => device.name)
+    const signal = new AbortController().signal
+    expect(await search("", { page: 1, limit: 2, signal })).toEqual({ items: devices.slice(0, 2), hasMore: true })
+    expect(await search("", { page: 2, limit: 2, signal })).toEqual({ items: devices.slice(2), hasMore: false })
+    expect(await search("GATE H", { page: 1, limit: 2, signal })).toEqual({ items: [devices[2]], hasMore: false })
   })
 
   it("says when nothing matches", async () => {

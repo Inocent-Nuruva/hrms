@@ -10,7 +10,7 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select"
 import { useAdminResource } from "@/hooks/use-admin-resource"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest } from "@/lib/admin-api"
@@ -54,11 +54,11 @@ export function AttendanceUnlinkedPeopleView() {
   }, [data, search])
   const employeeById = useMemo(() => new Map(data?.employees.map((employee) => [employee.id, employee])), [data])
   const choices = useMemo(() => !selected ? [] : (data?.employees ?? [])
-    .filter((employee) => !employee.linked_devices.includes(selected.device_id))
-    .map((employee) => ({
-      value: String(employee.id),
-      label: `${employee.name} · ${employee.employee_no}${employee.active ? "" : " (not active)"}`,
-    })), [data, selected])
+    .filter((employee) => !employee.linked_devices.includes(selected.device_id)), [data, selected])
+  const searchChoices = useMemo(
+    () => searchLocalOptions(choices, (employee) => `${employee.name} ${employee.employee_no}`),
+    [choices],
+  )
 
   function open(person: Person) {
     setSelected(person)
@@ -147,10 +147,13 @@ export function AttendanceUnlinkedPeopleView() {
           <dt className="text-muted-foreground">Reader</dt><dd>{selected.device_name ?? "—"}</dd>
           <dt className="text-muted-foreground">Punches</dt><dd>{selected.punches}</dd>
         </dl>
-        <div className="grid gap-1">
-          <span>Employee</span>
-          <SearchableSelect ariaLabel="Employee" value={employeeId} onChange={setEmployeeId} options={choices} placeholder="Search name or employee number" inlineList />
-        </div>
+        <ServerSearchSelect<Employee> label="Employee" required minChars={0} debounceMs={0}
+          placeholder="Select an employee" searchPlaceholder="Search name or employee number"
+          value={employeeId} onChange={(value) => setEmployeeId(value)}
+          selectedOption={employeeById.get(Number(employeeId)) ?? null}
+          search={searchChoices}
+          getOptionValue={(employee) => String(employee.id)} getOptionLabel={(employee) => employee.name}
+          getOptionDescription={(employee) => `${employee.employee_no}${employee.active ? "" : " · Not active"}`} />
         {selected.suggested_employee_id && employeeId === String(selected.suggested_employee_id) && <p className="text-muted-foreground">Suggested because the names match. Check that this is the same person.</p>}
         <p className="text-muted-foreground">Punches in closed months get their owner but do not change the closed figures. Nothing changes on the reader.</p>
       </form>

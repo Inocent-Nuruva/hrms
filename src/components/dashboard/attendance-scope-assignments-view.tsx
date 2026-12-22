@@ -9,7 +9,7 @@ import { AppDrawer } from "@/components/ui/app-drawer"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest } from "@/lib/admin-api"
 import { hasPermission } from "@/lib/dashboard-permissions"
@@ -37,7 +37,7 @@ const scopes: Record<Scope, string> = {
   BRANCH: "A branch",
   COMPANY: "The whole company",
 }
-const picks = (options: Option[]) => options.map(({ id, name }) => ({ value: String(id), label: name }))
+type ScheduleChoice = { value: string; label: string; kind: string }
 const path = "/api/attendance/assignments"
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const control = "h-9 rounded-md border bg-background px-3 text-sm"
@@ -95,6 +95,10 @@ export function AttendanceScopeAssignmentsView() {
   const [endMembership, setEndMembership] = useState<Membership>()
   const [endOn, setEndOn] = useState("")
   const [scheduleKind, scheduleId] = schedule.split(":")
+  const scheduleChoices: ScheduleChoice[] = options ? [
+    ...options.timetables.map(({ id, name }) => ({ value: `timetable:${id}`, label: name, kind: "Work schedule" })),
+    ...options.shifts.map(({ id, name }) => ({ value: `shift:${id}`, label: name, kind: "Shift" })),
+  ] : []
   const companyWide = options?.company_wide !== false
 
   function openDrawer(next: "assign" | "copy" | "groups" | "conflicts" | "reconcile") {
@@ -413,15 +417,18 @@ export function AttendanceScopeAssignmentsView() {
         {companyWide && <label className="grid gap-1 text-sm">Who<select className={control} value={scope} onChange={(event) => { setScope(event.target.value as Scope); setScopeId("") }}>
           {Object.entries(scopes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
-        {scope !== "COMPANY" && <div className="grid gap-1 text-sm"><span>{scopes[scope].replace(/^(One|A) /, "").replace(/^./, (letter) => letter.toUpperCase())}</span>
-          <SearchableSelect ariaLabel={scopes[scope]} value={scopeId} onChange={setScopeId} options={picks(options[scope])} inlineList />
-        </div>}
-        <div className="grid gap-1 text-sm"><span>Work schedule or shift</span>
-          <SearchableSelect ariaLabel="Work schedule or shift" value={schedule} onChange={setSchedule} inlineList options={[
-            ...options.timetables.map(({ id, name }) => ({ value: `timetable:${id}`, label: `${name} (work schedule)` })),
-            ...options.shifts.map(({ id, name }) => ({ value: `shift:${id}`, label: `${name} (shift)` })),
-          ]} />
-        </div>
+        {scope !== "COMPANY" && <ServerSearchSelect<Option> key={scope} required minChars={0} debounceMs={0}
+          label={scopes[scope].replace(/^(One|A) /, "").replace(/^./, (letter) => letter.toUpperCase())}
+          placeholder={`Select ${scopes[scope].replace(/^(One|A) /, "")}`}
+          value={scopeId} onChange={(value) => setScopeId(value)}
+          selectedOption={options[scope].find((option) => String(option.id) === scopeId) ?? null}
+          search={searchLocalOptions(options[scope], (option) => option.name)}
+          getOptionValue={(option) => String(option.id)} getOptionLabel={(option) => option.name} />}
+        <ServerSearchSelect<ScheduleChoice> label="Work schedule or shift" placeholder="Select a work schedule or shift" minChars={0} debounceMs={0}
+          value={schedule} onChange={(value) => setSchedule(value)}
+          selectedOption={scheduleChoices.find((choice) => choice.value === schedule) ?? null}
+          search={searchLocalOptions(scheduleChoices, (choice) => choice.label)}
+          getOptionValue={(choice) => choice.value} getOptionLabel={(choice) => choice.label} getOptionDescription={(choice) => choice.kind} />
         {scheduleKind === "shift" && <fieldset>
           <legend className="mb-1 text-sm">Working days</legend>
           <div className="flex flex-wrap gap-3">{days.map((day, index) => <label key={day} className="flex gap-1 text-sm"><input type="checkbox" checked={workingDays.includes(index)} onChange={(event) => setWorkingDays((current) => event.target.checked ? [...current, index] : current.filter((value) => value !== index))} />{day}</label>)}</div>

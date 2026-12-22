@@ -28,7 +28,7 @@ import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, type ServerSearchFn } from "@/components/ui/server-search-select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ProfileErrorState,
@@ -375,43 +375,15 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
     [employeeDisplayRows]
   )
 
-  const assignableEmployees = React.useMemo(
-    () =>
-      allEmployees.filter((employee) => {
-        const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-        const employeeNo = readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"])
-        if (employeeId !== null && assignedEmployeeKeys.has(`id:${employeeId}`)) {
-          return false
-        }
-        if (employeeNo && assignedEmployeeKeys.has(`no:${employeeNo}`)) {
-          return false
-        }
-        return employeeId !== null
-      }),
-    [allEmployees, assignedEmployeeKeys]
-  )
-
-  const assignableEmployeeOptions = React.useMemo(() => {
-    const seen = new Set<string>()
-    return assignableEmployees.flatMap((employee) => {
-      const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-      if (employeeId === null || seen.has(String(employeeId))) return []
-      seen.add(String(employeeId))
-      const employeeNo =
-        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
-      const employeeName =
-        [
-          readStringFromRecord(employee, ["first_name"]),
-          readStringFromRecord(employee, ["middle_name"]),
-          readStringFromRecord(employee, ["last_name"]),
-        ]
-          .filter(Boolean)
-          .join(" ") ||
-        readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-        `Employee ${employeeId}`
-      return [{ value: String(employeeId), label: `${employeeName} (${employeeNo})` }]
-    })
-  }, [assignableEmployees])
+  const searchEmployees = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { page, limit, signal }) => {
+    const token = readStoredToken()
+    if (!token) throw new Error("Authentication required. Please log in again.")
+    const result = await listEmployees(token, { page, limit, search: query }, { signal })
+    return {
+      items: result.rows,
+      hasMore: result.totalPages !== null ? page < result.totalPages : result.rows.length >= limit,
+    }
+  }, [])
 
   const employeeColumns = React.useMemo(
     () =>
@@ -807,21 +779,38 @@ export function AccessOrganizationDetailView({ organizationId }: { organizationI
       >
         <div className="grid gap-4">
           {assignEmployeeError ? <ProfileNotice tone="danger">{assignEmployeeError}</ProfileNotice> : null}
-          <div className="grid gap-1">
-            <span className="text-xs font-semibold text-foreground">Employee</span>
-            <SearchableSelect
-              ariaLabel="Employee"
-              placeholder="Search by name or number"
-              value={selectedEmployeeId}
-              onChange={setSelectedEmployeeId}
-              options={assignableEmployeeOptions}
-            />
-            {assignableEmployees.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No unassigned employees are currently available for this organization.
-              </p>
-            ) : null}
-          </div>
+          <ServerSearchSelect<AdminRecord>
+            label="Employee"
+            required
+            placeholder="Select an employee"
+            searchPlaceholder="Search by name or number"
+            value={selectedEmployeeId}
+            onChange={(value) => setSelectedEmployeeId(value)}
+            search={searchEmployees}
+            getOptionValue={(employee) => String(readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) ?? "")}
+            getOptionLabel={(employee) =>
+              [
+                readStringFromRecord(employee, ["first_name"]),
+                readStringFromRecord(employee, ["middle_name"]),
+                readStringFromRecord(employee, ["last_name"]),
+              ]
+                .filter(Boolean)
+                .join(" ") ||
+              readStringFromRecord(employee, ["full_name", "fullName", "display_name", "name"]) ||
+              `Employee ${readNumberFromRecord(employee, ["id", "employee_id", "employeeId"]) ?? ""}`.trim()
+            }
+            getOptionDescription={(employee) =>
+              readStringFromRecord(employee, ["employee_no", "employeeNo", "employee_number", "employeeNumber"])
+            }
+            getOptionDisabled={(employee) => {
+              const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
+              const employeeNo = readStringFromRecord(employee, ["employee_no", "employeeNo", "employee_number", "employeeNumber"])
+              const assigned =
+                (employeeId !== null && assignedEmployeeKeys.has(`id:${employeeId}`)) ||
+                (employeeNo !== null && assignedEmployeeKeys.has(`no:${employeeNo}`))
+              return assigned ? "Already in this organization" : false
+            }}
+          />
         </div>
       </AppDrawer>
 

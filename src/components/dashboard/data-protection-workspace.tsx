@@ -5,7 +5,7 @@ import { Button, Field, Input, Textarea } from "@fluentui/react-components";
 import { ShieldCheck } from "lucide-react";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import { AppDrawer } from "@/components/ui/app-drawer";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { toast } from "@/components/ui/fluent-toast-store";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
@@ -344,17 +344,18 @@ export function DataProtectionWorkspace({ staff = false }: { staff?: boolean }) 
             )}
             {staff && !closed && selected.can_assign && (
               <section className="space-y-3 border-t pt-4" aria-label="Assignment">
-                <Field label="Case officer">
-                  <SearchableSelect
-                    ariaLabel="Case officer"
-                    value={assignee}
-                    onChange={setAssignee}
-                    options={officers.map((officer) => ({
-                      value: String(officer.id),
-                      label: officer.label,
-                    }))}
-                  />
-                </Field>
+                <ServerSearchSelect<{ id: number; label: string }>
+                  label="Case officer"
+                  placeholder="Select a case officer"
+                  minChars={0}
+                  debounceMs={0}
+                  value={assignee}
+                  onChange={(value) => setAssignee(value)}
+                  selectedOption={officers.find((officer) => String(officer.id) === assignee) ?? null}
+                  search={searchLocalOptions(officers, (officer) => officer.label)}
+                  getOptionValue={(officer) => String(officer.id)}
+                  getOptionLabel={(officer) => officer.label}
+                />
                 <Field
                   label="Response due date"
                   hint="Use the deadline in your approved privacy process."

@@ -8664,15 +8664,15 @@ async function searchCollectionPage(
 export function searchAccessControlResources(
   token: string,
   resource: AccessControlResourceKey,
-  params: SearchPageParams & { device_id?: number },
+  params: SearchPageParams & { device_id?: number; door_id?: number },
   signal?: AbortSignal,
 ) {
-  const { device_id, ...search } = params;
+  const { device_id, door_id, ...search } = params;
   return searchCollectionPage(
     accessControlResourcePath(resource),
     token,
     search,
-    { device_id },
+    { device_id, door_id },
     signal,
   );
 }
@@ -20095,9 +20095,9 @@ export async function listEmployeeFinanceDelegations(token: string) {
   );
 }
 
-export async function searchEmployeeFinanceDelegates(token: string, search: string) {
+export async function searchEmployeeFinanceDelegates(token: string, search: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ search });
-  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/delegations/options?${query}`, { token }));
+  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/delegations/options?${query}`, { token, signal }));
 }
 
 export async function createEmployeeFinanceDelegation(

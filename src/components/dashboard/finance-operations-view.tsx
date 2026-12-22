@@ -94,7 +94,7 @@ import {
 } from "@/hooks/use-forbidden-route-guard";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 
 export type FinanceOpsTab =
@@ -1449,6 +1449,11 @@ export function FinanceOperationsView({
   const sanctionContent = readString(sanctionLetter, ["content"], "");
   const statementAccount = asRecord(accountStatement?.account) ?? accountDetail;
   const accountInstallments = statementArray(accountStatement, "installments");
+  const installmentNumber = (row: AdminRecord) =>
+    readString(row, ["installmentNumber", "installment_number"], rowId(row));
+  const openInstallments = accountInstallments.filter(
+    (row) => !["PAID", "WAIVED", "CANCELLED"].includes(readString(row, ["status"], "").toUpperCase()),
+  );
   const accountLedger = statementArray(accountStatement, "ledger");
   const accountDisbursements = statementArray(
     accountStatement,
@@ -3425,29 +3430,31 @@ export function FinanceOperationsView({
             ) : null}
             {createMode === "defer" ? (
               <>
-                <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium">Installment</span>
-                  <SearchableSelect
-                    ariaLabel="Installment"
-                    value={form.installment_id ?? ""}
-                    onChange={(value) =>
-                      setForm((current) => ({
-                        ...current,
-                        installment_id: value,
-                      }))
-                    }
-                    options={accountInstallments.filter((row) =>
-                      !["PAID", "WAIVED", "CANCELLED"].includes(readString(row, ["status"], "").toUpperCase())
-                    ).map((row) => ({
-                      value: rowId(row),
-                      label: [
-                        `Installment ${readString(row, ["installmentNumber", "installment_number"], rowId(row))}`,
-                        readString(row, ["dueDate", "due_date"], "").slice(0, 10),
-                        prettify(readString(row, ["status"], "")),
-                      ].filter(Boolean).join(" · "),
-                    }))}
-                  />
-                </label>
+                <ServerSearchSelect<AdminRecord>
+                  label="Installment"
+                  placeholder="Select an installment"
+                  minChars={0}
+                  debounceMs={0}
+                  value={form.installment_id ?? ""}
+                  onChange={(value) =>
+                    setForm((current) => ({
+                      ...current,
+                      installment_id: value,
+                    }))
+                  }
+                  selectedOption={accountInstallments.find((row) => rowId(row) === form.installment_id) ?? null}
+                  search={searchLocalOptions(
+                    openInstallments,
+                    (row) => `Installment ${installmentNumber(row)} ${readString(row, ["dueDate", "due_date"], "")}`,
+                  )}
+                  getOptionValue={rowId}
+                  getOptionLabel={(row) => `Installment ${installmentNumber(row)}`}
+                  getOptionDescription={(row) =>
+                    [readString(row, ["dueDate", "due_date"], "").slice(0, 10), prettify(readString(row, ["status"], ""))]
+                      .filter(Boolean)
+                      .join(" · ") || null
+                  }
+                />
                 <label className="grid gap-1.5 text-sm">
                   <span className="font-medium">Reason</span>
                   <Textarea

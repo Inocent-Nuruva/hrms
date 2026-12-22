@@ -42,9 +42,8 @@ import {
 } from "@/components/dashboard/talent-visuals";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ServerSearchSelect, type ServerSearchFn } from "@/components/ui/server-search-select";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   useForbiddenRouteGuard,
   useLeaveIfForbidden,
@@ -199,22 +198,15 @@ export function FinanceServicingView({
   const [delegations, setDelegations] = React.useState<AdminRecord[]>([]);
   const [delegationForm, setDelegationForm] = React.useState<Record<string, string>>({});
   const [delegationStages, setDelegationStages] = React.useState<string[]>([]);
-  const [delegateUsers, setDelegateUsers] = React.useState<AdminRecord[]>([]);
-  const [delegateQuery, setDelegateQuery] = React.useState("");
-  const [selectedDelegate, setSelectedDelegate] = React.useState<AdminRecord>();
-  const delegateSearch = useDebouncedValue(delegateQuery, 250);
+  const [selectedDelegate, setSelectedDelegate] = React.useState<AdminRecord | null>(null);
   const canDelegate = actor.ready && canPerformPermission(actor.permissionLabels, "employee_finance:delegations");
 
-  React.useEffect(() => {
-    if (activeTab !== "settings" || !canDelegate || !token()) return;
-    let active = true;
-    searchEmployeeFinanceDelegates(token(), delegateSearch).then((rows) => {
-      if (active) setDelegateUsers(rows);
-    }).catch(() => {
-      if (active) toast.error("Delegates could not be loaded.");
-    });
-    return () => { active = false; };
-  }, [activeTab, canDelegate, delegateSearch]);
+  // The server returns at most 50 matches by name, without further pages.
+  const searchDelegates = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { signal }) => {
+    const accessToken = token();
+    if (!accessToken) throw new Error("Please sign in again.");
+    return { items: await searchEmployeeFinanceDelegates(accessToken, query, signal), hasMore: false };
+  }, []);
 
   const loadServicing = React.useCallback(async () => {
     const accessToken = token();
@@ -706,23 +698,21 @@ export function FinanceServicingView({
           >
             <div className="grid gap-3 lg:grid-cols-[1fr_1.4fr]">
               <div className="grid gap-3">
-                <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium">Delegate</span>
-                  <SearchableSelect
-                    ariaLabel="Delegate"
-                    disabled={!canDelegate}
-                    value={delegationForm.delegate_company_user_id ?? ""}
-                    onSearch={setDelegateQuery}
-                    onChange={(value) => {
-                      setSelectedDelegate(delegateUsers.find((row) => rowId(row) === value));
-                      setDelegationForm((current) => ({ ...current, delegate_company_user_id: value }));
-                    }}
-                    options={[
-                      ...delegateUsers,
-                      ...(!selectedDelegate || delegateUsers.some((row) => row.id === selectedDelegate.id) ? [] : [selectedDelegate]),
-                    ].map((row) => ({ value: rowId(row), label: readString(row, ["label"], "Company member") }))}
-                  />
-                </label>
+                <ServerSearchSelect<AdminRecord>
+                  label="Delegate"
+                  placeholder="Select a colleague"
+                  searchPlaceholder="Search by name"
+                  disabled={!canDelegate}
+                  value={delegationForm.delegate_company_user_id ?? ""}
+                  selectedOption={selectedDelegate}
+                  search={searchDelegates}
+                  getOptionValue={rowId}
+                  getOptionLabel={(row) => readString(row, ["label"], "Company member")}
+                  onChange={(value, row) => {
+                    setSelectedDelegate(row);
+                    setDelegationForm((current) => ({ ...current, delegate_company_user_id: value }));
+                  }}
+                />
                 <div className="grid gap-1.5 text-sm">
                   <span className="font-medium">Stages</span>
                   <div className="flex flex-wrap gap-3">

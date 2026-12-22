@@ -21,6 +21,20 @@ export type ServerSearchFn<T> = (
   context: { page: number; limit: number; signal: AbortSignal },
 ) => Promise<ServerSearchPage<T>>
 
+/**
+ * A search function over options a page already has in memory: short lists
+ * that come with the page (shifts, branches, a scoped options endpoint). Use it
+ * with `minChars={0}` and `debounceMs={0}` so the list shows as soon as the
+ * panel opens; typing narrows it. Large data sets should search the server.
+ */
+export function searchLocalOptions<T>(options: readonly T[], text: (option: T) => string): ServerSearchFn<T> {
+  return async (query, { page, limit }) => {
+    const needle = query.toLowerCase()
+    const matches = needle ? options.filter((option) => text(option).toLowerCase().includes(needle)) : [...options]
+    return { items: matches.slice((page - 1) * limit, page * limit), hasMore: matches.length > page * limit }
+  }
+}
+
 type CommonProps<T> = {
   search: ServerSearchFn<T>
   getOptionValue: (option: T) => string
@@ -35,6 +49,8 @@ type CommonProps<T> = {
   id?: string
   placeholder?: string
   searchPlaceholder?: string
+  /** Search text already filled in when the panel opens, e.g. a name to match against. */
+  defaultQuery?: string
   /** Characters needed (after trimming) before searching. Default 2. */
   minChars?: number
   debounceMs?: number
@@ -130,6 +146,7 @@ export function ServerSearchSelect<T>(props: ServerSearchSelectProps<T>) {
     id,
     placeholder = "Select an option",
     searchPlaceholder = "Type to search",
+    defaultQuery = "",
     minChars = 2,
     debounceMs = 300,
     pageSize = 20,
@@ -224,6 +241,7 @@ export function ServerSearchSelect<T>(props: ServerSearchSelectProps<T>) {
   function changeOpen(next: boolean) {
     if (next) {
       leavingByTabRef.current = false
+      setQuery(defaultQuery)
       setPortalContainer(
         fieldRef.current?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? null,
       )
@@ -499,6 +517,8 @@ export function ServerSearchSelect<T>(props: ServerSearchSelectProps<T>) {
                 value={query}
                 placeholder={searchPlaceholder}
                 onChange={(event) => setQuery(event.target.value)}
+                // Typing replaces a pre-filled search instead of adding to it.
+                onFocus={(event) => event.currentTarget.select()}
                 onKeyDown={onSearchKeyDown}
                 className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               />
@@ -587,7 +607,9 @@ export function ServerSearchSelect<T>(props: ServerSearchSelectProps<T>) {
                   </Button>
                 </div>
               ) : showingResults && items.length === 0 ? (
-                <p className="px-2 py-3 text-center text-sm text-muted-foreground">{`No results for "${term}"`}</p>
+                <p className="px-2 py-3 text-center text-sm text-muted-foreground">
+                  {term ? `No results for "${term}"` : "No options available"}
+                </p>
               ) : results.loadingMore ? (
                 <p className="flex items-center justify-center gap-2 px-2 py-2 text-xs text-muted-foreground">
                   <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />

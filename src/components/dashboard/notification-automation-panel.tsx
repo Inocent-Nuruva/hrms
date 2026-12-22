@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { FluentSelect, type FluentSelectOption } from "@/components/ui/fluent-select"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, searchLocalOptions, type ServerSearchFn } from "@/components/ui/server-search-select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { listCurrentCompanyUsers, type NotificationChannel, type NotificationPriority } from "@/lib/admin-api"
 import {
@@ -20,6 +20,9 @@ const options = (values: string[]): FluentSelectOption[] => values.map(value => 
 const message = (error: unknown) => error instanceof Error ? error.message : "The notification request failed."
 
 type Props = { token: string; canEdit: boolean; canViewHistory: boolean; canExport: boolean }
+type CompanyGroupRow = Awaited<ReturnType<typeof notificationAutomationApi.groups>>[number]
+type GroupMember = Awaited<ReturnType<typeof notificationAutomationApi.groupMembers>>[number]
+type Recipient = { value: string; label: string }
 
 export function NotificationCompanyGroups({ token, canEdit }: { token: string; canEdit: boolean }) {
   const [rows, setRows] = React.useState<Awaited<ReturnType<typeof notificationAutomationApi.groups>>>([])
@@ -56,8 +59,11 @@ export function NotificationCompanyGroups({ token, canEdit }: { token: string; c
   return <details className="border-y border-border p-4 sm:px-6" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-sm font-semibold">Notification company groups</summary>
     <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={event => void submit(event)}>
-      <SearchableSelect ariaLabel="Select company" value={company}
-        options={rows.map(row => ({ label: row.name, value: String(row.company_id) }))}
+      <ServerSearchSelect<CompanyGroupRow> label="Company" placeholder="Select a company" minChars={0} debounceMs={0}
+        value={company} selectedOption={rows.find(row => String(row.company_id) === company) ?? null}
+        search={searchLocalOptions(rows, row => row.name)}
+        getOptionValue={row => String(row.company_id)} getOptionLabel={row => row.name}
+        getOptionDescription={row => row.group_key ? "Group " + row.group_key : null}
         onChange={value => {
           setCompany(value)
           setGroupKey(rows.find(row => String(row.company_id) === value)?.group_key ?? "")
@@ -119,8 +125,12 @@ function GroupPolicySettings({ token, group, canEdit }: { token: string; group: 
     </details>
     <details><summary className="cursor-pointer text-sm font-semibold">Group reporting access</summary>
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <SearchableSelect ariaLabel="Group reporting member" value={member} onChange={setMember} disabled={busy}
-          options={members.map(row => ({ value: String(row.member_id), label: `${row.name} · ${row.company}${row.granted ? " · Has access" : ""}` }))} />
+        <ServerSearchSelect<GroupMember> aria-label="Group reporting member" placeholder="Select a member" minChars={0} debounceMs={0}
+          className="min-w-64 flex-1" value={member} onChange={value => setMember(value)} disabled={busy}
+          selectedOption={delegate ?? null}
+          search={searchLocalOptions(members, row => `${row.name} ${row.company}`)}
+          getOptionValue={row => String(row.member_id)} getOptionLabel={row => row.name}
+          getOptionDescription={row => `${row.company}${row.granted ? " · Has access" : ""}`} />
         {canEdit && <Button type="button" size="sm" variant="outline" disabled={!delegate || busy}
           onClick={() => void toggleAccess()}>{delegate?.granted ? "Revoke reporting access" : "Grant reporting access"}</Button>}
       </div>
@@ -253,8 +263,6 @@ function AutomationPolicyForm({ event, policy, canEdit, token, onSave, group }: 
   const [config, setConfig] = React.useState(initial)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState("")
-  const [memberQuery, setMemberQuery] = React.useState("")
-  const [memberOptions, setMemberOptions] = React.useState<FluentSelectOption[]>([])
   const [memberLabels, setMemberLabels] = React.useState<Record<number, string>>({})
   const needsMembers = config.audience === "CUSTOM" || config.slots.some(slot => slot.audience === "CUSTOM") ||
     (birthday && config.birthdayVisibilityEnabled && config.birthdayVisibility === "CUSTOM")
@@ -267,23 +275,14 @@ function AutomationPolicyForm({ event, policy, canEdit, token, onSave, group }: 
     while (used.has(offsetMinutes)) offsetMinutes += interval
     set("slots", [...config.slots, { offsetMinutes }])
   }
-  React.useEffect(() => {
-    if (!needsMembers || !token || !canEdit) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      void listCurrentCompanyUsers(token, { limit: 25, search: memberQuery || undefined }, { signal: controller.signal })
-        .then(({ rows }) => {
-          if (controller.signal.aborted) return
-          const mapped = rows.map(user => ({
-            value: String(user.company_user_id ?? user.companyUserId ?? user.id ?? ""),
-            label: String(user.name ?? user.full_name ?? user.email ?? "Company user"),
-          })).filter(option => /^[1-9]\d*$/.test(option.value))
-          setMemberOptions(mapped)
-          setMemberLabels(current => ({ ...current, ...Object.fromEntries(mapped.map(option => [option.value, option.label])) }))
-        }).catch(error => { if (!controller.signal.aborted) setError(message(error)) })
-    }, 250)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [canEdit, memberQuery, needsMembers, token])
+  const searchMembers = React.useCallback<ServerSearchFn<Recipient>>(async (query, { page, limit, signal }) => {
+    const result = await listCurrentCompanyUsers(token, { page, limit, search: query }, { signal })
+    const items = result.rows.map(user => ({
+      value: String(user.company_user_id ?? user.companyUserId ?? user.id ?? ""),
+      label: String(user.name ?? user.full_name ?? user.email ?? "Company user"),
+    })).filter(option => /^[1-9]\d*$/.test(option.value))
+    return { items, hasMore: result.totalPages !== null ? page < result.totalPages : result.rows.length >= limit }
+  }, [token])
 
   async function save(eventObject: React.FormEvent) {
     eventObject.preventDefault()
@@ -361,18 +360,14 @@ function AutomationPolicyForm({ event, policy, canEdit, token, onSave, group }: 
           onCheckedChange={checked => set("acceptGroupBirthdayVisibility", checked === true)} />Show authorized group birthdays in the calendar</label></>}
       </>}
       {needsMembers && <div className="space-y-2 lg:col-span-2">
-        <SearchableSelect ariaLabel="Add recipient" value="" options={memberOptions}
-          onSearch={setMemberQuery} disabled={disabled} onChange={value => {
-            const id = Number(value)
-            if (Number.isInteger(id) && id > 0) set("companyMemberIds", [...new Set([...(config.companyMemberIds ?? []), id])])
+        <ServerSearchSelect<Recipient> multiple label="Recipients" placeholder="Add recipients" searchPlaceholder="Search company members"
+          disabled={disabled} value={(config.companyMemberIds ?? []).map(String)}
+          selectedOptions={(config.companyMemberIds ?? []).map(id => ({ value: String(id), label: memberLabels[id] ?? "Membership " + id }))}
+          search={searchMembers} getOptionValue={option => option.value} getOptionLabel={option => option.label}
+          onChange={(values, chosen) => {
+            setMemberLabels(current => ({ ...current, ...Object.fromEntries(chosen.map(option => [option.value, option.label])) }))
+            set("companyMemberIds", values.map(Number).filter(id => Number.isInteger(id) && id > 0))
           }} />
-        <div className="flex flex-wrap gap-2">
-          {(config.companyMemberIds ?? []).map(id => <Button key={id} type="button" variant="outline" size="sm"
-            aria-label={"Remove recipient " + (memberLabels[id] ?? id)}
-            onClick={() => set("companyMemberIds", config.companyMemberIds?.filter(value => value !== id))}>
-            {memberLabels[id] ?? "Membership " + id} ×
-          </Button>)}
-        </div>
       </div>}
       <fieldset className="space-y-2 lg:col-span-2">
         <legend className="text-sm font-medium">Reminder offsets in minutes</legend>
