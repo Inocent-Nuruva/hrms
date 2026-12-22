@@ -461,7 +461,7 @@ export function GeneralStep({ permissions, onChanged }: StepProps) {
           /> : null}
           <ToggleRow
             label="Allow self-approval"
-            description="Preparers can approve a starting salary or enrollment for another employee and decide more than one enrollment level. Authorized approvers can approve statutory versions and salary structures they prepared. Own-pay decisions follow the controls for each workflow. Every approval is recorded in the audit log."
+            description="Preparers can approve a starting salary or enrollment for another employee and decide more than one enrollment level. Authorized approvers can approve payroll setup they prepared: statutory versions (PAYE, pension and other schemes), component earning rules, grades and grade mappings, and salary structures. Own-pay decisions follow the controls for each workflow. Every approval is recorded in the audit log."
             checked={form.allow_self_approval}
             onChange={(value) => set("allow_self_approval", value)}
             disabled={readOnly}
