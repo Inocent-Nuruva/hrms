@@ -1691,7 +1691,7 @@ export function canAccessDashboardRoute(
   // expose operational workspaces to users whose data scope is self only.
   const normalizedLabels = normalizePermissionLabels(permissionLabels)
   const selfOnly = normalizedLabels.includes("data_scope:self") &&
-    !["data_scope:company", "data_scope:branch", "data_scope:department", "data_scope:team"].some((scope) => normalizedLabels.includes(scope))
+    !["data_scope:company", "data_scope:branch", "data_scope:department", "data_scope:team", "data_scope:direct_reports"].some((scope) => normalizedLabels.includes(scope))
   // The shared Reports page also hosts personal KPI reports. Self-scoped
   // employees may enter it, while the page keeps operational data out of view.
   if (path === "/dashboard/operations/reports" && selfOnly && reportsEnabled) return true

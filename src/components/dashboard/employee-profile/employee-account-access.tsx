@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { MemberRoleEditor, memberRoleChanges } from "../member-role-editor"
 import { readRoleConflicts, RoleConflictList, roleScopeDatesInvalid, roleScopeFromAssignment, SCOPE_OPTIONS, useRoleScopeOptions, type RoleScopeValue } from "../role-scope-fields"
 import { editEmployeeAccountRoles, editEmployeePermissionBlock, getEmployeeAccountAccess, type EmployeeAccountAccess } from "@/lib/admin-api"
+import { EmployeeAccountHistory } from "./employee-account-history"
 
 type Preview = Awaited<ReturnType<typeof editEmployeeAccountRoles>>
 type BlockOption = EmployeeAccountAccess["block_options"][number]
@@ -21,6 +22,7 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
   const [selection, setSelection] = useState<string[]>([])
   const [scopes, setScopes] = useState<Record<number, RoleScopeValue>>({})
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [roleReason, setRoleReason] = useState("")
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -54,6 +56,7 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
     setLoading(true)
     setError("")
     setPreview(null)
+    setRoleReason("")
     setRefresh((current) => current + 1)
   }
 
@@ -72,7 +75,7 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
     setError("")
     setNotice("")
     try {
-      const result = await editEmployeeAccountRoles(token, employeeId, account, changes, isPreview)
+      const result = await editEmployeeAccountRoles(token, employeeId, account, changes, isPreview, isPreview ? undefined : roleReason.trim())
       if (isPreview) setPreview(result)
       else {
         setNotice("Role changes saved.")
@@ -124,10 +127,10 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
   const groups = new Map<string, EmployeeAccountAccess["effective_permissions"]>()
   const query = search.trim().toLowerCase()
   for (const permission of account.effective_permissions) {
-    const module = permission.key.split(":")[0]
-    if (![permission.key, moduleLabel(module), ...permission.sources.map((source) => source.role_display_name ?? "Direct grant")]
+    const moduleKey = permission.key.split(":")[0]
+    if (![permission.key, moduleLabel(moduleKey), ...permission.sources.map((source) => source.role_display_name ?? "Direct grant")]
       .some((value) => value.toLowerCase().includes(query))) continue
-    groups.set(module, [...(groups.get(module) ?? []), permission])
+    groups.set(moduleKey, [...(groups.get(moduleKey) ?? []), permission])
   }
 
   return <section className="space-y-4 rounded-lg border border-border bg-card p-4" aria-label="Account access">
@@ -156,14 +159,18 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
       </div>
       {!preview.gained.length && !preview.lost.length ? <p className="text-sm">Role changes can affect which records these permissions reach.</p> : null}
       <RoleConflictList conflicts={preview.conflicts} />
-      <Button disabled={busy || preview.conflicts.some(({ severity }) => severity === "blocking")} onClick={() => void submit(false)}>Save role changes</Button>
+      <div className="grid gap-1 text-sm">
+        <label htmlFor="employee-role-change-reason">Reason for the role changes</label>
+        <Textarea id="employee-role-change-reason" aria-label="Reason for the role changes" value={roleReason} required maxLength={500} disabled={busy} onChange={(_, data) => setRoleReason(data.value)} />
+      </div>
+      <Button disabled={busy || !roleReason.trim() || preview.conflicts.some(({ severity }) => severity === "blocking")} onClick={() => void submit(false)}>Save role changes</Button>
     </div> : null}
     <div className="space-y-2">
       <label className="grid gap-1 text-sm font-semibold">Find an effective permission
         <Input type="search" value={search} onChange={(_, data) => setSearch(data.value)} />
       </label>
-      {groups.size ? [...groups].map(([module, permissions]) => <details key={module} open={query ? true : undefined} className="rounded-md border border-border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">{moduleLabel(module)} ({permissions.length})</summary>
+      {groups.size ? [...groups].map(([moduleKey, permissions]) => <details key={moduleKey} open={query ? true : undefined} className="rounded-md border border-border px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium">{moduleLabel(moduleKey)} ({permissions.length})</summary>
         <ul className="divide-y divide-border text-sm">{permissions.map(({ key, sources }) => <li key={key} className="space-y-1 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium">{key}</p>
@@ -221,6 +228,7 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
         </AlertDialogFooter>
       </AlertDialogContent> : null}
     </AlertDialog>
+    {account.can_view_history ? <EmployeeAccountHistory key={account.revision} token={token} employeeId={employeeId} /> : null}
   </section>
 }
 

@@ -16221,7 +16221,7 @@ export async function deleteCurrentCompanyUser(
 }
 
 /** Reach and validity of one role assignment (RBAC phase 2). Omitted fields keep the current value. */
-export type RoleAssignmentScopeType = "self" | "team" | "department" | "branch" | "company"
+export type RoleAssignmentScopeType = "self" | "direct_reports" | "team" | "department" | "branch" | "company"
 
 export type RoleAssignmentScopeInput = {
   scope_type?: RoleAssignmentScopeType | null
@@ -16254,6 +16254,7 @@ export type EmployeeAccountAccess = {
   user_status: string
   last_login_at: string | null
   can_edit: boolean
+  can_view_history: boolean
   roles: RoleAssignmentInput[]
   role_catalog: Array<{ id: number; name: string; display_name: string; default_scope_type: RoleAssignmentScopeType | null }>
   direct_permissions: Array<RoleAssignmentScopeInput & { id: number; permission_id: number; permission: string }>
@@ -16272,11 +16273,12 @@ export function getEmployeeAccountAccess(token: string, employeeId: number, sign
 export function editEmployeeAccountRoles(
   token: string, employeeId: number, account: Pick<EmployeeAccountAccess, "membership_id" | "revision">,
   changes: { assignments: RoleAssignmentInput[]; remove_role_ids: number[] }, preview: boolean,
+  reason?: string,
 ) {
   return adminRequest<{ conflicts: RoleConflictRow["conflicts"]; gained: string[]; lost: string[] }>(
     `/api/employees/${employeeId}/account-access/roles`, {
       token, method: "PATCH", dedupe: false,
-      body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview },
+      body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview, ...(reason ? { reason } : {}) },
     },
   )
 }
@@ -16289,6 +16291,24 @@ export function editEmployeePermissionBlock(
     token, method: "PATCH", dedupe: false,
     body: { membership_id: account.membership_id, revision: account.revision, ...change },
   })
+}
+
+export type EmployeeAccessHistoryEntry = {
+  id: number
+  occurred_at: string
+  event_type: string
+  actor_user_id: number | null
+  actor_name: string | null
+  target_company_user_id: number
+  reason: string | null
+  old_values: AdminRecord | null
+  new_values: AdminRecord | null
+}
+
+export function getEmployeeAccessHistory(token: string, employeeId: number, page: number, signal?: AbortSignal) {
+  return adminRequest<{ data: EmployeeAccessHistoryEntry[]; meta: { currentPage: number; hasNextPage: boolean; hasPreviousPage: boolean; totalPages: number } }>(
+    `/api/employees/${employeeId}/account-access/history?page=${page}&limit=20`, { token, signal },
+  )
 }
 
 export async function listCurrentCompanyRoleAssignments(token: string, userId: string | number) {

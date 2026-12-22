@@ -18,7 +18,8 @@ export type ScopeChoice = "" | RoleAssignmentScopeType
 export const SCOPE_OPTIONS: Array<{ value: ScopeChoice; label: string; hint: string }> = [
   { value: "", label: "Role default", hint: "Use the reach built into the role." },
   { value: "self", label: "Own records", hint: "Only the member's own employee record." },
-  { value: "team", label: "Direct and indirect reports", hint: "Everyone in the member's reporting line." },
+  { value: "direct_reports", label: "Direct reports", hint: "Employees who report directly to this member. The member's own record is excluded." },
+  { value: "team", label: "Team (direct and indirect reports)", hint: "Everyone below the member in the reporting line, plus the member's own record." },
   { value: "department", label: "Departments", hint: "Chosen departments, or the member's department access." },
   { value: "branch", label: "Branches", hint: "Chosen branches, or the member's branch access." },
   { value: "company", label: "Whole company", hint: "Every employee in this company." },
