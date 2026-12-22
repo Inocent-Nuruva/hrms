@@ -64,6 +64,7 @@ import { EmployeeStatusDialog } from "@/components/dashboard/employee-status-dia
 import { EmployeeStatusHistorySection } from "@/components/dashboard/employee-status-history"
 import { EmploymentContractsView } from "@/components/dashboard/employment-contracts-view"
 import { EmploymentClassificationSection } from "@/components/dashboard/employee-profile/employment-classification-section"
+import { EmployeeAccountAccessPanel } from "@/components/dashboard/employee-profile/employee-account-access"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { filterEmployeesByDirectorySearch, getEmployeeDirectoryContactSummary } from "@/lib/employee-directory-search"
@@ -423,6 +424,15 @@ function ProfileSectionsTabs({
 
   const renderSection = (section: NonNullable<typeof active>) => {
     switch (section.title) {
+      case "Company User": {
+        const token = readStoredToken()
+        return <div className="space-y-4">
+          <Section title={section.title} items={section.items} employeeId={employeeId}
+            onMutated={onMutated} requestedRouteKey={requestedRouteKey} expected={section.expected} />
+          {token && employeeId && canPerformPermission(actor.permissionLabels, "company_users:read") ?
+            <EmployeeAccountAccessPanel key={`${employeeId}:${String(employee.company_user_id ?? "unlinked")}`} employeeId={employeeId} token={token} /> : null}
+        </div>
+      }
       case "Family & Contacts":
         return employeeId ? <FamilyContactsSection key={employeeId} employeeId={employeeId} token={readStoredToken()} initialFilter={getContactFilter(requestedRouteKey)} onChanged={onMutated} /> : null
       case "Departments":

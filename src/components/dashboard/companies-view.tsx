@@ -35,6 +35,7 @@ import {
   useRoleScopeOptions,
   type RoleScopeValue,
 } from "@/components/dashboard/role-scope-fields";
+import { MemberRoleEditor, memberRoleChanges } from "@/components/dashboard/member-role-editor";
 import { IconBadge } from "@/components/ui/icon-badge";
 import {
   PageShell,
@@ -569,11 +570,6 @@ function collectAssignmentIds(row: AdminRecord, keys: string[]) {
   }
 
   return Array.from(ids);
-}
-
-/** Roles retired by the role restructure are marked "(deprecated)" by the migration. */
-function isDeprecatedRole(role: AdminRecord) {
-  return /\(deprecated\)\s*$/i.test(readString(role, ["display_name"]));
 }
 
 function memberRoleIds(row: AdminRecord) {
@@ -1531,15 +1527,9 @@ export function CompaniesView() {
     }
 
     if (canEditMemberRoles && !savedAssignments) return;
-    const previousRoleIds = (savedAssignments ?? []).map(({ role_id }) => role_id);
-    const nextRoleIds = editingMemberRoleIds.map(Number);
-    const changedScopeIds = nextRoleIds.filter((id) => memberRoleScopes[id]?.changed?.length);
-    const changedScopes = buildRoleScopesPayload(changedScopeIds, memberRoleScopes) ?? [];
-    const assignments = canEditMemberRoles ? nextRoleIds.flatMap((role_id) => {
-      const scope = changedScopes.find((entry) => entry.role_id === role_id);
-      return scope ? [scope] : previousRoleIds.includes(role_id) ? [] : [{ role_id }];
-    }) : [];
-    const removeRoleIds = canEditMemberRoles ? previousRoleIds.filter((id) => !nextRoleIds.includes(id)) : [];
+    const { assignments, remove_role_ids: removeRoleIds } = canEditMemberRoles
+      ? memberRoleChanges(savedAssignments ?? [], editingMemberRoleIds, memberRoleScopes)
+      : { assignments: [], remove_role_ids: [] };
 
     const previousPermissionIds = new Set(memberPermissionIds(editingMember));
     const nextPermissionIds = new Set(
@@ -2153,52 +2143,19 @@ export function CompaniesView() {
             <div
               className={`mt-4 grid gap-4 ${canUsePermissionCatalog ? "lg:grid-cols-2" : ""}`}
             >
-              <fieldset className="grid gap-1">
-                <legend className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Company Roles
-                </legend>
-                <div className="max-h-72 overflow-y-auto rounded-md border border-slate-300 bg-white p-2">
-                  <div className="grid gap-1">
-                    {roles.map((role) => {
-                      const id = readNumber(role, ["id"]);
-                      if (id === null) return null;
-                      const value = String(id);
-                      const saved = savedAssignments?.some((assignment) => assignment.role_id === id) ?? memberRoleIds(editingMember).includes(value);
-                      // Retired roles stay visible only while someone still holds them.
-                      if (isDeprecatedRole(role) && !saved) return null;
-                      return (
-                        <div
-                          key={id}
-                          className="rounded px-2 py-1.5 text-sm hover:bg-slate-50"
-                        >
-                          <label className="flex items-center gap-2">
-                            <Checkbox
-                              disabled={!canEditMemberRoles || !savedAssignments}
-                              checked={editingMemberRoleIds.includes(value)}
-                              onCheckedChange={(checked) =>
-                                setEditingMemberRoleIds((previous) =>
-                                  checked
-                                    ? Array.from(new Set([...previous, value]))
-                                    : previous.filter((entry) => entry !== value),
-                                )
-                              }
-                            />
-                            {readString(role, ["display_name", "name"])}
-                          </label>
-                          {canEditMemberRoles && savedAssignments && editingMemberRoleIds.includes(value) ? (
-                            <RoleScopeInline
-                              {...scopeOptions}
-                              idPrefix={`member-role-${id}`}
-                              value={memberRoleScopes[id]}
-                              onChange={(scope) => setMemberRoleScopes((current) => ({ ...current, [id]: scope }))}
-                            />
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </fieldset>
+              <MemberRoleEditor
+                roles={roles.flatMap((role) => {
+                  const id = readNumber(role, ["id"]);
+                  return id === null ? [] : [{ id, label: readString(role, ["display_name", "name"]), defaultScope: readString(role, ["default_scope_type"]) }];
+                })}
+                savedIds={savedAssignments?.map(({ role_id }) => String(role_id)) ?? memberRoleIds(editingMember)}
+                selected={editingMemberRoleIds}
+                setSelected={setEditingMemberRoleIds}
+                scopes={memberRoleScopes}
+                setScopes={setMemberRoleScopes}
+                options={scopeOptions}
+                editable={Boolean(canEditMemberRoles && savedAssignments)}
+              />
 
               {canUsePermissionCatalog ? (
                 <fieldset className="grid gap-1">

@@ -16235,6 +16235,47 @@ export type RoleAssignmentScopeInput = {
 
 export type RoleAssignmentInput = RoleAssignmentScopeInput & { role_id: number }
 
+export type EmployeePermissionSource = {
+  via: "role" | "direct"
+  role_id: number | null
+  role_display_name: string | null
+  scope_ids: number[] | null
+  valid_from: string | null
+  valid_to: string | null
+  grant: AccessGrant
+}
+
+export type EmployeeAccountAccess = {
+  revision: string
+  membership_id: number
+  user_id: number
+  email: string
+  status: string
+  user_status: string
+  last_login_at: string | null
+  can_edit: boolean
+  roles: RoleAssignmentInput[]
+  role_catalog: Array<{ id: number; name: string; display_name: string; default_scope_type: RoleAssignmentScopeType | null }>
+  direct_permissions: Array<RoleAssignmentScopeInput & { id: number; permission_id: number; permission: string }>
+  effective_permissions: Array<{ key: string; sources: EmployeePermissionSource[] }>
+}
+
+export function getEmployeeAccountAccess(token: string, employeeId: number, signal?: AbortSignal) {
+  return adminRequest<{ account: EmployeeAccountAccess | null }>(`/api/employees/${employeeId}/account-access`, { token, signal })
+}
+
+export function editEmployeeAccountRoles(
+  token: string, employeeId: number, account: Pick<EmployeeAccountAccess, "membership_id" | "revision">,
+  changes: { assignments: RoleAssignmentInput[]; remove_role_ids: number[] }, preview: boolean,
+) {
+  return adminRequest<{ conflicts: RoleConflictRow["conflicts"]; gained: string[]; lost: string[] }>(
+    `/api/employees/${employeeId}/account-access/roles`, {
+      token, method: "PATCH", dedupe: false,
+      body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview },
+    },
+  )
+}
+
 export async function listCurrentCompanyRoleAssignments(token: string, userId: string | number) {
   const result = await adminRequest<unknown>(`/api/companies/current/users/${userId}/roles`, { token });
   return normalizeList(result) as RoleAssignmentInput[];
