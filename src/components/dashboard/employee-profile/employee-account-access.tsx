@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Textarea } from "@/components/ui/textarea"
 import { MemberRoleEditor, memberRoleChanges } from "../member-role-editor"
 import { readRoleConflicts, RoleConflictList, roleScopeDatesInvalid, roleScopeFromAssignment, SCOPE_OPTIONS, useRoleScopeOptions, type RoleScopeValue } from "../role-scope-fields"
-import { editEmployeeAccountRoles, getEmployeeAccountAccess, type EmployeeAccountAccess } from "@/lib/admin-api"
+import { editEmployeeAccountRoles, editEmployeePermissionBlock, getEmployeeAccountAccess, type EmployeeAccountAccess } from "@/lib/admin-api"
 
 type Preview = Awaited<ReturnType<typeof editEmployeeAccountRoles>>
+type BlockOption = EmployeeAccountAccess["block_options"][number]
 
 function moduleLabel(value: string) {
   return value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
@@ -24,6 +27,10 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [refresh, setRefresh] = useState(0)
+  const [blockAction, setBlockAction] = useState<{ option: BlockOption; blocked: boolean } | null>(null)
+  const [reason, setReason] = useState("")
+  const [expiry, setExpiry] = useState("")
+  const [blockError, setBlockError] = useState("")
   const options = useRoleScopeOptions(token, Boolean(account?.can_edit))
 
   useEffect(() => {
@@ -54,6 +61,8 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
   if (!account) return error ? <div className="space-y-2"><p role="alert">{error}</p><Button variant="outline" onClick={reload}>Reload access</Button></div> : <p className="text-sm text-muted-foreground">No login account is linked.</p>
 
   const changes = memberRoleChanges(account.roles, selection, scopes)
+  const blocks = account.blocks ?? []
+  const blockOptions = new Map((account.block_options ?? []).map((option) => [option.key, option]))
   const canPreview = (changes.assignments.length > 0 || changes.remove_role_ids.length > 0)
     && !selection.some((id) => roleScopeDatesInvalid(scopes[Number(id)]))
 
@@ -76,6 +85,37 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
         rule: item.rule ?? "role-conflict", severity: "blocking", roles: item.roles ?? [], message: item.message ?? "Conflicting roles",
       })), gained: [], lost: [] })
       else setPreview(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function openBlock(option: BlockOption, blocked: boolean) {
+    setReason("")
+    setExpiry("")
+    setBlockError("")
+    setBlockAction({ option, blocked })
+  }
+
+  async function submitBlock() {
+    if (!account || !blockAction || busy || !reason.trim()) return
+    const expiresAt = expiry ? new Date(expiry) : null
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) {
+      setBlockError("Enter an expiry in the future.")
+      return
+    }
+    setBusy(true)
+    setBlockError("")
+    try {
+      const { option, blocked } = blockAction
+      await editEmployeePermissionBlock(token, employeeId, account, option.permission_id, {
+        blocked, reason: reason.trim(), ...(blocked && expiresAt ? { expires_at: expiresAt.toISOString() } : {}),
+      })
+      setNotice(blocked ? "Permission blocked." : "Permission unblocked.")
+      setBlockAction(null)
+      reload()
+    } catch (error) {
+      setBlockError(error instanceof Error ? error.message : "The permission block could not be changed.")
     } finally {
       setBusy(false)
     }
@@ -125,7 +165,10 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
       {groups.size ? [...groups].map(([module, permissions]) => <details key={module} open={query ? true : undefined} className="rounded-md border border-border px-3 py-2">
         <summary className="cursor-pointer text-sm font-medium">{moduleLabel(module)} ({permissions.length})</summary>
         <ul className="divide-y divide-border text-sm">{permissions.map(({ key, sources }) => <li key={key} className="space-y-1 py-2">
-          <p className="font-medium">{key}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-medium">{key}</p>
+            {blockOptions.has(key) && !blocks.some((block) => block.key === key) ? <Button variant="outline" size="sm" disabled={busy} onClick={() => openBlock(blockOptions.get(key)!, true)} aria-label={`Block ${key}`}>Block</Button> : null}
+          </div>
           <ul className="space-y-1 text-xs text-muted-foreground">{sources.map((source, index) => <li key={`${source.via}-${source.role_id}-${index}`}>
             {[source.role_display_name ?? "Direct grant", source.grant.scopes.map((scope) => SCOPE_OPTIONS.find(({ value }) => value === scope)?.label ?? scope).join(", ") || "No assigned data scope",
               source.scope_ids?.length ? `IDs ${source.scope_ids.join(", ")}` : "", source.valid_from ? `From ${source.valid_from}` : "", source.valid_to ? `Until ${source.valid_to}` : ""].filter(Boolean).join(" · ")}
@@ -139,6 +182,45 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
         {[permission, SCOPE_OPTIONS.find(({ value }) => value === scope_type)?.label ?? "No assigned data scope", valid_from && `From ${valid_from}`, valid_to && `Until ${valid_to}`].filter(Boolean).join(" · ")}
       </li>)}</ul>
     </details> : null}
+    {blocks.length ? <section className="space-y-2" aria-label="Permission blocks">
+      <h3 className="text-sm font-semibold">Permission blocks</h3>
+      <ul className="divide-y divide-border rounded-md border border-border px-3">
+        {blocks.map((block) => <li key={block.permission_id} className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm">
+          <div className="space-y-1">
+            <p className="font-medium">{block.key} · {block.active ? "Blocked" : "Expired"}</p>
+            <p>{block.reason}</p>
+            <p className="text-xs text-muted-foreground">Blocked by {block.denied_by_name || `User ${block.denied_by}`} · {block.expires_at ? `Expires ${new Date(block.expires_at).toLocaleString()}` : "No expiry"}</p>
+          </div>
+          {blockOptions.has(block.key) ? <Button variant="outline" size="sm" disabled={busy} onClick={() => openBlock(blockOptions.get(block.key)!, !block.active)}>
+            {block.active ? "Unblock" : "Renew block"}
+          </Button> : null}
+        </li>)}
+      </ul>
+    </section> : null}
+    <AlertDialog open={blockAction !== null} onOpenChange={(open) => { if (!open && !busy) setBlockAction(null) }}>
+      {blockAction ? <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{blockAction.blocked ? "Block permission" : "Unblock permission"}</AlertDialogTitle>
+          <AlertDialogDescription>{blockAction.option.key}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {blockAction.blocked && blockAction.option.also_blocks.length ? <PermissionChangeList title="Also blocked" keys={blockAction.option.also_blocks} /> : null}
+        <div className="grid gap-1 text-sm">
+          <label htmlFor="permission-block-reason">Reason</label>
+          <Textarea id="permission-block-reason" aria-label="Reason" value={reason} required maxLength={500} disabled={busy} onChange={(_, data) => setReason(data.value)} />
+        </div>
+        {blockAction.blocked ? <div className="grid gap-1 text-sm">
+          <label htmlFor="permission-block-expiry">Expiry (optional)</label>
+          <Input id="permission-block-expiry" type="datetime-local" value={expiry} disabled={busy} onChange={(_, data) => setExpiry(data.value)} />
+        </div> : null}
+        {blockError ? <p role="alert" className="text-sm text-destructive">{blockError}</p> : null}
+        <AlertDialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => setBlockAction(null)}>Cancel</Button>
+          <Button variant={blockAction.blocked ? "destructive" : "default"} disabled={busy || !reason.trim()} onClick={() => void submitBlock()}>
+            {blockAction.blocked ? "Block permission" : "Unblock permission"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent> : null}
+    </AlertDialog>
   </section>
 }
 

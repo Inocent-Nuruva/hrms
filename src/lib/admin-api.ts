@@ -16258,6 +16258,11 @@ export type EmployeeAccountAccess = {
   role_catalog: Array<{ id: number; name: string; display_name: string; default_scope_type: RoleAssignmentScopeType | null }>
   direct_permissions: Array<RoleAssignmentScopeInput & { id: number; permission_id: number; permission: string }>
   effective_permissions: Array<{ key: string; sources: EmployeePermissionSource[] }>
+  blocks: Array<{
+    permission_id: number; key: string; reason: string; denied_by: number; denied_by_name: string | null;
+    created_at: string; expires_at: string | null; active: boolean;
+  }>
+  block_options: Array<{ key: string; permission_id: number; also_blocks: string[] }>
 }
 
 export function getEmployeeAccountAccess(token: string, employeeId: number, signal?: AbortSignal) {
@@ -16274,6 +16279,16 @@ export function editEmployeeAccountRoles(
       body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview },
     },
   )
+}
+
+export function editEmployeePermissionBlock(
+  token: string, employeeId: number, account: Pick<EmployeeAccountAccess, "membership_id" | "revision">,
+  permissionId: number, change: { blocked: boolean; reason: string; expires_at?: string },
+) {
+  return adminRequest<{ blocked: boolean }>(`/api/employees/${employeeId}/account-access/permissions/${permissionId}/block`, {
+    token, method: "PATCH", dedupe: false,
+    body: { membership_id: account.membership_id, revision: account.revision, ...change },
+  })
 }
 
 export async function listCurrentCompanyRoleAssignments(token: string, userId: string | number) {
