@@ -159,12 +159,6 @@ export function GradesStep({ permissions, onChanged }: StepProps) {
         ) : null
       }
     >
-      {grades.length ? (
-        <ProfileNotice tone="warning">
-          Illustrative bands — replace with approved company bands; they must meet the applicable minimum wage.
-        </ProfileNotice>
-      ) : null}
-
       {query.loading && !query.data ? (
         <ProfileLoadingState label="Loading salary grades…" />
       ) : query.error && !query.data ? (
