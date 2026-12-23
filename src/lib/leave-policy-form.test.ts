@@ -2,12 +2,19 @@ import { describe, expect, it } from "vitest"
 
 import {
   assignmentDefaultsFromLeaveType,
+  emptyLeavePolicyForm,
   hasPolicyAdvancedRules,
   hasPolicyCoverageLimits,
   leavePolicyRecordToForm,
 } from "./leave-policy-form"
 
 describe("leavePolicyRecordToForm", () => {
+  it("defaults new policies to working days and preserves existing counting rules", () => {
+    expect(emptyLeavePolicyForm().day_counting_method).toBe("working_days")
+    expect(leavePolicyRecordToForm({ day_counting_method: "calendar_days" }).day_counting_method).toBe("calendar_days")
+    expect(leavePolicyRecordToForm({ day_counting_method: null }).day_counting_method).toBe("legacy")
+  })
+
   it("maps nested relations, camelCase fields, and 1/0 booleans from a detail payload", () => {
     const form = leavePolicyRecordToForm({
       name: "Staff leave rules",

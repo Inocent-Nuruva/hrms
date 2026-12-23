@@ -61,6 +61,7 @@ export type LeavePolicyFormValue = {
   min_service_months: string
   allow_during_probation: string
   allow_negative_balance: string
+  day_counting_method: string
   weekly_off_treatment: string
   holiday_treatment: string
   allow_half_day: string
@@ -117,6 +118,15 @@ export const LEAVE_POLICY_DAY_TREATMENT_OPTIONS: LeavePolicyOption[] = [
   { value: "EXCLUDE", label: "Exclude" },
   { value: "INCLUDE", label: "Include" },
 ]
+
+export const LEAVE_DAY_COUNTING_OPTIONS: LeavePolicyOption[] = [
+  { value: "calendar_days", label: "Calendar days" },
+  { value: "working_days", label: "Working days only" },
+]
+
+export function leaveDayCountingLabel(value: string | null | undefined): string {
+  return LEAVE_DAY_COUNTING_OPTIONS.find((option) => option.value === value)?.label ?? "Existing schedule rules"
+}
 
 type PolicyRecord = Record<string, unknown>
 
@@ -310,6 +320,7 @@ export function emptyLeavePolicyForm(): LeavePolicyFormValue {
     min_service_months: "0",
     allow_during_probation: "true",
     allow_negative_balance: "false",
+    day_counting_method: "working_days",
     weekly_off_treatment: "EMPLOYEE_SCHEDULE",
     holiday_treatment: "EXCLUDE",
     allow_half_day: "false",
@@ -562,6 +573,7 @@ export function leavePolicyRecordToForm(row: PolicyRecord | null | undefined): L
     allow_negative_balance: flag(
       readBool(row, ["allow_negative_balance", "allowNegativeBalance"], false),
     ),
+    day_counting_method: readText(row, ["day_counting_method", "dayCountingMethod"]) || "legacy",
     weekly_off_treatment:
       normalizeDayTreatment(readText(row, ["weekly_off_treatment", "weeklyOffTreatment"])) ||
       empty.weekly_off_treatment,

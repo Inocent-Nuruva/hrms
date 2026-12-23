@@ -4045,8 +4045,12 @@ export function LeaveManagementView({
         min_service_months: optionalNumber(policyForm.min_service_months) ?? 0,
         allow_during_probation: policyForm.allow_during_probation === "true",
         allow_negative_balance: policyForm.allow_negative_balance === "true",
-        weekly_off_treatment: policyForm.weekly_off_treatment,
-        holiday_treatment: policyForm.holiday_treatment,
+        ...(policyForm.day_counting_method === "legacy"
+          ? {
+              weekly_off_treatment: policyForm.weekly_off_treatment,
+              holiday_treatment: policyForm.holiday_treatment,
+            }
+          : { day_counting_method: policyForm.day_counting_method }),
         allow_half_day: policyForm.allow_half_day === "true",
         allow_short_leave: policyForm.allow_short_leave === "true",
         minimum_short_leave_minutes:
@@ -4152,7 +4156,10 @@ export function LeaveManagementView({
         : "active";
     setSaving(true);
     try {
-      await patchLeavePolicy(token, id, { status: nextStatus });
+      const saved = (await patchLeavePolicy(token, id, { status: nextStatus })) as AdminRecord | null;
+      if (saved?.lifecycle_status === "pending_approval") {
+        showSuccessAlert("The status change is awaiting approval.");
+      }
       await reloadAll(tab, true);
     } catch (errorObject) {
       const message =
@@ -4183,7 +4190,7 @@ export function LeaveManagementView({
       const message =
         errorObject instanceof Error
           ? errorObject.message
-          : "Failed to delete policy.";
+          : "Failed to retire policy.";
       setError(message);
       showErrorAlert(message);
     } finally {
@@ -9583,10 +9590,9 @@ export function LeaveManagementView({
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Delete</AlertDialogTitle>
+            <AlertDialogTitle>Retire leave policy</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this leave policy? This action
-              cannot be undone.
+              Retired policies are unavailable for new leave requests. Previous versions and their audit history are retained.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -9604,7 +9610,7 @@ export function LeaveManagementView({
                 await removePolicy(row);
               }}
             >
-              {saving ? "Deleting..." : "Delete"}
+              {saving ? "Retiring..." : "Retire"}
             </button>
           </AlertDialogFooter>
         </AlertDialogContent>

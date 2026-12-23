@@ -14,6 +14,8 @@ export type PolicyVersion = AdminRecord & {
   effective_to: string | null
   change_reason: string | null
   approved_at: string | null
+  supersedes_policy_id?: number | null
+  day_counting_method?: string | null
   leave_year_type?: string
   rollover_execution_mode?: string
 }
@@ -24,6 +26,28 @@ export type PolicyChange = {
   leave_type_name?: string | null
   before: unknown
   after: unknown
+}
+
+export type PolicyVersionHistory = {
+  version_no: number
+  employees: Array<{
+    employee_id: number
+    employee_no: string
+    employee_name: string
+    request_count: number
+    total_days: string
+  }>
+  audit: Array<{
+    id: number
+    action: string
+    created_at: string
+    actor_name: string | null
+    actor_email: string | null
+    actor_user_id: number | null
+    reason: string | null
+    changes: PolicyChange[] | null
+    policy_changes: PolicyChange[] | null
+  }>
 }
 
 export type PolicyImpactRow = {
@@ -159,6 +183,10 @@ export function listPolicyVersions(token: string, policyId: number) {
   return adminRequest<{ policy_key: string; data: PolicyVersion[] }>(`/api/leave/policies/${policyId}/versions`, { token })
 }
 
+export function getPolicyVersionHistory(token: string, policyId: number) {
+  return adminRequest<PolicyVersionHistory>(`/api/leave/policies/${policyId}/history`, { token })
+}
+
 export function revisePolicyVersion(token: string, policyId: number, body: AdminRecord) {
   return post<PolicyVersion>(`/api/leave/policies/${policyId}/versions`, token, body)
 }
@@ -170,7 +198,7 @@ export function submitPolicyVersion(token: string, policyId: number) {
 export function approvePolicyVersion(
   token: string,
   policyId: number,
-  body: { effective_from?: string; change_reason?: string; allow_retroactive?: boolean },
+  body: { effective_from?: string; change_reason?: string },
 ) {
   return post<PolicyVersion>(`/api/leave/policies/${policyId}/approve`, token, body)
 }

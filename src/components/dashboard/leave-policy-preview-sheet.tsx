@@ -22,6 +22,7 @@ import {
   leavePolicyAccrualLabel,
   leavePolicyCoverageParts,
   leavePolicyTreatmentLabel,
+  leaveDayCountingLabel,
   leavePolicyTypeLabel,
   leavePolicyYesNo,
   type LeavePolicyFormValue,
@@ -273,8 +274,11 @@ export function LeavePolicyPreviewSheet({
               <Section icon={CalendarDays} title="Day rules" hint="How days are counted when someone requests leave.">
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <Fact label="Longest stretch" value={formatPolicyDays(value.max_consecutive_days)} accent />
-                  <Fact label="Weekly offs" value={leavePolicyTreatmentLabel(value.weekly_off_treatment)} />
-                  <Fact label="Holidays" value={leavePolicyTreatmentLabel(value.holiday_treatment)} />
+                  <Fact label="Leave day counting" value={leaveDayCountingLabel(value.day_counting_method)} />
+                  {value.day_counting_method === "legacy" ? <>
+                    <Fact label="Weekly offs" value={leavePolicyTreatmentLabel(value.weekly_off_treatment)} />
+                    <Fact label="Holidays" value={leavePolicyTreatmentLabel(value.holiday_treatment)} />
+                  </> : null}
                   <Fact label="During probation" value={leavePolicyYesNo(value.allow_during_probation)} />
                   <Fact label="Half day" value={value.allow_half_day === "true" ? "Allowed" : "Not allowed"} />
                   <Fact label="Short leave" value={value.allow_short_leave === "true" ? "Allowed" : "Not allowed"} />
