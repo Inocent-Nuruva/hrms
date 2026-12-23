@@ -56,7 +56,7 @@ async function mockArrears(page: Page, own: boolean) {
 test("the payroll register shows source dates, approval history and a downloadable export", async ({ page }) => {
   await mockArrears(page, false)
   await page.goto("/dashboard/payroll/arrears", { waitUntil: "domcontentloaded" })
-  await expect(page.getByRole("heading", { name: "Arrears & recovery" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Arrears & corrections" })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "Amina Salim" })).toContainText("January 2026")
   const download = page.waitForEvent("download")
   await page.getByLabel("Export register").selectOption("csv")

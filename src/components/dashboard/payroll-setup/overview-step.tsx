@@ -5,12 +5,15 @@ import { Tab, TabList } from "@fluentui/react-components"
 import {
   BuildingBank20Regular,
   CalendarLtr20Regular,
+  Calculator20Regular,
   ChevronRight16Regular,
   Gavel20Regular,
   Grid20Regular,
+  History20Regular,
   Layer20Regular,
   MoneySettings20Regular,
   Ribbon20Regular,
+  Savings20Regular,
   Settings20Regular,
   TableSimple20Regular,
   TextBulletListLtr20Regular,
@@ -30,10 +33,11 @@ import {
   type ProfileRecordView,
   type RecordFieldEntry,
 } from "@/components/dashboard/employee-profile/profile-record-views"
+import { adminRequest } from "@/lib/admin-api"
 import { readStorage, subscribeStorage, writeStorageBatch } from "@/lib/local-storage-store"
 import type { PayrollSetupStatus, SetupStepKey, SetupStepStatus } from "@/lib/payroll-setup-api"
 
-import { SetupTable, formatDate, humanize, type SetupColumn, type StepProps } from "./payroll-setup-kit"
+import { SetupTable, formatDate, humanize, useSetupData, type SetupColumn, type StepProps } from "./payroll-setup-kit"
 
 const CHECKLIST_TITLE = "Payroll setup checklist"
 const VIEW_STORAGE_KEY = "hrms.payrollSetup.overviewView"
@@ -60,6 +64,53 @@ export const SETUP_STEP_DETAILS = {
 } satisfies Record<SetupStepKey, { icon: typeof Settings20Regular; description: string; metric: string; label: string }>
 
 const STEP_ORDER = Object.keys(SETUP_STEP_DETAILS) as SetupStepKey[]
+
+/** Setup tabs outside the eight-step checklist: shortcuts, not completion checks. */
+type ExtraSetupKey = "paye" | "pension" | "arrears"
+type OverviewTarget = SetupStepKey | ExtraSetupKey
+
+type ArrearsPolicy = { effective_from: string; automatic_salary: boolean; automatic_recovery: boolean }
+
+type ExtraCard = {
+  key: ExtraSetupKey
+  title: string
+  description: string
+  icon: typeof Settings20Regular
+  sections: ProfileGroupCardSection[]
+  footer: string
+}
+
+/** The arrears policy version in force on the checked payroll date. */
+function policyInForce(policies: ArrearsPolicy[] | null, date: string) {
+  return (policies ?? [])
+    .filter((policy) => policy.effective_from <= date)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0]
+}
+
+function extraCards(canConfigure: boolean, policies: ArrearsPolicy[] | null, date: string): ExtraCard[] {
+  const cards: ExtraCard[] = [
+    {
+      key: "paye", title: "PAYE", icon: Calculator20Regular, sections: [],
+      description: "Income tax bands, reliefs and rates", footer: "Part of statutory configuration",
+    },
+    {
+      key: "pension", title: "Pension", icon: Savings20Regular, sections: [],
+      description: "Pension fund schemes and contribution rates", footer: "Part of statutory configuration",
+    },
+  ]
+  if (!canConfigure) return cards
+  const policy = policyInForce(policies, date)
+  cards.push({
+    key: "arrears", title: "Arrears policy", icon: History20Regular,
+    description: "Salary arrears generation and overpayment detection",
+    sections: policy ? [
+      { key: "generation", label: "Generation", value: policy.automatic_salary ? "On" : "Off" },
+      { key: "detection", label: "Overpayment detection", value: policy.automatic_recovery ? "On" : "Off" },
+    ] : [],
+    footer: policies === null ? "Loading policy…" : policy ? `In force from ${formatDate(policy.effective_from)}` : "No policy in force",
+  })
+  return cards
+}
 
 function cardSections(step: SetupStepStatus): ProfileGroupCardSection[] {
   const { metric, label } = SETUP_STEP_DETAILS[step.key]
@@ -125,16 +176,40 @@ const TABLE_COLUMNS: SetupColumn<ProfileRecordDisplay>[] = [
 export function OverviewStep({
   status,
   openStep,
-}: StepProps & { status: PayrollSetupStatus | null; openStep: (id: SetupStepKey) => void }) {
+  permissions,
+}: StepProps & { status: PayrollSetupStatus | null; openStep: (id: OverviewTarget) => void }) {
   const savedView = React.useSyncExternalStore(subscribeStorage, readOverviewView, () => "cards" as const)
   const [temporaryView, setTemporaryView] = React.useState<OverviewView>()
   const view = temporaryView ?? savedView
+  // The Arrears policy tab is only shown to payroll:config holders, so its card is too.
+  const policies = useSetupData(
+    (token) => adminRequest<ArrearsPolicy[]>("/api/payroll/setup/arrears-policies", { token }),
+    permissions.canWrite,
+  )
 
   if (!status) return <ProfileLoadingState label="Loading setup checklist…" rows={4} />
 
   const steps = STEP_ORDER.map((key) => status.steps.find((step) => step.key === key)).filter(
     (step): step is SetupStepStatus => Boolean(step),
   )
+  const extras = extraCards(permissions.canWrite, policies.error ? [] : policies.data, status.target_date)
+  const extraRecords: ProfileRecordDisplay[] = view === "cards" ? [] : extras.map((card) => ({
+    key: card.key,
+    heading: card.title,
+    badges: <RecordTag>{card.footer}</RecordTag>,
+    fields: [
+      { label: "Covers", value: card.description },
+      ...card.sections.map((section) => ({ label: section.label, value: section.value ?? String(section.count ?? "") })),
+    ],
+    actions: (
+      <RecordActionButton
+        label="Open"
+        ariaLabel={`Open ${card.title}`}
+        icon={<ChevronRight16Regular aria-hidden="true" />}
+        onClick={() => openStep(card.key)}
+      />
+    ),
+  }))
   const records: ProfileRecordDisplay[] = view === "cards" ? [] : steps.map((step, index) => ({
     key: step.key,
     heading: `${index + 1}. ${step.title}`,
@@ -218,17 +293,29 @@ export function OverviewStep({
                 onOpen={() => openStep(step.key)}
               />
             ))}
+            {extras.map((card) => (
+              <ProfileGroupCard
+                key={card.key}
+                label={card.title}
+                description={card.description}
+                icon={card.icon}
+                status="summary"
+                footerText={card.footer}
+                sections={card.sections}
+                onOpen={() => openStep(card.key)}
+              />
+            ))}
           </ProfileOverviewGrid>
         ) : view === "table" ? (
           <SetupTable
-            rows={records}
+            rows={[...records, ...extraRecords]}
             columns={TABLE_COLUMNS}
             rowKey={(record) => record.key}
             ariaLabel={CHECKLIST_TITLE}
             tableClassName="!min-w-[36rem]"
           />
         ) : (
-          <ProfileRecordLayout title={CHECKLIST_TITLE} view={view} records={records} showAllFields />
+          <ProfileRecordLayout title={CHECKLIST_TITLE} view={view} records={[...records, ...extraRecords]} showAllFields />
         )}
       </section>
     </div>

@@ -192,7 +192,7 @@ function ArrearsWorkspace({ own, actor, initialStatutory }: {
   }
 
   return <PageShell>
-    <PageShellHeader icon={Money20Regular} title={own ? "My arrears" : "Arrears & recovery"} actions={
+    <PageShellHeader icon={Money20Regular} title={own ? "My arrears" : "Arrears & corrections"} actions={
       <div className="flex flex-wrap gap-2">
         {allow("payroll:deductions-read") && <Link className="inline-flex items-center px-2 text-sm font-medium hover:underline" href="/dashboard/payroll/deductions">Recovery register</Link>}
         {allow("payroll:config") && <Link className="inline-flex items-center px-2 text-sm font-medium hover:underline" href="/dashboard/payroll/setup?step=arrears">Settings</Link>}

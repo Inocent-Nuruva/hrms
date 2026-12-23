@@ -426,7 +426,7 @@ const adminData: SidebarData = {
               url: "/dashboard/payroll/activation",
             },
             {
-              title: "Arrears & Recovery",
+              title: "Arrears & Corrections",
               url: "/dashboard/payroll/arrears",
             },
             {

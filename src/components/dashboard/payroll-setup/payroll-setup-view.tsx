@@ -50,7 +50,7 @@ export const SETUP_STEPS: StepDefinition[] = [
   { id: "structures", label: "6. Structures", render: (props) => <StructuresStep {...props} /> },
   { id: "policies", label: "7. Policies", render: (props) => <PoliciesStep {...props} /> },
   { id: "accounting", label: "8. Accounting & approvals", render: (props) => <AccountingStep {...props} /> },
-  { id: "arrears", label: "Arrears & recovery", render: () => <ArrearsPolicyStep /> },
+  { id: "arrears", label: "Arrears policy", render: () => <ArrearsPolicyStep /> },
 ]
 
 const STEP_IDS = new Set<SetupTabId>(SETUP_STEPS.map((step) => step.id))

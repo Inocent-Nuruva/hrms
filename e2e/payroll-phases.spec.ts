@@ -421,6 +421,8 @@ test("setup overview uses compact equal cards and preserves details in list and 
     ["policies", "Payroll policies", { configured: 11, total: 11 }, "11"],
     ["accounting", "Accounting and approvals", { mapped_components: 34, unmapped_components: 0, approval_levels: 2 }, "34"],
   ] as const
+  // Shortcut cards after the eight steps; Arrears policy needs payroll:config, which this user lacks.
+  const extraTitles = ["PAYE", "Pension"]
   const issue = "Select the correct employer sector in General settings so payroll can apply the appropriate pension scheme before employee enrollment."
   const warning = "Review the statutory rates against the authorised schedule and confirm the effective date before approving them for production payroll."
   const setupStatus: PayrollSetupStatus = {
@@ -451,9 +453,9 @@ test("setup overview uses compact equal cards and preserves details in list and 
   async function expectDetailedChecklist(role: "list" | "table") {
     const records = checklist(role)
     const openActions = records.getByRole("button", { name: /^Open / })
-    await expect(openActions).toHaveCount(stepTitles.length)
+    await expect(openActions).toHaveCount(stepTitles.length + extraTitles.length)
     expect(await openActions.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))))
-      .toEqual(stepTitles.map(([, title]) => `Open ${title}`))
+      .toEqual([...stepTitles.map(([, title]) => `Open ${title}`), ...extraTitles.map((title) => `Open ${title}`)])
     await expect(records.getByText(issue, { exact: true })).toBeVisible()
     await expect(records.getByText(warning, { exact: true })).toBeVisible()
     await expect(records.getByText(/TZS/)).toBeVisible()
@@ -461,7 +463,10 @@ test("setup overview uses compact equal cards and preserves details in list and 
   }
 
   await expect(grid).toHaveAttribute("aria-selected", "true")
-  await expect(cards).toHaveCount(stepTitles.length)
+  await expect(cards).toHaveCount(stepTitles.length + extraTitles.length)
+  for (const [offset, title] of extraTitles.entries()) {
+    await expect(cards.nth(stepTitles.length + offset)).toHaveAccessibleName(new RegExp(`^${title}(?:\\s|$)`))
+  }
   await expect(payrollDate).toHaveValue(/2027/)
   const originalPayrollDate = await payrollDate.inputValue()
   for (const [index, [key, title, , summaryValue]] of stepTitles.entries()) {
@@ -500,7 +505,7 @@ test("setup overview uses compact equal cards and preserves details in list and 
   }
   expect(await cards.evaluateAll((buttons, selector) => buttons.map((button) =>
     button.querySelectorAll(selector).length,
-  ), chipSelector)).toEqual([2, 1, 2, 1, 1, 1, 1, 1])
+  ), chipSelector)).toEqual([2, 1, 2, 1, 1, 1, 1, 1, 0, 0])
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await compactChecklist.screenshot({ path: test.info().outputPath("payroll-setup-overview.png") })
@@ -516,7 +521,7 @@ test("setup overview uses compact equal cards and preserves details in list and 
   await expectDetailedChecklist("list")
   await table.click()
   await expect(table).toHaveAttribute("aria-selected", "true")
-  await expect(checklist("table").getByRole("row")).toHaveCount(stepTitles.length + 1)
+  await expect(checklist("table").getByRole("row")).toHaveCount(stepTitles.length + extraTitles.length + 1)
   await expectDetailedChecklist("table")
 
   await checklist("table").getByRole("button", { name: "Open Payroll calendars" }).click()
@@ -549,7 +554,7 @@ test("preparer verifies the dated setup and submits a simulated draft from the e
   })
   await page.goto("/dashboard/payroll/setup", { waitUntil: "domcontentloaded" })
   await expect(page.getByText(/Company payroll configuration is complete for/)).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("region", { name: "Payroll setup checklist" }).locator(":scope > button")).toHaveCount(8)
+  await expect(page.getByRole("region", { name: "Payroll setup checklist" }).locator(":scope > button")).toHaveCount(10)
 
   await page.goto("/dashboard/payroll/enrollment/17", { waitUntil: "domcontentloaded" })
   await expect(page.getByRole("navigation", { name: "Enrollment steps" }).getByRole("button")).toHaveCount(10, { timeout: 60_000 })
