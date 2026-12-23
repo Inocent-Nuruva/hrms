@@ -179,6 +179,10 @@ import { LeaveSignaturesPanel } from "@/components/leave/leave-signatures-panel"
 import { useLeaveDecisionSignature } from "@/components/leave/leave-decision-sign-dialog";
 import { LeaveDelegationsPanel } from "@/components/leave/leave-delegations-panel";
 import { LeaveCompOffPanel } from "@/components/leave/leave-comp-off-panel";
+import {
+  HrLeaveRecordDrawer,
+  type HrLeaveRecordMode,
+} from "@/components/leave/hr-leave-record-drawer";
 import { LeaveReportDownloads } from "@/components/leave/leave-report-downloads";
 import {
   LeaveRequestPreviewPanel,
@@ -1349,6 +1353,10 @@ export function LeaveManagementView({
     permissions: ["leave_requests:create", "leave_requests:update"],
     mode: "any",
   });
+  const canRecordHrLeave = canPerformPermission(
+    actor.permissionLabels,
+    "leave_requests:hr_record",
+  );
   const canReadTypes = canPerformPermission(
     actor.permissionLabels,
     "leave_types:read",
@@ -1588,6 +1596,11 @@ export function LeaveManagementView({
   const [typeDialogStep, setTypeDialogStep] =
     React.useState<LeaveTypeWizardStep>("details");
   const [requestDialogOpen, setRequestDialogOpen] = React.useState(false);
+  const [hrLeaveRecord, setHrLeaveRecord] = React.useState<{
+    mode: HrLeaveRecordMode;
+    row: AdminRecord | null;
+    open: boolean;
+  } | null>(null);
   const [requestDialogStep, setRequestDialogStep] =
     React.useState<LeaveRequestWizardStep>("who");
   const [requestImportOpen, setRequestImportOpen] = React.useState(false);
@@ -3380,6 +3393,35 @@ export function LeaveManagementView({
     setRequestForm(emptyLeaveRequestForm());
     setRequestDialogStep("who");
     setRequestDialogOpen(true);
+  }
+
+  async function openHrLeaveRecord(mode: HrLeaveRecordMode, row: AdminRecord | null = null) {
+    const loaded = await ensureLookups(["types", "employees"]);
+    if (!loaded) return;
+    setHrLeaveRecord({ mode, row, open: true });
+  }
+
+  /** HR record actions for a request row (permission leave_requests:hr_record). */
+  function hrLeaveActions(
+    row: AdminRecord,
+  ): Array<{ mode: HrLeaveRecordMode; label: string }> {
+    if (!canRecordHrLeave) return [];
+    const status = String(row.status ?? "").toLowerCase();
+    if (status === "approved") {
+      return [
+        { mode: "edit", label: "Edit active leave" },
+        { mode: "cancel", label: "Cancel & return days" },
+      ];
+    }
+    return [
+      "draft",
+      "in_review",
+      "pending_department_manager",
+      "pending_hr",
+      "returned_for_correction",
+    ].includes(status)
+      ? [{ mode: "activate", label: "Complete & activate" }]
+      : [];
   }
 
   async function submitBalanceAdjustment() {
@@ -5655,6 +5697,16 @@ export function LeaveManagementView({
                   </button>
                 </>
               ) : null}
+              {canRecordHrLeave ? (
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-primary px-2.5 text-xs font-semibold text-primary"
+                  onClick={() => void openHrLeaveRecord("create")}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Record leave
+                </button>
+              ) : null}
               {refreshButton}
             </div>
           </div>
@@ -5684,8 +5736,11 @@ export function LeaveManagementView({
                   normalizedStatus === "approved" ||
                   normalizedStatus === "completed";
                 const duration = leaveRequestDuration(row);
+                const hrActions = hrLeaveActions(row);
                 const hasActions =
-                  permissions.canApproveOrReject || permissions.canCancel;
+                  permissions.canApproveOrReject ||
+                  permissions.canCancel ||
+                  hrActions.length > 0;
 
                 return (
                   <div
@@ -5820,6 +5875,22 @@ export function LeaveManagementView({
                             Cancel request
                           </button>
                         ) : null}
+                        {hrActions.map((action) => (
+                          <button
+                            key={action.mode}
+                            type="button"
+                            className={cn(
+                              "inline-flex h-8 flex-1 items-center justify-center rounded-md border px-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40",
+                              action.mode === "cancel"
+                                ? "border-rose-300 text-rose-700 hover:bg-rose-50 dark:text-rose-300"
+                                : "border-primary text-primary hover:bg-primary/5",
+                            )}
+                            disabled={saving}
+                            onClick={() => void openHrLeaveRecord(action.mode, row)}
+                          >
+                            {action.label}
+                          </button>
+                        ))}
                       </div>
                     ) : (
                       <button
@@ -5908,6 +5979,17 @@ export function LeaveManagementView({
                         Create Leave Request
                       </button>
                     </>
+                  ) : null}
+                  {canRecordHrLeave ? (
+                    <button
+                      type="button"
+                      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-primary px-2.5 text-xs font-semibold text-primary"
+                      title="Record leave for an employee as a draft or active at once, without the approval workflow"
+                      onClick={() => void openHrLeaveRecord("create")}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Record leave
+                    </button>
                   ) : null}
                   {refreshButton}
                 </>
@@ -6172,11 +6254,43 @@ export function LeaveManagementView({
                       currentActor,
                     );
 
+                    const hrActions = hrLeaveActions(row);
+                    const hrActionItems = hrActions.map((action) => (
+                      <DropdownMenuItem
+                        key={action.mode}
+                        variant={action.mode === "cancel" ? "destructive" : undefined}
+                        disabled={saving}
+                        onClick={() => void openHrLeaveRecord(action.mode, row)}
+                      >
+                        {action.label}
+                      </DropdownMenuItem>
+                    ));
+
                     if (permissions.isTerminal) {
+                      if (hrActions.length === 0) {
+                        return (
+                          <span className="text-[11px] text-muted-foreground">
+                            —
+                          </span>
+                        );
+                      }
                       return (
-                        <span className="text-[11px] text-muted-foreground">
-                          —
-                        </span>
+                        <div
+                          className="flex w-full items-center justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-muted"
+                              aria-label="Request actions"
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-48">
+                              {hrActionItems}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       );
                     }
 
@@ -6267,6 +6381,7 @@ export function LeaveManagementView({
                             >
                               Resubmit
                             </DropdownMenuItem>
+                            {hrActionItems}
                             <DropdownMenuItem
                               variant="destructive"
                               disabled={!permissions.canCancel || saving}
@@ -7096,6 +7211,32 @@ export function LeaveManagementView({
             ) : null}
           </div>
       </AppDrawer>
+
+      {canRecordHrLeave ? (
+        <HrLeaveRecordDrawer
+          open={Boolean(hrLeaveRecord?.open)}
+          mode={hrLeaveRecord?.mode ?? "create"}
+          request={hrLeaveRecord?.row ?? null}
+          employeeName={
+            hrLeaveRecord?.row ? employeeLabelFromRow(hrLeaveRecord.row) : undefined
+          }
+          leaveTypeName={
+            hrLeaveRecord?.row
+              ? leaveTypeLabelFromRequest(hrLeaveRecord.row)
+              : undefined
+          }
+          employeeOptions={employeeOptions}
+          leaveTypeOptions={leaveTypeOptions}
+          onOpenChange={(open) => {
+            if (!open)
+              setHrLeaveRecord((prev) => (prev ? { ...prev, open: false } : prev));
+          }}
+          onSaved={async (message) => {
+            showSuccessAlert(message);
+            await reloadAll("requests", true);
+          }}
+        />
+      ) : null}
 
       <AppDrawer
         open={requestDialogOpen}

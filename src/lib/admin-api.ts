@@ -9859,6 +9859,99 @@ export async function createLeaveRequest(token: string, data: AdminRecord) {
   });
 }
 
+/** One leave year's balance before and after an HR-recorded leave action. */
+export type HrLeaveBalanceImpact = {
+  leave_type_id: number;
+  leave_type_name: string;
+  leave_year: string;
+  /** Closed by the year-end rollover: it cannot change. */
+  closed: boolean;
+  available_before: number;
+  days_before: number;
+  days_after: number;
+  change_days: number;
+  available_after: number;
+};
+
+export type HrLeaveRecordPreview = {
+  leave_request_id: number | null;
+  current_status: string | null;
+  employee_id: number;
+  leave_type_id: number;
+  leave_type_name: string;
+  start_date: string;
+  end_date: string;
+  duration_type: string;
+  total_days: number;
+  day_counting_method: string | null;
+  included_dates: string[];
+  excluded_dates: Array<{ date: string; reason: string }>;
+  balance_impact: HrLeaveBalanceImpact[];
+  requires_balance_override: boolean;
+  clock_in_dates: string[];
+  manual_adjustment_dates: string[];
+  overlap: { leave_no: string; status: string } | null;
+  locked_period: string | null;
+  closed_leave_year: boolean;
+  can_save_draft: boolean;
+  can_activate: boolean;
+};
+
+/**
+ * HR-recorded leave (permission leave_requests:hr_record). Drafts do not touch
+ * balance or attendance; active leave is approved at once, without the workflow.
+ */
+export async function previewHrLeaveRecord(token: string, data: AdminRecord) {
+  return adminRequest<HrLeaveRecordPreview>("/api/leave/hr-records/preview", {
+    method: "POST",
+    token,
+    body: data,
+  });
+}
+
+export async function createHrLeaveRecord(token: string, data: AdminRecord) {
+  return adminRequest<AdminRecord>("/api/leave/hr-records", {
+    method: "POST",
+    token,
+    body: data,
+  });
+}
+
+export async function activateHrLeaveRecord(
+  token: string,
+  id: string | number,
+  data: AdminRecord,
+) {
+  return adminRequest<AdminRecord>(`/api/leave/hr-records/${id}/activate`, {
+    method: "POST",
+    token,
+    body: data,
+  });
+}
+
+export async function updateHrLeaveRecord(
+  token: string,
+  id: string | number,
+  data: AdminRecord,
+) {
+  return adminRequest<AdminRecord>(`/api/leave/hr-records/${id}`, {
+    method: "PATCH",
+    token,
+    body: data,
+  });
+}
+
+export async function cancelHrLeaveRecord(
+  token: string,
+  id: string | number,
+  reason: string,
+) {
+  return adminRequest<{ message: string }>(
+    `/api/leave/hr-records/${id}/cancel`,
+    { method: "POST", token, body: { reason } },
+  );
+}
+
 export type LeaveImportRowResult = {
   row: number;
   employee_no: string;
