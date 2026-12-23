@@ -49,6 +49,7 @@ import {
   Settings24Color,
   Wifi24Color,
 } from "@fluentui/react-icons"
+import { HolidayCatalogDrawer } from "@/components/dashboard/holiday-catalog-drawer"
 import {
   Button,
   Badge,
@@ -773,6 +774,7 @@ const SECTION_FIELDS: Record<AttendanceSectionKey, FieldConfig[]> = {
     { key: "name", label: "Name", type: "text", required: true },
     { key: "date", label: "Date", type: "date", required: true, placeholder: "YYYY-MM-DD" },
     { key: "type", label: "Type", type: "select", required: true, options: ["PUBLIC", "COMPANY", "RELIGIOUS", "OPTIONAL"] },
+    { key: "is_provisional", label: "Date Is Estimated", type: "boolean" },
     { key: "is_paid", label: "Is Paid", type: "boolean" },
     { key: "affects_overtime", label: "Affects Overtime", type: "boolean" },
     { key: "counts_as_working_day", label: "Counts As Working Day", type: "boolean" },
@@ -2563,6 +2565,17 @@ export function AttendanceManagementView({ section }: { section: string }) {
 
   const supportsEditDelete = activeSection !== "devices" && !isReadOnlySection && canMutateSection
   const supportsCreate = !isReadOnlySection && canMutateSection
+  const canLoadPublicHolidays =
+    activeSection === "holidays" &&
+    canPerformPermission(actor.permissionLabels, {
+      permissions: ["attendance_holidays:create", "holidays:create"],
+      mode: "any",
+    })
+  const canDeleteLoadedHolidays = canPerformPermission(actor.permissionLabels, {
+    permissions: ["attendance_holidays:delete", "holidays:delete"],
+    mode: "any",
+  })
+  const [holidayCatalogOpen, setHolidayCatalogOpen] = React.useState(false)
 
   const fetchRows = React.useCallback(async () => {
     const token = readStoredToken()
@@ -3859,6 +3872,18 @@ export function AttendanceManagementView({ section }: { section: string }) {
               {setupGuidanceControl}
               {activeSection === "policies" ? <AttendanceSetupWizard /> : null}
               {isDeviceSyncLogsSection ? syncLogsGuide : null}
+              {canLoadPublicHolidays ? (
+                <Button
+                  type="button"
+                  appearance="secondary"
+                  size="small"
+                  className="!min-h-8"
+                  icon={<ArrowDownload16Regular />}
+                  onClick={() => setHolidayCatalogOpen(true)}
+                >
+                  Load public holidays
+                </Button>
+              ) : null}
               {supportsCreate ? (
                 <Button
                   type="button"
@@ -3887,6 +3912,14 @@ export function AttendanceManagementView({ section }: { section: string }) {
         />
       ) : null}
       {/* Dialogs stay mounted at root so toolbar actions only open them. */}
+      {canLoadPublicHolidays ? (
+        <HolidayCatalogDrawer
+          open={holidayCatalogOpen}
+          onOpenChange={setHolidayCatalogOpen}
+          canDelete={canDeleteLoadedHolidays}
+          onChanged={fetchRows}
+        />
+      ) : null}
       {supportsCreate ? (
         <AppDrawer
           open={createOpen}

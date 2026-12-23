@@ -98,9 +98,38 @@ it("stays hidden when nobody is waiting or HR lacks the permission", async () =>
   await render()
   expect(container.textContent).toBe("")
 
-  vi.mocked(getEmployeeImportSignInSheetStatus).mockRejectedValueOnce(new Error("Forbidden"))
+  vi.mocked(getEmployeeImportSignInSheetStatus).mockRejectedValueOnce(
+    Object.assign(new Error("Forbidden"), { status: 403 }),
+  )
   await React.act(async () =>
     root.render(<EmployeeImportSignInSheet token="hr-token" batchId="IMPORT-2" />),
   )
   expect(container.textContent).toBe("")
+})
+
+it("asks again when another request cancels the status check", async () => {
+  vi.mocked(getEmployeeImportSignInSheetStatus)
+    .mockRejectedValueOnce(new DOMException("The operation was aborted.", "AbortError"))
+    .mockResolvedValueOnce({ eligibleCount: 63, lastIssuedAt: null, lastIssuedCount: null })
+
+  await render()
+
+  expect(getEmployeeImportSignInSheetStatus).toHaveBeenCalledTimes(2)
+  expect(container.textContent).toContain("63 employees waiting for a temporary password")
+})
+
+it("shows a failed status check with a retry instead of hiding the sheet", async () => {
+  vi.mocked(getEmployeeImportSignInSheetStatus)
+    .mockRejectedValueOnce(
+      Object.assign(new Error("The service is temporarily unavailable."), { status: 503 }),
+    )
+    .mockResolvedValueOnce({ eligibleCount: 4, lastIssuedAt: null, lastIssuedCount: null })
+
+  await render()
+  expect(container.textContent).toContain("The service is temporarily unavailable.")
+
+  const retry = [...container.querySelectorAll("button")].find((item) => item.textContent === "Retry")!
+  await React.act(async () => retry.click())
+
+  expect(container.textContent).toContain("4 employees waiting for a temporary password")
 })

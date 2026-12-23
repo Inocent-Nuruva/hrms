@@ -11358,9 +11358,62 @@ export async function createLeaveHoliday(token: string, data: AdminRecord) {
   });
 }
 
+export type HolidayCatalogEntry = {
+  name: string;
+  holiday_date: string;
+  type: "PUBLIC" | "RELIGIOUS";
+  is_provisional: boolean;
+  /** new: not in the calendar; exists: same date already there; moved: a moon-based date already recorded a few days away. */
+  status: "new" | "exists" | "moved";
+  existing: { id: number; name: string; holiday_date: string } | null;
+};
+
+export type HolidayCatalogResponse = {
+  country: string;
+  country_name: string;
+  year: number;
+  source: "google" | "offline";
+  warning: string | null;
+  holidays: HolidayCatalogEntry[];
+  /** Earlier imports for this country and year that the source no longer lists. */
+  not_in_source: { id: number; name: string; holiday_date: string }[];
+};
+
+export function getLeaveHolidayCatalog(token: string, country: string, year: number) {
+  const query = new URLSearchParams({ country, year: String(year) });
+  return adminRequest<HolidayCatalogResponse>(`/api/leave/holidays/catalog?${query.toString()}`, { token, dedupe: false });
+}
+
+export type HolidayAutoLoadSettings = {
+  enabled: boolean;
+  country: string | null;
+  /** Next yearly load (1 January), or today when a missed run is waiting. */
+  next_load_on: string | null;
+  last_loaded_year: number | null;
+  last_loaded_at: string | null;
+  last_checked_at: string | null;
+  last_result: {
+    load?: { year: number; status: string; source?: string; added?: number; already_in_calendar?: number; at: string };
+    check?: { updated: number; at: string };
+  } | null;
+};
+
+export function getHolidayAutoLoad(token: string) {
+  return adminRequest<HolidayAutoLoadSettings>("/api/leave/holidays/auto-load", { token, dedupe: false });
+}
+
+export function updateHolidayAutoLoad(token: string, body: { enabled: boolean; country: string }) {
+  return adminRequest<HolidayAutoLoadSettings>("/api/leave/holidays/auto-load", { token, method: "PUT", body, dedupe: false });
+}
+
 export function importReviewedLeaveHolidays(
   token: string,
-  body: { country: string; year: number; approval_reference: string; holidays: { name: string; holiday_date: string }[] },
+  body: {
+    country: string;
+    year: number;
+    approval_reference: string;
+    holidays: { name: string; holiday_date: string; type?: "PUBLIC" | "RELIGIOUS"; is_provisional?: boolean }[];
+  },
 ) {
   return adminRequest<{ added: number; skipped: number }>("/api/leave/holidays/reviewed-import", { token, method: "POST", body, dedupe: false });
 }

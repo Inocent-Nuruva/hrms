@@ -1927,11 +1927,14 @@ function BatchDetailsBody({
   fetchingReport,
   onFetchReport,
   showFetchReport = true,
+  showSignInSheet = true,
   dense = false,
 }: {
   batch: BatchDetails;
   /** Shows the sign-in sheet once the import has run. */
   token?: string;
+  /** False when the caller shows the sign-in sheet elsewhere. */
+  showSignInSheet?: boolean;
   checkingResult?: boolean;
   fetchingReport?: boolean;
   onFetchReport?: () => void;
@@ -2009,7 +2012,7 @@ function BatchDetailsBody({
         />
       </div>
 
-      {token && batchHasRun(batch) ? (
+      {showSignInSheet && token && batchHasRun(batch) ? (
         <EmployeeImportSignInSheet
           key={batch.batchId}
           token={token}
@@ -3678,6 +3681,16 @@ export function EmployeeImportView() {
                 </div>
               ) : viewedBatch ? (
                 <>
+                  {/* First, so HR finds it above a long preview table. */}
+                  {token && batchHasRun(viewedBatch) ? (
+                    <EmployeeImportSignInSheet
+                      key={viewedBatch.batchId}
+                      token={token}
+                      batchId={viewedBatch.batchId}
+                      dense
+                    />
+                  ) : null}
+
                   {loadingPreviewBatchId === viewedBatch.batchId ||
                   viewedPreviewDetails ? (
                     <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
@@ -3803,6 +3816,7 @@ export function EmployeeImportView() {
                   <BatchDetailsBody
                     batch={viewedBatch}
                     token={token}
+                    showSignInSheet={false}
                     checkingResult={checkingResult}
                     fetchingReport={
                       loadingResultReportBatchId === viewedBatch.batchId
