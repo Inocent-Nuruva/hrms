@@ -12,7 +12,6 @@ import { downloadLeaveRegister, reassignLeaveApproval } from "@/lib/admin-api";
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell";
 import type { PageStat } from "@/components/ui/page-header";
 import {
-  ArrowDownload20Regular,
   ArrowSync20Regular,
   ArrowUpload20Regular,
   CalendarAdd20Regular,
@@ -99,7 +98,6 @@ import {
   endLeaveEarly,
   carryForwardLeaveBalances,
   createLeaveHoliday,
-  importReviewedLeaveHolidays,
   createLeavePolicy,
   createLeaveRequest,
   createLeaveType,
@@ -162,7 +160,8 @@ import {
   type LeaveImportResult,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
-import { HOLIDAY_IMPORT_COUNTRIES, type HolidayImportCountryCode } from "@/lib/holiday-catalog";
+import { HOLIDAY_IMPORT_COUNTRIES, holidayImportCountryLabel, type HolidayImportCountryCode } from "@/lib/holiday-catalog";
+import { HolidayCatalogDrawer } from "@/components/dashboard/holiday-catalog-drawer";
 import {
   formatBalanceDays,
   groupLeaveBalancesByEmployee,
@@ -404,16 +403,6 @@ type WorkflowStepPayload = {
   is_required: boolean;
 };
 
-type ImportableHoliday = {
-  countryCode: HolidayImportCountryCode;
-  countryName: string;
-  name: string;
-  localName: string;
-  holidayDate: string;
-  isRecurring: boolean;
-  type: string;
-};
-
 const TRANSACTION_TYPE_DESCRIPTIONS: Record<string, string> = {
   INITIAL_ALLOCATION: "Initial leave days assigned to an employee.",
   ACCRUAL: "Leave days earned through the configured accrual process.",
@@ -637,9 +626,12 @@ function formFromBalanceRow(row: AdminRecord) {
   };
 }
 
-function normalizeHolidayValue(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
+const HOLIDAY_TYPE_LABELS: Record<string, string> = {
+  PUBLIC: "Public",
+  RELIGIOUS: "Religious",
+  COMPANY: "Company",
+  OPTIONAL: "Optional",
+};
 
 function readHolidayDate(row: AdminRecord) {
   const raw = readString(row, [
@@ -649,10 +641,6 @@ function readHolidayDate(row: AdminRecord) {
     "start_date",
   ]);
   return raw === "-" ? "" : (raw.split("T")[0]?.split(" ")[0] ?? raw);
-}
-
-function holidayMatchKey(name: string, date: string) {
-  return `${normalizeHolidayValue(name)}::${date.trim()}`;
 }
 
 function progressPercent(completed: number, total: number) {
@@ -1697,34 +1685,12 @@ export function LeaveManagementView({
     null,
   );
   const [selectedWorkflowId, setSelectedWorkflowId] = React.useState("");
-  const [holidayImportCountry, setHolidayImportCountry] =
-    React.useState<HolidayImportCountryCode>("TZ");
-  const [holidayImportYear, setHolidayImportYear] = React.useState(
-    String(new Date().getFullYear()),
-  );
-  const [holidayImportCatalog, setHolidayImportCatalog] = React.useState<
-    ImportableHoliday[]
-  >([]);
-  const [holidayImportLoading, setHolidayImportLoading] = React.useState(false);
-  const [holidayImportBusy, setHolidayImportBusy] = React.useState(false);
-  const [holidayImportError, setHolidayImportError] = React.useState<
-    string | null
-  >(null);
-  const [approvedHolidayKeys, setApprovedHolidayKeys] = React.useState<string[]>([]);
-  const [holidayApprovalReference, setHolidayApprovalReference] = React.useState("");
   const [holidayRemoveCountry, setHolidayRemoveCountry] =
     React.useState<HolidayImportCountryCode>("TZ");
   const [holidayRemoveYear, setHolidayRemoveYear] = React.useState(
     String(new Date().getFullYear()),
   );
-  const [holidayRemoveCatalog, setHolidayRemoveCatalog] = React.useState<
-    ImportableHoliday[]
-  >([]);
-  const [holidayRemoveLoading, setHolidayRemoveLoading] = React.useState(false);
   const [holidayRemoveBusy, setHolidayRemoveBusy] = React.useState(false);
-  const [holidayRemoveError, setHolidayRemoveError] = React.useState<
-    string | null
-  >(null);
   const [holidayRemoveProgress, setHolidayRemoveProgress] = React.useState<{
     completed: number;
     total: number;
@@ -1796,6 +1762,7 @@ export function LeaveManagementView({
     name: "",
     holiday_date: "",
     is_recurring: "false",
+    is_provisional: "false",
   });
 
   const [policyForm, setPolicyForm] = React.useState(emptyLeavePolicyForm);
@@ -2540,121 +2507,23 @@ export function LeaveManagementView({
     void openLeaveRequestDetails(highlightedRow);
   }, [highlightedRequestId, openLeaveRequestDetails, requests, tab]);
 
-  const fetchHolidayCatalog = React.useCallback(
-    async (country: HolidayImportCountryCode, yearValue: string) => {
-      const year = Number(yearValue);
-      if (!Number.isInteger(year) || year < 1970 || year > 2100) {
-        throw new Error("Enter a valid year between 1970 and 2100.");
-      }
+  React.useEffect(() => {
+    if (!holidayRemoveDialogOpen && !holidayRemoveBusy) {
+      setHolidayRemoveProgress(null);
+    }
+  }, [holidayRemoveBusy, holidayRemoveDialogOpen]);
 
-      const response = await fetch(
-        `/api/holiday-catalog?country=${country}&year=${year}`,
-        {
-          method: "GET",
-          cache: "no-store",
-        },
-      );
-      const payload = (await response.json()) as {
-        error?: string;
-        holidays?: ImportableHoliday[];
-      };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "Failed to load country holidays.");
-      }
-      return Array.isArray(payload.holidays) ? payload.holidays : [];
-    },
-    [],
+  // Rows keep their import tag until someone edits the name or date.
+  const removableCountryHolidays = React.useMemo(
+    () =>
+      holidays.filter(
+        (row) =>
+          row.branch_id == null &&
+          row.import_country_code === holidayRemoveCountry &&
+          readHolidayDate(row).startsWith(holidayRemoveYear + "-"),
+      ),
+    [holidayRemoveCountry, holidayRemoveYear, holidays],
   );
-
-  const loadHolidayImportCatalog = React.useCallback(async () => {
-    setHolidayImportLoading(true);
-    setHolidayImportError(null);
-    try {
-      const holidays = await fetchHolidayCatalog(
-        holidayImportCountry,
-        holidayImportYear,
-      );
-      setHolidayImportCatalog(holidays);
-    } catch (errorObject) {
-      const message =
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Failed to load country holidays.";
-      setHolidayImportCatalog([]);
-      setHolidayImportError(message);
-    } finally {
-      setHolidayImportLoading(false);
-    }
-  }, [fetchHolidayCatalog, holidayImportCountry, holidayImportYear]);
-
-  const loadHolidayRemoveCatalog = React.useCallback(async () => {
-    setHolidayRemoveLoading(true);
-    setHolidayRemoveError(null);
-    try {
-      const holidays = await fetchHolidayCatalog(
-        holidayRemoveCountry,
-        holidayRemoveYear,
-      );
-      setHolidayRemoveCatalog(holidays);
-    } catch (errorObject) {
-      const message =
-        errorObject instanceof Error
-          ? errorObject.message
-          : "Failed to load country holidays.";
-      setHolidayRemoveCatalog([]);
-      setHolidayRemoveError(message);
-    } finally {
-      setHolidayRemoveLoading(false);
-    }
-  }, [fetchHolidayCatalog, holidayRemoveCountry, holidayRemoveYear]);
-
-  React.useEffect(() => {
-    if (holidayImportDialogOpen) void loadHolidayImportCatalog();
-  }, [holidayImportDialogOpen, loadHolidayImportCatalog]);
-
-  React.useEffect(() => {
-    if (!holidayRemoveDialogOpen) {
-      if (!holidayRemoveBusy) {
-        setHolidayRemoveProgress(null);
-      }
-      return;
-    }
-    void loadHolidayRemoveCatalog();
-  }, [holidayRemoveBusy, holidayRemoveDialogOpen, loadHolidayRemoveCatalog]);
-
-  const existingHolidayKeys = React.useMemo(() => {
-    return new Set(
-      holidays.filter((row) => row.branch_id == null).map((row) =>
-        holidayMatchKey(readString(row, ["name"]), readHolidayDate(row)),
-      ),
-    );
-  }, [holidays]);
-
-  const selectedHolidayMatches = React.useMemo(() => {
-    return holidayImportCatalog.filter((entry) =>
-      existingHolidayKeys.has(holidayMatchKey(entry.name, entry.holidayDate)),
-    );
-  }, [existingHolidayKeys, holidayImportCatalog]);
-
-  const selectedHolidayMissing = React.useMemo(() => {
-    return holidayImportCatalog.filter(
-      (entry) =>
-        entry.countryCode === holidayImportCountry && entry.holidayDate.startsWith(holidayImportYear + "-") && !existingHolidayKeys.has(
-          holidayMatchKey(entry.name, entry.holidayDate),
-        ),
-    );
-  }, [existingHolidayKeys, holidayImportCatalog, holidayImportCountry, holidayImportYear]);
-
-  const removableCountryHolidays = React.useMemo(() => {
-    return holidays.filter((row) =>
-      row.branch_id == null && row.import_country_code === holidayRemoveCountry &&
-      readHolidayDate(row).startsWith(holidayRemoveYear + "-") && holidayRemoveCatalog.some(
-        (entry) =>
-          holidayMatchKey(entry.name, entry.holidayDate) ===
-          holidayMatchKey(readString(row, ["name"]), readHolidayDate(row)),
-      ),
-    );
-  }, [holidayRemoveCatalog, holidayRemoveCountry, holidayRemoveYear, holidays]);
 
   const employeeNameById = React.useMemo(() => {
     const names = new Map<number, string>();
@@ -3173,31 +3042,6 @@ export function LeaveManagementView({
     employeeLabelFromRow,
   ]);
 
-  async function importCountryHolidays() {
-    const token = readStoredToken();
-    const approved = selectedHolidayMissing.filter((entry) => approvedHolidayKeys.includes(holidayMatchKey(entry.name, entry.holidayDate)));
-    if (!token || !approved.length || !holidayApprovalReference.trim()) return;
-    setHolidayImportBusy(true);
-    setHolidayImportError(null);
-    try {
-      const result = await importReviewedLeaveHolidays(token, {
-        country: holidayImportCountry,
-        year: Number(holidayImportYear),
-        approval_reference: holidayApprovalReference.trim(),
-        holidays: approved.map((entry) => ({ name: entry.name, holiday_date: entry.holidayDate })),
-      });
-      await reloadAll(tab, true);
-      showSuccessAlert(`${result.added} holidays published. ${result.skipped} were already recorded.`);
-      setHolidayImportDialogOpen(false);
-      setApprovedHolidayKeys([]);
-      setHolidayApprovalReference("");
-    } catch (cause) {
-      setHolidayImportError(cause instanceof Error ? cause.message : "Could not publish the approved holidays.");
-    } finally {
-      setHolidayImportBusy(false);
-    }
-  }
-
   async function removeCountryHolidays() {
     const token = readStoredToken();
     if (!token) {
@@ -3221,7 +3065,7 @@ export function LeaveManagementView({
       setHolidayRemoveProgress({
         completed: 0,
         total,
-        label: `Removing holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayRemoveCountry)?.label ?? holidayRemoveCountry}`,
+        label: `Removing holidays for ${holidayImportCountryLabel(holidayRemoveCountry)}`,
       });
 
       let completed = 0;
@@ -3235,17 +3079,17 @@ export function LeaveManagementView({
         setHolidayRemoveProgress({
           completed,
           total,
-          label: `Removing holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayRemoveCountry)?.label ?? holidayRemoveCountry}`,
+          label: `Removing holidays for ${holidayImportCountryLabel(holidayRemoveCountry)}`,
         });
       }
       await reloadAll(tab, true);
       setHolidayRemoveProgress({
         completed: total,
         total,
-        label: `Removed holidays for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayRemoveCountry)?.label ?? holidayRemoveCountry}`,
+        label: `Removed holidays for ${holidayImportCountryLabel(holidayRemoveCountry)}`,
       });
       showSuccessAlert(
-        `${removableCountryHolidays.length} holiday${removableCountryHolidays.length === 1 ? "" : "ies"} removed for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayRemoveCountry)?.label ?? holidayRemoveCountry}.`,
+        `${removableCountryHolidays.length} holiday${removableCountryHolidays.length === 1 ? "" : "s"} removed for ${holidayImportCountryLabel(holidayRemoveCountry)}.`,
       );
       setHolidayRemoveDialogOpen(false);
     } catch (errorObject) {
@@ -4084,6 +3928,7 @@ export function LeaveManagementView({
       name: row ? readString(row, ["name"]) : "",
       holiday_date: row ? readHolidayDate(row) : "",
       is_recurring: row && readBoolean(row, ["is_recurring"]) ? "true" : "false",
+      is_provisional: row && readBoolean(row, ["is_provisional"]) ? "true" : "false",
       branch_id: row?.branch_id == null ? "" : String(row.branch_id),
     });
     setHolidayDialogOpen(true);
@@ -4118,6 +3963,7 @@ export function LeaveManagementView({
         name: holidayForm.name.trim(),
         holiday_date: holidayForm.holiday_date,
         is_recurring: holidayForm.is_recurring === "true",
+        ...(holidayBeingEdited ? { is_provisional: holidayForm.is_provisional === "true" } : {}),
       };
       if (holidayBeingEdited) {
         await patchLeaveHoliday(token, String(holidayBeingEdited.id), data);
@@ -4199,8 +4045,12 @@ export function LeaveManagementView({
         min_service_months: optionalNumber(policyForm.min_service_months) ?? 0,
         allow_during_probation: policyForm.allow_during_probation === "true",
         allow_negative_balance: policyForm.allow_negative_balance === "true",
-        weekly_off_treatment: policyForm.weekly_off_treatment,
-        holiday_treatment: policyForm.holiday_treatment,
+        ...(policyForm.day_counting_method === "legacy"
+          ? {
+              weekly_off_treatment: policyForm.weekly_off_treatment,
+              holiday_treatment: policyForm.holiday_treatment,
+            }
+          : { day_counting_method: policyForm.day_counting_method }),
         allow_half_day: policyForm.allow_half_day === "true",
         allow_short_leave: policyForm.allow_short_leave === "true",
         minimum_short_leave_minutes:
@@ -4306,7 +4156,10 @@ export function LeaveManagementView({
         : "active";
     setSaving(true);
     try {
-      await patchLeavePolicy(token, id, { status: nextStatus });
+      const saved = (await patchLeavePolicy(token, id, { status: nextStatus })) as AdminRecord | null;
+      if (saved?.lifecycle_status === "pending_approval") {
+        showSuccessAlert("The status change is awaiting approval.");
+      }
       await reloadAll(tab, true);
     } catch (errorObject) {
       const message =
@@ -4337,7 +4190,7 @@ export function LeaveManagementView({
       const message =
         errorObject instanceof Error
           ? errorObject.message
-          : "Failed to delete policy.";
+          : "Failed to retire policy.";
       setError(message);
       showErrorAlert(message);
     } finally {
@@ -8533,123 +8386,31 @@ export function LeaveManagementView({
                 { value: "true", label: "Recurring" },
               ]}
             />
+            {holidayBeingEdited ? (
+              <label className="space-y-1">
+                <span className="text-sm font-medium">Date status</span>
+                <FluentSelect
+                  ariaLabel="Date status"
+                  value={holidayForm.is_provisional}
+                  onChange={(value) =>
+                    setHolidayForm((prev) => ({ ...prev, is_provisional: value }))
+                  }
+                  options={[
+                    { value: "false", label: "Confirmed" },
+                    { value: "true", label: "Estimated (waiting for the government announcement)" },
+                  ]}
+                />
+              </label>
+            ) : null}
           </div>
       </AppDrawer>
 
-      <AppDrawer
+      <HolidayCatalogDrawer
         open={holidayImportDialogOpen}
-        onOpenChange={(open) => {
-          setHolidayImportDialogOpen(open);
-          if (!open) { setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }
-        }}
-        size="md"
-        bodyClassName="space-y-4"
-        icon={<ArrowDownload20Regular />}
-        busy={holidayImportBusy}
-        title="Import Country Holidays"
-        description={<>Select a country and year, review what is missing, then import
-              those holidays.</>}
-        footer={
-          <>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm"
-              onClick={() => { setHolidayImportDialogOpen(false); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
-              disabled={holidayImportBusy}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
-              onClick={() => void loadHolidayImportCatalog()}
-              disabled={holidayImportLoading || holidayImportBusy}
-            >
-              {holidayImportLoading ? "Refreshing..." : "Refresh List"}
-            </button>
-            <button
-              type="button"
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => void importCountryHolidays()}
-              disabled={
-                holidayImportLoading ||
-                holidayImportBusy ||
-                (approvedHolidayKeys.length === 0 || !holidayApprovalReference.trim())
-              }
-            >
-              {holidayImportBusy ? "Publishing..." : "Publish approved holidays"}
-            </button>
-          </>
-        }
-      >
-          <div className="space-y-4">
-            <div className="grid gap-3 md:grid-cols-2">
-              <label className="space-y-1">
-                <span className="block text-sm font-medium text-slate-700">
-                  Country
-                </span>
-                <FluentSelect
-                  ariaLabel="Country"
-                  className="w-full"
-                  value={holidayImportCountry}
-                  disabled={holidayImportBusy}
-                  onChange={(value) => { setHolidayImportCountry(value as HolidayImportCountryCode); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
-                  options={HOLIDAY_IMPORT_COUNTRIES.map((entry) => ({
-                    value: entry.code,
-                    label: entry.label,
-                  }))}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="block text-sm font-medium text-slate-700">
-                  Year
-                </span>
-                <Input
-                  type="number"
-                  min={1970}
-                  max={2100} className="w-full"
-                  value={holidayImportYear}
-                  onChange={(event) => { setHolidayImportYear(event.target.value); setApprovedHolidayKeys([]); setHolidayApprovalReference(""); }}
-                  disabled={holidayImportBusy}
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
-              <span>
-                {holidayImportLoading
-                  ? "Loading suggested dates..."
-                  : `${holidayImportCatalog.length} suggested holiday${holidayImportCatalog.length === 1 ? "" : "s"} available for ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayImportCountry)?.label ?? holidayImportCountry} ${holidayImportYear}.`}
-              </span>
-              {!holidayImportLoading && holidayImportCatalog.length > 0 ? (
-                <>
-                  <span>{selectedHolidayMissing.length} available for review</span>
-                  <span>
-                    {selectedHolidayMatches.length} already in this list
-                  </span>
-                </>
-              ) : null}
-            </div>
-            {holidayImportError ? (
-              <p className="text-sm text-rose-600">{holidayImportError}</p>
-            ) : null}
-            <div className="max-h-64 space-y-2 overflow-y-auto border p-3" aria-label="Dates to publish">
-              {selectedHolidayMissing.map((entry) => {
-                const key = holidayMatchKey(entry.name, entry.holidayDate);
-                return <label key={key} className="flex gap-2 text-sm">
-                  <input type="checkbox" checked={approvedHolidayKeys.includes(key)} disabled={holidayImportBusy}
-                    onChange={(event) => setApprovedHolidayKeys((current) => event.target.checked ? [...current, key] : current.filter((item) => item !== key))} />
-                  <span>{entry.holidayDate} {entry.name}</span>
-                </label>;
-              })}
-            </div>
-            <label className="block space-y-1 text-sm">
-              <span>Approved source or sign-off reference</span>
-              <Input value={holidayApprovalReference} maxLength={500} disabled={holidayImportBusy}
-                onChange={(event) => setHolidayApprovalReference(event.target.value)} />
-            </label>
-            <p className="text-sm text-muted-foreground">Select only dates approved for this calendar year. Confirm movable and religious dates against the approved source.</p>
-          </div>
-      </AppDrawer>
+        onOpenChange={setHolidayImportDialogOpen}
+        canDelete={canDeleteHolidays}
+        onChanged={() => reloadAll(tab, true)}
+      />
 
       <AppDrawer
         open={holidayRemoveDialogOpen}
@@ -8659,7 +8420,7 @@ export function LeaveManagementView({
         icon={<CalendarCancel20Regular />}
         busy={holidayRemoveBusy}
         title="Remove Country Holidays"
-        description="Remove company holidays recorded by an import for the selected country and year. Older entries with no import record can be removed individually."
+        description="Remove the holidays an import added for the selected country and year. Holidays you added by hand or edited since are kept; remove those individually."
         footer={
           <>
             <button
@@ -8672,18 +8433,9 @@ export function LeaveManagementView({
             </button>
             <button
               type="button"
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
-              onClick={() => void loadHolidayRemoveCatalog()}
-              disabled={holidayRemoveLoading || holidayRemoveBusy}
-            >
-              {holidayRemoveLoading ? "Refreshing..." : "Refresh List"}
-            </button>
-            <button
-              type="button"
               className="rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
               onClick={() => void removeCountryHolidays()}
               disabled={
-                holidayRemoveLoading ||
                 holidayRemoveBusy ||
                 removableCountryHolidays.length === 0
               }
@@ -8729,20 +8481,9 @@ export function LeaveManagementView({
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
               <span>
-                {holidayRemoveLoading
-                  ? "Loading country holidays..."
-                  : `${removableCountryHolidays.length} holiday${removableCountryHolidays.length === 1 ? "" : "s"} currently match ${HOLIDAY_IMPORT_COUNTRIES.find((entry) => entry.code === holidayRemoveCountry)?.label ?? holidayRemoveCountry} ${holidayRemoveYear}.`}
+                {`${removableCountryHolidays.length} imported holiday${removableCountryHolidays.length === 1 ? "" : "s"} for ${holidayImportCountryLabel(holidayRemoveCountry)} ${holidayRemoveYear}.`}
               </span>
-              {!holidayRemoveLoading && holidayRemoveCatalog.length > 0 ? (
-                <span>
-                  {holidayRemoveCatalog.length} suggested holidays checked
-                  against your list
-                </span>
-              ) : null}
             </div>
-            {holidayRemoveError ? (
-              <p className="text-sm text-rose-600">{holidayRemoveError}</p>
-            ) : null}
             {holidayRemoveProgress ? (
               <div className="rounded-lg border border-slate-200 bg-white p-3">
                 <ExampleProgress
@@ -9220,7 +8961,7 @@ export function LeaveManagementView({
                     onClick={() => setHolidayImportDialogOpen(true)}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Import
+                    Load public holidays
                   </button>
                 ) : null}
                 {canDeleteHolidays ? (
@@ -9261,6 +9002,21 @@ export function LeaveManagementView({
                 defaultWidth: 70,
                 sortable: true,
                 render: (r) => readString(r, ["holiday_date"]),
+              },
+              {
+                key: "type",
+                label: "Type",
+                defaultWidth: 70,
+                render: (r) => (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    {HOLIDAY_TYPE_LABELS[readString(r, ["type"])] ?? readString(r, ["type"])}
+                    {readBoolean(r, ["is_provisional"]) ? (
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">
+                        Estimated
+                      </span>
+                    ) : null}
+                  </span>
+                ),
               },
               {
                 key: "branch_name",
@@ -9834,10 +9590,9 @@ export function LeaveManagementView({
       >
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Delete</AlertDialogTitle>
+            <AlertDialogTitle>Retire leave policy</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this leave policy? This action
-              cannot be undone.
+              Retired policies are unavailable for new leave requests. Previous versions and their audit history are retained.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -9855,7 +9610,7 @@ export function LeaveManagementView({
                 await removePolicy(row);
               }}
             >
-              {saving ? "Deleting..." : "Delete"}
+              {saving ? "Retiring..." : "Retire"}
             </button>
           </AlertDialogFooter>
         </AlertDialogContent>

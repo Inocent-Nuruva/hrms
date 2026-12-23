@@ -9,7 +9,7 @@ import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { FileDropzone } from "@/components/ui/file-dropzone"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { toast } from "@/components/ui/fluent-toast-store"
 import {
@@ -329,24 +329,25 @@ function ContactEditor({
     >
       <div className="space-y-4">
         {!record && capabilities.update && existingOptions.length ? (
-          <FormField label="Use an existing contact">
-            <SearchableSelect
-              ariaLabel="Use an existing contact"
-              inlineList
-              value={existing?.id.toString() ?? ""}
-              options={existingOptions.map((item) => ({
-                value: item.id.toString(),
-                label: `${item.full_name} · ${item.relationship}`,
-              }))}
-              onChange={(value) => {
-                const contact = contacts.find((item) => item.id.toString() === value)
-                setExisting(contact)
-                setDraft(contact ? newForm(contact) : newForm(undefined, suggested))
-                setFile(null)
-                setError("")
-              }}
-            />
-          </FormField>
+          <ServerSearchSelect<FamilyContact>
+            label="Use an existing contact"
+            placeholder="Select a contact"
+            minChars={0}
+            debounceMs={0}
+            value={existing?.id.toString() ?? ""}
+            selectedOption={existing ?? null}
+            search={searchLocalOptions(existingOptions, (item) => `${item.full_name} ${item.relationship}`)}
+            getOptionValue={(item) => item.id.toString()}
+            getOptionLabel={(item) => item.full_name}
+            getOptionDescription={(item) => item.relationship}
+            onChange={(value) => {
+              const contact = contacts.find((item) => item.id.toString() === value)
+              setExisting(contact)
+              setDraft(contact ? newForm(contact) : newForm(undefined, suggested))
+              setFile(null)
+              setError("")
+            }}
+          />
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {field("full_name", true)}

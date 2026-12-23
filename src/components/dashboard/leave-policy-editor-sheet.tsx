@@ -25,6 +25,7 @@ import {
   hasPolicyCoverageLimits,
   LEAVE_POLICY_CONFIRMATION_OPTIONS,
   LEAVE_POLICY_DAY_TREATMENT_OPTIONS,
+  LEAVE_DAY_COUNTING_OPTIONS,
   LEAVE_POLICY_EMPLOYMENT_TYPE_OPTIONS,
   leavePolicyCoverageParts,
   leavePolicyTypeLabel,
@@ -1280,26 +1281,44 @@ export function LeavePolicyEditorSheet({
                     </Field>
                     <div className="min-w-0">
                       <div className="mb-1">
-                        <FieldLabel label="Weekly offs" hint="Choose if weekends or scheduled days off count as leave." />
+                        <FieldLabel label="Leave day counting" hint="Calendar days include weekends and holidays. Working days exclude weekends, public holidays, and other scheduled days off." />
                       </div>
                       <WorkflowSelect
-                        value={value.weekly_off_treatment}
-                        options={DAY_TREATMENT_OPTIONS}
-                        placeholder="Follow schedule"
-                        onValueChange={(next) => onValueChange({ weekly_off_treatment: next })}
+                        ariaLabel="Leave day counting"
+                        placeholder="Choose how to count leave days"
+                        value={value.day_counting_method}
+                        options={value.day_counting_method === "legacy"
+                          ? [...LEAVE_DAY_COUNTING_OPTIONS, { value: "legacy", label: "Existing schedule rules" }]
+                          : LEAVE_DAY_COUNTING_OPTIONS}
+                        onValueChange={(next) => onValueChange({ day_counting_method: next })}
                       />
                     </div>
-                    <div className="min-w-0">
-                      <div className="mb-1">
-                        <FieldLabel label="Holidays" hint="Choose if public holidays count as leave days." />
-                      </div>
-                      <WorkflowSelect
-                        value={value.holiday_treatment}
-                        options={DAY_TREATMENT_OPTIONS}
-                        placeholder="Exclude"
-                        onValueChange={(next) => onValueChange({ holiday_treatment: next })}
-                      />
-                    </div>
+                    {value.day_counting_method === "legacy" ? (
+                      <>
+                        <div className="min-w-0">
+                          <div className="mb-1">
+                            <FieldLabel label="Weekly offs" hint="Choose if weekends or scheduled days off count as leave." />
+                          </div>
+                          <WorkflowSelect
+                            value={value.weekly_off_treatment}
+                            options={DAY_TREATMENT_OPTIONS}
+                            placeholder="Follow schedule"
+                            onValueChange={(next) => onValueChange({ weekly_off_treatment: next })}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="mb-1">
+                            <FieldLabel label="Holidays" hint="Choose if public holidays count as leave days." />
+                          </div>
+                          <WorkflowSelect
+                            value={value.holiday_treatment}
+                            options={DAY_TREATMENT_OPTIONS}
+                            placeholder="Exclude"
+                            onValueChange={(next) => onValueChange({ holiday_treatment: next })}
+                          />
+                        </div>
+                      </>
+                    ) : null}
                     <BoolPair
                       label="During probation"
                       hint="Choose whether staff on probation can use this policy."
@@ -1486,7 +1505,7 @@ export function LeavePolicyEditorSheet({
                           />
                           <Field
                             label="Change takes effect"
-                            hint="For a change to an approved policy: the new version applies from this date (blank = today). Earlier versions stay for history."
+                            hint="The new version applies to requests submitted after approval, starting on this date. Leave blank to use the approval date."
                           >
                             <DateInput
                               value={value.effective_from}

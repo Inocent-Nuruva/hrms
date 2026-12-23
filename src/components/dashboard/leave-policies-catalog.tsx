@@ -197,7 +197,7 @@ export function LeavePoliciesCatalog({
                       type="button"
                       className="inline-flex size-7 items-center justify-center rounded-md text-slate-400 hover:bg-white hover:text-rose-600"
                       onClick={() => onDelete(item.row)}
-                      aria-label={`Delete ${item.name}`}
+                      aria-label={`Retire ${item.name}`}
                     >
                       <Trash2 className="size-3.5" />
                     </button>

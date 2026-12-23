@@ -17,6 +17,9 @@ import {
   listHikvisionSyncLogs,
   removeAccessGroupDevice,
   removeAccessOrganizationEmployee,
+  searchAccessControlResources,
+  searchAccessOrganizationEmployees,
+  searchAttendanceDevices,
   syncAccessGroup,
   syncAccessOrganizationToDevice,
   syncAccessOrganizationsFromDevice,
@@ -504,5 +507,44 @@ describe("access control admin API helpers", () => {
         employee_id: 120,
       }),
     ])
+  })
+
+  it("searches pickers on the server, one cancellable page at a time", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [{ id: 4, door_name: "Main" }], meta: { currentPage: 1, totalPages: 3 } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [{ id: 7, device_name: "Gate" }], meta: { currentPage: 2, totalPages: 2 } }))
+      .mockResolvedValueOnce(jsonResponse({ organization_id: 9, data: [{ employee_id: 31 }] }))
+    vi.stubGlobal("fetch", fetchMock)
+    const controller = new AbortController()
+
+    const doors = await searchAccessControlResources(
+      "token",
+      "doors",
+      { search: " main ", page: 1, limit: 20, device_id: 5 },
+      controller.signal,
+    )
+    const devices = await searchAttendanceDevices("token", { search: "gate", page: 2, limit: 20 })
+    const members = await searchAccessOrganizationEmployees("token", 9, { search: "am", limit: 20 })
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8888/api/access-control/doors?search=main&page=1&limit=20&device_id=5",
+      expect.objectContaining({ method: "GET", signal: controller.signal }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8888/api/access-control/attendance-devices?search=gate&page=2&limit=20",
+      expect.objectContaining({ method: "GET" }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "http://localhost:8888/api/access-control/organizations/9/employees?search=am&page=1&limit=20",
+      expect.objectContaining({ method: "GET" }),
+    )
+    expect(doors).toMatchObject({ rows: [{ id: 4 }], hasMore: true })
+    expect(devices).toMatchObject({ rows: [{ id: 7 }], hasMore: false })
+    // No page metadata and less than a full page: nothing more to load.
+    expect(members).toMatchObject({ rows: [{ employee_id: 31 }], hasMore: false })
   })
 })

@@ -130,6 +130,7 @@ import {
   requestDashboardAccessRefresh,
 } from "@/lib/dashboard-permissions";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { acceptPasswordChangeSession } from "@/hooks/useAuth";
 import { authService } from "@/services/authService";
 import { asRecord, readString } from "@/utils/token-utils";
 import { env } from "@/lib/env";
@@ -818,11 +819,14 @@ export default function AdminDashboardView({
       }
 
       const api = await loadAdminApi();
-      await api.changeCurrentUserPassword(
+      const response = await api.changeCurrentUserPassword(
         accessToken,
         oldPassword,
         newPassword,
       );
+      // The server ended every session, this one included, and returned a
+      // new one: store it so the user carries on without signing in again.
+      acceptPasswordChangeSession(response);
     },
     [resolveStoredTokens],
   );
@@ -841,8 +845,7 @@ export default function AdminDashboardView({
           payload.newPassword,
         );
         setForcePasswordResetOpen(false);
-        clearStoredSession();
-        window.location.assign(ROUTES.login);
+        window.location.reload();
       } catch (err) {
         setForcePasswordResetError(
           err instanceof Error ? err.message : "Unable to update password.",
@@ -851,7 +854,7 @@ export default function AdminDashboardView({
         setForcePasswordResetBusy(false);
       }
     },
-    [clearStoredSession, handleChangeMyPassword],
+    [handleChangeMyPassword],
   );
 
   const handleUseDifferentAccountForForcedReset = React.useCallback(() => {

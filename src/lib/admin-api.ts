@@ -15,6 +15,40 @@ export { resolveBackendMediaUrl } from "@/lib/backend-media-url";
 export type AdminResourceKey = "users" | "roles" | "permissions" | "companies";
 
 export type AdminRecord = Record<string, unknown>;
+
+export type EmployeeAccountActions = {
+  can_unlink: boolean;
+  can_deactivate: boolean;
+};
+
+export function readEmployeeAccountActions(record: AdminRecord): EmployeeAccountActions {
+  const actions = asRecord(record.account_actions);
+  return {
+    can_unlink: actions?.can_unlink === true,
+    can_deactivate: actions?.can_deactivate === true,
+  };
+}
+
+export function isMaskedEmployeeNumber(value: string): boolean {
+  return /[•*]/.test(value);
+}
+
+function assertEmployeeNumbersUnmasked(data: AdminRecord) {
+  for (const key of ["account_number", "identification_number"]) {
+    const number = data[key];
+    if (typeof number === "string" && isMaskedEmployeeNumber(number)) {
+      throw new Error("Enter the complete number or leave it unchanged.");
+    }
+  }
+  for (const key of ["bank_accounts", "identifications"]) {
+    const records = data[key];
+    if (!Array.isArray(records)) continue;
+    for (const item of records) {
+      const record = asRecord(item);
+      if (record) assertEmployeeNumbersUnmasked(record);
+    }
+  }
+}
 export type SortOrder = "ASC" | "DESC";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -4522,6 +4556,90 @@ export async function downloadEmployeeImportResult(
   return downloadEmployeeImportErrorsReport(token, batchId);
 }
 
+export type EmployeeImportSignInSheetStatus = {
+  eligibleCount: number;
+  lastIssuedAt: string | null;
+  lastIssuedCount: number | null;
+};
+
+/**
+ * How many employees of an import would get a temporary password if the
+ * sign-in sheet were downloaded now, and when one was last issued.
+ */
+export async function getEmployeeImportSignInSheetStatus(
+  token: string,
+  batchId: string,
+): Promise<EmployeeImportSignInSheetStatus> {
+  const payload = await adminRequest<unknown>(
+    `/api/employees/import/${encodeURIComponent(batchId)}/sign-in-sheet`,
+    { token },
+  );
+  const root = asRecord(payload);
+  const record = asRecord(root?.data) ?? root;
+  const lastIssue = asRecord(record?.last_issue);
+  const eligible = Number(record?.eligible_count ?? 0);
+  const lastCount = Number(lastIssue?.account_count);
+  return {
+    eligibleCount: Number.isFinite(eligible) ? eligible : 0,
+    lastIssuedAt:
+      typeof lastIssue?.issued_at === "string" ? lastIssue.issued_at : null,
+    lastIssuedCount: Number.isFinite(lastCount) ? lastCount : null,
+  };
+}
+
+/**
+ * Download an import's sign-in sheet. This gives every employee of the batch
+ * who has not signed in yet a new temporary password; earlier sheets stop
+ * working for them.
+ */
+export async function downloadEmployeeImportSignInSheet(
+  token: string,
+  batchId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(
+    buildUrl(
+      `/api/employees/import/${encodeURIComponent(batchId)}/sign-in-sheet`,
+    ),
+    {
+      method: "POST",
+      headers: {
+        accept:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json, */*",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      cache: "no-store",
+    },
+  );
+  const contentType = response.headers.get("content-type");
+  const buffer = await response.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  if (!response.ok || !(isBinaryContentType(contentType) || isZipOrXlsxMagic(bytes))) {
+    const text = new TextDecoder().decode(buffer);
+    const payload = parseResponseBodyText(text, contentType);
+    const error = new Error(
+      response.ok
+        ? "Unexpected response when downloading the sign-in sheet."
+        : extractMessage(payload, response.status),
+    ) as Error & { status?: number; payload?: unknown };
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
+
+  return {
+    blob: new Blob([buffer], {
+      type:
+        contentType ||
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    filename: filenameFromContentDisposition(
+      response.headers.get("content-disposition"),
+      `${batchId}-sign-in-sheet.xlsx`,
+    ),
+  };
+}
+
 export async function listEmployeeImportHistory(
   token: string,
   params: { page?: number; limit?: number } = {},
@@ -8534,6 +8652,94 @@ export async function listAccessControlResources(
   );
 }
 
+/** One page of a server-side search, for search-as-you-type pickers. */
+export type SearchPageParams = {
+  search: string;
+  page?: number;
+  limit?: number;
+};
+
+/**
+ * Fetches one page of `path` filtered by `search` on the server. `signal`
+ * cancels a request that a newer search has replaced.
+ */
+async function searchCollectionPage(
+  path: string,
+  token: string,
+  { search, page = 1, limit = 20 }: SearchPageParams,
+  filters: Record<string, number | undefined> = {},
+  signal?: AbortSignal,
+): Promise<PaginatedUsersResult & { hasMore: boolean }> {
+  const query = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    limit: String(limit),
+  });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  const payload = await adminRequest<unknown>(`${path}?${query}`, {
+    token,
+    signal,
+  });
+  const rows = normalizeList(payload);
+  const pagination = extractUsersPagination(payload, page, limit);
+  return {
+    rows,
+    ...pagination,
+    // Without page metadata, a full page suggests there may be another.
+    hasMore:
+      pagination.totalPages !== null
+        ? page < pagination.totalPages
+        : rows.length >= limit,
+  };
+}
+
+export function searchAccessControlResources(
+  token: string,
+  resource: AccessControlResourceKey,
+  params: SearchPageParams & { device_id?: number; door_id?: number },
+  signal?: AbortSignal,
+) {
+  const { device_id, door_id, ...search } = params;
+  return searchCollectionPage(
+    accessControlResourcePath(resource),
+    token,
+    search,
+    { device_id, door_id },
+    signal,
+  );
+}
+
+export function searchAttendanceDevices(
+  token: string,
+  params: SearchPageParams,
+  signal?: AbortSignal,
+) {
+  return searchCollectionPage(
+    "/api/access-control/attendance-devices",
+    token,
+    params,
+    {},
+    signal,
+  );
+}
+
+export function searchAccessOrganizationEmployees(
+  token: string,
+  organizationId: string | number,
+  params: SearchPageParams,
+  signal?: AbortSignal,
+) {
+  return searchCollectionPage(
+    `/api/access-control/organizations/${organizationId}/employees`,
+    token,
+    params,
+    {},
+    signal,
+  );
+}
+
 export async function getAccessControlResourceById(
   token: string,
   resource: AccessControlResourceKey,
@@ -11152,9 +11358,62 @@ export async function createLeaveHoliday(token: string, data: AdminRecord) {
   });
 }
 
+export type HolidayCatalogEntry = {
+  name: string;
+  holiday_date: string;
+  type: "PUBLIC" | "RELIGIOUS";
+  is_provisional: boolean;
+  /** new: not in the calendar; exists: same date already there; moved: a moon-based date already recorded a few days away. */
+  status: "new" | "exists" | "moved";
+  existing: { id: number; name: string; holiday_date: string } | null;
+};
+
+export type HolidayCatalogResponse = {
+  country: string;
+  country_name: string;
+  year: number;
+  source: "google" | "offline";
+  warning: string | null;
+  holidays: HolidayCatalogEntry[];
+  /** Earlier imports for this country and year that the source no longer lists. */
+  not_in_source: { id: number; name: string; holiday_date: string }[];
+};
+
+export function getLeaveHolidayCatalog(token: string, country: string, year: number) {
+  const query = new URLSearchParams({ country, year: String(year) });
+  return adminRequest<HolidayCatalogResponse>(`/api/leave/holidays/catalog?${query.toString()}`, { token, dedupe: false });
+}
+
+export type HolidayAutoLoadSettings = {
+  enabled: boolean;
+  country: string | null;
+  /** Next yearly load (1 January), or today when a missed run is waiting. */
+  next_load_on: string | null;
+  last_loaded_year: number | null;
+  last_loaded_at: string | null;
+  last_checked_at: string | null;
+  last_result: {
+    load?: { year: number; status: string; source?: string; added?: number; already_in_calendar?: number; at: string };
+    check?: { updated: number; at: string };
+  } | null;
+};
+
+export function getHolidayAutoLoad(token: string) {
+  return adminRequest<HolidayAutoLoadSettings>("/api/leave/holidays/auto-load", { token, dedupe: false });
+}
+
+export function updateHolidayAutoLoad(token: string, body: { enabled: boolean; country: string }) {
+  return adminRequest<HolidayAutoLoadSettings>("/api/leave/holidays/auto-load", { token, method: "PUT", body, dedupe: false });
+}
+
 export function importReviewedLeaveHolidays(
   token: string,
-  body: { country: string; year: number; approval_reference: string; holidays: { name: string; holiday_date: string }[] },
+  body: {
+    country: string;
+    year: number;
+    approval_reference: string;
+    holidays: { name: string; holiday_date: string; type?: "PUBLIC" | "RELIGIOUS"; is_provisional?: boolean }[];
+  },
 ) {
   return adminRequest<{ added: number; skipped: number }>("/api/leave/holidays/reviewed-import", { token, method: "POST", body, dedupe: false });
 }
@@ -14086,6 +14345,7 @@ async function createEmployeeDowngradingOnboarding(
 }
 
 async function postCreateEmployee(token: string, body: CreateEmployeePayload) {
+  assertEmployeeNumbersUnmasked({ ...body });
   const payload = await adminRequest<unknown>("/api/employees", {
     method: "POST",
     token,
@@ -14486,6 +14746,7 @@ export async function patchEmployeeById(
   token: string,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/${id}`, {
     method: "PATCH",
     token,
@@ -16013,7 +16274,7 @@ export async function deleteCurrentCompanyUser(
 }
 
 /** Reach and validity of one role assignment (RBAC phase 2). Omitted fields keep the current value. */
-export type RoleAssignmentScopeType = "self" | "team" | "department" | "branch" | "company"
+export type RoleAssignmentScopeType = "self" | "direct_reports" | "team" | "department" | "branch" | "company"
 
 export type RoleAssignmentScopeInput = {
   scope_type?: RoleAssignmentScopeType | null
@@ -16026,6 +16287,82 @@ export type RoleAssignmentScopeInput = {
 }
 
 export type RoleAssignmentInput = RoleAssignmentScopeInput & { role_id: number }
+
+export type EmployeePermissionSource = {
+  via: "role" | "direct"
+  role_id: number | null
+  role_display_name: string | null
+  scope_ids: number[] | null
+  valid_from: string | null
+  valid_to: string | null
+  grant: AccessGrant
+}
+
+export type EmployeeAccountAccess = {
+  revision: string
+  membership_id: number
+  user_id: number
+  email: string
+  status: string
+  user_status: string
+  last_login_at: string | null
+  can_edit: boolean
+  can_view_history: boolean
+  roles: RoleAssignmentInput[]
+  role_catalog: Array<{ id: number; name: string; display_name: string; default_scope_type: RoleAssignmentScopeType | null }>
+  direct_permissions: Array<RoleAssignmentScopeInput & { id: number; permission_id: number; permission: string }>
+  effective_permissions: Array<{ key: string; sources: EmployeePermissionSource[] }>
+  blocks: Array<{
+    permission_id: number; key: string; reason: string; denied_by: number; denied_by_name: string | null;
+    created_at: string; expires_at: string | null; active: boolean;
+  }>
+  block_options: Array<{ key: string; permission_id: number; also_blocks: string[] }>
+}
+
+export function getEmployeeAccountAccess(token: string, employeeId: number, signal?: AbortSignal) {
+  return adminRequest<{ account: EmployeeAccountAccess | null }>(`/api/employees/${employeeId}/account-access`, { token, signal })
+}
+
+export function editEmployeeAccountRoles(
+  token: string, employeeId: number, account: Pick<EmployeeAccountAccess, "membership_id" | "revision">,
+  changes: { assignments: RoleAssignmentInput[]; remove_role_ids: number[] }, preview: boolean,
+  reason?: string,
+) {
+  return adminRequest<{ conflicts: RoleConflictRow["conflicts"]; gained: string[]; lost: string[] }>(
+    `/api/employees/${employeeId}/account-access/roles`, {
+      token, method: "PATCH", dedupe: false,
+      body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview, ...(reason ? { reason } : {}) },
+    },
+  )
+}
+
+export function editEmployeePermissionBlock(
+  token: string, employeeId: number, account: Pick<EmployeeAccountAccess, "membership_id" | "revision">,
+  permissionId: number, change: { blocked: boolean; reason: string; expires_at?: string },
+) {
+  return adminRequest<{ blocked: boolean }>(`/api/employees/${employeeId}/account-access/permissions/${permissionId}/block`, {
+    token, method: "PATCH", dedupe: false,
+    body: { membership_id: account.membership_id, revision: account.revision, ...change },
+  })
+}
+
+export type EmployeeAccessHistoryEntry = {
+  id: number
+  occurred_at: string
+  event_type: string
+  actor_user_id: number | null
+  actor_name: string | null
+  target_company_user_id: number
+  reason: string | null
+  old_values: AdminRecord | null
+  new_values: AdminRecord | null
+}
+
+export function getEmployeeAccessHistory(token: string, employeeId: number, page: number, signal?: AbortSignal) {
+  return adminRequest<{ data: EmployeeAccessHistoryEntry[]; meta: { currentPage: number; hasNextPage: boolean; hasPreviousPage: boolean; totalPages: number } }>(
+    `/api/employees/${employeeId}/account-access/history?page=${page}&limit=20`, { token, signal },
+  )
+}
 
 export async function listCurrentCompanyRoleAssignments(token: string, userId: string | number) {
   const result = await adminRequest<unknown>(`/api/companies/current/users/${userId}/roles`, { token });
@@ -16867,6 +17204,7 @@ export async function patchEmployeeSectionItem(
   itemId: string | number,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(
     `/api/employees/${employeeId}/${section}/${itemId}`,
     {
@@ -16883,6 +17221,7 @@ export async function createEmployeeSectionItem(
   section: EmployeeProfileSection,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/${employeeId}/${section}`, {
     method: "POST",
     token,
@@ -16896,6 +17235,7 @@ export async function createMyEmployeeSectionItem(
   section: EmployeeProfileSection,
   data: AdminRecord,
 ) {
+  assertEmployeeNumbersUnmasked(data);
   return adminRequest<unknown>(`/api/employees/me/${section}`, {
     method: "POST",
     token,
@@ -19923,9 +20263,9 @@ export async function listEmployeeFinanceDelegations(token: string) {
   );
 }
 
-export async function searchEmployeeFinanceDelegates(token: string, search: string) {
+export async function searchEmployeeFinanceDelegates(token: string, search: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ search });
-  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/delegations/options?${query}`, { token }));
+  return normalizeList(await adminRequest<unknown>(`/api/employee-finance/delegations/options?${query}`, { token, signal }));
 }
 
 export async function createEmployeeFinanceDelegation(

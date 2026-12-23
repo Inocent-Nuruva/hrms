@@ -43,7 +43,7 @@ export type PayrollSetupPermissions = {
   canWrite: boolean
   canApproveStatutory: boolean
   canApproveStructures: boolean
-  /** General Settings → Allow self-approval (from the setup status). */
+  /** Allowed by a company-wide setup approval grant or General Settings. */
   allowSelfApproval: boolean
   /** The signed-in user's company membership (company_users.id), from the access token. */
   membershipId: number | null
@@ -61,6 +61,7 @@ export function usePayrollSetupPermissions(): PayrollSetupPermissions {
   const actor = useDashboardActor()
   const labels = actor.permissionLabels
   const canWrite = canPerformPermission(labels, "payroll:config")
+  const canApproveSetup = canPerformPermission(actor.companyWidePermissionLabels ?? [], "payroll:setup-approve")
   // Read once the actor snapshot is ready (browser only), and again whenever the
   // snapshot changes (sign-in, company switch).
   const membershipId = React.useMemo(() => (actor.ready ? readMembershipId() : null), [actor])
@@ -68,16 +69,15 @@ export function usePayrollSetupPermissions(): PayrollSetupPermissions {
     ready: actor.ready,
     canWrite,
     canRead: canWrite || canPerformPermission(labels, "payroll:config-read"),
-    canApproveStatutory: canPerformPermission(labels, "payroll:statutory-approve"),
-    canApproveStructures: canPerformPermission(labels, "payroll:structure-approve"),
-    allowSelfApproval: false,
+    canApproveStatutory: canApproveSetup || canPerformPermission(labels, "payroll:statutory-approve"),
+    canApproveStructures: canApproveSetup || canPerformPermission(labels, "payroll:structure-approve"),
+    allowSelfApproval: canApproveSetup,
     membershipId,
   }
 }
 
 /**
- * True when the signed-in user created or submitted the record. The server
- * refuses approval by either, so approve/reject are not offered to them.
+ * True when the signed-in user created or submitted the record.
  */
 export function preparedByMe(
   membershipId: number | null,
@@ -90,8 +90,7 @@ export function preparedByMe(
 }
 
 /**
- * True when approve/reject must be left to someone else: the user prepared or
- * submitted the record and the company does not allow self-approval.
+ * True when the user prepared or submitted the record and needs a separate approver.
  */
 export function needsAnotherApprover(
   permissions: Pick<PayrollSetupPermissions, "membershipId" | "allowSelfApproval">,

@@ -13,8 +13,7 @@ import { Button } from "@/components/ui/button"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
-import { SearchableSelect } from "@/components/ui/searchable-select"
-import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { ServerSearchSelect, type ServerSearchFn } from "@/components/ui/server-search-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import {
   assignAccessGroupDevices,
@@ -27,6 +26,7 @@ import {
   listAccessGroupDoors,
   removeAccessGroupDevice,
   removeAccessGroupDoor,
+  searchAccessControlResources,
   syncAccessControlDoorToDevice,
   syncAccessOrganizationToDevice,
   syncAccessOrganizationsFromDevice,
@@ -145,6 +145,20 @@ function useDeviceAction(onSuccess?: () => void) {
   }
 }
 
+/** Secondary text for a picker option: what tells two similar names apart. */
+function recordDescription(resource: AccessControlResourceKey, row: AdminRecord) {
+  const parts =
+    resource === "doors"
+      ? [row.door_no != null && row.door_no !== "" ? `Door #${row.door_no}` : null]
+      : resource === "schedule-templates"
+        ? [
+            row.hikvision_template_no ? `Template #${row.hikvision_template_no}` : null,
+            typeof row.schedule_type === "string" ? row.schedule_type : null,
+          ]
+        : [typeof row.group_code === "string" ? row.group_code : null, typeof row.description === "string" ? row.description : null]
+  return parts.filter(Boolean).join(" · ") || null
+}
+
 function RecordPicker({
   resource,
   label,
@@ -158,74 +172,32 @@ function RecordPicker({
   onChange: (id: string) => void
   deviceId?: string
 }) {
-  const [typed, setTyped] = useState("")
-  const search = useDebouncedValue(typed.trim(), 250)
-  // The chosen record's label, kept when a new search or page no longer lists it.
-  const [picked, setPicked] = useState<{ value: string; label: string } | null>(null)
-  const load = useCallback(
-    (token: string, page: number) =>
-      listAccessControlResources(token, resource, {
-        page,
-        limit: DEVICE_RECORD_PAGE_SIZE,
-        search,
-        device_id: deviceId === undefined ? undefined : Number(deviceId),
-      }),
-    [resource, search, deviceId],
+  const search = useCallback<ServerSearchFn<AdminRecord>>(
+    async (query, { page, limit, signal }) => {
+      const token = readStoredSessionTokens().accessToken
+      if (!token) throw new Error("Please sign in again.")
+      const result = await searchAccessControlResources(
+        token,
+        resource,
+        { search: query, page, limit, device_id: deviceId === undefined ? undefined : Number(deviceId) },
+        signal,
+      )
+      return { items: result.rows, hasMore: result.hasMore }
+    },
+    [resource, deviceId],
   )
-  const records = useDeviceRecords(load)
-  const options = records.rows.map((row) => ({ value: String(row.id), label: nameOf(row) }))
-  if (value && picked?.value === value && !options.some((option) => option.value === value)) options.unshift(picked)
   return (
-    <div className="grid gap-2">
-      <div className="grid gap-0.5">
-        <span className="text-xs font-semibold">{label}</span>
-        <SearchableSelect
-          ariaLabel={label}
-          placeholder={records.loading && !typed ? "Loading…" : `Search or select ${label.toLowerCase()}`}
-          value={value}
-          options={options}
-          onSearch={(query) => {
-            setTyped(query)
-            records.setPage(1)
-          }}
-          onChange={(next) => {
-            setPicked(options.find((option) => option.value === next) ?? null)
-            onChange(next)
-          }}
-        />
-      </div>
-      {records.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {records.error}
-        </p>
-      )}
-      {(records.page > 1 || records.hasNext) && (
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={records.loading || records.page === 1}
-            onClick={() => {
-              onChange("")
-              records.setPage(records.page - 1)
-            }}
-          >
-            Previous
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={records.loading || !records.hasNext}
-            onClick={() => {
-              onChange("")
-              records.setPage(records.page + 1)
-            }}
-          >
-            Next
-          </Button>
-        </div>
-      )}
-    </div>
+    <ServerSearchSelect<AdminRecord>
+      label={label}
+      placeholder={`Select ${label.toLowerCase()}`}
+      searchPlaceholder={`Search ${label.toLowerCase()}`}
+      value={value}
+      onChange={(next) => onChange(next)}
+      search={search}
+      getOptionValue={(row) => String(row.id)}
+      getOptionLabel={nameOf}
+      getOptionDescription={(row) => recordDescription(resource, row)}
+    />
   )
 }
 

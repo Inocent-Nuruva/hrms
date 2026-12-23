@@ -84,7 +84,7 @@ import {
   StepSection,
   ToggleRow,
   decimalOrNull,
-  preparedByMe,
+  needsAnotherApprover,
   errorMessage,
   formatAmount,
   formatDate,
@@ -1282,8 +1282,8 @@ function VersionCard({
           ) : null}
           {permissions.canApproveStatutory && version.status === "PENDING_APPROVAL" ? (
             <>
-              <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy || preparedByMe(permissions.membershipId, version)}
-                title={preparedByMe(permissions.membershipId, version) ? "A separate reviewer must approve this version" : undefined}
+              <Button size="small" icon={<ShieldCheckmark20Regular />} disabled={actionBusy || needsAnotherApprover(permissions, version)}
+                title={needsAnotherApprover(permissions, version) ? "A separate reviewer must approve this version" : undefined}
                 onClick={() => onApproveVersion(scheme, version)}>
                 Approve
               </Button>

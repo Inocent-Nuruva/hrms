@@ -664,16 +664,13 @@ function AccountSettingsPanelContent({
     setPasswordBusy(true)
     setPasswordError(null)
     try {
+      // onChangeMyPassword stores the new session the server returned (it
+      // ended every other one), so the user continues without signing in.
       await onChangeMyPassword(currentPassword, newPassword)
-      const mustSignInAgain = requiresPasswordChange || searchParams?.get("required") === "1"
-      if (mustSignInAgain) {
-        clearStoredSession()
-        window.location.assign(ROUTES.login)
-        return
-      }
-      const currentUser = await authService.getCurrentUser(accessToken).catch(() => null)
-      if (!persistCurrentUserSnapshot(currentUser, accessToken)) {
-        clearStoredPasswordChangeRequirement(accessToken)
+      const nextAccessToken = resolveFreshAccessToken(accessToken)
+      const currentUser = await authService.getCurrentUser(nextAccessToken).catch(() => null)
+      if (!persistCurrentUserSnapshot(currentUser, nextAccessToken)) {
+        clearStoredPasswordChangeRequirement(nextAccessToken)
       }
       setRequiresPasswordChange(false)
       showSuccessAlert(

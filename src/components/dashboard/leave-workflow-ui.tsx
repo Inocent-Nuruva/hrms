@@ -56,12 +56,14 @@ export function WorkflowSelect({
   value,
   options,
   placeholder,
+  ariaLabel,
   allLabel,
   onValueChange,
 }: {
   value: string
   options: WorkflowOption[]
   placeholder: string
+  ariaLabel?: string
   allLabel?: string
   onValueChange: (value: string) => void
 }) {
@@ -79,7 +81,7 @@ export function WorkflowSelect({
         onValueChange(next === ALL_OPTION ? "" : next)
       }}
     >
-      <SelectTrigger className="w-full min-w-0">
+      <SelectTrigger aria-label={ariaLabel} className="w-full min-w-0">
         <span className={cn("min-w-0 flex-1 truncate text-left", selectedLabel ? undefined : "text-slate-400")}>
           {selectedLabel || placeholder}
         </span>

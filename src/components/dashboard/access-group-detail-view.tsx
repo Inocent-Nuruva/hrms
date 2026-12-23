@@ -25,9 +25,8 @@ import { Button } from "@/components/ui/button"
 import { PageShell, PageShellBody, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell"
 import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSearchBox } from "@/components/common/fluent-search-box"
-import { FluentSelect } from "@/components/ui/fluent-select"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, type ServerSearchFn } from "@/components/ui/server-search-select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ProfileErrorState,
@@ -48,8 +47,10 @@ import {
   removeAccessGroupDevice,
   listAccessGroupDoors,
   listAccessGroupEmployees,
-  listAccessOrganizationEmployees,
   removeAccessGroupDoor,
+  searchAccessControlResources,
+  searchAccessOrganizationEmployees,
+  searchAttendanceDevices,
   syncAccessGroup,
   previewAccessGroup,
   type AccessGroupPreview,
@@ -71,6 +72,13 @@ import { canPerformPermission } from "@/lib/dashboard-permissions"
 import { ManageEmployeeAccessButton, useCanManageEmployeeAccess } from "./manage-employee-access"
 
 const TOKEN_STORAGE_KEY = "hrms.admin.accessToken"
+
+/** The session token for a picker search; a missing one shows as a load error. */
+function requireToken() {
+  const token = readStoredToken()
+  if (!token) throw new Error("Authentication required. Please log in again.")
+  return token
+}
 
 function readStoredToken() {
   if (typeof window === "undefined") {
@@ -285,10 +293,7 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   const [assignedDoors, setAssignedDoors] = React.useState<AdminRecord[]>([])
   const [assignedDevices, setAssignedDevices] = React.useState<AdminRecord[]>([])
   const [employees, setEmployees] = React.useState<AdminRecord[]>([])
-  const [organizationEmployees, setOrganizationEmployees] = React.useState<AdminRecord[]>([])
-  const [organizationEmployeeError, setOrganizationEmployeeError] = React.useState<string | null>(null)
   const [allEmployees, setAllEmployees] = React.useState<AdminRecord[]>([])
-  const [availableDoors, setAvailableDoors] = React.useState<AdminRecord[]>([])
   const [templates, setTemplates] = React.useState<AdminRecord[]>([])
   const [devices, setDevices] = React.useState<AdminRecord[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -298,6 +303,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
   useFluentToastState(message, setMessage, "success")
   const [assignOpen, setAssignOpen] = React.useState(false)
   const [selectedDoorId, setSelectedDoorId] = React.useState("")
+  // The chosen door's record, for the device it belongs to.
+  const [pickedDoor, setPickedDoor] = React.useState<AdminRecord | null>(null)
   const [selectedTemplateId, setSelectedTemplateId] = React.useState("")
   const [assigning, setAssigning] = React.useState(false)
   const [removingDoorId, setRemovingDoorId] = React.useState("")
@@ -358,10 +365,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     setEffectiveAccess(null)
     setEffectiveAfterRemoval(null)
     setEffectiveError(null)
-    setOrganizationEmployees([])
-    setOrganizationEmployeeError(null)
     try {
-      const [groupRecord, groupDoorRows, groupDeviceRows, employeeRows, deviceRows, allEmployeeRows, templateRows, allDoorRows] =
+      const [groupRecord, groupDoorRows, groupDeviceRows, employeeRows, deviceRows, allEmployeeRows, templateRows] =
         await Promise.all([
           getAccessControlResourceById(token, "groups", groupId),
           listAccessGroupDoors(token, groupId),
@@ -385,12 +390,6 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
             sortBy: "created_at",
             sortOrder: "DESC",
           }),
-          listAccessControlResources(token, "doors", {
-            page: 1,
-            limit: 100,
-            sortBy: "created_at",
-            sortOrder: "DESC",
-          }),
         ])
 
       setGroup(groupRecord)
@@ -398,21 +397,8 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
       setAssignedDevices(groupDeviceRows)
       setEmployees(employeeRows)
       setDevices(deviceRows.rows)
-      setAvailableDoors(allDoorRows.rows)
       setAllEmployees(allEmployeeRows.rows)
       setTemplates(templateRows.rows)
-      const organizationId = readNumberFromRecord(groupRecord ?? {}, ["organization_id", "organizationId"])
-      if (organizationId !== null) {
-        try {
-          const members = await listAccessOrganizationEmployees(token, organizationId)
-          setOrganizationEmployees(members.flatMap((member) => {
-            const id = readNumberFromRecord(member, ["employee_id", "employeeId"])
-            return id === null ? [] : [{ ...member, id, full_name: member.employee_name }]
-          }))
-        } catch (membershipError) {
-          setOrganizationEmployeeError(membershipError instanceof Error ? membershipError.message : "Could not load organization employees.")
-        }
-      }
       try {
         setPreview(await previewAccessGroup(token, groupId))
       } catch (previewFailure) {
@@ -446,25 +432,10 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     [assignedDoors]
   )
 
-  const assignableDoors = React.useMemo(
-    () =>
-      availableDoors.filter((door) => {
-        const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
-        return doorId !== null && !assignedDoorIds.has(doorId)
-      }),
-    [assignedDoorIds, availableDoors]
-  )
-
-  const selectedDoorRecord = React.useMemo(() => {
-    const doorId = Number(selectedDoorId)
-    if (!Number.isFinite(doorId)) {
-      return null
-    }
-
-    return (
-      assignableDoors.find((door) => readNumberFromRecord(door, ["id", "door_id", "doorId"]) === doorId) ?? null
-    )
-  }, [assignableDoors, selectedDoorId])
+  const selectedDoorRecord =
+    pickedDoor && selectedDoorId && String(readNumberFromRecord(pickedDoor, ["id", "door_id", "doorId"])) === selectedDoorId
+      ? pickedDoor
+      : null
 
   const assignedDeviceIds = React.useMemo(
     () =>
@@ -474,15 +445,6 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
           .filter((deviceId): deviceId is number => deviceId !== null)
       ),
     [assignedDevices]
-  )
-
-  const assignableDevices = React.useMemo(
-    () =>
-      devices.filter((device) => {
-        const deviceId = readNumberFromRecord(device, ["id", "device_id"])
-        return deviceId !== null && !assignedDeviceIds.has(deviceId)
-      }),
-    [assignedDeviceIds, devices]
   )
 
   const deviceDisplayRows = React.useMemo(
@@ -630,43 +592,53 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
     [employeeDisplayRows]
   )
 
-  const assignableEmployees = React.useMemo(
-    () =>
-      organizationEmployees.filter((employee) => {
-        const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-        const employeeNo = readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"])
-        if (employeeId !== null && assignedEmployeeKeys.has(`id:${employeeId}`)) {
-          return false
-        }
-        if (employeeNo && assignedEmployeeKeys.has(`no:${employeeNo}`)) {
-          return false
-        }
-        return employeeId !== null
-      }),
-    [organizationEmployees, assignedEmployeeKeys]
+  const organizationId = readNumberFromRecord(group ?? {}, ["organization_id", "organizationId"])
+
+  const searchDoors = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { page, limit, signal }) => {
+    const result = await searchAccessControlResources(requireToken(), "doors", { search: query, page, limit }, signal)
+    return { items: result.rows, hasMore: result.hasMore }
+  }, [])
+
+  const searchTemplates = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { page, limit, signal }) => {
+    const result = await searchAccessControlResources(
+      requireToken(),
+      "schedule-templates",
+      { search: query, page, limit },
+      signal,
+    )
+    return { items: result.rows, hasMore: result.hasMore }
+  }, [])
+
+  const searchDevices = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { page, limit, signal }) => {
+    const result = await searchAttendanceDevices(requireToken(), { search: query, page, limit }, signal)
+    return { items: result.rows, hasMore: result.hasMore }
+  }, [])
+
+  const searchOrganizationMembers = React.useCallback<ServerSearchFn<AdminRecord>>(
+    async (query, { page, limit, signal }) => {
+      if (organizationId === null) return { items: [], hasMore: false }
+      const result = await searchAccessOrganizationEmployees(
+        requireToken(),
+        organizationId,
+        { search: query, page, limit },
+        signal,
+      )
+      return { items: result.rows, hasMore: result.hasMore }
+    },
+    [organizationId],
   )
 
-  const assignableEmployeeOptions = React.useMemo(() => {
-    const seen = new Set<string>()
-    return assignableEmployees.flatMap((employee) => {
-      const employeeId = readNumberFromRecord(employee, ["id", "employee_id", "employeeId"])
-      if (employeeId === null || seen.has(String(employeeId))) return []
-      seen.add(String(employeeId))
-      const employeeNo =
-        readStringFromRecord(employee, ["employee_no", "employee_number", "employeeNumber"]) ?? "-"
-      const employeeName =
-        [
-          readStringFromRecord(employee, ["first_name"]),
-          readStringFromRecord(employee, ["middle_name"]),
-          readStringFromRecord(employee, ["last_name"]),
-        ]
-          .filter(Boolean)
-          .join(" ") ||
-        readStringFromRecord(employee, ["full_name", "display_name", "name"]) ||
-        `Employee ${employeeId}`
-      return [{ value: String(employeeId), label: `${employeeName} (${employeeNo})` }]
-    })
-  }, [assignableEmployees])
+  const deviceNameById = React.useMemo(
+    () =>
+      new Map(
+        devices.flatMap((device) => {
+          const deviceId = readNumberFromRecord(device, ["id", "device_id"])
+          const deviceName = readStringFromRecord(device, ["device_name", "deviceName", "name"])
+          return deviceId === null || !deviceName ? [] : [[deviceId, deviceName] as const]
+        }),
+      ),
+    [devices],
+  )
 
   const doorColumns = React.useMemo(
     () =>
@@ -1523,49 +1495,55 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
       >
         <div className="grid gap-4">
           {assignError ? <ProfileNotice tone="danger">{assignError}</ProfileNotice> : null}
-          <div className="grid gap-1">
-            <span className="text-xs font-semibold">Door</span>
-            <SearchableSelect
-              ariaLabel="Door"
-              value={selectedDoorId}
-              onChange={setSelectedDoorId}
-              placeholder="Search or select door"
-              disabled={assignableDoors.length === 0}
-              options={assignableDoors.flatMap((door) => {
-                  const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
-                  if (doorId === null) return []
-                  const doorName =
-                    readStringFromRecord(door, ["door_name", "doorName", "name"]) ?? `Door ${doorId}`
-                  const doorNo = readStringFromRecord(door, ["door_no", "doorNo"])
-                  return [{
-                    value: String(doorId),
-                    label: doorNo ? `${doorName} (#${doorNo})` : doorName,
-                  }]
-                })}
-            />
-            {assignableDoors.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No unassigned doors are currently available for this group.
-              </p>
-            ) : null}
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs font-semibold">Schedule template</span>
-            <SearchableSelect
-              ariaLabel="Schedule template"
-              value={selectedTemplateId}
-              onChange={setSelectedTemplateId}
-              placeholder="Search or select schedule template"
-              options={templates.flatMap((template) => {
-                const templateId = readNumberFromRecord(template, ["id", "template_id", "templateId"])
-                if (templateId === null) return []
-                const templateName =
-                  readStringFromRecord(template, ["template_name", "templateName", "name"]) ??
-                  `Template ${templateId}`
-                return [{ value: String(templateId), label: templateName }]
-              })}
-            />
-          </div>
+          <ServerSearchSelect<AdminRecord>
+            label="Door"
+            required
+            placeholder="Select a door"
+            searchPlaceholder="Search by door name or number"
+            value={selectedDoorId}
+            selectedOption={pickedDoor}
+            onChange={(value, door) => {
+              setSelectedDoorId(value)
+              setPickedDoor(door)
+            }}
+            search={searchDoors}
+            getOptionValue={(door) => String(readNumberFromRecord(door, ["id", "door_id", "doorId"]) ?? "")}
+            getOptionLabel={(door) =>
+              readStringFromRecord(door, ["door_name", "doorName", "name"]) ??
+              `Door ${readNumberFromRecord(door, ["id", "door_id", "doorId"]) ?? ""}`.trim()
+            }
+            getOptionDescription={(door) => {
+              const doorNo =
+                readNumberFromRecord(door, ["door_no", "doorNo"]) ?? readStringFromRecord(door, ["door_no", "doorNo"])
+              const deviceId = readNumberFromRecord(door, ["device_id", "deviceId"])
+              const deviceName = deviceId === null ? null : deviceNameById.get(deviceId)
+              return [doorNo !== null ? `Door #${doorNo}` : null, deviceName].filter(Boolean).join(" · ") || null
+            }}
+            getOptionDisabled={(door) => {
+              const doorId = readNumberFromRecord(door, ["id", "door_id", "doorId"])
+              return doorId !== null && assignedDoorIds.has(doorId) ? "Already in this group" : false
+            }}
+          />
+          <ServerSearchSelect<AdminRecord>
+            label="Schedule template"
+            required
+            placeholder="Select a schedule template"
+            searchPlaceholder="Search by template name or number"
+            value={selectedTemplateId}
+            onChange={(value) => setSelectedTemplateId(value)}
+            search={searchTemplates}
+            getOptionValue={(template) =>
+              String(readNumberFromRecord(template, ["id", "template_id", "templateId"]) ?? "")
+            }
+            getOptionLabel={(template) =>
+              readStringFromRecord(template, ["template_name", "templateName", "name"]) ??
+              `Template ${readNumberFromRecord(template, ["id", "template_id", "templateId"]) ?? ""}`.trim()
+            }
+            getOptionDescription={(template) => {
+              const templateNo = readStringFromRecord(template, ["hikvision_template_no", "hikvisionTemplateNo"])
+              return templateNo ? `Template #${templateNo}` : null
+            }}
+          />
         </div>
       </AppDrawer>
 
@@ -1663,35 +1641,32 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
       >
         <div className="grid gap-4">
           {assignDeviceError ? <ProfileNotice tone="danger">{assignDeviceError}</ProfileNotice> : null}
-          <div className="grid gap-1">
-            <FluentSelect
-              label="Device"
-              ariaLabel="Device"
-              className="w-full"
-              value={selectedDeviceId}
-              onChange={setSelectedDeviceId}
-              placeholder="Select device"
-              options={[
-                { value: "", label: "Select device" },
-                ...assignableDevices.flatMap((device) => {
-                  const deviceId = readNumberFromRecord(device, ["id", "device_id"])
-                  if (deviceId === null) return []
-                  const deviceName =
-                    readStringFromRecord(device, ["device_name", "deviceName", "name"]) ?? `Device ${deviceId}`
-                  const deviceCode = readStringFromRecord(device, ["device_code", "deviceCode"])
-                  return [{
-                    value: String(deviceId),
-                    label: deviceCode ? `${deviceName} (${deviceCode})` : deviceName,
-                  }]
-                }),
-              ]}
-            />
-            {assignableDevices.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No unassigned devices are currently available for this group.
-              </p>
-            ) : null}
-          </div>
+          <ServerSearchSelect<AdminRecord>
+            label="Device"
+            required
+            placeholder="Select a device"
+            searchPlaceholder="Search by name, code or serial number"
+            value={selectedDeviceId}
+            onChange={(value) => setSelectedDeviceId(value)}
+            search={searchDevices}
+            getOptionValue={(device) => String(readNumberFromRecord(device, ["id", "device_id"]) ?? "")}
+            getOptionLabel={(device) =>
+              readStringFromRecord(device, ["device_name", "deviceName", "name"]) ??
+              `Device ${readNumberFromRecord(device, ["id", "device_id"]) ?? ""}`.trim()
+            }
+            getOptionDescription={(device) =>
+              [
+                readStringFromRecord(device, ["device_code", "deviceCode"]),
+                readStringFromRecord(device, ["device_serial_number", "deviceSerialNumber"]),
+              ]
+                .filter(Boolean)
+                .join(" · ") || null
+            }
+            getOptionDisabled={(device) => {
+              const deviceId = readNumberFromRecord(device, ["id", "device_id"])
+              return deviceId !== null && assignedDeviceIds.has(deviceId) ? "Already in this group" : false
+            }}
+          />
         </div>
       </AppDrawer>
 
@@ -1782,23 +1757,36 @@ export function AccessGroupDetailView({ groupId }: { groupId: string }) {
         }
       >
         <div className="grid gap-4">
-          {organizationEmployeeError ? <ProfileNotice tone="danger">{organizationEmployeeError}</ProfileNotice> : null}
           {assignEmployeeError ? <ProfileNotice tone="danger">{assignEmployeeError}</ProfileNotice> : null}
-          <div className="grid gap-1">
-            <span className="text-xs font-semibold text-foreground">Employee</span>
-            <SearchableSelect
-              ariaLabel="Employee"
-              placeholder="Search by name or number"
-              value={selectedEmployeeId}
-              onChange={setSelectedEmployeeId}
-              options={assignableEmployeeOptions}
-            />
-            {assignableEmployees.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No unassigned employees are currently available for this group.
-              </p>
-            ) : null}
-          </div>
+          <ServerSearchSelect<AdminRecord>
+            label="Employee"
+            required
+            placeholder="Select an employee"
+            searchPlaceholder="Search by name or number"
+            disabled={organizationId === null}
+            hint={
+              organizationId === null
+                ? "No unassigned employees are currently available for this group."
+                : "Only members of this group's access organization are listed."
+            }
+            value={selectedEmployeeId}
+            onChange={(value) => setSelectedEmployeeId(value)}
+            search={searchOrganizationMembers}
+            getOptionValue={(member) => String(readNumberFromRecord(member, ["employee_id", "employeeId"]) ?? "")}
+            getOptionLabel={(member) =>
+              readStringFromRecord(member, ["employee_name", "full_name", "name"]) ??
+              `Employee ${readNumberFromRecord(member, ["employee_id", "employeeId"]) ?? ""}`.trim()
+            }
+            getOptionDescription={(member) => readStringFromRecord(member, ["employee_no", "employee_number"])}
+            getOptionDisabled={(member) => {
+              const employeeId = readNumberFromRecord(member, ["employee_id", "employeeId"])
+              const employeeNo = readStringFromRecord(member, ["employee_no", "employee_number"])
+              const assigned =
+                (employeeId !== null && assignedEmployeeKeys.has(`id:${employeeId}`)) ||
+                (employeeNo !== null && assignedEmployeeKeys.has(`no:${employeeNo}`))
+              return assigned ? "Already in this group" : false
+            }}
+          />
         </div>
       </AppDrawer>
 

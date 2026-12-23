@@ -32,6 +32,7 @@ import {
   patchEmployeeSectionItem,
   removeEmployeeLinkedAccount,
   unlinkEmployeeCompanyUser,
+  isMaskedEmployeeNumber,
   verifyEmployeeBankAccount,
   verifyEmployeeTaxIdentification,
   type AdminRecord,
@@ -92,7 +93,7 @@ export function Section({
   const sectionRef = React.useRef<HTMLDivElement | null>(null)
   const [editingRecord, setEditingRecord] = React.useState<{ item: AdminRecord; index: number } | null>(null)
   const [deletingRecord, setDeletingRecord] = React.useState<{ item: AdminRecord; index: number } | null>(null)
-  const [linkedAccountAction, setLinkedAccountAction] = React.useState<"unlink" | "remove" | null>(null)
+  const [linkedAccountAction, setLinkedAccountAction] = React.useState<"unlink" | "deactivate" | null>(null)
   const [addingRecord, setAddingRecord] = React.useState(false)
   const [editForm, setEditForm] = React.useState<Record<string, string>>({})
   const [addForm, setAddForm] = React.useState<Record<string, string>>({})
@@ -238,6 +239,9 @@ export function Section({
     }
     const addValues = Object.fromEntries(templateEntries.map((entry) => [entry.key, addForm[entry.key] ?? entry.value]))
     const addErrors = validateRecordForm(title, templateEntries, addValues)
+    for (const key of ["account_number", "identification_number"]) {
+      if (isMaskedEmployeeNumber(addValues[key] ?? "")) addErrors[key] = "Enter the complete number."
+    }
     if (Object.keys(addErrors).length) {
       setFormErrors(addErrors)
       setMutationError("Please fix the highlighted fields.")
@@ -360,29 +364,29 @@ export function Section({
           <EyeIcon className="size-4" />
           <span className="hidden sm:inline">View</span>
         </button>
-        {item.__linked_account === true && item.__can_manage_linked_account === true && canManageRecords && employeeId && token ? (
-          <>
+        {item.__linked_account === true && item.__can_unlink_employee === true && employeeId && token ? (
             <button
               type="button"
-              aria-label="Unlink user account from employee"
+              aria-label="Unlink employee"
               title="Unlink"
               className={RECORD_ACTION_CLASS}
               onClick={() => setLinkedAccountAction("unlink")}
             >
               <UnlinkIcon className="size-4" />
-              <span className="hidden sm:inline">Unlink</span>
+              <span className="hidden sm:inline">Unlink employee</span>
             </button>
+        ) : null}
+        {item.__linked_account === true && item.__can_deactivate_company_access === true && employeeId && token ? (
             <button
               type="button"
-              aria-label="Delete linked account access"
-              title="Delete access"
+              aria-label="Deactivate company access"
+              title="Deactivate company access"
               className={cn(RECORD_ACTION_CLASS, "text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/30")}
-              onClick={() => setLinkedAccountAction("remove")}
+              onClick={() => setLinkedAccountAction("deactivate")}
             >
               <UserRoundXIcon className="size-4" />
-              <span className="hidden sm:inline">Delete access</span>
+              <span className="hidden sm:inline">Deactivate company access</span>
             </button>
-          </>
         ) : null}
         {(isDocumentsSection || (isIdentificationSection && hasId && item.has_pdf_copy === true)) && employeeId && token ? (
           <button
@@ -620,6 +624,13 @@ export function Section({
                 const editEntries = editableEntries(editingRecord.item, title)
                 const editValues = Object.fromEntries(editEntries.map((entry) => [entry.key, editForm[entry.key] ?? entry.value]))
                 const editErrors = validateRecordForm(title, editEntries, editValues)
+                for (const entry of editEntries) {
+                  if (entry.key !== "account_number" && entry.key !== "identification_number") continue
+                  const next = editValues[entry.key]
+                  if (next !== entry.value && isMaskedEmployeeNumber(next)) {
+                    editErrors[entry.key] = "Enter the complete number or leave it unchanged."
+                  }
+                }
                 if (Object.keys(editErrors).length) {
                   setFormErrors(editErrors)
                   setMutationError("Please fix the highlighted fields.")
@@ -712,14 +723,14 @@ export function Section({
             </span>
             <div className="flex min-w-0 flex-col gap-1.5">
             <AlertDialogTitle>
-              {linkedAccountAction === "remove"
-                ? "Delete linked account access?"
-                : "Unlink this user account?"}
+              {linkedAccountAction === "deactivate"
+                ? "Deactivate company access?"
+                : "Unlink employee?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {linkedAccountAction === "remove"
-                ? "The login will be detached from this employee and its company access will be deactivated. The employee profile and audit history will be retained."
-                : "The login will be detached from this employee. The user account will remain available as a separate company account."}
+              {linkedAccountAction === "deactivate"
+                ? "This ends the login’s access to this company and detaches it from the employee. The employee profile and audit history are retained."
+                : "This detaches the login from the employee. The login’s access to this company stays active."}
             </AlertDialogDescription>
             </div>
           </AlertDialogHeader>
@@ -733,7 +744,7 @@ export function Section({
               disabled={submitting || !employeeId || !token}
               className={cn(
                 "inline-flex h-9 items-center rounded-md px-3 text-sm font-medium !text-white disabled:opacity-50",
-                linkedAccountAction === "remove"
+                linkedAccountAction === "deactivate"
                   ? "bg-rose-600 hover:bg-rose-700"
                   : "bg-primary",
               )}
@@ -742,7 +753,7 @@ export function Section({
                 setSubmitting(true)
                 setMutationError(null)
                 try {
-                  if (linkedAccountAction === "remove") {
+                  if (linkedAccountAction === "deactivate") {
                     await removeEmployeeLinkedAccount(token, employeeId)
                   } else {
                     await unlinkEmployeeCompanyUser(token, employeeId)
@@ -762,9 +773,9 @@ export function Section({
             >
               {submitting
                 ? "Working..."
-                : linkedAccountAction === "remove"
-                  ? "Delete access"
-                  : "Unlink account"}
+                : linkedAccountAction === "deactivate"
+                  ? "Deactivate company access"
+                  : "Unlink employee"}
             </button>
           </AlertDialogFooter>
         </AlertDialogContent>

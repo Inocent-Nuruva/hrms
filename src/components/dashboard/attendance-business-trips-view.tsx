@@ -375,7 +375,7 @@ export function AttendanceBusinessTripsView({
   const canReviewField = canReviewFieldVisitPlans(permissions)
   const canViewTeamField = canAccessDashboardRoute("/dashboard/official-duty/field/visits", permissions, actor.accessMode)
   const hasDutyTeamScope = permissions.some((label) =>
-    ["data_scope:company", "data_scope:team", "data_scope:department", "data_scope:branch"].includes(label),
+    ["data_scope:company", "data_scope:team", "data_scope:direct_reports", "data_scope:department", "data_scope:branch"].includes(label),
   )
   const canView = actor.ready && (!approvals || canApprove || canReviewRemote || canReviewField)
   const canRequestRemote = ownEmployeeId !== null || actor.accessMode === "employee"

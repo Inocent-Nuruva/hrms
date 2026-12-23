@@ -358,6 +358,7 @@ export function renderRecordFields(record: AdminRecord, sectionTitle: string) {
 
   for (const [key, rawValue] of Object.entries(record)) {
     if (key === "id" || key.endsWith("_id") || key.startsWith("__") ||
+      key === "account_number_masked" || key === "identification_number_masked" ||
       (sectionTitle === "Identifications" && key === "has_pdf_copy")) {
       continue
     }

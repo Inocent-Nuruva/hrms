@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { Input } from "@/components/ui/input"
 import { ResizableTable, type Column } from "@/components/ui/resizable-table"
-import { SearchableSelect } from "@/components/ui/searchable-select"
+import { ServerSearchSelect, searchLocalOptions } from "@/components/ui/server-search-select"
 import { useAdminResource } from "@/hooks/use-admin-resource"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest } from "@/lib/admin-api"
@@ -48,7 +48,8 @@ function amountOf(issue: Issue, amount: number) {
   const minutes = amount % 60
   return [hours || !minutes ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ")
 }
-const choices = (options?: Option[]) => options?.map(({ id, name }) => ({ value: String(id), label: name })) ?? []
+const optionValue = (option: Option) => String(option.id)
+const optionLabel = (option: Option) => option.name
 
 export function ExtraShiftsView() {
   const { permissionLabels, ready } = useDashboardActor()
@@ -70,8 +71,10 @@ export function ExtraShiftsView() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [saveError, setSaveError] = useState("")
-  const employees = useMemo(() => choices(options.data?.employees), [options.data])
-  const shifts = useMemo(() => choices(options.data?.shifts), [options.data])
+  const employees = useMemo(() => options.data?.employees ?? [], [options.data])
+  const shifts = useMemo(() => options.data?.shifts ?? [], [options.data])
+  const searchEmployees = useMemo(() => searchLocalOptions(employees, optionLabel), [employees])
+  const searchShifts = useMemo(() => searchLocalOptions(shifts, optionLabel), [shifts])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -181,15 +184,19 @@ export function ExtraShiftsView() {
     >
       <form id="extra-shift" className="grid gap-4 text-sm" onSubmit={(event) => void save(event)}>
         {saveError && <p role="alert" className="text-destructive">{saveError}</p>}
-        <div className="grid gap-1"><span>Employee</span>
-          <SearchableSelect ariaLabel="Employee" value={employee} onChange={setEmployee} options={employees} inlineList /></div>
+        <ServerSearchSelect<Option> label="Employee" required minChars={0} debounceMs={0} placeholder="Select an employee"
+          value={employee} onChange={(value) => setEmployee(value)}
+          selectedOption={employees.find((option) => optionValue(option) === employee) ?? null}
+          search={searchEmployees} getOptionValue={optionValue} getOptionLabel={optionLabel} />
         <label className="grid gap-1">Date<Input type="date" name="date" required min={dateToday(options.data?.timezone)} /></label>
         <label className="grid gap-1">Type<select className={control} value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         {kind === "SHIFT"
-          ? <div className="grid gap-1"><span>Shift</span>
-            <SearchableSelect ariaLabel="Shift" value={shift} onChange={setShift} options={shifts} inlineList /></div>
+          ? <ServerSearchSelect<Option> label="Shift" required minChars={0} debounceMs={0} placeholder="Select a shift"
+            value={shift} onChange={(value) => setShift(value)}
+            selectedOption={shifts.find((option) => optionValue(option) === shift) ?? null}
+            search={searchShifts} getOptionValue={optionValue} getOptionLabel={optionLabel} />
           : <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1">Starts<Input type="time" name="start" required /></label>
             <label className="grid gap-1">Ends<Input type="time" name="end" required /></label>

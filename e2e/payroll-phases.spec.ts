@@ -3,7 +3,7 @@ import type { EnrollmentDetail, EnrollmentPreviewResult } from "../src/lib/payro
 import type { FinancePayrollOverview, FinancePayslip } from "../src/lib/my-finance-api"
 import type { PeriodReadiness } from "../src/lib/payroll-activation-api"
 import type { PayrollReconciliation, PayrollRun } from "../src/lib/payroll-run-api"
-import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput, UpdatePayrollPeriodDatesInput } from "../src/lib/payroll-setup-api"
+import type { PayrollCalendar, PayrollPeriod, PayrollSettings, PayrollSetupStatus, SavePayrollSettingsInput, StatutoryScheme, StatutorySchemeVersion, UpdatePayrollPeriodDatesInput } from "../src/lib/payroll-setup-api"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test.use({ navigationTimeout: 120_000 })
@@ -285,6 +285,41 @@ async function mockPayroll(page: Page, grants: string[], current: () => Enrollme
   })
   return actor
 }
+
+test("Payroll setup approver can approve their own statutory version", async ({ page }) => {
+  const actor = await mockPayroll(page, ["payroll:config-read", "payroll:setup-approve"], () => detail("DRAFT"))
+  let version: StatutorySchemeVersion = {
+    id: 55, schemeId: 9, version: 1, versionNumber: 1, status: "PENDING_APPROVAL",
+    effectiveFrom, effectiveTo: null, createdAt: stamp, updatedAt: stamp,
+    calculationMethod: "PERCENTAGE", calculationBase: "GROSS", employeeRate: "10", employerRate: "10",
+    baseCeiling: null, contributionFrequency: "MONTHLY", applicability: "ALL_EMPLOYEES",
+    eligibilityRules: null, deductBeforePaye: true, membershipNumberRequired: false,
+    generatesLiability: true, legalReference: null, changeReason: null, requiresVerification: true,
+    createdByCompanyUserId: actor.companyMembershipId!, submittedByCompanyUserId: actor.companyMembershipId!,
+    submittedAt: stamp, approvedByCompanyUserId: null, approvedAt: null, rejectionReason: null, taxBands: [],
+  }
+  const scheme: Omit<StatutoryScheme, "versions"> = {
+    id: 9, code: "PENSION", name: "Workplace pension", schemeType: "PENSION", jurisdictionCode: "TZ_MAINLAND",
+    employeeComponentCode: null, employerComponentCode: null, isActive: false, description: null,
+    current_version_id: null, pending_version_id: version.id, version: 1, createdAt: stamp, updatedAt: stamp,
+  }
+  await page.route("**/api/payroll/setup/statutory/schemes", (route) =>
+    route.fulfill({ json: [{ ...scheme, versions: [version] }] })
+  )
+  await page.route("**/api/payroll/setup/statutory/versions/55/approve", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ rates_verified: true })
+    version = { ...version, status: "APPROVED", approvedAt: stamp }
+    return route.fulfill({ status: 201, json: version })
+  })
+  await page.goto("/dashboard/payroll/setup?step=statutory", { waitUntil: "domcontentloaded" })
+  await page.getByRole("row", { name: /Workplace pension/ }).click({ timeout: 60_000 })
+  await page.getByRole("button", { name: "Approve", exact: true }).click()
+  const approval = page.getByRole("dialog", { name: "Approve PENSION version 1" })
+  await expect(approval.getByRole("button", { name: "Approve version" })).toBeDisabled()
+  await approval.getByRole("checkbox", { name: /I have verified/ }).check()
+  await approval.getByRole("button", { name: "Approve version" }).click()
+  await expect(approval).not.toBeVisible()
+})
 
 test("General settings opens for a company without payroll settings and supports saving, activation and changes", async ({ page }) => {
   await mockPayroll(page, ["payroll:config-read", "payroll:config"], () => detail("DRAFT"))

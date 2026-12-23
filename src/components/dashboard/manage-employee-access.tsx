@@ -7,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { ServerSearchSelect, type ServerSearchFn } from "@/components/ui/server-search-select";
 import { fluentConfirm, fluentPrompt } from "@/components/ui/fluent-dialog-service";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   assignAccessGroupEmployees,
   assignAccessOrganizationEmployees,
@@ -19,6 +18,7 @@ import {
   getAccessControlResourceById,
   getAttendanceResourceById,
   getEmployeeById,
+  listAccessControlResources,
   listAccessOrganizationEmployees,
   listAttendanceDeviceAssignmentMatches,
   listEmployeeDevices,
@@ -29,6 +29,7 @@ import {
   removeAccessGroupEmployee,
   removeEmployeeDeviceAssignment,
   retryDeviceReconciliationOperation,
+  searchAccessControlResources,
   unlinkAttendanceDeviceUser,
   type AdminRecord,
 } from "@/lib/admin-api";
@@ -97,6 +98,10 @@ function employeeOption(employee: AccessEmployee) {
   return { value: String(employee.id), label: employee.number ? employee.label + " (" + employee.number + ")" : employee.label };
 }
 
+function groupDescription(row: AdminRecord) {
+  return [accessText(row, "group_code"), accessText(row, "description")].filter(Boolean).join(" · ") || null;
+}
+
 function groupName(row: AdminRecord) {
   return accessText(row, "group_name", "name") || "Group " + accessText(row, "id");
 }
@@ -155,9 +160,10 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const token = readStoredSessionTokens().accessToken ?? "";
   const [tab, setTab] = React.useState<Tab>(entry.tab ?? "add");
   const [employee, setEmployee] = React.useState<AccessEmployee | null>(entry.employee ?? null);
-  const [employeeSearch, setEmployeeSearch] = React.useState(entry.readerUserName ?? "");
   const [employeePicker, setEmployeePicker] = React.useState(!entry.employee);
   const [groupId, setGroupId] = React.useState(entry.group?.id ?? 0);
+  // The chosen group's record, so its name stays shown after the results change.
+  const [pickedGroup, setPickedGroup] = React.useState<AdminRecord | null>(null);
   const [deviceId, setDeviceId] = React.useState(entry.device?.id ?? 0);
   const [readerInput, setReaderInput] = React.useState(entry.readerNumber ?? "");
   const [readerLookup, setReaderLookup] = React.useState(entry.readerNumber ?? "");
@@ -174,21 +180,29 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
   const [error, setError] = React.useState("");
   const [revision, setRevision] = React.useState(0);
   const refresh = () => setRevision((value) => value + 1);
-  const employeeQuery = useDebouncedValue(employeeSearch.trim(), 250);
   const employeeId = employee?.id;
   const loadingKey = (section: string, ...parts: Array<number | string | undefined>) => token ? [section, actor.version, revision, ...parts].join(":") : null;
 
-  const directory = useAccessQuery(employeePicker ? loadingKey("employees", employeeQuery, tab) : null, async () =>
-    (await listEmployees(token, { limit: 50, employment_status: tab === "add" ? "active" : undefined, search: employeeQuery || undefined })).rows.flatMap((row) => {
-      const person = accessEmployee(row);
-      return person ? [person] : [];
-    }));
-  const people = directory.state === "ready" ? directory.data : directory.state === "loading" ? directory.stale ?? [] : [];
+  const searchEmployees = React.useCallback<ServerSearchFn<AccessEmployee>>(async (query, { page, limit, signal }) => {
+    if (!token) throw new Error("Please sign in again.");
+    const result = await listEmployees(token, { page, limit, search: query, employment_status: tab === "add" ? "active" : undefined }, { signal });
+    return {
+      items: result.rows.flatMap((row) => { const person = accessEmployee(row); return person ? [person] : []; }),
+      hasMore: result.totalPages !== null ? page < result.totalPages : result.rows.length >= limit,
+    };
+  }, [token, tab]);
   const employeeDetail =useAccessQuery(employeeId && employee?.active === undefined ? loadingKey("employee", employeeId) : null,
     async () => accessEmployee(await getEmployeeById(employeeId!, token) ?? {}));
   const employeeActive = employee?.active ?? (employeeDetail.state === "ready" ? employeeDetail.data?.active : undefined);
-  const groups = useAccessQuery(tab === "add" ? loadingKey("groups", entry.device?.id, entry.door?.id) : null,
-    () => listManageAccessGroups(token, { device_id: entry.device?.id, door_id: entry.door?.id }));
+  const searchGroups = React.useCallback<ServerSearchFn<AdminRecord>>(async (query, { page, limit, signal }) => {
+    if (!token) throw new Error("Please sign in again.");
+    const result = await searchAccessControlResources(token, "groups",
+      { search: query, page, limit, device_id: entry.device?.id, door_id: entry.door?.id }, signal);
+    return { items: result.rows, hasMore: result.hasMore };
+  }, [token, entry.device?.id, entry.door?.id]);
+  // Only whether any group covers the door, to explain an empty picker.
+  const doorGroups = useAccessQuery(tab === "add" && entry.door && !entry.group ? loadingKey("door groups", entry.door.id) : null,
+    async () => (await listAccessControlResources(token, "groups", { page: 1, limit: 1, door_id: entry.door?.id })).rows.length > 0);
   const groupDetails = useAccessQuery(tab === "add" && groupId ? loadingKey("group", groupId) : null,
     async () => {
       const [group, rules] = await Promise.all([getAccessControlResourceById(token, "groups", groupId), loadGroupAccessRules(token, groupId)]);
@@ -378,17 +392,18 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           </div>
           {readerUserLabel && <p className="mt-1 text-sm text-muted-foreground">Reader user {readerUserLabel}</p>}
           {employeePicker && <div className="mt-3 grid gap-2 sm:max-w-xl">
-            <SearchableSelect ariaLabel="Employee" placeholder="Search by name or HRMS number" value={employee ? String(employee.id) : ""} disabled={busy}
-              options={[...(employee && !people.some((person) => person.id === employee.id) ? [employee] : []), ...people].map(employeeOption)}
-              onSearch={setEmployeeSearch}
-              onChange={(value) => {
-                const next = people.find((person) => String(person.id) === value);
-                if (!next) return;
-                setEmployee(next); setEmployeePicker(false); setAllowOrganizationAdd(false); setRemoveGroup(null);
+            <ServerSearchSelect<AccessEmployee> aria-label="Employee" placeholder="Select an employee"
+              searchPlaceholder="Search by name or HRMS number" defaultQuery={employee ? "" : entry.readerUserName ?? ""}
+              value={employee ? String(employee.id) : ""} selectedOption={employee} disabled={busy}
+              search={searchEmployees}
+              getOptionValue={(person) => String(person.id)}
+              getOptionLabel={(person) => person.label}
+              getOptionDescription={(person) => person.number || null}
+              onChange={(_value, next) => {
+                setEmployee(next); setEmployeePicker(!next); setAllowOrganizationAdd(false); setRemoveGroup(null);
                 setInspectReader(entry.door ? entry.device?.id ?? 0 : 0); setOperationGroup(entry.group?.id ?? 0); setFeedback([]); setError("");
                 resetReaderChoice(entry.device?.id ?? 0);
               }} />
-            <QueryNotice result={directory} label="Loading employees" retry={refresh} />
           </div>}
         </div>
 
@@ -403,15 +418,15 @@ function ManageEmployeeAccessDrawer({ entry, onClose, onChanged }: { entry: Acce
           <section className="min-w-0 space-y-3">
             <h3 className="text-sm font-semibold text-foreground">Group and reader</h3>
             {entry.group ? <FluentSelect label="Access group" value={String(entry.group.id)} disabled options={[{ value: String(entry.group.id), label: entry.group.label }]} onChange={() => undefined} />
-              : <div className="grid gap-0.5">
-                <span className="text-xs font-semibold">Access group</span>
-                <SearchableSelect ariaLabel="Access group" placeholder={groups.state === "ready" ? "Search or select an access group" : "Loading access groups…"}
-                  value={groupId ? String(groupId) : ""} disabled={busy || groups.state !== "ready"}
-                  options={groups.state === "ready" ? groups.data.map((row) => ({ value: String(row.id), label: groupName(row) })) : []}
-                  onChange={(value) => { setGroupId(Number(value) || 0); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />
-              </div>}
-            {!entry.group && <QueryNotice result={groups} label="Loading access groups" retry={refresh} />}
-            {entry.door && groups.state === "ready" && !groups.data.length && <p className="text-sm text-muted-foreground">No group matches this door. Configure a group for the door before adding an employee.</p>}
+              : <ServerSearchSelect<AdminRecord> label="Access group" placeholder="Select an access group"
+                searchPlaceholder="Search by group name" disabled={busy}
+                value={groupId ? String(groupId) : ""} selectedOption={pickedGroup}
+                search={searchGroups}
+                getOptionValue={(row) => String(accessId(row, "id") ?? "")}
+                getOptionLabel={groupName}
+                getOptionDescription={groupDescription}
+                onChange={(value, row) => { setGroupId(Number(value) || 0); setPickedGroup(row); setAllowOrganizationAdd(false); resetReaderChoice(entry.device?.id ?? 0); setError(""); }} />}
+            {entry.door && doorGroups.state === "ready" && !doorGroups.data && <p className="text-sm text-muted-foreground">No group matches this door. Configure a group for the door before adding an employee.</p>}
             <QueryNotice result={groupDetails} label="Loading group rules" retry={refresh} />
             <QueryNotice result={employeeDetail} label="Checking employee status" retry={refresh} />
             <QueryNotice result={membership} label="Checking membership" retry={refresh} />

@@ -1,6 +1,34 @@
 import { expect, test, type Page } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
+// The loader opens on next year from November, like HR planning does.
+const now = new Date()
+const catalogYear = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear()
+const holidayCatalog = {
+  country: "TZ",
+  country_name: "Tanzania",
+  year: catalogYear,
+  source: "google",
+  warning: null,
+  holidays: [
+    { name: "Zanzibar Revolution Day", holiday_date: `${catalogYear}-01-12`, type: "PUBLIC", is_provisional: false, status: "new", existing: null },
+    { name: "Eid el Fitri", holiday_date: `${catalogYear}-03-10`, type: "RELIGIOUS", is_provisional: true, status: "new", existing: null },
+    { name: "Eid al-Adha", holiday_date: `${catalogYear}-04-02`, type: "RELIGIOUS", is_provisional: true, status: "moved", existing: { id: 13, name: "Eid al-Adha", holiday_date: `${catalogYear}-04-01` } },
+    { name: "Karume Day", holiday_date: `${catalogYear}-04-07`, type: "PUBLIC", is_provisional: false, status: "exists", existing: { id: 14, name: "Karume Day", holiday_date: `${catalogYear}-04-07` } },
+  ],
+  not_in_source: [{ id: 15, name: "Zanzibar Revolution Day", holiday_date: `${catalogYear}-01-02` }],
+}
+
+const autoLoadOff = {
+  enabled: false,
+  country: null,
+  next_load_on: null,
+  last_loaded_year: null,
+  last_loaded_at: null,
+  last_checked_at: null,
+  last_result: null,
+}
+
 async function holidayFixture(page: Page, attendanceWriter: boolean) {
   const permissions = ["holidays:read", "holidays:create", "holidays:update", "holidays:delete"]
   if (attendanceWriter) permissions.push("attendance_holidays:create", "attendance_holidays:update", "attendance_holidays:delete")
@@ -10,11 +38,17 @@ async function holidayFixture(page: Page, attendanceWriter: boolean) {
   await page.route("**/api/**", async route => {
     const req = route.request()
     const path = new URL(req.url()).pathname
-    if (path === "/api/holiday-catalog") return route.fallback()
     let json: unknown = { data: [] }
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) json = { ...user, data: user }
     if (path === "/api/leave/holidays") json = { data: [branch, company], meta: { page: 1, totalPages: 1, totalItems: 2 } }
     if (path === "/api/leave/holidays/branches") json = [{ id: 7, name: "North" }]
+    if (path === "/api/leave/holidays/catalog") json = holidayCatalog
+    if (path === "/api/leave/holidays/reviewed-import") json = { added: 2, skipped: 0 }
+    if (path === "/api/leave/holidays/auto-load") {
+      json = req.method() === "PUT"
+        ? { ...autoLoadOff, ...req.postDataJSON(), next_load_on: `${catalogYear + 1}-01-01`, last_loaded_year: catalogYear }
+        : autoLoadOff
+    }
     if (path === "/api/leave/holidays/11" && req.method() === "PATCH") {
       Object.assign(branch, req.postDataJSON())
       json = branch
@@ -42,26 +76,46 @@ for (const [layout, width, height] of [["desktop", 1366, 900], ["mobile", 390, 8
   })
 }
 
-test("keeps branch actions out of Leave-only controls and displays the import choices", async ({ page }) => {
+test("keeps branch actions out of Leave-only controls and loads public holidays for review", async ({ page }) => {
   await holidayFixture(page, false)
   await page.goto("/dashboard/leave-management/holidays")
   await expect(page.getByText("North festival", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Edit North festival" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Delete North festival" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Edit Founders day" })).toBeVisible()
-  await page.getByRole("button", { name: "Import", exact: true }).click()
-  const importer = page.getByRole("dialog", { name: "Import Country Holidays" })
-  await importer.getByRole("combobox", { name: "Country" }).click()
-  for (const name of ["Tanzania", "Kenya", "Uganda"]) await expect(page.getByRole("option", { name, exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Load public holidays", exact: true }).click()
+  const loader = page.getByRole("dialog", { name: "Load public holidays" })
+  await loader.getByRole("combobox", { name: "Country" }).click()
+  for (const name of ["Tanzania", "Kenya", "Uganda", "Rwanda"]) await expect(page.getByRole("option", { name, exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
-  for (const [country, name] of [["TZ", "Tanzania"], ["KE", "Kenya"], ["UG", "Uganda"]]) {
-    const response = await page.request.get("/api/holiday-catalog", { params: { country, year: 2026 } })
-    expect(response.ok()).toBe(true)
-    const catalog = await response.json()
-    expect(catalog.countryName).toBe(name)
-    expect(catalog.holidays.length).toBeGreaterThan(0)
-    expect(catalog.holidays.every((row: { type: string }) => row.type === "public")).toBe(true)
-  }
+  await expect(loader.getByText("Source: Google holiday calendar")).toBeVisible()
+  await expect(loader.getByRole("checkbox", { name: /Zanzibar Revolution Day/ })).toBeChecked()
+  await expect(loader.getByRole("checkbox", { name: /Eid el Fitri/ })).toBeChecked()
+  await expect(loader.getByRole("checkbox", { name: /Karume Day/ })).toBeDisabled()
+  await expect(loader.getByRole("checkbox", { name: /Eid al-Adha/ })).toBeDisabled()
+  await expect(loader.getByText("recorded on 01 Apr", { exact: false })).toBeVisible()
+  await expect(loader.getByText("not in this list", { exact: false })).toBeVisible()
+  const autoLoad = loader.getByRole("switch", { name: "Load public holidays automatically every year" })
+  await expect(autoLoad).not.toBeChecked()
+  const turnedOn = page.waitForRequest(req => new URL(req.url()).pathname === "/api/leave/holidays/auto-load" && req.method() === "PUT")
+  await autoLoad.click()
+  expect((await turnedOn).postDataJSON()).toEqual({ enabled: true, country: "TZ" })
+  await expect(loader.getByText(`Next load: 1 January ${catalogYear + 1}`, { exact: false })).toBeVisible()
+  const add = loader.getByRole("button", { name: "Add 2 holidays", exact: true })
+  await expect(add).toBeDisabled()
+  await loader.getByRole("textbox", { name: "Source or approval reference" }).fill("Government notice")
+  await expect(loader.getByText("1 estimated date is saved as provisional", { exact: false })).toBeVisible()
+  const imported = page.waitForRequest(req => new URL(req.url()).pathname === "/api/leave/holidays/reviewed-import" && req.method() === "POST")
+  await add.click()
+  expect((await imported).postDataJSON()).toEqual({
+    country: "TZ",
+    year: catalogYear,
+    approval_reference: "Government notice",
+    holidays: [
+      { name: "Zanzibar Revolution Day", holiday_date: `${catalogYear}-01-12`, type: "PUBLIC", is_provisional: false },
+      { name: "Eid el Fitri", holiday_date: `${catalogYear}-03-10`, type: "RELIGIOUS", is_provisional: true },
+    ],
+  })
 })
 
 test("cancelling statutory verification preserves the decision and rejection requires explicit submission", async ({ page }) => {

@@ -26,11 +26,12 @@ function PopoverContent({
   sideOffset = 8,
   align = "start",
   alignOffset = 0,
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   > & {
     portalContainer?: PopoverPrimitive.Portal.Props["container"]
   }) {
@@ -43,6 +44,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
+        anchor={anchor}
         className={cn(themeClassName, "z-[300]")}
       >
         <PopoverPrimitive.Popup

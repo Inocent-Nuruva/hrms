@@ -26,7 +26,7 @@ export function UnifiedReportsView() {
   const searchParams = useSearchParams()
   const labels = normalizePermissionLabels(actor.permissionLabels)
   const selfOnly = labels.includes("data_scope:self") &&
-    !["data_scope:company", "data_scope:branch", "data_scope:department", "data_scope:team"].some((scope) => labels.includes(scope))
+    !["data_scope:company", "data_scope:branch", "data_scope:department", "data_scope:team", "data_scope:direct_reports"].some((scope) => labels.includes(scope))
   const operationalAccess = !selfOnly && hasPermission(actor.permissionLabels, ATTENDANCE_REPORTS_ROUTE_PERMISSION)
   const kpiAccess = reportsEnabled && actor.scope === "company"
   const requestedTab = searchParams?.get("tab")
