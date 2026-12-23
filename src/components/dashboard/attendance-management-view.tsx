@@ -3877,11 +3877,13 @@ export function AttendanceManagementView({ section }: { section: string }) {
                   type="button"
                   appearance="secondary"
                   size="small"
-                  className="!min-h-8"
+                  className="!min-h-8 !min-w-8"
                   icon={<ArrowDownload16Regular />}
                   onClick={() => setHolidayCatalogOpen(true)}
+                  aria-label="Load public holidays"
+                  title="Load public holidays"
                 >
-                  Load public holidays
+                  <span className="hidden @4xl/main:inline">Load public holidays</span>
                 </Button>
               ) : null}
               {supportsCreate ? (
