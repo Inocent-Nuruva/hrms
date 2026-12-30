@@ -6,7 +6,7 @@ import { EyeOffRegular, EyeRegular, FingerprintRegular } from '../../../node_mod
 import { LocationRegular, MailColor, NavigationRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-6';
 import { QrCodeRegular, SettingsColor, SettingsRegular, ShieldCheckmarkColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-8';
 import { WeatherMoonRegular, WeatherSunnyLowColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-11';
-import { ArrowEnterRegular, ArrowExitRegular, AlertColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-0';
+import { ArrowDownloadRegular, ArrowEnterRegular, ArrowExitRegular, AlertColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-0';
 import { BriefcaseColor, BriefcaseRegular, BuildingGovernmentColor, BuildingGovernmentRegular, CalendarClockColor, CalendarClockRegular, CalendarColor, CalendarRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-1';
 import { ChevronLeftRegular, ClockColor, ClockRegular } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-2';
 import { TextBulletListSquareColor } from '../../../node_modules/@fluentui/react-native-icons/lib/icons/chunk-10';
@@ -44,6 +44,7 @@ const ICONS = {
   qr: QrCodeRegular,
   finance: BuildingGovernmentColor,
   documents: DocumentColor,
+  downloads: ArrowDownloadRegular,
   work: BriefcaseColor,
   people: PeopleColor,
   menu: NavigationRegular,
@@ -68,6 +69,7 @@ const NAV_REGULAR_ICONS = {
   field: LocationRippleRegular,
   finance: BuildingGovernmentRegular,
   documents: DocumentRegular,
+  downloads: ArrowDownloadRegular,
   work: BriefcaseRegular,
   people: PeopleRegular,
   settings: SettingsRegular,

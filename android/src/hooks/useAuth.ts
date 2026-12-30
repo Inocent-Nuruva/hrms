@@ -27,6 +27,7 @@ interface AuthState {
   isLoading: boolean;
   isSubmitting: boolean;
   isAuthenticated: boolean;
+  requiresPasswordChange: boolean;
   hasStoredSession: boolean;
   user: AuthUser | null;
   employee: AuthEmployee | null;
@@ -48,6 +49,7 @@ function useProvideAuth() {
     isLoading: true,
     isSubmitting: false,
     isAuthenticated: false,
+    requiresPasswordChange: false,
     hasStoredSession: false,
     user: null,
     employee: null,
@@ -98,6 +100,7 @@ function useProvideAuth() {
         isLoading: false,
         isSubmitting: quiet ? s.isSubmitting : false,
         isAuthenticated: false,
+        requiresPasswordChange: false,
         hasStoredSession: savedBiometricSession,
         user: null,
         employee: null,
@@ -118,6 +121,7 @@ function useProvideAuth() {
             ...current,
             isLoading: false,
             isAuthenticated: !biometricStatus.enabled || skipBiometricLock,
+            requiresPasswordChange: cachedUser.requiresPasswordChange === true,
             hasStoredSession: true,
             biometricLocked: biometricStatus.enabled && !skipBiometricLock,
             user: cachedUser,
@@ -130,14 +134,13 @@ function useProvideAuth() {
         }
       }
       // Try to hydrate current user + employee
-      const [userPayload, empPayload] = await Promise.all([
-        api.getCurrentUser().catch(() => null),
-        api.getCurrentEmployee().catch(() => null),
-      ]);
+      const userPayload = await api.getCurrentUser().catch(() => null);
+      const user = extractUser(userPayload);
+      const requiresPasswordChange = user?.requiresPasswordChange === true || cachedUser?.requiresPasswordChange === true;
+      const empPayload = requiresPasswordChange ? null : await api.getCurrentEmployee().catch(() => null);
       const liveTokens = await loadTokensFromStorage();
       if (!liveTokens) throw new Error('Session expired');
 
-      const user = extractUser(userPayload);
       const normalizedEmployee = await normalizeSingle(empPayload);
       const employee =
         normalizedEmployee && typeof normalizedEmployee === 'object'
@@ -146,13 +149,13 @@ function useProvideAuth() {
 
       // Fallbacks for name
       const empName = employee ? [employee.first_name, employee.last_name, employee.full_name].filter(Boolean).join(' ') : '';
-      const finalUser: AuthUser = user || {
+      const finalUser: AuthUser = user || cachedUser || {
         id: 'me',
         fullName: empName || 'Employee',
         email: employee?.email || '',
       };
       const verifiedBiometricStatus = await getBiometricStatus(finalUser.email);
-      if (user && verifiedBiometricStatus.enabled) {
+      if (user && verifiedBiometricStatus.enabled && !requiresPasswordChange) {
         await saveBiometricSession(finalUser.email, liveTokens).catch(() => {});
       }
 
@@ -166,6 +169,7 @@ function useProvideAuth() {
         isLoading: false,
         isSubmitting: quiet ? s.isSubmitting : false,
         isAuthenticated: !biometricLocked,
+        requiresPasswordChange,
         hasStoredSession: true,
         user: finalUser,
         employee,
@@ -187,6 +191,7 @@ function useProvideAuth() {
         isLoading: false,
         isSubmitting: quiet ? s.isSubmitting : false,
         isAuthenticated: false,
+        requiresPasswordChange: false,
         hasStoredSession: savedBiometricSession,
         user: null,
         employee: null,
@@ -253,11 +258,14 @@ function useProvideAuth() {
       queryClient.clear();
       await saveTokens(tokens);
       const responseUser = extractUser(res);
+      const requiresPasswordChange = responseUser?.requiresPasswordChange === true || res.requiresPasswordChange === true;
       const immediateUser = responseUser || {
         id: 'me',
         fullName: email.trim(),
         email: email.trim(),
+        requiresPasswordChange,
       };
+      immediateUser.requiresPasswordChange = requiresPasswordChange;
       const biometricStatus = await getBiometricStatus(immediateUser.email);
       const boundStatus = await getBiometricStatus();
       await SecureStore.setItemAsync('hrms.user', JSON.stringify(immediateUser));
@@ -265,6 +273,7 @@ function useProvideAuth() {
         ...current,
         isLoading: false,
         isAuthenticated: true,
+        requiresPasswordChange,
         hasStoredSession: true,
         user: immediateUser,
         employee: null,
@@ -300,17 +309,20 @@ function useProvideAuth() {
       queryClient.clear();
       await saveTokens(tokens);
       const responseUser = extractUser(res);
+      const requiresPasswordChange = responseUser?.requiresPasswordChange === true || res.requiresPasswordChange === true;
+      const immediateUser: AuthUser = responseUser || { id: 'me', fullName: 'Employee', email: state.pendingLoginEmail || '', requiresPasswordChange };
+      immediateUser.requiresPasswordChange = requiresPasswordChange;
       const loginEmail = responseUser?.email || state.pendingLoginEmail;
       const biometricStatus = await getBiometricStatus(loginEmail);
       const boundStatus = await getBiometricStatus();
-      if (responseUser) await SecureStore.setItemAsync('hrms.user', JSON.stringify(responseUser));
-      else await SecureStore.deleteItemAsync('hrms.user').catch(() => {});
+      await SecureStore.setItemAsync('hrms.user', JSON.stringify(immediateUser));
       setState((current) => ({
         ...current,
         isLoading: false,
         isAuthenticated: true,
+        requiresPasswordChange,
         hasStoredSession: true,
-        user: responseUser || { id: 'me', fullName: 'Employee', email: '' },
+        user: immediateUser,
         employee: null,
         biometricEnabled: biometricStatus.enabled,
         biometricEnrolled: biometricStatus.enrolled,
@@ -349,6 +361,7 @@ function useProvideAuth() {
       isLoading: false,
       isSubmitting: false,
       isAuthenticated: false,
+      requiresPasswordChange: false,
       hasStoredSession: preserveBiometricSession || Boolean(boundStatus.boundAccountEmail && await hasBiometricSession(boundStatus.boundAccountEmail)),
       user: null,
       employee: null,
@@ -368,6 +381,30 @@ function useProvideAuth() {
   const refreshProfile = useCallback(async () => {
     await loadSession({ skipBiometricLock: true });
   }, [loadSession]);
+
+  const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
+    const response = await api.changeMyPassword(oldPassword, newPassword);
+    const tokens = extractTokens(response);
+    if (!tokens) {
+      await clearTokens();
+      await loadSession({ quiet: true });
+      throw new Error('Password changed, but the new session was not returned. Sign in again.');
+    }
+    await saveTokens(tokens);
+    const user = state.user ? { ...state.user, requiresPasswordChange: false } : null;
+    if (user) await SecureStore.setItemAsync('hrms.user', JSON.stringify(user));
+    queryClient.clear();
+    setState((current) => ({
+      ...current,
+      user,
+      requiresPasswordChange: false,
+      error: null,
+    }));
+    if (user?.email && state.biometricEnabled) {
+      await saveBiometricSession(user.email, tokens).catch(() => {});
+    }
+    await loadSession({ skipBiometricLock: true, quiet: true });
+  }, [loadSession, queryClient, state.biometricEnabled, state.user]);
 
   const enableBiometricLogin = useCallback(async () => {
     setState((s) => ({ ...s, isLoading: true, error: null }));
@@ -508,6 +545,7 @@ function useProvideAuth() {
     disableBiometricLogin,
     enableBiometricLogin,
     login,
+    changePassword,
     verifyOtp,
     logout,
     refreshProfile,
@@ -613,6 +651,10 @@ function extractUser(payload: unknown): AuthUser | null {
     (firstCompany?.companyName as string) ||
     (firstCompany?.company_name as string);
 
+  const rawPermissions = Array.isArray(r.permissions) ? r.permissions : Array.isArray(rootPayload.permissions) ? rootPayload.permissions : [];
+  const permissions = rawPermissions.map((entry) => typeof entry === 'string' ? entry : entry && typeof entry === 'object' ? String((entry as AnyRecord).name ?? '') : '').filter(Boolean);
+  const requiresPasswordChange = r.requiresPasswordChange === true || r.requires_password_change === true || rootPayload.requiresPasswordChange === true || rootPayload.requires_password_change === true;
+
   return {
     id: (id ?? 'me') as string | number,
     fullName: fullName || 'Employee',
@@ -622,5 +664,7 @@ function extractUser(payload: unknown): AuthUser | null {
     role,
     companyId,
     companyName,
+    permissions,
+    requiresPasswordChange,
   };
 }

@@ -26,6 +26,7 @@ import { api } from '../lib/api';
 import { DEFAULT_PROFILE_CARD_STYLE, normalizeProfileCardStyle, profilePaletteAccent, profilePaletteContainer, profilePaletteForeground } from '../lib/profile-card-background';
 import { AppAccentProvider } from '../hooks/useAppAccent';
 import { FluentDialogProvider } from '../components/ui/fluent-dialog';
+import { RequiredPasswordChangeScreen } from '../screens/RequiredPasswordChangeScreen';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -149,7 +150,7 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
 
   return (
     <MobileSessionBoundary authenticated={auth.isAuthenticated} logout={() => auth.logout(true)}>
-      <Stack screenOptions={{ headerShown: false }}>
+      {auth.isAuthenticated && auth.requiresPasswordChange && !auth.isLoading ? <RequiredPasswordChangeScreen /> : <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="login" />
         <Stack.Screen name="forgot-password" />
         <Stack.Screen name="(tabs)" />
@@ -166,9 +167,14 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
         <Stack.Screen name="field" />
         <Stack.Screen name="finance" />
         <Stack.Screen name="documents" />
+        <Stack.Screen name="downloads" />
         <Stack.Screen name="activities" />
+        <Stack.Screen name="leave-approvals" />
+        <Stack.Screen name="hr-operations" />
+        <Stack.Screen name="employee-access" />
+        <Stack.Screen name="holiday-admin" />
         <Stack.Screen name="notifications" />
-      </Stack>
+      </Stack>}
 
       {auth.isLoading && (
         <View style={[StyleSheet.absoluteFill, styles.loadingOverlay, { backgroundColor }]} accessibilityRole="progressbar" accessibilityLabel="Checking your session">

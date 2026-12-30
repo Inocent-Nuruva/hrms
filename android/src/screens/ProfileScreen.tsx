@@ -114,6 +114,21 @@ export function ProfileScreen({ auth }: Props) {
   const biometricLinkedElsewhere = Boolean(auth.biometricAccountEmail && auth.biometricAccountEmail !== email.trim().toLowerCase());
   const phoneDisplay = readString(employee, ['phone', 'phone_number'], '—');
   const employmentStatus = readString(employee, ['employment_status', 'status']) || 'Active';
+  const employeeNumber = readString(employee, ['employee_no', 'employeeNumber']) || auth.user?.employeeNumber || '';
+  const employeeCategory = readString(employee, ['employee_category', 'employeeCategory']);
+  const workingArrangement = readString(employee, ['working_arrangement', 'workingArrangement']);
+  const activeContract = employee.active_contract && typeof employee.active_contract === 'object'
+    ? employee.active_contract as MobileRecord
+    : null;
+  const contractType = activeContract ? readString(activeContract, ['contract_type', 'contractType']) : '';
+  const proposedContractType = readString(employee, ['proposed_contract_type', 'proposedContractType']);
+  const contractStart = activeContract ? readString(activeContract, ['start_date', 'startDate']) : '';
+  const contractEnd = activeContract ? readString(activeContract, ['end_date', 'endDate']) : '';
+  const contractPeriod = contractType && contractType !== 'PERMANENT'
+    ? contractStart && contractEnd ? `${formatDate(contractStart)} – ${formatDate(contractEnd)}`
+      : contractStart ? `From ${formatDate(contractStart)}`
+      : contractEnd ? `Until ${formatDate(contractEnd)}` : ''
+    : '';
   const hireDate = formatDate(employee?.hire_date || employee?.joining_date);
 
   const contacts = Array.isArray(employee.contacts) ? employee.contacts : [];
@@ -225,6 +240,9 @@ export function ProfileScreen({ auth }: Props) {
             <>
               <View style={[styles.dataCard, { backgroundColor: surfaceColor, borderColor }]}>
                 <InfoRow icon={<UserRound size={16} color={mutedColor} />} label="Employment status" value={employmentStatus} textColor={textColor} mutedColor={mutedColor} />
+                {employeeNumber ? <InfoRow icon={<UserRound size={16} color={mutedColor} />} label="Employee number" value={employeeNumber} textColor={textColor} mutedColor={mutedColor} /> : null}
+                {employeeCategory ? <InfoRow icon={<BriefcaseBusiness size={16} color={mutedColor} />} label="Employee category" value={employeeCategory.replace(/_/g, ' ')} textColor={textColor} mutedColor={mutedColor} /> : null}
+                {workingArrangement ? <InfoRow icon={<BriefcaseBusiness size={16} color={mutedColor} />} label="Working arrangement" value={workingArrangement.replace(/_/g, ' ')} textColor={textColor} mutedColor={mutedColor} /> : null}
                 <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 4 }} />
                 <InfoRow icon={<Mail size={16} color={mutedColor} />} label="Email" value={email} textColor={textColor} mutedColor={mutedColor} />
                 <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 4 }} />
@@ -305,6 +323,10 @@ export function ProfileScreen({ auth }: Props) {
               <InfoRow icon={<Building2 size={16} color={mutedColor} />} label="Department" value={department} textColor={textColor} mutedColor={mutedColor} />
               <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 2 }} />
               <InfoRow icon={<BriefcaseBusiness size={16} color={mutedColor} />} label="Position" value={position} textColor={textColor} mutedColor={mutedColor} />
+              <View style={{ height: 1, backgroundColor: borderColor, marginVertical: 2 }} />
+              <InfoRow icon={<BriefcaseBusiness size={16} color={mutedColor} />} label="Current contract" value={contractType ? contractType.replace(/_/g, ' ') : 'No active contract'} textColor={textColor} mutedColor={mutedColor} />
+              {contractPeriod ? <InfoRow icon={<BadgeCheck size={16} color={mutedColor} />} label="Contract period" value={contractPeriod} textColor={textColor} mutedColor={mutedColor} /> : null}
+              {!contractType && proposedContractType ? <InfoRow icon={<BriefcaseBusiness size={16} color={mutedColor} />} label="Proposed contract type" value={proposedContractType.replace(/_/g, ' ')} textColor={textColor} mutedColor={mutedColor} /> : null}
             </View>
           ) : null}
 

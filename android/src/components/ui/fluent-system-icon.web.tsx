@@ -9,7 +9,7 @@ import { FingerprintRegular } from '../../../node_modules/@fluentui/react-icons/
 import { CheckmarkRegular, ChevronDownRegular, ChevronRightRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-24';
 import { DismissRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-28';
 import { WeatherMoonRegular, WeatherSunnyLowColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-11';
-import { ArrowEnterRegular, ArrowExitRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-21';
+import { ArrowDownloadRegular, ArrowEnterRegular, ArrowExitRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-21';
 import { CheckmarkCircleColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-24';
 import { AlertColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-9';
 import { BriefcaseColor, BriefcaseRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-7';
@@ -19,10 +19,10 @@ import { ChevronLeftRegular } from '../../../node_modules/@fluentui/react-icons/
 import { ClockColor, ClockRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-18';
 import { DocumentColor, DocumentRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-3';
 import { HomeColor, HomeRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-25';
-import { LocationRippleColor, LocationRippleRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-18';
-import { PersonColor, PersonRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-6';
+import { LocationRegular, LocationRippleColor, LocationRippleRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-18';
+import { PersonColor, PersonKeyRegular, PersonRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-6';
 import { PanelLeftContractRegular, TrophyColor, TrophyRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-28';
-import { PeopleColor, PeopleListColor, PeopleListRegular, PeopleRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-27';
+import { PeopleColor, PeopleListColor, PeopleListRegular, PeopleRegular, QrCodeRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-27';
 import { TextBulletListSquareColor } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-22';
 import { VaultColor, VaultRegular } from '../../../node_modules/@fluentui/react-icons/lib/icons/chunk-19';
 
@@ -45,13 +45,17 @@ const ICONS = {
   attendance: ClockColor,
   leave: CalendarColor,
   profile: PersonColor,
+  'account-key': PersonKeyRegular,
   history: PeopleListColor,
   promotion: TrophyColor,
   shift: CalendarClockColor,
   payroll: VaultColor,
   field: LocationRippleColor,
+  location: LocationRegular,
+  qr: QrCodeRegular,
   finance: BuildingGovernmentColor,
   documents: DocumentColor,
+  downloads: ArrowDownloadRegular,
   work: BriefcaseColor,
   people: PeopleColor,
   menu: TextBulletListSquareColor,
@@ -97,5 +101,10 @@ export function FluentSystemIcon({ name, size = 20, color = ALLIANCE_NAVY, activ
     ? NAV_REGULAR_ICONS[name as keyof typeof NAV_REGULAR_ICONS]
     : ICONS[name];
   const isMulticolor = isNavigationIcon ? active === true : MULTICOLOR_ICONS.has(name);
+  if (!Icon) {
+    // Some native-only destinations have no generated Web icon in this map.
+    // Keep the control usable instead of crashing the whole web screen.
+    return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden><circle cx="10" cy="10" r="7" stroke={color} strokeWidth="1.5" /></svg>;
+  }
   return <Icon width={size} height={size} {...(!isMulticolor ? { primaryFill: color } : {})} aria-hidden />;
 }

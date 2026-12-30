@@ -3,6 +3,9 @@ import React from "react";
 import {
   Image,
   Modal,
+  NativeModules,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,7 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { Download, FileText, ChevronRight, Wallet, Building2 } from "lucide-react-native";
+import { Download, FileText, ChevronRight, Wallet, Building2, SlidersHorizontal } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -24,6 +27,7 @@ import { FluentText as Text } from "../components/ui/fluent-text";
 import { FluentButton } from "../components/ui/fluent-button";
 import { LoadingIndicator } from "../components/ui/loading-indicator";
 import { FluentInput } from "../components/ui/fluent-input";
+import { FluentDateField } from "../components/ui/fluent-date-field";
 import { FluentSystemIcon } from "../components/ui/fluent-system-icon";
 import { useAuth } from "../hooks/useAuth";
 import { useThemePreference } from "../hooks/useThemePreference";
@@ -34,6 +38,19 @@ import { COLORS } from "../lib/config";
 import { API_BASE_URL } from "../lib/config";
 
 type PayrollRecord = Record<string, unknown>;
+type PaymentStatus = 'PAID' | 'PENDING' | 'FAILED';
+type PayslipFilters = { year: string; month: number | null; from: string; to: string; paymentStatus: PaymentStatus | null };
+const EMPTY_PAYSLIP_FILTERS: PayslipFilters = { year: '', month: null, from: '', to: '', paymentStatus: null };
+const PAYMENT_STATUSES: PaymentStatus[] = ['PAID', 'PENDING', 'FAILED'];
+const MONTHS = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2020, index, 1)));
+const CATEGORY_LABELS: Record<string, string> = {
+  BASIC: 'Basic salary', ALLOWANCE: 'Allowances', BONUS: 'Bonuses & incentives', OVERTIME: 'Overtime',
+  ARREARS: 'Arrears', ADJUSTMENT: 'Adjustments', OTHER_EARNING: 'Other earnings',
+  NON_CASH_BENEFIT: 'Benefits in kind', PAYE: 'PAYE', PENSION: 'Pension',
+  HEALTH_INSURANCE: 'Health insurance', OTHER_STATUTORY: 'Other statutory deductions',
+  LOAN: 'Loans', SALARY_ADVANCE: 'Salary advances', OTHER_DEDUCTION: 'Other deductions',
+  EMPLOYER_CONTRIBUTION: 'Employer contributions',
+};
 
 function asRecord(value: unknown): PayrollRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -161,8 +178,18 @@ function PayrollScreen() {
   const foreground = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const muted = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const border = isDark ? COLORS.outlineDark : COLORS.outline;
-  const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+  const [fileActionId, setFileActionId] = React.useState<string | null>(null);
   const [payslipPage, setPayslipPage] = React.useState(1);
+  const [payslipSearch, setPayslipSearch] = React.useState('');
+  const [appliedSearch, setAppliedSearch] = React.useState('');
+  const [payslipFilters, setPayslipFilters] = React.useState<PayslipFilters>(EMPTY_PAYSLIP_FILTERS);
+  const [draftFilters, setDraftFilters] = React.useState<PayslipFilters>(EMPTY_PAYSLIP_FILTERS);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [filterError, setFilterError] = React.useState('');
+  const [historyYear, setHistoryYear] = React.useState(new Date().getFullYear());
+  const [historyYearDraft, setHistoryYearDraft] = React.useState(String(new Date().getFullYear()));
+  const [historyYearError, setHistoryYearError] = React.useState('');
+  const [historyOpen, setHistoryOpen] = React.useState(false);
   const [selectedPayslip, setSelectedPayslip] = React.useState<PayrollRecord | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [bankFormOpen, setBankFormOpen] = React.useState(false);
@@ -177,9 +204,25 @@ function PayrollScreen() {
   const bankInputRefs = React.useRef<Record<string, TextInput | null>>({});
   const focusBankField = (key: string) => bankInputRefs.current[key]?.focus();
 
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setPayslipPage(1);
+      setAppliedSearch(payslipSearch.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [payslipSearch]);
+
+  const payslipQueryParams = {
+    year: payslipFilters.year ? Number(payslipFilters.year) : undefined,
+    month: payslipFilters.month ?? undefined,
+    from: payslipFilters.from || undefined,
+    to: payslipFilters.to || undefined,
+    payment_status: payslipFilters.paymentStatus ?? undefined,
+    search: appliedSearch || undefined,
+  };
   const payslipsQuery = useQuery({
-    queryKey: ["myPayrollPayslips", auth.user?.companyId, auth.user?.id, payslipPage],
-    queryFn: () => api.listMyPayslips(payslipPage),
+    queryKey: ["myPayrollPayslips", auth.user?.companyId, auth.user?.id, payslipPage, payslipFilters, appliedSearch],
+    queryFn: () => api.listMyPayslips(payslipPage, 20, payslipQueryParams),
     enabled: auth.isAuthenticated,
   });
   const overviewQuery = useQuery({
@@ -187,10 +230,15 @@ function PayrollScreen() {
     queryFn: () => api.getMyFinanceOverview(),
     enabled: auth.isAuthenticated,
   });
+  const latestQuery = useQuery({
+    queryKey: ['myPayrollLatestPayslip', auth.user?.companyId, auth.user?.id],
+    queryFn: () => api.listMyPayslips(1, 1),
+    enabled: auth.isAuthenticated && overviewQuery.isSuccess && !asRecord(overviewQuery.data).payslip,
+  });
   const historyQuery = useQuery({
-    queryKey: ["myFinanceHistory", auth.user?.companyId, auth.user?.id, new Date().getFullYear()],
-    queryFn: () => api.getMyFinanceHistory(),
-    enabled: auth.isAuthenticated,
+    queryKey: ["myFinanceHistory", auth.user?.companyId, auth.user?.id, historyYear],
+    queryFn: () => api.getMyFinanceHistory(historyYear),
+    enabled: auth.isAuthenticated && historyOpen,
   });
   const banksQuery = useQuery({ queryKey: ["companyBankDirectory"], queryFn: () => api.listCompanyBanks(), enabled: auth.isAuthenticated });
   const banks = (banksQuery.data ?? []).map((row) => ({ name: textValue(row, ["name"], ""), logoUrl: textValue(row, ["logo_url", "logoUrl"], "") })).filter((bank) => bank.name).sort((a, b) => a.name.localeCompare(b.name));
@@ -212,6 +260,12 @@ function PayrollScreen() {
     deductions: sumMoneyValues(annualStatements.map((row) => row.totalDeductions)),
     net_pay: sumMoneyValues(annualStatements.map((row) => row.netSalary)),
   };
+  const historyByCurrency = new Map<string, PayrollRecord[]>();
+  for (const statement of annualStatements) {
+    const statementCurrency = textValue(statement, ['currency'], '');
+    if (!statementCurrency) continue;
+    historyByCurrency.set(statementCurrency, [...(historyByCurrency.get(statementCurrency) ?? []), statement]);
+  }
   const employeeBankAccounts = Array.isArray(asRecord(auth.employee).bank_accounts)
     ? (asRecord(auth.employee).bank_accounts as unknown[]).map(asRecord)
     : [];
@@ -219,12 +273,36 @@ function PayrollScreen() {
   const bank = asRecord(listedPrimaryBank);
   const currentBankName = textValue(bank, ["bank_name"], "");
   const currentBankLogo = bankLogoUri(banks.find((entry) => entry.name.toLowerCase() === currentBankName.toLowerCase())?.logoUrl ?? "");
-  const hasLatest = Boolean(overview.payslip) || (payslipPage === 1 && payslips.length > 0);
-  const latest = displayPayslip(asRecord(overview.payslip ?? (payslipPage === 1 ? payslips[0] : null)));
+  const latestFromList = latestQuery.data?.items?.[0];
+  const hasLatest = Boolean(overview.payslip || latestFromList);
+  const latest = displayPayslip(asRecord(overview.payslip ?? latestFromList));
   const currency = textValue(latest, ["currency"], textValue(estimate, ["currency"], "TZS"));
   const detailCurrency = textValue(asRecord(selectedPayslip), ["currency"], currency);
-  const trend = annualStatements.slice(0, 8).reverse().map(displayPayslip);
-  const trendMax = Math.max(1, ...trend.map((row) => Number(row.gross_pay ?? row.grossPay) || 0));
+  const activeFilterCount = [payslipFilters.year, payslipFilters.month, payslipFilters.from, payslipFilters.to, payslipFilters.paymentStatus].filter(Boolean).length;
+
+  const applyPayslipFilters = () => {
+    if (draftFilters.year && (!/^\d{4}$/.test(draftFilters.year) || Number(draftFilters.year) < 1900 || Number(draftFilters.year) > 2199)) {
+      setFilterError('Enter a payroll year from 1900 to 2199.');
+      return;
+    }
+    if (draftFilters.from && draftFilters.to && draftFilters.from > draftFilters.to) {
+      setFilterError('The end date must be on or after the start date.');
+      return;
+    }
+    setPayslipFilters(draftFilters);
+    setPayslipPage(1);
+    setFilterError('');
+    setFiltersOpen(false);
+  };
+
+  const applyHistoryYear = () => {
+    if (!/^\d{4}$/.test(historyYearDraft) || Number(historyYearDraft) < 1900 || Number(historyYearDraft) > 2199) {
+      setHistoryYearError('Enter a year from 1900 to 2199.');
+      return;
+    }
+    setHistoryYear(Number(historyYearDraft));
+    setHistoryYearError('');
+  };
 
   const openBankForm = (account?: PayrollRecord) => {
     const selected = account ?? {};
@@ -304,38 +382,74 @@ function PayrollScreen() {
     }
   };
 
-  const downloadPayslip = async (row: PayrollRecord) => {
+  const sharePayslip = async (row: PayrollRecord) => {
     const id = textValue(row, ["id"], "");
     if (!id || !FileSystem.cacheDirectory) return;
-    setDownloadingId(id);
+    setFileActionId(id);
     try {
+      if (!(await Sharing.isAvailableAsync())) {
+        showFluentDialog("Sharing unavailable", "This device cannot share files right now.");
+        return;
+      }
       const file = await api.downloadMyPayslip(id);
       const safeFilename = file.filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       const destination = `${FileSystem.cacheDirectory}${safeFilename}`;
       await FileSystem.writeAsStringAsync(destination, file.base64, {
         encoding: FileSystem.EncodingType.Base64,
       });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(destination, {
-          mimeType: "application/pdf",
-          dialogTitle: "Share payslip",
-          UTI: "com.adobe.pdf",
-        });
-      } else {
-        showFluentDialog(
-          "Payslip downloaded",
-          `Saved ${safeFilename} to temporary app storage.`,
-        );
-      }
+      await Sharing.shareAsync(destination, {
+        mimeType: "application/pdf",
+        dialogTitle: "Share payslip",
+        UTI: "com.adobe.pdf",
+      });
     } catch (error) {
       showFluentDialog(
-        "Download failed",
+        "Could not share payslip",
         error instanceof Error
           ? error.message
-          : "Could not download this payslip.",
+          : "Please try again.",
       );
     } finally {
-      setDownloadingId(null);
+      setFileActionId(null);
+    }
+  };
+
+  const downloadPayslip = async (row: PayrollRecord) => {
+    const id = textValue(row, ["id"], "");
+    if (!id) return;
+    setFileActionId(id);
+    let temporaryFile: string | null = null;
+    try {
+      if (Platform.OS !== "android" || !FileSystem.cacheDirectory) {
+        throw new Error("Direct downloads are unavailable on this device.");
+      }
+      if (Number(Platform.Version) < 29) {
+        const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE);
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) return;
+      }
+      const file = await api.downloadMyPayslip(id);
+      const safeFilename = file.filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+      temporaryFile = `${FileSystem.cacheDirectory}download-${safeFilename}`;
+      await FileSystem.writeAsStringAsync(temporaryFile, file.base64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const saver = NativeModules.PayslipDownloads as
+        | { savePdf: (sourceUri: string, filename: string, ownerKey: string) => Promise<string> }
+        | undefined;
+      if (!saver) throw new Error("The Downloads service is unavailable.");
+      const ownerKey = auth.user ? `${auth.user.companyId ?? ''}:${auth.user.id}` : '';
+      await saver.savePdf(temporaryFile, safeFilename, ownerKey);
+      toast.success("Payslip saved to Downloads/HRMS.");
+    } catch (error) {
+      showFluentDialog(
+        "Could not download payslip",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      if (temporaryFile) {
+        await FileSystem.deleteAsync(temporaryFile, { idempotent: true }).catch(() => {});
+      }
+      setFileActionId(null);
     }
   };
 
@@ -385,9 +499,14 @@ function PayrollScreen() {
               <View style={styles.heroMetric}><Text style={[styles.heroDetail, { color: accentForeground }]}>Gross</Text><Text style={[styles.heroMetricValue, { color: accentForeground }]} numberOfLines={1} adjustsFontSizeToFit>{money(latest.gross_pay, currency)}</Text></View>
               <View style={styles.heroMetric}><Text style={[styles.heroDetail, { color: accentForeground }]}>Deductions</Text><Text style={[styles.heroMetricValue, { color: accentForeground }]} numberOfLines={1} adjustsFontSizeToFit>{money(latest.total_deductions, currency)}</Text></View>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Download latest payslip" disabled={downloadingId === textValue(latest, ["id"], "")} onPress={() => void downloadPayslip(latest)} style={styles.heroDownload}>
-              <Download size={16} color={accentForeground} /><Text style={[styles.heroDownloadText, { color: accentForeground }]}>Download payslip</Text>
-            </Pressable>
+            <View style={styles.heroActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Share latest payslip" disabled={fileActionId === textValue(latest, ["id"], "")} onPress={() => void sharePayslip(latest)} style={styles.heroDownload}>
+                <ShareRegular width={16} height={16} primaryFill={accentForeground} /><Text style={[styles.heroDownloadText, { color: accentForeground }]}>Share payslip</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Download latest payslip" disabled={fileActionId === textValue(latest, ["id"], "")} onPress={() => void downloadPayslip(latest)} style={styles.heroDownload}>
+                <Download size={16} color={accentForeground} /><Text style={[styles.heroDownloadText, { color: accentForeground }]}>Download</Text>
+              </Pressable>
+            </View>
           </View>
         ) : !overviewQuery.isLoading && Object.keys(estimate).length > 0 ? (
           <View style={[styles.noPayHero, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth }]}>
@@ -434,34 +553,14 @@ function PayrollScreen() {
           </View>
         </View> : null}
 
-        {trend.length > 1 ? (
-          <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
-            <Text style={[styles.cardTitle, { color: foreground }]}>Pay trend</Text>
-            {trend.map((row, index) => {
-              const gross = Number(row.gross_pay ?? row.grossPay) || 0;
-              const net = Number(row.net_pay ?? row.netPay) || 0;
-              return (
-                <View key={String(row.id ?? index)} style={styles.trendRow}>
-                  <Text style={[styles.summaryLabel, { color: muted }]} numberOfLines={1}>{textValue(asRecord(row.payroll_period), ["name", "code"], "Period")}</Text>
-                  <View style={styles.trendBars}>
-                    <View style={[styles.trendBar, { width: `${Math.max(0, gross / trendMax * 100)}%`, backgroundColor: accent }]} />
-                    <View style={[styles.trendBar, { width: `${Math.max(0, net / trendMax * 100)}%`, backgroundColor: COLORS.success }]} />
-                  </View>
-                  <Text style={[styles.summaryLabel, { color: foreground }]}>{money(net, currency)}</Text>
-                </View>
-              );
-            })}
-            <Text style={[styles.summaryLabel, { color: muted }]}>Primary bar: gross · Green bar: net</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open salary history for ${historyYear}`} onPress={() => setHistoryOpen(true)} style={[styles.historyEntry, { borderColor: border, backgroundColor: surface }]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.cardTitle, { color: foreground }]}>Salary history</Text>
+            <Text style={[styles.summaryLabel, { color: muted }]}>View published pay, earnings and deductions</Text>
           </View>
-        ) : null}
-
-        {salaryAdjustments.length > 0 ? <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
-          <Text style={[styles.cardTitle, { color: foreground }]}>Salary changes · {new Date().getFullYear()}</Text>
-          {salaryAdjustments.map((row, index) => <View key={`${String(row.effectiveFrom)}-${index}`} style={[styles.lineRow, { justifyContent: 'space-between' }]}>
-            <Text style={[styles.subtitle, { color: muted }]}>{dateLabel(row.effectiveFrom)}</Text>
-            <Text style={[styles.subtitle, { color: foreground }]}>{money(row.basicSalary, textValue(row, ['currency'], currency))}</Text>
-          </View>)}
-        </View> : null}
+          <Text style={[styles.subtitle, { color: accent, fontWeight: '700' }]}>{historyYear}</Text>
+          <ChevronRight size={18} color={accent} />
+        </Pressable>
 
         <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
           <View style={styles.accountHeading}><Building2 size={20} color={accent} /><Text style={[styles.cardTitle, { color: foreground }]}>Payment account</Text></View>
@@ -485,11 +584,18 @@ function PayrollScreen() {
 
         <View style={styles.sectionHeading}>
           <Text style={[styles.cardTitle, { color: foreground }]}>
-            Payslip history
+            Payslips
           </Text>
           <Text style={[styles.subtitle, { color: muted }]}>
-            {payslipTotal} available
+            {payslipTotal} matching
           </Text>
+        </View>
+        <View style={styles.payslipSearchRow}>
+          <FluentInput value={payslipSearch} onChangeText={setPayslipSearch} placeholder="Search period or reference" accessibilityLabel="Search payslips" wrapperStyle={{ flex: 1, marginBottom: 0 }} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Filter payslips${activeFilterCount ? `, ${activeFilterCount} active` : ''}`} onPress={() => { setDraftFilters(payslipFilters); setFilterError(''); setFiltersOpen(true); }} style={[styles.filterButton, { borderColor: activeFilterCount ? accent : border }]}>
+            <SlidersHorizontal size={18} color={accent} />
+            <Text style={[styles.summaryLabel, { color: accent, fontWeight: '700' }]}>{activeFilterCount || 'Filters'}</Text>
+          </Pressable>
         </View>
 
         {payslipsQuery.isLoading ? (
@@ -499,7 +605,9 @@ function PayrollScreen() {
               Loading payslips…
             </Text>
           </View>
-        ) : payslipsQuery.isError || payslips.length === 0 ? null : (
+        ) : payslipsQuery.isError ? <View style={[styles.errorCard, { borderColor: COLORS.error }]}><Text style={[styles.subtitle, { color: COLORS.error }]}>Payslips could not be loaded.</Text><FluentButton size="small" appearance="secondary" onPress={() => void payslipsQuery.refetch()}>Retry</FluentButton></View> : payslips.length === 0 ? (
+          <Text style={[styles.subtitle, { color: muted }]}>No payslips match these filters.</Text>
+        ) : (
           payslips.map((value) => {
             const row = asRecord(value);
             const id = textValue(row, ["id"], "");
@@ -534,25 +642,14 @@ function PayrollScreen() {
                       {money(row.net_pay ?? row.netPay, currency)}
                     </Text>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Download payslip for ${period}`}
-                    disabled={downloadingId === id}
-                    onPress={(event) => { event.stopPropagation(); void downloadPayslip(row); }}
-                    style={[
-                      styles.downloadButton,
-                      {
-                        backgroundColor: accent,
-                        opacity: downloadingId === id ? 0.55 : 1,
-                      },
-                    ]}
-                  >
-                    {downloadingId === id ? (
-                      <LoadingIndicator />
-                    ) : (
-                      <Download size={18} color={accentForeground} />
-                    )}
-                  </Pressable>
+                  <View style={styles.historyActions}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Share payslip for ${period}`} disabled={fileActionId === id} onPress={(event) => { event.stopPropagation(); void sharePayslip(row); }} style={[styles.downloadButton, { backgroundColor: accent, opacity: fileActionId === id ? 0.55 : 1 }]}>
+                      {fileActionId === id ? <LoadingIndicator /> : <ShareRegular width={18} height={18} primaryFill={accentForeground} />}
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Download payslip for ${period}`} disabled={fileActionId === id} onPress={(event) => { event.stopPropagation(); void downloadPayslip(row); }} style={[styles.downloadButton, { backgroundColor: surface, borderColor: border, borderWidth: StyleSheet.hairlineWidth, opacity: fileActionId === id ? 0.55 : 1 }]}>
+                      <Download size={18} color={accent} />
+                    </Pressable>
+                  </View>
                 </Pressable>
                 <View style={[styles.totalsRow, { borderTopColor: border }]}>
                   <Text style={[styles.subtitle, { color: muted }]}>
@@ -570,6 +667,118 @@ function PayrollScreen() {
         )}
         {payslipTotal > 20 ? <View style={styles.pagination}><FluentButton size="small" appearance="secondary" disabled={payslipPage <= 1} onPress={() => setPayslipPage((page) => Math.max(1, page - 1))}>Previous</FluentButton><Text style={[styles.summaryLabel, { color: muted }]}>Page {payslipPage}</Text><FluentButton size="small" appearance="secondary" disabled={payslipPage * 20 >= payslipTotal} onPress={() => setPayslipPage((page) => page + 1)}>Next</FluentButton></View> : null}
       </ScrollView>
+      <Modal visible={historyOpen} transparent animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.detailSheet, { backgroundColor: surface, borderColor: border }]}>
+            <View style={styles.sectionHeading}>
+              <Text style={[styles.cardTitle, { color: foreground }]}>Salary history</Text>
+              <FluentButton appearance="subtle" onPress={() => setHistoryOpen(false)}>Close</FluentButton>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.detailContent}>
+        <View style={styles.historyYearControls}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.summaryLabel, { color: muted }]}>Payroll year</Text>
+          </View>
+          <FluentInput value={historyYearDraft} onChangeText={(value) => { setHistoryYearDraft(value.replace(/\D/g, '').slice(0, 4)); setHistoryYearError(''); }} keyboardType="number-pad" accessibilityLabel="Payroll year" style={styles.historyYearInput} wrapperStyle={{ marginBottom: 0 }} />
+          <FluentButton size="small" appearance="secondary" onPress={applyHistoryYear}>Show</FluentButton>
+        </View>
+        {historyYearError ? <Text style={[styles.summaryLabel, { color: COLORS.error }]}>{historyYearError}</Text> : null}
+        {historyQuery.isLoading ? <LoadingIndicator /> : null}
+        {historyQuery.isError ? <View style={[styles.errorCard, { borderColor: COLORS.error }]}><Text style={[styles.subtitle, { color: COLORS.error }]}>Salary history could not be loaded.</Text><FluentButton size="small" appearance="secondary" onPress={() => void historyQuery.refetch()}>Retry</FluentButton></View> : null}
+        {!historyQuery.isLoading && !historyQuery.isError && historyByCurrency.size === 0 ? <Text style={[styles.subtitle, { color: muted }]}>No published salary history for {historyYear}.</Text> : null}
+        {[...historyByCurrency.entries()].map(([groupCurrency, statements]) => {
+          const ordered = [...statements].sort((a, b) => textValue(a, ['period'], '').localeCompare(textValue(b, ['period'], '')));
+          const trend = ordered.slice(-8);
+          const trendMax = Math.max(1, ...trend.map((row) => Number(row.grossSalary ?? row.gross_pay) || 0));
+          const categoryAmounts = new Map<string, unknown[]>();
+          for (const statement of statements) {
+            for (const line of Array.isArray(statement.lines) ? statement.lines.map(asRecord) : []) {
+              const lineCategory = textValue(line, ['category'], '');
+              if (lineCategory) categoryAmounts.set(lineCategory, [...(categoryAmounts.get(lineCategory) ?? []), line.amount]);
+            }
+          }
+          return <React.Fragment key={groupCurrency}>
+            <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
+              <Text style={[styles.cardTitle, { color: foreground }]}>{historyYear === new Date().getFullYear() ? 'Year to date' : 'Annual'} · {historyYear} · {groupCurrency}</Text>
+              <View style={styles.summaryGrid}>
+                {[
+                  ['Gross pay', 'grossSalary'], ['Deductions', 'totalDeductions'],
+                  ['Net pay', 'netSalary'], ['Employer contributions', 'employerContributions'],
+                ].map(([label, key]) => <View key={key} style={styles.summaryItem}>
+                  <Text style={[styles.summaryLabel, { color: muted }]}>{label}</Text>
+                  <Text style={[styles.summaryValue, { color: foreground }]}>{money(sumMoneyValues(statements.map((row) => row[key])), groupCurrency)}</Text>
+                </View>)}
+              </View>
+            </View>
+            {trend.length > 1 ? <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
+              <Text style={[styles.cardTitle, { color: foreground }]}>Pay trend · {groupCurrency}</Text>
+              {trend.map((row, index) => {
+                const gross = Number(row.grossSalary ?? row.gross_pay) || 0;
+                const net = Number(row.netSalary ?? row.net_pay) || 0;
+                return <View key={String(row.id ?? index)} style={styles.trendRow}>
+                  <Text style={[styles.summaryLabel, { color: muted }]}>{periodLabel(row.period)}</Text>
+                  <View style={styles.trendBars}>
+                    <View style={[styles.trendBar, { width: `${Math.max(0, gross / trendMax * 100)}%`, backgroundColor: accent }]} />
+                    <View style={[styles.trendBar, { width: `${Math.max(0, net / trendMax * 100)}%`, backgroundColor: COLORS.success }]} />
+                  </View>
+                  <Text style={[styles.summaryLabel, { color: foreground }]}>{money(row.netSalary ?? row.net_pay, groupCurrency)}</Text>
+                </View>;
+              })}
+              <Text style={[styles.summaryLabel, { color: muted }]}>Primary bar: gross · Green bar: net</Text>
+            </View> : null}
+            {categoryAmounts.size > 0 ? <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
+              <Text style={[styles.cardTitle, { color: foreground }]}>Earnings & deductions · {groupCurrency}</Text>
+              <Text style={[styles.summaryLabel, { color: muted }]}>Totals from published payslip lines for {historyYear}</Text>
+              {[...categoryAmounts.keys()].sort((a, b) => (Object.keys(CATEGORY_LABELS).indexOf(a) < 0 ? 999 : Object.keys(CATEGORY_LABELS).indexOf(a)) - (Object.keys(CATEGORY_LABELS).indexOf(b) < 0 ? 999 : Object.keys(CATEGORY_LABELS).indexOf(b))).map((key) => <View key={key} style={[styles.categoryRow, { borderTopColor: border }]}>
+                <Text style={[styles.subtitle, { color: muted, flex: 1, minWidth: 0, flexShrink: 1 }]}>{CATEGORY_LABELS[key] ?? key.replace(/_/g, ' ').toLowerCase()}</Text>
+                <Text style={[styles.subtitle, { color: foreground, fontWeight: '700', textAlign: 'right', maxWidth: '48%' }]}>{money(sumMoneyValues(categoryAmounts.get(key) ?? []), groupCurrency)}</Text>
+              </View>)}
+            </View> : null}
+          </React.Fragment>;
+        })}
+
+        {salaryAdjustments.length > 0 ? <View style={[styles.summaryCard, { backgroundColor: surface, borderColor: border }]}>
+          <Text style={[styles.cardTitle, { color: foreground }]}>Salary changes · {historyYear}</Text>
+          {salaryAdjustments.map((row, index) => <View key={`${String(row.effectiveFrom)}-${index}`} style={[styles.lineRow, { justifyContent: 'space-between' }]}>
+            <Text style={[styles.subtitle, { color: muted }]}>{dateLabel(row.effectiveFrom)}</Text>
+            <Text style={[styles.subtitle, { color: foreground }]}>{money(row.basicSalary, textValue(row, ['currency'], currency))}</Text>
+          </View>)}
+        </View> : null}
+
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={() => setFiltersOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.detailSheet, { backgroundColor: surface, borderColor: border }]}>
+            <View style={styles.sectionHeading}>
+              <Text style={[styles.cardTitle, { color: foreground }]}>Filter payslips</Text>
+              <FluentButton appearance="subtle" onPress={() => setFiltersOpen(false)}>Close</FluentButton>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.detailContent}>
+              <FluentInput label="Payroll year" value={draftFilters.year} onChangeText={(year) => { setDraftFilters((current) => ({ ...current, year: year.replace(/\D/g, '').slice(0, 4) })); setFilterError(''); }} placeholder="Any year" keyboardType="number-pad" />
+              <Text style={[styles.fieldLabel, { color: foreground }]}>Month</Text>
+              <View style={styles.filterChoiceGrid}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: draftFilters.month === null }} onPress={() => setDraftFilters((current) => ({ ...current, month: null }))} style={[styles.filterChoice, { borderColor: draftFilters.month === null ? accent : border, backgroundColor: draftFilters.month === null ? `${accent}18` : background }]}><Text style={{ color: draftFilters.month === null ? accent : foreground }}>All</Text></Pressable>
+                {MONTHS.map((month, index) => <Pressable key={index} accessibilityRole="button" accessibilityState={{ selected: draftFilters.month === index + 1 }} onPress={() => setDraftFilters((current) => ({ ...current, month: index + 1 }))} style={[styles.filterChoice, { borderColor: draftFilters.month === index + 1 ? accent : border, backgroundColor: draftFilters.month === index + 1 ? `${accent}18` : background }]}><Text style={{ color: draftFilters.month === index + 1 ? accent : foreground }}>{month}</Text></Pressable>)}
+              </View>
+              <Text style={[styles.fieldLabel, { color: foreground }]}>Payment status</Text>
+              <View style={styles.filterChoiceGrid}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: draftFilters.paymentStatus === null }} onPress={() => setDraftFilters((current) => ({ ...current, paymentStatus: null }))} style={[styles.filterChoice, { borderColor: draftFilters.paymentStatus === null ? accent : border, backgroundColor: draftFilters.paymentStatus === null ? `${accent}18` : background }]}><Text style={{ color: draftFilters.paymentStatus === null ? accent : foreground }}>All</Text></Pressable>
+                {PAYMENT_STATUSES.map((status) => <Pressable key={status} accessibilityRole="button" accessibilityState={{ selected: draftFilters.paymentStatus === status }} onPress={() => setDraftFilters((current) => ({ ...current, paymentStatus: status }))} style={[styles.filterChoice, { borderColor: draftFilters.paymentStatus === status ? accent : border, backgroundColor: draftFilters.paymentStatus === status ? `${accent}18` : background }]}><Text style={{ color: draftFilters.paymentStatus === status ? accent : foreground }}>{status.charAt(0) + status.slice(1).toLowerCase()}</Text></Pressable>)}
+              </View>
+              <FluentDateField label="From" value={draftFilters.from} onChange={(from) => { setDraftFilters((current) => ({ ...current, from })); setFilterError(''); }} clearable />
+              <FluentDateField label="To" value={draftFilters.to} onChange={(to) => { setDraftFilters((current) => ({ ...current, to })); setFilterError(''); }} clearable />
+              {filterError ? <Text style={[styles.subtitle, { color: COLORS.error }]}>{filterError}</Text> : null}
+            </ScrollView>
+            <View style={styles.detailActions}>
+              <FluentButton appearance="secondary" onPress={() => { setDraftFilters(EMPTY_PAYSLIP_FILTERS); setFilterError(''); }}>Clear</FluentButton>
+              <FluentButton onPress={applyPayslipFilters}>Apply filters</FluentButton>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={selectedPayslip !== null} transparent animationType="slide" onRequestClose={() => setSelectedPayslip(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.detailSheet, { backgroundColor: surface, borderColor: border }]}>
@@ -629,7 +838,10 @@ function PayrollScreen() {
                 </>
               ) : null}
             </ScrollView>
-            {selectedPayslip ? <FluentButton onPress={() => void downloadPayslip(selectedPayslip)} loading={downloadingId === textValue(selectedPayslip, ["id"], "")}>Download payslip</FluentButton> : null}
+            {selectedPayslip ? <View style={styles.detailActions}>
+              <FluentButton onPress={() => void sharePayslip(selectedPayslip)} loading={fileActionId === textValue(selectedPayslip, ["id"], "")}>Share payslip</FluentButton>
+              <FluentButton appearance="secondary" onPress={() => void downloadPayslip(selectedPayslip)} disabled={fileActionId === textValue(selectedPayslip, ["id"], "")}>Download</FluentButton>
+            </View> : null}
           </View>
         </View>
       </Modal>
@@ -716,7 +928,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heroCard: { borderRadius: 10, padding: 16, gap: 6, overflow: "hidden" },
+  heroCard: { borderRadius: 10, padding: 16, gap: 6 },
   heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   heroIcon: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   heroPeriod: { fontSize: 12, fontWeight: "700" },
@@ -727,6 +939,7 @@ const styles = StyleSheet.create({
   heroMetricValue: { fontSize: 12, fontWeight: '700' },
   heroDetail: { fontSize: 12 },
   heroDownload: { minHeight: 36, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", marginTop: 2, alignSelf: 'flex-start' },
+  heroActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 20 },
   heroDownloadText: { fontSize: 13, fontWeight: "700" },
   summaryCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 14, gap: 10 },
   accountOverview: { gap: 8 },
@@ -735,6 +948,14 @@ const styles = StyleSheet.create({
   noPayHero: { borderRadius: 8, padding: 15, gap: 7 },
   noPayIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   cardTitle: { fontSize: 16, fontWeight: "700" },
+  historyEntry: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 14, minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  historyYearControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  historyYearInput: { width: 88, textAlign: 'center' },
+  categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
+  payslipSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterButton: { minHeight: 46, minWidth: 74, borderWidth: 1, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  filterChoiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filterChoice: { minHeight: 36, minWidth: 55, borderWidth: 1, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   summaryGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
   summaryItem: { width: "50%", gap: 5, paddingRight: 8 },
   summaryLabel: { fontSize: 12 },
@@ -763,6 +984,8 @@ const styles = StyleSheet.create({
   payslipCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 13, gap: 8 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   payslipHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  historyActions: { flexDirection: 'row', gap: 6 },
+  detailActions: { flexDirection: 'row', gap: 8 },
   payslipText: { flex: 1, gap: 4 },
   netPay: { fontSize: 18, fontWeight: "800", marginTop: 4 },
   historyNet: { fontSize: 18, fontWeight: "800", marginTop: 7 },

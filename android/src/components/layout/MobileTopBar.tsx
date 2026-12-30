@@ -111,6 +111,7 @@ export function MobileTopBar({
     { label: 'Promotions', route: '/promotions', icon: 'promotion' },
     { label: 'Shift', route: '/shift', icon: 'shift' },
     { label: 'My KPIs', route: '/kpi', icon: 'work' },
+    { label: 'Leave approvals', route: '/leave-approvals', icon: 'leave' },
     { label: 'My Scorecards', route: '/scorecards', icon: 'documents' },
     { label: 'My Evaluations', route: '/evaluations', icon: 'work' },
     { label: 'Field work', route: '/field', icon: 'field' },
@@ -118,6 +119,10 @@ export function MobileTopBar({
     { label: 'Finance', route: '/finance', icon: 'finance' },
     { label: 'Daily activities', route: '/activities', icon: 'work' },
     { label: 'Documents', route: '/documents', icon: 'documents' },
+    { label: 'Downloads', route: '/downloads', icon: 'downloads' },
+    { label: 'HR operations', route: '/hr-operations', icon: 'work' },
+    { label: 'Employee access', route: '/employee-access', icon: 'profile' },
+    { label: 'Holiday administration', route: '/holiday-admin', icon: 'leave' },
   ];
 
   const headerTitle = title || employeeName;
@@ -415,9 +420,10 @@ function MenuContent({
   const mutedTextColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
   const groups = [
     { title: 'Workspace', labels: ['Home', 'Notifications', 'Profile', 'Attendance history'] },
-    { title: 'My work', labels: ['Shift', 'Field work', 'My location', 'Promotions'] },
+    { title: 'My work', labels: ['Shift', 'Field work', 'My location', 'Promotions', ...(auth.user?.permissions?.includes('leave_requests:approve') ? ['Leave approvals'] : [])] },
     { title: 'Performance', labels: ['My KPIs', 'Daily activities', 'My Scorecards', 'My Evaluations'] },
-    { title: 'Records', labels: ['Finance', 'Documents'] },
+    { title: 'Records', labels: ['Finance', 'Documents', 'Downloads'] },
+    { title: 'Administration', labels: [...(auth.user?.permissions?.some((permission) => ['payroll:ob-prepare', 'payroll:ob-review', 'payroll:ob-approve', 'payroll:accounting', 'payroll:runs-approve', 'payroll:workflow-manage', 'payroll:payments-confirm', 'external_workers:read', 'employment_classification:reports', 'employee_import:preview', 'attendance_summaries:read'].includes(permission)) || ['attendance_devices:read', 'access_control_sync:execute'].every((permission) => auth.user?.permissions?.includes(permission)) ? ['HR operations'] : []), ...(['employees:read', 'company_users:read'].every((permission) => auth.user?.permissions?.includes(permission)) ? ['Employee access'] : []), ...(auth.user?.permissions?.some((permission) => ['holidays:create', 'attendance_holidays:create'].includes(permission)) ? ['Holiday administration'] : [])] },
   ];
   return (
     <>
@@ -432,7 +438,7 @@ function MenuContent({
       </View>
 
       <ScrollView style={styles.drawerList} showsVerticalScrollIndicator={false}>
-        {groups.map((group) => (
+        {groups.filter((group) => group.labels.length > 0).map((group) => (
           <React.Fragment key={group.title}>
             <FluentText style={[styles.drawerSection, { color: mutedTextColor }]}>{group.title}</FluentText>
             {group.labels.map((label) => {
