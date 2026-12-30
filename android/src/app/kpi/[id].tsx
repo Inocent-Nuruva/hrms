@@ -260,7 +260,7 @@ export default function KpiDetailScreen() {
               </> : <Text style={[styles.small, { color: muted }]}>{previewQuery.data.reason}</Text>}
               {previewQuery.data.excluded.length ? <Text style={[styles.small, { color: muted }]}>{previewQuery.data.excluded.length} linked activities excluded: {previewQuery.data.excluded.map((item) => `${item.title} (${item.reason})`).join('; ')}</Text> : null}
             </> : null}
-            <Text style={[styles.small, { color: muted }]}>The suggestion does not change your result until you choose it and submit.</Text>
+            <Text style={[styles.small, { color: muted }]}>Using the suggestion copies the number. If evidence is required, save a draft and attach it under KPI result evidence before submitting.</Text>
           </View> : null}
           <View style={styles.field}>
             <Text style={[styles.small, { color: foreground }]}>Final actual result *</Text>
