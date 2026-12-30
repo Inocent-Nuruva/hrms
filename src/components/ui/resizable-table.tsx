@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import {
   Popover,
   PopoverContent,
@@ -463,6 +464,8 @@ interface ResizableTableProps<T = Record<string, unknown>> {
   className?: string;
   enableAnimations?: boolean;
   getRowId?: (item: T, index: number) => string;
+  /** Optional data attribute for page-level table interaction tests. */
+  rowDataAttribute?: `data-${string}`;
   itemsPerPage?: number;
   loading?: boolean;
   showCheckboxes?: boolean;
@@ -608,6 +611,7 @@ export function ResizableTable<T = Record<string, unknown>>({
   className = "",
   enableAnimations = true,
   getRowId,
+  rowDataAttribute,
   itemsPerPage = 10,
   loading = false,
   showCheckboxes = false,
@@ -794,15 +798,6 @@ export function ResizableTable<T = Record<string, unknown>>({
     );
     return nextColumns.length > 0 ? nextColumns : candidateTableColumns;
   }, [candidateTableColumns, enableColumnVisibility, hiddenColumns]);
-
-  // Column keys for widths (optional checkbox + data columns)
-  const allColumnKeys = useMemo(
-    () =>
-      showCheckboxes
-        ? ["checkbox", ...visibleTableColumns.map((c) => c.key)]
-        : visibleTableColumns.map((c) => c.key),
-    [showCheckboxes, visibleTableColumns],
-  );
 
   // Column widths state - initialize from columns
   const effectiveStorageKey =
@@ -1201,14 +1196,6 @@ export function ResizableTable<T = Record<string, unknown>>({
         </button>
       </nav>
     </div>
-  );
-
-  const loadingSkeletonRows = useMemo(
-    () =>
-      Array.from({
-        length: Math.min(itemsPerPage, 6),
-      }),
-    [itemsPerPage],
   );
 
   const getStatusColor = (status: string) => {
@@ -1886,6 +1873,7 @@ export function ResizableTable<T = Record<string, unknown>>({
                   return (
                     <TableRow
                       key={rowId}
+                      {...(rowDataAttribute ? { [rowDataAttribute]: "" } : {})}
                       className={cn(
                         "cursor-pointer",
                         compact && "!h-9",
@@ -1954,27 +1942,11 @@ export function ResizableTable<T = Record<string, unknown>>({
                 })}
 
                 {loading && tableData.length === 0 ? (
-                  loadingSkeletonRows.map((_, index) => (
-                    <TableRow key={`skeleton-row-${index}`}>
-                      {showCheckboxes ? (
-                        <TableCell
-                          className={cn(compact && "!h-9 !px-2 !py-1")}
-                          style={{ width: getColumnWidth("checkbox") || 36 }}
-                        >
-                          <div className="h-4 animate-pulse rounded bg-muted/70" />
-                        </TableCell>
-                      ) : null}
-                      {visibleTableColumns.map((column) => (
-                        <TableCell
-                          key={`${column.key}-${index}`}
-                          className={cn(compact && "!h-9 !px-2 !py-1")}
-                          style={{ width: getColumnWidth(column) }}
-                        >
-                          <div className="h-4 animate-pulse rounded bg-muted/70" />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
+                  <TableRow>
+                    <TableCell colSpan={visibleTableColumns.length + (showCheckboxes ? 1 : 0)}>
+                      <UmojaLoader variant="content" label="Loading records" compact />
+                    </TableCell>
+                  </TableRow>
                 ) : sortedData.length === 0 ? (
                   <TableRow>
                     <TableCell
@@ -2198,32 +2170,7 @@ export function ResizableTable<T = Record<string, unknown>>({
 
                 {loading && tableData.length === 0 ? (
                   <div className="border-b border-border">
-                    {loadingSkeletonRows.map((_, index) => (
-                      <div
-                        key={`skeleton-row-${index}`}
-                        className={cn(
-                          "flex w-full border-b border-border/60 px-1.5 py-2 last:border-b-0",
-                          index % 2 === 1
-                            ? "bg-primary/[0.08]"
-                            : "bg-background",
-                        )}
-                      >
-                        {allColumnKeys.map((columnKey) => (
-                          <div
-                            key={`${columnKey}-${index}`}
-                            className="flex-shrink-0 px-1.5"
-                            style={{
-                              width:
-                                columnKey === "checkbox"
-                                  ? getColumnWidth("checkbox") || 36
-                                  : getColumnWidth(columnKey),
-                            }}
-                          >
-                            <div className="h-4 animate-pulse rounded bg-muted/70" />
-                          </div>
-                        ))}
-                      </div>
-                    ))}
+                    <UmojaLoader variant="content" label="Loading records" compact />
                   </div>
                 ) : sortedData.length === 0 ? (
                   <div className="border-b border-border py-4 text-center text-xs text-muted-foreground">

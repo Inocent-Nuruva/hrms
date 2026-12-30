@@ -1,7 +1,8 @@
 "use client"
 import { kpiIdentifierFromName } from "./kpi-identifier"
 
-import { Badge, Button, Checkbox, Combobox, Dropdown, Option, ProgressBar, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text, Tooltip } from "@fluentui/react-components";
+import { Badge, Button, Checkbox, Combobox, Dropdown, Option, ProgressBar, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text, Tooltip } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { Add16Regular, ArrowLeft16Regular, ClipboardTask20Regular, Dismiss16Regular, Info16Regular } from "@fluentui/react-icons";
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"

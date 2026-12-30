@@ -2,9 +2,11 @@
 
 import * as React from "react"
 import { refreshBankDirectory } from "@/components/common/bank-select"
-import { Add20Regular, BuildingBank20Regular, Edit20Regular } from "@fluentui/react-icons"
-import { Button, Card } from "@fluentui/react-components"
+import { Add20Regular, Building32Color, Building48Color, BuildingBank20Regular, BuildingBank48Filled, Delete20Regular, Dismiss20Regular, DocumentFolder24Color, Edit20Regular, SearchSparkle48Color } from "@fluentui/react-icons"
+import { Badge, Button, Persona } from "@fluentui/react-components"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
+import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
+import { StandardTable, StandardTableBody, StandardTableCell, StandardTableHead, StandardTableHeader, StandardTableRow } from "@/components/ui/standard-fluent-table"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FileDropzone } from "@/components/ui/file-dropzone"
@@ -30,6 +32,35 @@ function bankLogo(bank: AdminRecord | null) {
   return typeof bank?.logo_url === "string" ? bank.logo_url : ""
 }
 
+function BankEmptyState({
+  search,
+  onAdd,
+  onClearSearch,
+}: {
+  search: string
+  onAdd: () => void
+  onClearSearch: () => void
+}) {
+  const noMatches = Boolean(search.trim())
+  return <div role="status" className="flex min-h-72 flex-col items-center justify-center px-4 py-10 text-center sm:px-6">
+    <div aria-hidden="true" className="relative mb-5 h-24 w-28">
+      {noMatches ? <>
+        <Building32Color className="absolute bottom-2 left-1 size-10" />
+        <SearchSparkle48Color className="absolute right-0 top-0 size-16" />
+      </> : <>
+        <Building48Color className="absolute left-2 top-0 size-16" />
+        <BuildingBank48Filled className="absolute bottom-0 right-1 size-12 text-primary" />
+        <DocumentFolder24Color className="absolute bottom-0 left-0 size-9" />
+      </>}
+    </div>
+    <h2 className="text-lg font-semibold text-foreground">{noMatches ? "No banks match your search" : "Start your bank directory"}</h2>
+    <p className="mt-1 max-w-sm text-sm text-muted-foreground">{noMatches ? `No bank matches “${search.trim()}”. Try another name or clear the search.` : "Add banks so employees can select them for their records and payroll."}</p>
+    <Button className="mt-5" appearance={noMatches ? "secondary" : "primary"} icon={noMatches ? <Dismiss20Regular /> : <Add20Regular />} onClick={noMatches ? onClearSearch : onAdd}>
+      {noMatches ? "Clear search" : "Add a bank"}
+    </Button>
+  </div>
+}
+
 export function BankDirectoryManagementView() {
   const { user } = useAuth()
   return <CompanyBankDirectory key={user?.companyId ?? "signed-out"} />
@@ -42,6 +73,7 @@ function CompanyBankDirectory() {
     actor.scope === "company" &&
     canPerformPermission(actor.permissionLabels, "employees:update")
   const [banks, setBanks] = React.useState<AdminRecord[]>([])
+  const [search, setSearch] = React.useState("")
   const [editing, setEditing] = React.useState<AdminRecord | null>(null)
   const [name, setName] = React.useState("")
   const [logoUrl, setLogoUrl] = React.useState("")
@@ -56,6 +88,11 @@ function CompanyBankDirectory() {
   const [message, setMessage] = React.useState("")
   const [formOpen, setFormOpen] = React.useState(false)
   const nameInput = React.useRef<HTMLInputElement>(null)
+  const query = search.trim().toLocaleLowerCase()
+  const visibleBanks = query
+    ? banks.filter((bank) => String(bank.name ?? "").toLocaleLowerCase().includes(query))
+    : banks
+  const activeCount = banks.filter((bank) => bank.is_active !== false).length
 
   // The form lives in a drawer: focus the name field once it has mounted.
   React.useEffect(() => {
@@ -181,15 +218,12 @@ function CompanyBankDirectory() {
       <p role="alert">You do not have access to manage this bank directory.</p>
     )
   return (
-    <PageShell surface="plain" className="overflow-hidden">
+    <PageShell spacing="tight" className="overflow-hidden">
       <PageShellHeader
         title="Bank directory"
         description="Banks employees and payroll can pick from."
         icon={BuildingBank20Regular}
-        stats={[
-          { label: "Banks", value: banks.length },
-          { label: "Active", value: banks.filter((bank) => bank.is_active !== false).length, tone: "success" },
-        ]}
+        dense
         actions={
           <Button
             appearance="primary"
@@ -204,7 +238,15 @@ function CompanyBankDirectory() {
           </Button>
         }
       />
-      <PageShellBody className="space-y-3">
+      <PageShellToolbar
+        search={<Input type="search" aria-label="Search banks" placeholder="Search banks" value={search} onChange={(_, data) => setSearch(data.value)} />}
+        summary={loadError ? "Bank directory unavailable" : loading ? "Loading banks…" : `${visibleBanks.length} of ${banks.length} banks · ${activeCount} active`}
+        onRefresh={() => setLoadAttempt((attempt) => attempt + 1)}
+        refreshing={loading}
+        refreshLabel="Refresh bank directory"
+      />
+      <PageShellBody flush>
+        <div className="space-y-3 px-4 pt-3 sm:px-6">
         {error && !formOpen && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -221,53 +263,39 @@ function CompanyBankDirectory() {
         )}
         {loading ? (
           <p role="status">Loading banks…</p>
-        ) : (
-          !loadError && !banks.length && <p>No banks in this directory.</p>
-        )}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {banks.map((bank) => {
-            const logo = resolveBackendMediaUrl(bankLogo(bank))
-            return (
-              <Card key={String(bank.id)} className="!gap-3 !p-4">
-                <div className="flex items-center gap-3">
-                  {logo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={logo}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      alt=""
-                      className="size-10 object-contain"
-                    />
-                  ) : (
-                    <BuildingBank20Regular className="size-10 text-primary" />
-                  )}
-                  <strong className="break-words">{String(bank.name)}</strong>
-                  {bank.is_active === false && <span>Inactive</span>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={busy}
-                    aria-label={`Edit ${bank.name}`}
-                    onClick={() => {
-                      openForm(bank)
-                      setFormOpen(true)
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    disabled={busy}
-                    aria-label={`Delete ${bank.name}`}
-                    onClick={() => void remove(bank)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </Card>
-            )
-          })}
+        ) : null}
         </div>
+        {!loading && !loadError && (visibleBanks.length ? <div className="w-full overflow-x-auto">
+          <StandardTable className="min-w-[34rem] table-fixed">
+            <StandardTableHeader><StandardTableRow>
+              <StandardTableHead className="w-[58%]">Bank</StandardTableHead>
+              <StandardTableHead className="w-[17%]">Status</StandardTableHead>
+              <StandardTableHead className="w-[25%] text-right">Actions</StandardTableHead>
+            </StandardTableRow></StandardTableHeader>
+            <StandardTableBody>{visibleBanks.map((bank) => {
+              const bankName = String(bank.name ?? "")
+              const logo = resolveBackendMediaUrl(bankLogo(bank))
+              return <StandardTableRow key={String(bank.id)}>
+                <StandardTableCell title={bankName}><Persona
+                  name={bankName}
+                  primaryText={bankName}
+                  size="medium"
+                  avatar={{ image: logo ? { src: logo, alt: "", loading: "lazy", referrerPolicy: "no-referrer" } : undefined, icon: <BuildingBank20Regular />, color: "brand" }}
+                  className="min-w-0"
+                /></StandardTableCell>
+                <StandardTableCell><Badge appearance="outline" color={bank.is_active === false ? "subtle" : "success"}>{bank.is_active === false ? "Inactive" : "Active"}</Badge></StandardTableCell>
+                <StandardTableCell><div className="flex items-center justify-end gap-1">
+                  <Button size="small" appearance="subtle" icon={<Edit20Regular />} disabled={busy} aria-label={`Edit ${bankName}`} title={`Edit ${bankName}`} onClick={() => { openForm(bank); setFormOpen(true) }}>Edit</Button>
+                  <Button size="small" appearance="subtle" icon={<Delete20Regular />} disabled={busy} aria-label={`Delete ${bankName}`} title={`Delete ${bankName}`} onClick={() => void remove(bank)}>Delete</Button>
+                </div></StandardTableCell>
+              </StandardTableRow>
+            })}</StandardTableBody>
+          </StandardTable>
+        </div> : <BankEmptyState
+          search={banks.length ? search : ""}
+          onClearSearch={() => setSearch("")}
+          onAdd={() => { setSearch(""); openForm(null); setFormOpen(true) }}
+        />)}
       </PageShellBody>
       <AppDrawer
         open={formOpen}

@@ -3,6 +3,7 @@ import { EmployeeLeaveBalanceCard } from "@/components/leave/leave-accrual-summa
 import { EmployeeCoverCard } from "@/components/leave/employee-cover-card"
 
 import * as React from "react"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { useRouter } from "next/navigation"
 import {
   RefreshCwIcon,
@@ -993,7 +994,7 @@ function DepartmentAssignmentsSection({
               className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
               onClick={() => void submitMutation()}
             >
-              {submitting ? "Saving..." : editingRecord ? "Save" : "Add"}
+              {submitting ? <UmojaLoader variant="action" label="Saving..." /> : editingRecord ? "Save" : "Add"}
             </button>
           </>}
       >
@@ -1402,7 +1403,7 @@ function PositionAssignmentsSection({
               className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white disabled:opacity-50"
               onClick={() => void submitMutation()}
             >
-              {submitting ? "Saving..." : editingRecord ? "Save" : "Add"}
+              {submitting ? <UmojaLoader variant="action" label="Saving..." /> : editingRecord ? "Save" : "Add"}
             </button>
           </>}
       >
@@ -2209,7 +2210,7 @@ function EmployeeMovementsSection({
                           void triggerMovementAction(item, "submit")
                         }}
                       >
-                        {actioningId === movementId ? "Submitting..." : "Submit"}
+                        {actioningId === movementId ? <UmojaLoader variant="action" label="Submitting..." /> : "Submit"}
                       </button>
                     ) : null}
                     {status !== "-" && movementSupportsCancel(status) ? (
@@ -2845,19 +2846,8 @@ export function EmployeeProfilePage({
 
   if (loading) {
     return (
-      <div className={cn("mx-auto mt-4 w-full animate-pulse rounded-[var(--hrms-control-radius)] border border-border bg-card sm:mt-6", PAGE_SHELL_WIDTH)} aria-busy="true" aria-label="Loading employee profile">
-        <div className="h-12 border-b border-border" />
-        <div className="flex items-center gap-4 px-5 py-5">
-          <div className="size-16 rounded-full bg-muted" />
-          <div className="flex-1 space-y-2">
-            <div className="h-5 w-56 rounded bg-muted" />
-            <div className="h-3 w-40 rounded bg-muted" />
-            <div className="h-3 w-72 rounded bg-muted" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-4 border-t border-border px-5 py-4 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((item) => <div key={item} className="h-10 rounded bg-muted" />)}
-        </div>
+      <div className={cn("mx-auto mt-4 w-full rounded-[var(--hrms-control-radius)] border border-border bg-card sm:mt-6", PAGE_SHELL_WIDTH)}>
+        <UmojaLoader variant="content" label="Loading employee profile" className="min-h-48" />
       </div>
     )
   }

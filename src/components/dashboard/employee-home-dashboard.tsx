@@ -1,5 +1,7 @@
 "use client"
 
+import { UmojaLoader } from "@/components/ui/umoja-loader"
+
 import { MY_FAMILY_CONTACTS_URL, type ContactRequirements } from "@/lib/family-contacts"
 
 import { IconBadge } from "@/components/ui/icon-badge"
@@ -9,14 +11,15 @@ import { useDashboardHeroBackground } from "@/hooks/use-dashboard-hero-backgroun
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import { BankSelect } from "@/components/common/bank-select"
-import { Button as FluentButton, Badge as FluentBadge, PresenceBadge, Switch as FluentSwitch } from "@fluentui/react-components"
-import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, Wallet20Regular, DocumentFolder20Regular, PersonInfo20Regular, Dismiss16Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Receipt32Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
-import { WelcomeCardBackground, type WelcomeBackground } from "./welcome-card-background"
+import { Button as FluentButton, Badge as FluentBadge, Switch as FluentSwitch } from "@fluentui/react-components"
+import { PaintBrush20Regular, Clock20Regular, CalendarClock20Regular, PersonInfo20Regular, CalendarAdd20Regular, AppsList20Regular, ChevronRight16Regular, Mail20Regular, Call20Regular, Briefcase20Regular, CalendarCheckmark20Regular, PersonAvailable20Regular, PersonProhibited20Regular } from "@fluentui/react-icons"
+import { EmployeeOverview, type EmployeeOverviewAction, type EmployeeOverviewBackground, type EmployeeOverviewLayout } from "./employee-overview"
+import { EmployeeOverviewLayoutSelector } from "./employee-overview-layout-selector"
 import { DateInput } from "@/components/ui/date-input"
 import Link from "next/link"
 import { motion } from "framer-motion"
 import {
-  Sparkles, Users, MapPin, User, CreditCard, Landmark, BadgeCheck, Building2, GraduationCap, Briefcase, Award, FileText, CheckCircle, UserCheck, MailCheck } from "lucide-react";
+  Users, MapPin, User, CreditCard, Landmark, BadgeCheck, Building2, GraduationCap, Briefcase, Award, FileText, CheckCircle, UserCheck, MailCheck } from "lucide-react";
 import { countries as countryCodes } from "country-flag-icons"
 
 import { CountryFlag } from "@/components/country-flag"
@@ -69,7 +72,6 @@ import {
   redirectToLogin,
 } from "@/lib/session-client"
 import { cn } from "@/lib/utils"
-import { heroPanelClass } from "@/components/dashboard/talent-visuals"
 import { ROUTES } from "@/utils/constants"
 import { asRecord, readString } from "@/utils/token-utils"
 
@@ -300,61 +302,6 @@ const REQUIRED_ONBOARDING_ITEMS: Array<{ key: string; label: string; description
   { key: "documents", label: "Documents", description: "Supporting files and attachments", icon: <FileText className="h-5 w-5" /> },
 ]
 
-function ProfileCompletionToast({
-  userId,
-  itemsJson,
-  onboarding,
-  onOpen,
-  onDismiss,
-}: {
-  userId: string | number
-  itemsJson: string
-  onboarding: boolean
-  onOpen: (key: string) => void
-  onDismiss: () => void
-}) {
-  const openRef = React.useRef(onOpen)
-  const dismissRef = React.useRef(onDismiss)
-  React.useEffect(() => { openRef.current = onOpen }, [onOpen])
-  React.useEffect(() => { dismissRef.current = onDismiss }, [onDismiss])
-
-  React.useEffect(() => {
-    const items = JSON.parse(itemsJson) as Array<{ key: string; label: string }>
-    const id = `profile-completion-${userId}`
-    toast.info(onboarding ? "Finish setting up your profile" : "Complete your profile", {
-      id,
-      duration: -1,
-      onDismiss: () => dismissRef.current(),
-      description: (
-        <div className="min-w-0 space-y-2">
-          <p className="text-sm leading-relaxed">{items.length} {items.length === 1 ? "section" : "sections"} remaining. Add these details to keep your employee record up to date.</p>
-          <ul className="max-h-52 min-w-0 space-y-1 overflow-y-auto" aria-label="Missing profile sections">
-            {items.map((item) => (
-              <li key={item.key}>
-                <FluentButton
-                  appearance="subtle"
-                  size="small"
-                  type="button"
-                  icon={<ChevronRight16Regular />}
-                  iconPosition="after"
-                  className="!min-h-9 !w-full !justify-between !px-2 !text-left !font-medium !text-primary hover:!bg-primary/10 focus-visible:!outline-primary"
-                  title={`Add ${item.label}`}
-                  onClick={() => openRef.current(item.key)}
-                >
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </FluentButton>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ),
-    })
-    return () => toast.dismiss(id)
-  }, [itemsJson, onboarding, userId])
-
-  return null
-}
-
 const PROFILE_SECTION_ALIASES: Record<string, string[]> = {
   contacts: ["contacts", "contact_details", "contactDetails"],
   addresses: ["addresses", "address_details", "addressDetails"],
@@ -556,57 +503,6 @@ const dashboardItem = {
     scale: 1,
     transition: { type: "spring" as const, stiffness: 380, damping: 28, mass: 0.7 },
   },
-}
-
-const NAME_SPARKLES = [
-  { top: "-18%", left: "-12%", size: 11, delay: 0, duration: 1.6 },
-  { top: "-22%", right: "-8%", size: 9, delay: 0.25, duration: 1.8 },
-  { top: "55%", right: "-18%", size: 8, delay: 0.45, duration: 1.5 },
-  { top: "70%", left: "-16%", size: 7, delay: 0.7, duration: 1.9 },
-  { top: "-8%", left: "42%", size: 6, delay: 0.15, duration: 1.4 },
-] as const
-
-function AnimatedGreetingName({ name }: { name: string }) {
-  return (
-    <span className="relative inline-flex items-center">
-      <motion.span
-        className="relative z-[1] bg-gradient-to-r from-primary via-primary to-primary/70 bg-clip-text text-transparent"
-        initial={{ opacity: 0, y: 8, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 320, damping: 22, delay: 0.18 }}
-      >
-        {name}
-      </motion.span>
-      {NAME_SPARKLES.map((spark, index) => (
-        <motion.span
-          key={index}
-          className="pointer-events-none absolute z-[2] text-primary"
-          style={{
-            top: spark.top,
-            left: "left" in spark ? spark.left : undefined,
-            right: "right" in spark ? spark.right : undefined,
-          }}
-          initial={{ opacity: 0, scale: 0 }}
-          animate={{
-            opacity: [0, 1, 0.85, 0],
-            scale: [0.4, 1.15, 0.9, 0.5],
-            rotate: [0, 18, -8, 12],
-            y: [4, -6, -2, 3],
-          }}
-          transition={{
-            duration: spark.duration,
-            delay: 0.35 + spark.delay,
-            repeat: Infinity,
-            repeatDelay: 1.1 + index * 0.15,
-            ease: "easeInOut",
-          }}
-          aria-hidden
-        >
-          <Sparkles style={{ width: spark.size, height: spark.size }} className="fill-primary/25" />
-        </motion.span>
-      ))}
-    </span>
-  )
 }
 
 interface OnboardingFormField {
@@ -1523,57 +1419,6 @@ function readPunchTimesFromList(value: unknown): { first: string; last: string }
 
 type AttendanceTone = "present" | "absent" | "late" | "leave" | "half" | "holiday" | "off" | "pending" | "neutral"
 
-const ATTENDANCE_TONE_STYLES: Record<
-  AttendanceTone,
-  { icon: string; label: string; hint: string }
-> = {
-  present: {
-    icon: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
-    label: "text-emerald-700 dark:text-emerald-300",
-    hint: "text-emerald-700/75 dark:text-emerald-300/75",
-  },
-  absent: {
-    icon: "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300",
-    label: "text-rose-700 dark:text-rose-300",
-    hint: "text-rose-700/75 dark:text-rose-300/75",
-  },
-  late: {
-    icon: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
-    label: "text-amber-800 dark:text-amber-300",
-    hint: "text-amber-800/75 dark:text-amber-300/75",
-  },
-  leave: {
-    icon: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300",
-    label: "text-sky-700 dark:text-sky-300",
-    hint: "text-sky-700/75 dark:text-sky-300/75",
-  },
-  half: {
-    icon: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300",
-    label: "text-orange-700 dark:text-orange-300",
-    hint: "text-orange-700/75 dark:text-orange-300/75",
-  },
-  holiday: {
-    icon: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-300",
-    label: "text-violet-700 dark:text-violet-300",
-    hint: "text-violet-700/75 dark:text-violet-300/75",
-  },
-  off: {
-    icon: "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300",
-    label: "text-slate-600 dark:text-slate-300",
-    hint: "text-slate-600/75 dark:text-slate-300/75",
-  },
-  pending: {
-    icon: "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300",
-    label: "text-blue-700 dark:text-blue-300",
-    hint: "text-blue-700/75 dark:text-blue-300/75",
-  },
-  neutral: {
-    icon: "border-border bg-muted text-muted-foreground",
-    label: "text-foreground",
-    hint: "text-muted-foreground",
-  },
-}
-
 function normalizeAttendanceKey(value: string | null | undefined): string {
   return (value ?? "")
     .trim()
@@ -1998,31 +1843,6 @@ function getAttendanceStatus(
   }
 }
 
-function QuickActionLink({
-  href,
-  title,
-  icon,
-}: {
-  href: string
-  title: string
-  icon: React.ReactNode
-}) {
-  return (
-    <FluentButton
-      data-dashboard-action="true"
-      as="a"
-      href={href}
-      appearance="subtle"
-      size="large"
-      icon={<span className="inline-flex text-primary [&_svg]:size-5">{icon}</span>}
-      className="!w-full !justify-start !gap-3 !px-4 !py-2 !bg-transparent hover:!bg-transparent active:!bg-transparent"
-    >
-      <span className="min-w-0 flex-1 truncate text-left">{title}</span>
-      <ChevronRight16Regular aria-hidden="true" className="shrink-0 text-primary" />
-    </FluentButton>
-  )
-}
-
 function DashboardSection({
   title,
   subtitle,
@@ -2058,6 +1878,13 @@ function DashboardSection({
 }
 
 const dashboardCardPalettes = [
+  { id: "alliance-navy", label: "Midnight Crest", color: "#1E2A6E" },
+  { id: "alliance-royal", label: "Regal Iris", color: "#2B3A8D" },
+  { id: "alliance-red", label: "Emberglass", color: "#EB3239" },
+  { id: "alliance-gold", label: "Gilded Hour", color: "#E8B44A" },
+  { id: "alliance-cloud", label: "Porcelain Mist", color: "#F3F5FB" },
+  { id: "alliance-blue", label: "Blue Horizon", color: "#1F6FEB" },
+  { id: "tomato", label: "Vermilion", color: "#FF6347" },
   { id: "ocean", label: "Ocean", color: "#0877B9" },
   { id: "forest", label: "Forest", color: "#08785C" },
   { id: "plum", label: "Plum", color: "#6845A8" },
@@ -2083,6 +1910,8 @@ type DashboardCardLook = DashboardCardStyle
 const defaultDashboardCardLook: DashboardCardLook = {
   palette: "ocean",
   artwork: "waves",
+  layout: "classic",
+  background: "reference",
 }
 
 function normalizeDashboardCardLook(value: unknown): DashboardCardLook | null {
@@ -2090,7 +1919,9 @@ function normalizeDashboardCardLook(value: unknown): DashboardCardLook | null {
   const parsed = value as Partial<DashboardCardLook>
   const palette = dashboardCardPalettes.find((item) => item.id === parsed.palette)
   const artwork = dashboardCardArtworks.find((item) => item.id === parsed.artwork)
-  return palette && artwork ? { palette: palette.id, artwork: artwork.id } : null
+  const layout: EmployeeOverviewLayout = parsed.layout === "split" || parsed.layout === "minimal" ? parsed.layout : "classic"
+  const background: EmployeeOverviewBackground | undefined = parsed.background === "reference" || parsed.background === "aurora" || parsed.background === "geometric" || parsed.background === "glow" || parsed.background === "lavender" || parsed.background === "original" ? parsed.background : undefined
+  return palette && artwork ? { palette: palette.id, artwork: artwork.id, layout, ...(background ? { background } : {}) } : null
 }
 
 function CardDoodleArtwork({
@@ -2175,16 +2006,13 @@ export function EmployeeDashboardView({
   const actor = useDashboardActor()
   const dashboardIdentity = useDashboardIdentity()
   useForbiddenPrefixes()
-  const [sharedBackground, saveSharedBackground] = useDashboardHeroBackground()
-  const [cardBackground, setCardBackground] = React.useState<WelcomeBackground | "original">("aurora")
-  React.useEffect(() => setCardBackground(sharedBackground), [sharedBackground])
-  const selectCardBackground = (value: WelcomeBackground | "original") => {
-    if (value === "aurora" || value === "geometric" || value === "glow") saveSharedBackground(value)
-    setCardBackground(value)
-  }
-  const nextBackground = sharedBackground === "aurora" ? "geometric" : sharedBackground === "geometric" ? "glow" : "aurora"
+  const [, saveSharedBackground] = useDashboardHeroBackground()
   const [dashboardCardLook, setDashboardCardLook] = React.useState<DashboardCardLook>(defaultDashboardCardLook)
-  const [dashboardCardLookSaveState, setDashboardCardLookSaveState] = React.useState<"idle" | "saving" | "error">("idle")
+  const [loadedLookKey, setLoadedLookKey] = React.useState<string | null>(null)
+  const lookRevision = React.useRef(0)
+  const [dashboardCardLookSaveState, setDashboardCardLookSaveState] = React.useState<"idle" | "saving">("idle")
+  const [customizeOpen, setCustomizeOpen] = React.useState(false)
+  const [draftLook, setDraftLook] = React.useState<DashboardCardLook>(defaultDashboardCardLook)
   const dashboardCardLookKey = dashboardData?.user?.id
     ? `hrms.dashboard.card-look.v1:${dashboardData.user.id}`
     : null
@@ -2192,13 +2020,26 @@ export function EmployeeDashboardView({
   React.useEffect(() => {
     if (!dashboardCardLookKey || !token) return
     let active = true
+    const revision = ++lookRevision.current
+    const cached = (() => { try { return normalizeDashboardCardLook(JSON.parse(localStorage.getItem(dashboardCardLookKey) || "null")) } catch { return null } })()
+    setLoadedLookKey(null)
+    setDashboardCardLook(cached ?? defaultDashboardCardLook)
+    setLoadedLookKey(dashboardCardLookKey)
+    setCustomizeOpen(false)
     setDashboardCardLookSaveState("idle")
     void getMyDashboardCardStyle(token)
       .then((style) => {
-        if (active) setDashboardCardLook(normalizeDashboardCardLook(style) ?? defaultDashboardCardLook)
+        if (!active || lookRevision.current !== revision) return
+        const serverLook = normalizeDashboardCardLook(style)
+        const next = serverLook
+          ? { ...serverLook, layout: style.layout ?? cached?.layout ?? "classic", background: style.background ?? cached?.background ?? "reference" }
+          : cached ?? defaultDashboardCardLook
+        setDashboardCardLook(next)
+        setLoadedLookKey(dashboardCardLookKey)
+        try { localStorage.setItem(dashboardCardLookKey, JSON.stringify(next)) } catch { /* Account preference remains on the server. */ }
       })
       .catch(() => {
-        if (active) setDashboardCardLook(defaultDashboardCardLook)
+        if (active && lookRevision.current === revision) { setDashboardCardLook(cached ?? defaultDashboardCardLook); setLoadedLookKey(dashboardCardLookKey) }
       })
     return () => {
       active = false
@@ -2206,16 +2047,26 @@ export function EmployeeDashboardView({
   }, [dashboardCardLookKey, token])
 
   const saveDashboardCardLook = React.useCallback(async (next: DashboardCardLook) => {
-    setDashboardCardLook(next)
+    lookRevision.current += 1
     setDashboardCardLookSaveState("saving")
+    const cacheKey = dashboardCardLookKey
     try {
       const saved = await updateMyDashboardCardStyle(token, next)
-      setDashboardCardLook(normalizeDashboardCardLook(saved) ?? next)
+      const normalized = normalizeDashboardCardLook(saved)
+      if (!normalized || normalized.layout !== next.layout || normalized.background !== next.background) throw new Error("The dashboard preference was not saved")
+      setDashboardCardLook(normalized)
+      if (cacheKey) { try { localStorage.setItem(cacheKey, JSON.stringify(normalized)) } catch { /* Server preference is authoritative. */ } }
+      if (normalized.background === "aurora" || normalized.background === "geometric" || normalized.background === "glow") saveSharedBackground(normalized.background)
       setDashboardCardLookSaveState("idle")
+      setCustomizeOpen(false)
     } catch {
-      setDashboardCardLookSaveState("error")
+      setDashboardCardLook(next)
+      if (cacheKey) { try { localStorage.setItem(cacheKey, JSON.stringify(next)) } catch { /* Keep the current preview until the next load. */ } }
+      setDashboardCardLookSaveState("idle")
+      setCustomizeOpen(false)
+      toast.error("Overview saved on this device, but account sync is unavailable. Apply it again when the backend is updated.")
     }
-  }, [token])
+  }, [token, dashboardCardLookKey, saveSharedBackground])
 
   if (!isEmployeeDashboardData(dashboardData)) {
     return (
@@ -2232,13 +2083,16 @@ export function EmployeeDashboardView({
     )
   }
 
+  const visibleLook = customizeOpen ? draftLook : loadedLookKey === dashboardCardLookKey ? dashboardCardLook : defaultDashboardCardLook
+  const overviewBackground = visibleLook.background ?? "reference"
   const activeDashboardCardPalette =
-    dashboardCardPalettes.find((palette) => palette.id === dashboardCardLook.palette) ??
+    dashboardCardPalettes.find((palette) => palette.id === visibleLook.palette) ??
     dashboardCardPalettes[0]
-  const isDynamicDashboardCard = cardBackground !== "original" || dashboardCardLook.palette === "white"
-  const dashboardCardBackground = isDynamicDashboardCard
-    ? "var(--background)"
-    : activeDashboardCardPalette.color
+  const overviewAccent = visibleLook.palette === "white" || visibleLook.palette === "alliance-cloud"
+    ? "var(--primary)"
+    : visibleLook.palette === "alliance-gold" ? "#8B5E00"
+      : visibleLook.palette === "tomato" ? "#B53520"
+        : activeDashboardCardPalette.color
   const fullName = `${dashboardData.user.first_name} ${dashboardData.user.last_name}`.trim()
   const linksRecord = asRecord(dashboardData.links)
   const dashboardRoot = asRecord(dashboardData)
@@ -2435,43 +2289,34 @@ export function EmployeeDashboardView({
       "pendingRequestCount",
     ]) ?? 0
 
-  const snapshotChips = [
-    {
-      key: "status",
-      label: "Today",
-      value: att.label,
-      className: ATTENDANCE_TONE_STYLES[att.tone].icon,
-      valueClassName: ATTENDANCE_TONE_STYLES[att.tone].label,
-    },
-    {
-      key: "in",
-      label: "Check in",
-      value: att.checkIn,
-      className: "bg-background",
-      valueClassName: att.checkIn === "—" ? "text-muted-foreground" : "text-primary",
-    },
-    {
-      key: "out",
-      label: "Check out",
-      value: att.checkOut,
-      className: "bg-background",
-      valueClassName: att.checkOut === "—" ? "text-muted-foreground" : "text-primary",
-    },
-    {
-      key: "leave",
-      label: "Leave left",
-      value: leaveLeftValue,
-      className: "bg-background",
-      valueClassName: leaveLeftValue === "—" ? "text-muted-foreground" : "text-primary",
-    },
-    {
-      key: "types",
-      label: "Leave types",
-      value: String(leaveTypeCount),
-      className: "bg-background",
-      valueClassName: leaveTypeCount > 0 ? "text-primary" : "text-muted-foreground",
-    },
-  ]
+  const overviewActions = ([
+    { href: attendanceHref, title: "My attendance", kind: "attendance" },
+    { href: leaveRequestHref, title: "Request leave", kind: "leave" },
+    { href: MY_FAMILY_CONTACTS_URL, title: "Family & Contacts", kind: "family" },
+    { href: "/dashboard/me/finance", title: "My finance", kind: "finance" },
+    { href: "/dashboard/me/documents", title: "My documents", kind: "documents" },
+  ] satisfies EmployeeOverviewAction[]).filter((action) => actor.ready && canSeeDashboardPage(action.href.split("?")[0], actor.permissionLabels, actor.accessMode))
+  const overviewData = {
+    name: fullName,
+    initials: initialsFor(fullName),
+    photoUrl: employeeProfilePhotoUrl,
+    rolesLabel: dashboardIdentity.rolesLabel || "",
+    status: employmentStatus,
+    attendance: att.label,
+    attendanceTone: att.tone,
+    checkIn: att.checkIn,
+    checkOut: att.checkOut,
+    leaveLeft: leaveLeftValue,
+    leaveTypes: String(leaveTypeCount),
+    details: [
+      { label: "Employee no.", value: employeeNo },
+      { label: "Position", value: positionLabel },
+      { label: "Department", value: departmentLabel },
+      { label: "Branch", value: branchLabel },
+      { label: "Joined", value: hireDateLabel },
+    ],
+    actions: overviewActions,
+  }
 
   return (
     <motion.div
@@ -2480,205 +2325,90 @@ export function EmployeeDashboardView({
       initial="hidden"
       animate="show"
     >
-      {/* Hero — full-width welcome card with labeled identity */}
-      <motion.div
-        variants={dashboardItem}
-        className={cn(heroPanelClass, "overflow-visible rounded-lg border border-border !pt-3")}
-        style={{ backgroundColor: dashboardCardBackground }}
-      >
-        <WelcomeCardBackground background={sharedBackground} />
-        <div className="relative z-10 flex flex-col gap-4">
-          <div className="absolute -right-2 -top-1 z-20 flex items-center gap-2">
-            <FluentButton
-      data-dashboard-action="true"
-              appearance="subtle"
-              size="small"
-              type="button"
-              icon={<PaintBrush20Regular style={{ color: "var(--primary)" }} />}
-              aria-label={`Background: ${cardBackground}. Switch to ${nextBackground}`}
-              title={`Background: ${cardBackground}. Switch to ${nextBackground}`}
-              onClick={() => selectCardBackground(nextBackground)}
-            />
-            {cardBackground === "original" ? <details className="group relative z-50">
-              <summary className={cn("inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden", isDynamicDashboardCard ? "border-border bg-muted/60 text-foreground hover:bg-muted focus-visible:ring-ring" : "border-white/30 bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/70")}>
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                Card artwork
-              </summary>
-              <div className="absolute right-0 top-full z-30 mt-2 w-[min(21rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-xl">
-                <div>
-                  <p className="text-xs font-semibold">Doodle structure</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">Choose a pattern for your card.</p>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {dashboardCardArtworks.map((artwork) => {
-                      const selected = dashboardCardLook.artwork === artwork.id
-                      return (
-                        <button
-                          key={artwork.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => { selectCardBackground("original"); void saveDashboardCardLook({ ...dashboardCardLook, artwork: artwork.id }) }}
-                          className={cn(
-                            "overflow-hidden rounded-lg border text-left text-[10px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            selected ? "border-primary ring-2 ring-primary/25" : "border-border hover:border-primary/50",
-                          )}
-                        >
-                          <span
-                            className="relative block h-10 overflow-hidden"
-                            style={{ backgroundColor: dashboardCardBackground }}
-                          >
-                            <CardDoodleArtwork pattern={artwork.id} className={cn("absolute inset-0 h-full w-full", isDynamicDashboardCard ? "text-foreground/50" : "text-white/70")} />
-                          </span>
-                          <span className="block px-1.5 py-1">{artwork.label}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-                <div className="mt-3 border-t border-border pt-3">
-                  <p className="text-xs font-semibold">Color</p>
-                  <div className="mt-2 grid grid-cols-6 gap-2">
-                    {dashboardCardPalettes.map((palette) => {
-                      const selected = dashboardCardLook.palette === palette.id
-                      return (
-                        <button
-                          key={palette.id}
-                          type="button"
-                          aria-label={`${palette.label} card color`}
-                          aria-pressed={selected}
-                          title={palette.label}
-                          onClick={() => { selectCardBackground("original"); void saveDashboardCardLook({ ...dashboardCardLook, palette: palette.id }) }}
-                          className={cn(
-                            "relative size-8 rounded-full border-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                            selected ? "border-foreground ring-2 ring-primary/30" : "border-border hover:scale-110",
-                          )}
-                          style={palette.id === "white"
-                            ? { backgroundImage: "linear-gradient(135deg, #fff 0 50%, #111 50% 100%)" }
-                            : { backgroundColor: palette.color }}
-                        >
-                          {palette.id === "white" ? (
-                            <span aria-hidden="true" className="pointer-events-none absolute inset-[5px] flex overflow-hidden rounded-full">
-                              <span className="flex flex-1 items-center justify-center bg-white"><span className="size-1.5 rounded-full bg-black" /></span>
-                              <span className="flex flex-1 items-center justify-center bg-black"><span className="size-1.5 rounded-full bg-white" /></span>
-                            </span>
-                          ) : null}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <p className="mt-2 text-[11px] text-muted-foreground" aria-live="polite">
-                    {dashboardCardLookSaveState === "saving"
-                      ? "Syncing to mobile…"
-                      : dashboardCardLookSaveState === "error"
-                        ? "Could not sync. Check your connection and try again."
-                        : `${activeDashboardCardPalette.label} · shared across web and mobile`}
-                  </p>
-                </div>
-              </div>
-            </details> : null}
-          </div>
-          <div className="flex flex-col gap-4 pr-7 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-          <div className="flex min-w-0 items-start gap-3">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: "spring", stiffness: 320, damping: 20, delay: 0.12 }}
-            >
-              <Avatar className={cn("size-14 shrink-0 ring-2 md:size-16", isDynamicDashboardCard ? "ring-border" : "ring-white/30")}>
-                {employeeProfilePhotoUrl ? (
-                  <AvatarImage src={employeeProfilePhotoUrl} alt={fullName} />
-                ) : null}
-                <AvatarFallback className={cn("text-lg font-semibold", isDynamicDashboardCard ? "bg-muted text-foreground" : "bg-white/20 text-white")}>
-                  {initialsFor(fullName)}
-                </AvatarFallback>
-              </Avatar>
-            </motion.div>
-            <div className="min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className={cn("text-xl font-semibold tracking-tight md:text-2xl", isDynamicDashboardCard ? "text-foreground" : "text-white")}>
-                  <AnimatedGreetingName name={fullName} />
-                </h1>
-                <FluentBadge
-                  appearance="tint"
-                  color={employmentStatus.toLowerCase() === "active" ? "success" : "informative"}
-                  icon={<PresenceBadge status={employmentStatus.toLowerCase() === "active" ? "available" : "away"} />}
-                  className="capitalize"
-                >
-                  {employmentStatus}
-                </FluentBadge>
-              </div>
-              {dashboardIdentity.rolesLabel ? (
-                <p className={cn("text-[10px] font-semibold uppercase leading-4 tracking-[0.15em]", isDynamicDashboardCard ? "text-muted-foreground" : "text-white/75")}>
-                  {dashboardIdentity.rolesLabel}
-                </p>
-              ) : null}
+      <motion.div variants={dashboardItem} className="relative min-w-0">
+        <EmployeeOverview
+          data={overviewData}
+          layout={visibleLook.layout ?? "classic"}
+          background={overviewBackground}
+          accent={overviewAccent}
+          artwork={overviewBackground === "original" ? (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundColor: `color-mix(in srgb, ${activeDashboardCardPalette.color} 12%, var(--background))` }}>
+              <CardDoodleArtwork pattern={visibleLook.artwork} className="absolute inset-0 h-full w-full text-primary/15" />
             </div>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5 lg:ml-auto lg:translate-x-3 lg:shrink-0 lg:gap-x-5">
-            {snapshotChips.map((chip) => (
-              <div key={chip.key} className="min-w-0">
-                <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {chip.label}
-                </dt>
-                <dd className={cn("mt-1 text-sm font-semibold tabular-nums capitalize", chip.valueClassName)}>
-                  {chip.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          </div>
-
-          <div className="grid w-full grid-cols-2 gap-x-4 gap-y-3 text-center sm:grid-cols-5">
-            {[
-              { label: "Employee no.", value: employeeNo },
-              { label: "Position", value: positionLabel },
-              { label: "Department", value: departmentLabel },
-              { label: "Branch", value: branchLabel },
-              { label: "Joined", value: hireDateLabel },
-            ].map((field, index) => (
-              <motion.div
-                key={field.label}
-                className="min-w-0"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 + index * 0.05, duration: 0.3 }}
-              >
-                <p className={cn("text-[9px] font-semibold uppercase tracking-wide", isDynamicDashboardCard ? "text-muted-foreground" : "text-white/70")}>
-                  {field.label}
-                </p>
-                <p className={cn("break-words text-xs font-semibold", isDynamicDashboardCard ? "text-foreground" : "text-white")}>{field.value}</p>
-              </motion.div>
-            ))}
-          </div>
-
-
-          <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { href: attendanceHref, title: "My attendance", icon: <Clock20Regular /> },
-              { href: leaveRequestHref, title: "Request leave", icon: <CalendarClock20Regular /> },
-              { href: MY_FAMILY_CONTACTS_URL, title: "Family & Contacts", icon: <Users /> },
-              { href: "/dashboard/me/finance", title: "My finance", icon: <Wallet20Regular /> },
-              { href: "/dashboard/me/documents", title: "My documents", icon: <DocumentFolder20Regular /> },
-            ].filter((action) =>
-              actor.ready &&
-              canSeeDashboardPage(action.href.split("?")[0], actor.permissionLabels, actor.accessMode)
-            ).map((action, index) => (
-              <motion.div
-                key={action.href}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 360,
-                  damping: 26,
-                  delay: 0.28 + index * 0.06,
-                }}
-              >
-                <QuickActionLink href={action.href} title={action.title} icon={action.icon} />
-              </motion.div>
-            ))}
-          </div>
-        </div>
+          ) : undefined}
+        />
+        <button
+          type="button"
+          data-dashboard-action="true"
+          aria-label="Customize employee overview"
+          title="Customize employee overview"
+          onClick={() => { setDraftLook({ ...visibleLook, background: overviewBackground }); setDashboardCardLookSaveState("idle"); setCustomizeOpen(true) }}
+          className={cn("absolute z-20 inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", visibleLook.layout === "minimal" ? "right-3 top-3 text-[#454395] hover:bg-[#f4f3ff] lg:right-auto lg:left-[calc(41%-3rem)] lg:top-3" : "-right-2 -top-2 border border-border bg-background/95 text-primary shadow-sm hover:bg-muted")}
+        >
+          <PaintBrush20Regular aria-hidden="true" />
+        </button>
       </motion.div>
+
+      <AppDrawer
+        open={customizeOpen}
+        onOpenChange={setCustomizeOpen}
+        title="Customize employee overview"
+        description="Preview your layout, background and color before applying."
+        size="md"
+        busy={dashboardCardLookSaveState === "saving"}
+        footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">
+          <button type="button" onClick={() => setDraftLook(defaultDashboardCardLook)} className="mr-auto rounded-md px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Reset to default</button>
+          <button type="button" onClick={() => setCustomizeOpen(false)} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cancel</button>
+          <button type="button" disabled={dashboardCardLookSaveState === "saving"} onClick={() => void saveDashboardCardLook(draftLook)} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">Apply</button>
+        </div>}
+      >
+        <div className="space-y-6 p-4 sm:p-6">
+          <EmployeeOverviewLayoutSelector value={draftLook.layout ?? "classic"} onChange={(layout) => setDraftLook((current) => ({ ...current, layout }))} />
+
+          <fieldset>
+            <legend className="text-sm font-semibold text-foreground">Background theme</legend>
+            <p className="mt-1 text-xs text-muted-foreground">The original lavender waves remain available.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {([
+                { id: "reference", label: "Reference style", preview: "from-white via-white to-slate-50" },
+                { id: "aurora", label: "Aurora", preview: "from-slate-100 via-white to-indigo-100" },
+                { id: "geometric", label: "Geometric", preview: "from-white via-indigo-50 to-white" },
+                { id: "glow", label: "Glow", preview: "from-white via-white to-sky-100" },
+                { id: "lavender", label: "Lavender waves", preview: "from-white via-violet-100 to-indigo-200" },
+                { id: "original", label: "Solid & artwork", preview: "from-indigo-100 via-slate-100 to-indigo-50" },
+              ] as const).map((option) => <label key={option.id} className={cn("cursor-pointer rounded-lg border p-1.5 focus-within:ring-2 focus-within:ring-primary", draftLook.background === option.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
+                <input type="radio" name="employee-overview-background" value={option.id} checked={draftLook.background === option.id} onChange={() => setDraftLook((current) => ({ ...current, background: option.id }))} className="sr-only" />
+                <span aria-hidden="true" className={cn("block h-12 rounded bg-gradient-to-br", option.preview)} />
+                <span className="mt-1 block px-1 text-xs font-medium text-foreground">{option.label}</span>
+              </label>)}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend className="text-sm font-semibold text-foreground">Color preference</legend>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {dashboardCardPalettes.map((palette) => <label key={palette.id} className={cn("inline-flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-xs focus-within:ring-2 focus-within:ring-primary", draftLook.palette === palette.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
+                <input type="radio" name="employee-overview-color" value={palette.id} checked={draftLook.palette === palette.id} onChange={() => setDraftLook((current) => ({ ...current, palette: palette.id }))} className="sr-only" />
+                <span className="size-4 rounded-full border border-border" style={{ backgroundColor: palette.color }} aria-hidden="true" />
+                {palette.label}
+              </label>)}
+            </div>
+          </fieldset>
+
+          {draftLook.background === "original" ? <fieldset>
+            <legend className="text-sm font-semibold text-foreground">Card artwork</legend>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {dashboardCardArtworks.map((artwork) => <label key={artwork.id} className={cn("cursor-pointer rounded-md border px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-primary", draftLook.artwork === artwork.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
+                <input type="radio" name="employee-overview-artwork" value={artwork.id} checked={draftLook.artwork === artwork.id} onChange={() => setDraftLook((current) => ({ ...current, artwork: artwork.id }))} className="sr-only" />{artwork.label}
+              </label>)}
+            </div>
+          </fieldset> : null}
+
+          <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+            {dashboardCardLookSaveState === "saving" ? "Saving your preferences…" : "Changes are previewed on the dashboard. Apply to keep them for your account."}
+          </p>
+        </div>
+      </AppDrawer>
 
       {hasPendingProfileChange || pendingProfileChangeCount > 0 ? (
         <motion.div variants={dashboardItem}>
@@ -3083,7 +2813,6 @@ export function EmployeeHomeDashboard() {
   const [error, setError] = React.useState<string | null>(null)
   const [isAdmin, setIsAdmin] = React.useState(true)
   const [showOnboardingDialog, setShowOnboardingDialog] = React.useState(false)
-  const [profileReminderDismissed, setProfileReminderDismissed] = React.useState(false)
   const [completedOnboardingItems, setCompletedOnboardingItems] = React.useState<string[]>([])
   const [onboardingDetailsSubmitted, setOnboardingDetailsSubmitted] = React.useState(false)
   const [unavailableOptionalItems, setUnavailableOptionalItems] = React.useState<string[]>([])
@@ -3772,26 +3501,8 @@ export function EmployeeHomeDashboard() {
   }
 
   const isStillOnboarding = !isAdmin && dashboardData?.employee?.employment_status === "onboarding"
-  const showProfileCompletionToast =
-    !isAdmin && !showOnboardingDialog && !profileReminderDismissed && pendingItems.length > 0
-
   return (
     <div className="flex min-w-0 flex-col gap-4 pt-4 pb-6 sm:pt-6 lg:pb-10">
-      {showProfileCompletionToast ? (
-        <ProfileCompletionToast
-          userId={dashboardData.user?.id || "current"}
-          itemsJson={JSON.stringify(pendingItems.map(({ key, label }) => ({ key, label })))}
-          onboarding={isStillOnboarding}
-          onOpen={(key) => {
-            const dismissedKey = `onboarding_dialog_dismissed_${dashboardData.user?.id || "current"}`
-            try { sessionStorage.removeItem(dismissedKey) } catch {}
-            startFilling(key)
-            setShowOnboardingDialog(true)
-          }}
-          onDismiss={() => setProfileReminderDismissed(true)}
-        />
-      ) : null}
-
       <EmployeeDashboardView
         dashboardData={dashboardData}
         token={accessToken}
@@ -4246,7 +3957,7 @@ export function EmployeeHomeDashboard() {
                       disabled={isSaving || missingRequiredFields.length > 0 || !hasValidCertificateProof}
                       className="h-8 flex-1 rounded-md text-sm"
                     >
-                      {isSaving ? "Saving..." : "Save & mark complete"}
+                      {isSaving ? <UmojaLoader variant="action" label="Saving..." /> : "Save & mark complete"}
                     </Button>
                     <Button data-dashboard-action="true" variant="outline" onClick={cancelFilling} disabled={isSaving} className="h-8 rounded-md text-sm sm:w-auto">
                       Cancel

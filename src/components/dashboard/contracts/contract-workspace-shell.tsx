@@ -13,13 +13,14 @@ import {
   Download,
   Eye,
   FileText,
-  Loader2,
   MoreHorizontal,
   RotateCw,
   Save,
   Send,
   UserRound,
-} from "lucide-react";
+} from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
+
 import { ActivityPanel } from "./contract-page-panels";
 import { ContractWorkspaceVersions } from "./contract-workspace-versions";
 import { ContractStatusBadge, formatDateTime } from "./contract-ui";

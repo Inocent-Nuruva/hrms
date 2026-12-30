@@ -16,11 +16,12 @@ import {
   ChevronRight,
   Download,
   FileText,
-  Loader2,
   Printer,
   RotateCw,
   ZoomIn,
-} from "lucide-react";
+} from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
+
 
 const iconBtn =
   "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30";

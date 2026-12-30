@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Badge, MessageBar, MessageBarBody, Spinner, type BadgeProps } from "@fluentui/react-components"
+import { Badge, MessageBar, MessageBarBody, type BadgeProps } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { Target20Regular } from "@fluentui/react-icons"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page"

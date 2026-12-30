@@ -3,8 +3,8 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, Copy, Download, Eye, FileUp, Loader2, Send, Printer, XCircle } from "lucide-react"
-
+import { ArrowLeft, Copy, Download, Eye, FileUp, Send, Printer, XCircle } from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"

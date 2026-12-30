@@ -1,8 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Loader2 } from "lucide-react"
-
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import type { ContractStatus, ContractType, ContractValidity } from "@/lib/contracts-api"
 import { errorMessage, fetchContractFile } from "@/lib/contracts-api"
 import { cn } from "@/lib/utils"

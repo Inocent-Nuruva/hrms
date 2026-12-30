@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@fluentui/react-components";
 import { ArrowUpRight20Regular, ChartMultiple24Regular, CheckmarkCircle16Regular, ClipboardTask20Regular } from "@fluentui/react-icons";
 import type { Scorecard } from "@/lib/scorecard-api";
+import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { KpiStatusBadge } from "./kpi-page-elements";
 import { scorecardDisplay, type ScorecardCollectionView } from "./scorecard-collection-model";
 import styles from "./scorecard-collection.module.css";
@@ -69,51 +69,19 @@ export function ScorecardPreviewCard({ scorecard }: { scorecard: Scorecard }) {
   </Link>;
 }
 
-export function ScorecardListRow({ scorecard }: { scorecard: Scorecard }) {
-  const router = useRouter();
-  const display = scorecardDisplay(scorecard);
-  const href = `/dashboard/me/scorecards/${scorecard.id}`;
-  return <TableRow
-    data-scorecard-list-row
-    tabIndex={0}
-    aria-label={`Open ${display.name}`}
-    className="cursor-pointer even:bg-muted/15 hover:bg-primary/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-    onClick={() => router.push(href)}
-    onKeyDown={(event) => {
-      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-        event.preventDefault();
-        router.push(href);
-      }
-    }}
-  >
-    <TableCell className="max-w-64 break-words py-4 font-semibold">
-      <Link href={href} onClick={(event) => event.stopPropagation()} className={styles.tableLink}>{display.name}</Link>
-      <span className="mt-0.5 block text-xs font-normal text-muted-foreground">#{String(scorecard.id).padStart(3, "0")} · V{scorecard.currentVersion.version}</span>
-    </TableCell>
-    <TableCell className="max-w-72 break-words py-4">{display.periodName}</TableCell>
-    <TableCell className="py-4 font-semibold tabular-nums">{display.scoreText}</TableCell>
-    <TableCell className="py-4 tabular-nums">{display.completenessText}</TableCell>
-    <TableCell className="py-4 tabular-nums">{display.kpiCount}</TableCell>
-    <TableCell className="py-4"><KpiStatusBadge status={display.status} /></TableCell>
-  </TableRow>;
-}
-
 export function ScorecardCollection({ scorecards, view, label }: { scorecards: Scorecard[]; view: ScorecardCollectionView; label: string }) {
+  const router = useRouter();
+  const columns: Column<Scorecard>[] = [
+    { key: "name", label: "Scorecard", defaultWidth: 250, sortable: true, sortValue: (row) => scorecardDisplay(row).name, render: (row) => <><Link href={`/dashboard/me/scorecards/${row.id}`} onClick={(event) => event.stopPropagation()} className={styles.tableLink}>{scorecardDisplay(row).name}</Link><span className="block text-xs text-muted-foreground">#{String(row.id).padStart(3, "0")} · V{row.currentVersion.version}</span></> },
+    { key: "period", label: "Reporting period", defaultWidth: 240, sortable: true, sortValue: (row) => row.period?.startDate ?? "", render: (row) => scorecardDisplay(row).periodName },
+    { key: "score", label: "Approved score", defaultWidth: 155, render: (row) => <span className="font-semibold tabular-nums">{scorecardDisplay(row).scoreText}</span> },
+    { key: "completeness", label: "Data status", defaultWidth: 145, render: (row) => <span className="tabular-nums">{scorecardDisplay(row).completenessText}</span> },
+    { key: "kpis", label: "KPIs", defaultWidth: 95, render: (row) => <span className="tabular-nums">{scorecardDisplay(row).kpiCount}</span> },
+    { key: "status", label: "Status", defaultWidth: 145, render: (row) => <KpiStatusBadge status={scorecardDisplay(row).status} /> },
+  ];
   return <section aria-label={label} data-scorecard-collection className={styles.collection}>
     {view === "grid"
       ? <div className={styles.grid} data-scorecard-grid>{scorecards.map((scorecard) => <ScorecardPreviewCard key={scorecard.id} scorecard={scorecard} />)}</div>
-      : <div className="overflow-x-auto border border-border bg-card">
-        <Table aria-label={label} size="small" className="w-full min-w-[720px] text-sm">
-          <TableHeader className="bg-muted/40"><TableRow>
-            <TableHeaderCell>Scorecard</TableHeaderCell>
-            <TableHeaderCell>Reporting period</TableHeaderCell>
-            <TableHeaderCell>Approved score</TableHeaderCell>
-            <TableHeaderCell>Data status</TableHeaderCell>
-            <TableHeaderCell>KPIs</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-          </TableRow></TableHeader>
-          <TableBody>{scorecards.map((scorecard) => <ScorecardListRow key={scorecard.id} scorecard={scorecard} />)}</TableBody>
-        </Table>
-      </div>}
+      : <ResizableTable title={label} data={scorecards} columns={columns} getRowId={(row) => String(row.id)} rowDataAttribute="data-scorecard-list-row" onRowSelect={(_, row) => { if (row) router.push(`/dashboard/me/scorecards/${row.id}`); }} itemsPerPage={20} showExport={false} showToolbar={false} enableColumnVisibility storageKey={`my-scorecards-${label.toLowerCase().replaceAll(" ", "-")}`} compact modern fluent wrapCells pinFirstColumn frameClassName="rounded-none border-0 shadow-none" />}
   </section>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
+import { Button, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { ArrowReset24Regular, DocumentEdit24Regular, DocumentPdf24Regular, Filter24Regular, TableSimple24Regular, DocumentTable24Regular } from "@fluentui/react-icons";
 import { KpiFluentSelect } from "./kpi-fluent-fields";
 import * as React from "react";

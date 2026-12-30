@@ -7,9 +7,9 @@ import {
   Input,
   MessageBar,
   MessageBarBody,
-  Spinner,
   Switch,
-} from "@fluentui/react-components";
+} from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { DateInput } from "@/components/ui/date-input";
 import {

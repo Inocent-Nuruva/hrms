@@ -1,4 +1,6 @@
-"use client";
+"use client"
+
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 
 import { FormField } from "@/components/ui/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -2054,7 +2056,7 @@ export function CompaniesView() {
                 disabled={saving}
                 onClick={() => void saveCompany()}
               >
-                {saving ? "Saving..." : "Save"}
+                {saving ? <UmojaLoader variant="action" label="Saving..." /> : "Save"}
               </button>
           </>
         }
@@ -2127,7 +2129,7 @@ export function CompaniesView() {
                 disabled={saving || (canEditMemberRoles && !savedAssignments) || editingMemberRoleIds.some((id) => roleScopeDatesInvalid(memberRoleScopes[Number(id)]))}
                 onClick={() => void saveMemberAccess()}
               >
-                {saving ? "Saving..." : "Save Access"}
+                {saving ? <UmojaLoader variant="action" label="Saving..." /> : "Save Access"}
               </button>
           </>
         }

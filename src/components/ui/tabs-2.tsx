@@ -27,6 +27,7 @@ import {
   ChartMultiple20Regular,
   DocumentText20Regular,
   Gauge20Regular,
+  Target20Regular,
 } from "@fluentui/react-icons"
 import {
   CounterBadge,
@@ -45,6 +46,10 @@ import { routesNeedAttention } from "@/lib/notification-attention"
 import { cn } from "@/lib/utils"
 
 const ACCESS_CONTROL_TAB_ICONS = {
+  "/dashboard/me/development": [Gauge20Regular, ""],
+  "/dashboard/me/kpi": [Target20Regular, ""],
+  "/dashboard/me/scorecards": [DocumentText20Regular, ""],
+  "/dashboard/me/evaluations": [PersonFeedback20Regular, ""],
   "/dashboard/access-control/devices": [DeviceEq20Regular, ""],
   "/dashboard/access-control/templates": [Document20Regular, ""],
   "/dashboard/access-control/week-plans": [CalendarLtr20Regular, ""],

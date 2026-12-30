@@ -1,4 +1,6 @@
-"use client";
+"use client"
+
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 
 import { ClipboardListIcon, MailIcon, WorkflowIcon } from "lucide-react";
 import { PageShell, PageShellHeader, PageShellTabs } from "@/components/dashboard/page-shell";
@@ -9464,7 +9466,7 @@ export function OnboardingView() {
                               onClick={() => void submitRequestDocument()}
                               disabled={saving}
                             >
-                              {saving ? "Uploading..." : "Upload"}
+                              {saving ? <UmojaLoader variant="action" label="Uploading..." /> : "Upload"}
                             </Button>
                           </div>
                         </div>

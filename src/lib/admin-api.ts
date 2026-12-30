@@ -14883,6 +14883,13 @@ export async function getMyProfile(token: string) {
 
 export type DashboardCardStyle = {
   palette:
+    | "alliance-navy"
+    | "alliance-royal"
+    | "alliance-red"
+    | "alliance-gold"
+    | "alliance-cloud"
+    | "alliance-blue"
+    | "tomato"
     | "ocean"
     | "forest"
     | "plum"
@@ -14892,6 +14899,8 @@ export type DashboardCardStyle = {
     | "neutral"
     | "white";
   artwork: "none" | "orbit" | "waves" | "confetti" | "arches" | "sprigs";
+  layout?: "classic" | "split" | "minimal";
+  background?: "reference" | "aurora" | "geometric" | "glow" | "lavender" | "original";
 };
 
 export async function getMyDashboardCardStyle(token: string) {

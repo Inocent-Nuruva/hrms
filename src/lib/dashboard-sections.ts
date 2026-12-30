@@ -227,6 +227,7 @@ export const personalKpiSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "My KPIs", url: "/dashboard/me/kpi" },
       { title: "My Scorecards", url: "/dashboard/me/scorecards" },
       { title: "My Evaluations", url: "/dashboard/me/evaluations" },
+      { title: "My Development", url: "/dashboard/me/development" },
     ],
   },
 ];

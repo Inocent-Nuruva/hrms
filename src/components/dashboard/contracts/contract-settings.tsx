@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown, ArrowUp, Loader2, Plus, Search, Trash2 } from "lucide-react"
-
+import { ArrowDown, ArrowUp, Plus, Search, Trash2 } from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { FormField } from "@/components/ui/form-field"

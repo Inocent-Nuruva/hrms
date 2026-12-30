@@ -31,6 +31,7 @@ import { DashboardSectionTabs } from "@/components/dashboard/dashboard-section-t
 import { KpiHomeWidget } from "@/components/dashboard/kpi/kpi-home-widget";
 import { HrContractAlerts } from "@/components/dashboard/payroll-enrollment/hr-contract-alerts";
 import { AccessSkeleton } from "@/components/ui/access-skeleton";
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { SiteHeader } from "@/components/site-header";
 import {
   accessControlSectionTabGroups,
@@ -83,20 +84,7 @@ const HrAnalyticsDashboard = dynamic(
           // ignore
         }
       }
-      return (
-        <div className="grid gap-x-4 gap-y-2 px-4 pt-2 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7 lg:px-6">
-          {Array.from({ length: 7 }, (_, i) => (
-            <div
-              key={i}
-              className="min-w-0 space-y-1.5 border-b border-border pb-2"
-            >
-              <div className="h-3 w-16 animate-pulse rounded bg-muted" />
-              <div className="h-8 w-14 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-            </div>
-          ))}
-        </div>
-      );
+      return <UmojaLoader variant="content" label="Loading dashboard information" className="min-h-24" />;
     },
   },
 );

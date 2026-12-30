@@ -1,5 +1,7 @@
 "use client"
 
+import { UmojaLoader } from "@/components/ui/umoja-loader"
+
 import * as React from "react"
 import {
   BadgeCheckIcon,
@@ -670,7 +672,7 @@ export function Section({
                 }
               }}
             >
-              {submitting ? "Saving..." : "Save changes"}
+              {submitting ? <UmojaLoader variant="action" label="Saving..." /> : "Save changes"}
             </button>
           </>
         }

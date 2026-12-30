@@ -11,6 +11,7 @@ type Item = { title: string; url?: string; items?: Item[] }
 const capture = vi.hoisted(() => {
   return { items: [] as Item[] }
 })
+const collapseControl = vi.hoisted(() => ({ toggleSidebar: vi.fn() }))
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
   useRouter: () => ({ push: vi.fn() }),
@@ -22,7 +23,7 @@ vi.mock("@/components/ui/sidebar", () => ({
   Sidebar: ({ children }: { children: React.ReactNode }) => <aside>{children}</aside>,
   SidebarContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SidebarRail: () => <div />,
-  useSidebar: () => ({ isMobile: false, setOpenMobile: vi.fn() }),
+  useSidebar: () => ({ isMobile: false, setOpenMobile: vi.fn(), toggleSidebar: collapseControl.toggleSidebar }),
 }))
 vi.mock("@/lib/notifications-store", () => ({
   useNotifications: () => ({ attentionItems: [], markAsRead: vi.fn() }),
@@ -37,6 +38,7 @@ let container: HTMLDivElement
 let root: Root | undefined
 beforeEach(() => {
   capture.items = []
+  collapseControl.toggleSidebar.mockClear()
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   container = document.createElement("div")
   document.body.appendChild(container)
@@ -69,6 +71,17 @@ async function topLevelTitles(role: string, permissions: string[], accessMode: "
 }
 
 describe("sidebar module labels follow accessible workspaces", () => {
+  it("keeps the Umoja brand and keyboard accessible collapse control in the existing sidebar", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="employee" scope="company" roleNames={["EMPLOYEE"]} permissionLabels={["data_scope:self"]} identityReady />)
+    })
+    expect(container.querySelector('[aria-label="Umoja HRMS"]')).not.toBeNull()
+    const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="Collapse navigation"]')
+    expect(collapse?.type).toBe("button")
+    await act(async () => collapse?.click())
+    expect(collapseControl.toggleSidebar).toHaveBeenCalledOnce()
+  })
   it.each([
     ["PAYE", PAYE_SETUP_PATH],
     ["Pension", PENSION_SETUP_PATH],

@@ -1,4 +1,6 @@
-"use client";
+"use client"
+
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import { RecalculateLeaveBalanceButton } from "@/components/leave/leave-recalculation-dialog"
 import { downloadLeavePdfWithFallback } from "@/lib/leave-pdf-download"
@@ -7305,7 +7307,7 @@ export function LeaveManagementView({
                 onClick={() => void submitRequestForm()}
               >
                 {saving
-                  ? "Saving..."
+                  ? <UmojaLoader variant="action" label="Saving..." />
                   : requestForm.submit === "true"
                     ? "Submit request"
                     : "Save draft"}
@@ -7675,7 +7677,7 @@ export function LeaveManagementView({
                 onClick={() => void submitTypeForm()}
               >
                 {saving
-                  ? "Saving..."
+                  ? <UmojaLoader variant="action" label="Saving..." />
                   : editingLeaveTypeRow
                     ? "Save Leave Type"
                     : "Add Leave Type"}
@@ -8077,7 +8079,7 @@ export function LeaveManagementView({
               disabled={saving}
               onClick={() => void submitBalanceAdjustment()}
             >
-              {saving ? "Saving..." : selectedBalanceRow ? "Save" : "Adjust"}
+              {saving ? <UmojaLoader variant="action" label="Saving..." /> : selectedBalanceRow ? "Save" : "Adjust"}
             </button>
           </>
         }
@@ -8476,7 +8478,7 @@ export function LeaveManagementView({
               disabled={saving || !holidayForm.name.trim() || !holidayForm.holiday_date}
               onClick={() => void submitHolidayForm()}
             >
-              {saving ? "Saving..." : holidayBeingEdited ? "Save changes" : "Add Holiday"}
+              {saving ? <UmojaLoader variant="action" label="Saving..." /> : holidayBeingEdited ? "Save changes" : "Add Holiday"}
             </button>
           </>
         }

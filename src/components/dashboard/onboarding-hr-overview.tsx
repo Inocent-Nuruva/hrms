@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Badge as FluentBadge, Button as FluentButton, CounterBadge, ProgressBar, Spinner, Tooltip } from "@fluentui/react-components"
+import { Badge as FluentBadge, Button as FluentButton, CounterBadge, ProgressBar, Tooltip } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { ArrowClockwise20Regular, ArrowLeft20Regular, ArrowRight20Regular, Dismiss20Regular, DismissCircle20Regular, DocumentArrowDown20Regular, Filter20Regular, Info20Regular, Person20Regular, Scan20Regular, Wrench20Regular } from "@fluentui/react-icons"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"

@@ -1,11 +1,17 @@
 "use client"
 import { kpiIdentifierFromName } from "./kpi-identifier";
-import { Badge, Button, Card, Checkbox, Spinner, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text } from "@fluentui/react-components";
+import { Badge, Button, Card, Checkbox, Dropdown, Option, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell, Text } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { KpiFluentInput, KpiFluentSelect, KpiFluentTextarea } from "./kpi-fluent-fields";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { KpiFluentButton } from "./kpi-fluent-button";
 import { KpiFeedback, KpiPage, KpiStatusBadge } from "./kpi-page-elements";
+import { AdditionalEvaluationTasks } from "./evaluation-development";
+import { FluentSearchBox } from "@/components/common/fluent-search-box";
+import { PageShell, PageShellField, PageShellHeader } from "@/components/dashboard/page-shell";
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar";
+import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import type { PageStat } from "@/components/ui/page-header";
 import { CalendarClock20Regular, ClipboardTextLtr20Regular, PersonStar20Regular } from "@fluentui/react-icons";
 import { KpiModeSelector, KpiWizardControls, KpiWizardProgress, type KpiEntryMode } from "./kpi-guided-flow";
@@ -46,6 +52,8 @@ export function EvaluationList({ personal = false }: { personal?: boolean }) {
   const [rows, setRows] = React.useState<Evaluation[]>([]), [stats, setStats] = React.useState<{ total: number; finalized: number; pendingSelf: number; pendingManager: number; pendingHr: number; activeCycles: number; overdue: number; ratingDistribution: Record<string, number>; compositeRatingDistribution?: Record<string, number>; completionPercent: number } | null>(null), [loading, setLoading] = React.useState(true), [error, setError] = React.useState("");
   const [employeeNames, setEmployeeNames] = React.useState<Record<number, string>>({});
   const [cycleNames, setCycleNames] = React.useState<Record<number, string>>({});
+  const [personalSearch, setPersonalSearch] = React.useState("");
+  const [personalStatus, setPersonalStatus] = React.useState("all");
   const load = React.useCallback(async () => {
     if (!actor.ready || !token || !evaluationsEnabled) return;
     setLoading(true);
@@ -92,6 +100,53 @@ export function EvaluationList({ personal = false }: { personal?: boolean }) {
   }, [load]);
   if (!evaluationsEnabled) return <p className="p-6">Performance reviews are unavailable right now.</p>;
   const overview: [string, number][] = stats ? [["Employee reviews", stats.total], ["Waiting for employees", stats.pendingSelf], ["Waiting for managers", stats.pendingManager], ["Finished", stats.finalized]] : [];
+  if (personal) {
+    const term = personalSearch.trim().toLocaleLowerCase();
+    const visibleRows = rows.filter((row) =>
+      (personalStatus === "all" || row.status === personalStatus) &&
+      (!term || `#${row.id} ${row.cycle?.name ?? cycleNames[row.cycleId] ?? `Period #${row.cycleId}`} ${row.status}`.toLocaleLowerCase().includes(term)),
+    );
+    const statuses = [...new Set(rows.map((row) => row.status))].sort();
+    const activeFilters: PageShellActiveFilter[] = personalStatus === "all" ? [] : [{ key: "status", label: `Stage: ${personalStatus.replaceAll("_", " ")}`, clear: () => setPersonalStatus("all") }];
+    const columns: Column<Evaluation>[] = [
+      { key: "review", label: "Review", defaultWidth: 110, sortable: true, sortValue: (row) => row.id, render: (row) => <span className="font-medium text-foreground">#{row.id}</span> },
+      { key: "period", label: "Review period", defaultWidth: 280, sortable: true, sortValue: (row) => row.cycle?.name ?? cycleNames[row.cycleId] ?? "", render: (row) => <span className="font-medium text-foreground">{row.cycle?.name ?? cycleNames[row.cycleId] ?? `Period #${row.cycleId}`}</span> },
+      { key: "stage", label: "Stage", defaultWidth: 170, render: (row) => <KpiStatusBadge status={row.status} /> },
+      { key: "response", label: "Your response", defaultWidth: 180, render: (row) => row.ackStatus === "acknowledged" ? "Confirmed" : row.ackStatus === "disputed" ? "Raised a concern" : "No response yet" },
+      { key: "action", label: "Action", defaultWidth: 130, render: (row) => <Button type="button" size="small" appearance="subtle" onClick={() => router.push(`/dashboard/me/evaluations/${row.id}`)}>Open review</Button> },
+    ];
+    return <PageShell spacing="tight" className="overflow-hidden">
+      <PageShellHeader title="My Evaluations" icon={PersonStar20Regular} dense />
+      <PageShellToolbar
+        search={<FluentSearchBox size="small" aria-label="Search my evaluations" placeholder="Search review or period" value={personalSearch} onChange={(_, data) => setPersonalSearch(data.value)} className="w-full !max-w-none" />}
+        filters={<PageShellField label="Stage"><Dropdown aria-label="Filter evaluation stage" value={personalStatus === "all" ? "All stages" : personalStatus.replaceAll("_", " ")} selectedOptions={[personalStatus]} onOptionSelect={(_, data) => setPersonalStatus(data.optionValue ?? "all")} className="w-full"><Option value="all">All stages</Option>{statuses.map((status) => <Option key={status} value={status}>{status.replaceAll("_", " ")}</Option>)}</Dropdown></PageShellField>}
+        activeFilters={activeFilters}
+        onClearFilters={() => setPersonalStatus("all")}
+        summary={loading ? "Loading…" : `Showing ${visibleRows.length} of ${rows.length}`}
+        onRefresh={() => void load()}
+        refreshing={loading}
+      />
+      {stats && rows.length > 0 && <dl aria-label="Review overview" className="grid grid-cols-2 border-b border-border sm:grid-cols-4">{overview.map(([label, value], index) => <div key={label} className={`min-w-0 px-4 py-3 sm:px-6 ${index > 0 ? "sm:border-l sm:border-border" : ""}`}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">{value}</dd></div>)}</dl>}
+      <AdditionalEvaluationTasks />
+      {loading && <div className="px-4 py-8 sm:px-6"><Spinner size="small" label="Loading performance reviews" /></div>}
+      {error && <div className="px-4 py-3 sm:px-6"><KpiFeedback intent="error">{error}</KpiFeedback></div>}
+      {!loading && !error && <ResizableTable
+        title="My evaluations"
+        data={visibleRows}
+        columns={columns}
+        getRowId={(row) => String(row.id)}
+        onRowSelect={(_, row) => { if (row) router.push(`/dashboard/me/evaluations/${row.id}`); }}
+        itemsPerPage={20}
+        showExport={false}
+        showToolbar={false}
+        enableColumnVisibility
+        storageKey="my-evaluations"
+        compact modern fluent wrapCells pinFirstColumn
+        emptyContent={rows.length ? "No evaluations match your search or filters." : "Your reviews will appear here when you are added to a review period."}
+        frameClassName="rounded-none border-0 shadow-none"
+      />}
+    </PageShell>;
+  }
   return <Frame personal={personal} icon={PersonStar20Regular} title={personal ? "My performance reviews" : "Performance reviews"} description={personal ? "See your review progress and complete any step waiting for you." : "See employee reviews and open any that need your attention."} stats={!personal && stats ? overview.map(([label, value]) => ({ label, value })) : undefined}>
     {loading && <div className="py-4"><Spinner size="small" label="Loading performance reviews" /></div>}{error && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {stats && (stats.total > 0 || (!personal && stats.activeCycles > 0)) && <section aria-label="Review overview" className="space-y-3">

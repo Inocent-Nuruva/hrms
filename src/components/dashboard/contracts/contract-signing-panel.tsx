@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Download, Loader2, PenLine, Upload } from "lucide-react"
-
+import { Download, PenLine, Upload } from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"

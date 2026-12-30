@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { authService } from "@/services/authService"
 import { ROUTES } from "@/utils/constants"
 import { IconBadge } from "@/components/ui/icon-badge"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 
 /**
  * Avoid SSR/client mismatch: router.query and localStorage-backed auth are not
@@ -191,13 +192,7 @@ export default function ChangePasswordPage() {
                       }
                     />
                   ) : (
-                    <div className="space-y-3" aria-hidden>
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/60" />
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/60" />
-                      <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/60" />
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/70" />
-                    </div>
+                    <UmojaLoader variant="content" label="Preparing password change" className="min-h-40" />
                   )}
                 </div>
               </div>

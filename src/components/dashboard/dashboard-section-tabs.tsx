@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { useDashboardIdentity } from "@/components/dashboard/dashboard-identity"
 import { Tabs2 } from "@/components/ui/tabs-2"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { canSeeDashboardPage } from "@/lib/forbidden-routes"
 import { canShowKpiNavigationRoute } from "@/lib/dashboard-nav"
 import { cn } from "@/lib/utils"
@@ -121,14 +122,13 @@ export function DashboardSectionTabs({
     return null
   }
 
-  // Stable shell height during SSR → client so layout does not jump hard.
+  // Keep the tab rail height stable while permissions are resolved.
   if (!mounted || !actor.ready) {
     return (
       <div
-        className={cn("flex flex-col gap-1.5", stickyClassName, className)}
-        aria-hidden
+        className={cn("flex h-8 items-center justify-center", stickyClassName, className)}
       >
-        <div className="h-8 w-full animate-pulse rounded-md bg-muted/50" />
+        <UmojaLoader variant="action" label="Loading navigation" showLabel={false} delayMs={160} />
       </div>
     )
   }

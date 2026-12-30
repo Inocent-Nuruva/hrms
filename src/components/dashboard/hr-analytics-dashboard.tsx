@@ -66,10 +66,9 @@ import {
   Card as FluentCard,
   CardHeader as FluentCardHeader,
   Persona,
-  Skeleton as FluentSkeleton,
-  SkeletonItem,
   Text as FluentText,
 } from "@fluentui/react-components";
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import {
   CalendarLtr20Regular,
   PaintBrush20Regular,
@@ -831,21 +830,7 @@ function AnimatedMetricValue({ value }: { value: string | number }) {
 }
 
 function MetricValueSkeleton() {
-  return (
-    <FluentSkeleton
-      aria-label="Loading metric"
-      className="mt-1.5 flex flex-col gap-1.5"
-    >
-      <SkeletonItem
-        shape="rectangle"
-        className="!h-6 !w-12 !rounded-md sm:!h-7 sm:!w-14"
-      />
-      <SkeletonItem
-        shape="rectangle"
-        className="hidden !h-2.5 !w-16 !rounded-md sm:block"
-      />
-    </FluentSkeleton>
-  );
+  return <UmojaLoader variant="action" label="Loading metric" showLabel={false} delayMs={160} />;
 }
 
 function MetricCard({
@@ -1444,21 +1429,9 @@ function DashboardSurface({
   );
 }
 
-function SectionSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <FluentSkeleton
-      className="flex flex-col gap-2 py-1"
-      aria-label="Loading content"
-    >
-      {Array.from({ length: rows }, (_, i) => (
-        <SkeletonItem
-          key={i}
-          shape="rectangle"
-          className="!h-9 !w-full !rounded-md"
-        />
-      ))}
-    </FluentSkeleton>
-  );
+function SectionSkeleton({ rows: _rows = 3 }: { rows?: number }) {
+  void _rows;
+  return <UmojaLoader variant="content" label="Loading content" compact />;
 }
 
 type DashboardSlice =

@@ -20,7 +20,6 @@ import {
   DialogTrigger,
 } from "@/components/animate-ui/components/base/dialog"
 import {
-  DashboardAttendanceQuickActions,
   NetworkCheckButton,
 } from "@/components/dashboard/dashboard-attendance-actions"
 import { HeaderGlobalSearch, type HeaderSearchItem } from "@/components/header-global-search"
@@ -193,11 +192,6 @@ export function SiteHeader({
         />
 
         <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5">
-          {attendanceEnabled ? (
-            <div className="hidden shrink-0 md:block">
-              <DashboardAttendanceQuickActions />
-            </div>
-          ) : null}
           <div
             className="hidden h-11 shrink-0 items-center border-r border-border/70 px-3 text-foreground lg:inline-flex"
             aria-label={currentTime ? `Current time ${currentTime.toLocaleTimeString()}` : "Current local time"}
@@ -290,11 +284,6 @@ export function SiteHeader({
           />
         </div>
       </div>
-      {attendanceEnabled ? (
-        <div className="flex w-full items-center justify-center border-t border-border/60 px-2.5 py-2 md:hidden">
-          <DashboardAttendanceQuickActions mobile />
-        </div>
-      ) : null}
     </header>
   )
 }

@@ -3,7 +3,6 @@
 import * as React from "react"
 import {
   Button,
-  Spinner,
   Toast,
   ToastBody,
   ToastTitle,
@@ -12,6 +11,7 @@ import {
   useId,
   useToastController,
 } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { Dismiss16Regular } from "@fluentui/react-icons"
 
 import {

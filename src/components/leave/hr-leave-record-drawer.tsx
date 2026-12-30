@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { AlertTriangle, CalendarCheck, Loader2 } from "lucide-react"
-
+import { AlertTriangle, CalendarCheck } from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
 import { FileDropzone } from "@/components/ui/file-dropzone"

@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertCircle, CheckCircle2, Circle, Loader2 } from "lucide-react"
+import { AlertCircle, CheckCircle2, Circle } from "lucide-react"
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer"
 
 import { Checkbox } from "@/components/ui/checkbox"

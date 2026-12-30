@@ -8,6 +8,7 @@ import { personalKpiSectionTabGroups } from "@/lib/dashboard-sections";
 export function PersonalKpiLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const personalKpiRoute = pathname === "/dashboard/me/kpi" ||
+    pathname === "/dashboard/me/development" ||
     pathname.startsWith("/dashboard/me/kpi/") ||
     pathname === "/dashboard/me/scorecards" ||
     pathname.startsWith("/dashboard/me/scorecards/") ||
@@ -15,7 +16,7 @@ export function PersonalKpiLayout({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/dashboard/me/evaluations/");
   if (!personalKpiRoute) return <>{children}</>;
   return <div className="flex min-w-0 flex-col">
-    <DashboardSectionTabs groups={personalKpiSectionTabGroups} />
+    <DashboardSectionTabs groups={personalKpiSectionTabGroups} ariaLabel="My KPI and performance pages" />
     <div className="min-w-0">{children}</div>
   </div>;
 }

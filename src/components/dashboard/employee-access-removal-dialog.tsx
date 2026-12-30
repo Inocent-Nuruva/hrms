@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import {
   archiveEmployeeProfile,
   listAccessControlResources,
@@ -568,7 +569,7 @@ export function EmployeeAccessRemovalDialog({ open, target, onOpenChange, onComp
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
           {loading ? (
-            <p className="text-sm text-slate-500">Loading assignments…</p>
+            <UmojaLoader variant="content" compact label="Loading assignments" />
           ) : null}
 
           {step === "choose" && !loading ? (

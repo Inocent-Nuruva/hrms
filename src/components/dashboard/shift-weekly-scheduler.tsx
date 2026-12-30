@@ -25,7 +25,7 @@ import { AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
 import { PageShellField } from "@/components/dashboard/page-shell"
 import { PageShellToolbar } from "@/components/dashboard/page-shell-toolbar"
 import { FluentSelect } from "@/components/ui/fluent-select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { resolveBackendMediaUrl, type AdminRecord } from "@/lib/admin-api"
 import { useFillHeight } from "@/hooks/use-fill-height"
@@ -997,14 +997,7 @@ export function ShiftWeeklyScheduler({
             </div>
 
             {loading && employeeViews.length === 0 ? (
-              <div className="space-y-px bg-border">
-                {Array.from({ length: 5 }, (_, rowIndex) => (
-                  <div key={rowIndex} className="grid grid-cols-[200px_repeat(7,minmax(119px,1fr))] gap-px">
-                    <div className="flex h-16 items-center gap-2.5 bg-background px-3"><Skeleton className="size-10 rounded-full" /><Skeleton className="h-4 w-24" /></div>
-                    {Array.from({ length: 7 }, (_, cellIndex) => <div key={cellIndex} className="flex h-16 items-center bg-background px-2"><Skeleton className="h-11 w-full" /></div>)}
-                  </div>
-                ))}
-              </div>
+              <UmojaLoader variant="content" label="Loading weekly schedules" className="min-h-64 bg-background" />
             ) : groupedEmployees.length === 0 ? (
               <div className="flex min-h-60 flex-col items-center justify-center px-6 text-center">
                 <PeopleTeam24Regular className="size-8 text-muted-foreground/50" />

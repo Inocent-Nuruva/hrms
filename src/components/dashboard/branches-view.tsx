@@ -1,5 +1,7 @@
 "use client"
 
+import { UmojaLoader } from "@/components/ui/umoja-loader"
+
 import { FormField } from "@/components/ui/form-field"
 import { CountrySelect } from "@/components/ui/country-select"
 import { Input } from "@/components/ui/input"
@@ -794,7 +796,7 @@ export function BranchesView() {
               Cancel
             </button>
             <button type="button" className="rounded-md bg-[var(--primary)] px-3 py-2 text-sm font-medium !text-white transition hover:brightness-95 disabled:opacity-60" disabled={saving} onClick={() => void submitForm()}>
-              {saving ? "Saving..." : "Save"}
+              {saving ? <UmojaLoader variant="action" label="Saving..." /> : "Save"}
             </button>
           </>
         }

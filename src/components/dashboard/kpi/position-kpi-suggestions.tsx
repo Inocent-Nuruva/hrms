@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Button, Field, Input, Textarea } from "@fluentui/react-components"
+import { Add20Regular, Lightbulb20Regular, Settings20Regular } from "@fluentui/react-icons"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { adminRequest, listEmployees } from "@/lib/admin-api"
 import type { KpiDefinition, KpiPeriod } from "@/lib/kpi-api"
@@ -209,16 +210,16 @@ export function PositionKpiSuggestions({
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => open("generate")}>
+        <Button appearance="secondary" icon={<Lightbulb20Regular aria-hidden="true" />} onClick={() => open("generate")}>
           Suggest KPIs from positions
         </Button>
         {canConfigure && (
-          <Button onClick={() => open("mapping")}>
+          <Button appearance="secondary" icon={<Settings20Regular aria-hidden="true" />} onClick={() => open("mapping")}>
             Configure position mapping
           </Button>
         )}
         {canConfigure && (
-          <Button onClick={() => open("initiative")}>
+          <Button appearance="secondary" icon={<Add20Regular aria-hidden="true" />} onClick={() => open("initiative")}>
             Add project or objective
           </Button>
         )}

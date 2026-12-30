@@ -1,5 +1,6 @@
-import type { ComponentProps } from "react"
-import { Spinner } from "@fluentui/react-components"
+import type { ComponentProps, CSSProperties } from "react"
+import type { Spinner } from "@fluentui/react-components"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { cn } from "@/lib/utils"
 
 type FluentLoadingIndicatorProps = Omit<ComponentProps<typeof Spinner>, "size"> & {
@@ -27,13 +28,9 @@ export function FluentLoadingIndicator({
         "inline-flex shrink-0 items-center justify-center overflow-visible align-middle leading-none",
         className?.replace(/\banimate-spin\b/g, ""),
       )}
+      style={{ "--umoja-action-size": resolvedSize === "tiny" ? ".875rem" : resolvedSize === "small" ? "1rem" : resolvedSize === "large" ? "1.5rem" : "1.25rem" } as CSSProperties}
     >
-      <Spinner
-        {...props}
-        size={resolvedSize}
-        appearance="primary"
-        className="!m-0 !max-h-none !max-w-none !overflow-visible"
-      />
+      <UmojaLoader variant="action" label={typeof props.label === "string" ? props.label : undefined} showLabel={Boolean(props.label)} aria-hidden={props["aria-hidden"] === true || props["aria-hidden"] === "true"} />
     </span>
   )
 }
