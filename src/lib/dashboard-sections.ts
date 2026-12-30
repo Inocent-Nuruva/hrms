@@ -438,6 +438,7 @@ export const notificationSectionTabGroups: DashboardSectionTabGroup[] = [
         title: "Current notifications",
         url: "/dashboard/operations/notifications",
       },
+      { title: "Company broadcasts", url: "/dashboard/operations/broadcasts" },
       { title: "Mail / SMTP configuration", url: "/dashboard/smtp" },
       { title: "SMS configuration", url: "/dashboard/sms" },
     ],

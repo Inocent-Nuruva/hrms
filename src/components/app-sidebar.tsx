@@ -4,7 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 
 import { NavMain } from "@/components/nav-main"
-import { UmojaLoader, UmojaMark } from "@/components/ui/umoja-loader"
+import { UmojaMark } from "@/components/ui/umoja-loader"
 import { HeaderGlobalSearch, type HeaderSearchItem } from "@/components/header-global-search"
 import {
   Sidebar,
@@ -13,38 +13,22 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import {
-  Alert24Regular,
-  Alert24Color,
-  ArrowMove24Regular,
-  ArrowSquare24Color,
-  ArrowTrendingLines24Regular,
-  ArrowTrendingLines24Color,
-  Briefcase24Regular,
-  Briefcase24Color,
-  Building24Regular,
-  Building24Color,
-  BuildingMultiple24Regular,
-  BuildingMultiple24Color,
-  CalendarClock24Regular,
-  CalendarClock24Color,
-  Clock24Regular,
-  Clock24Color,
-  CoinMultiple24Regular,
-  CoinMultiple24Color,
-  DataBarVerticalAscending24Regular,
-  DataBarVerticalAscending24Color,
-  DataTrending24Regular,
-  DataTrending24Color,
-  DocumentFolder24Regular,
-  DocumentFolder24Color,
-  PeopleCommunity24Regular,
-  PeopleCommunity24Color,
-  PeopleTeam24Regular,
-  PeopleTeam24Color,
-  ShieldCheckmark24Regular,
-  ShieldCheckmark24Color,
-  Trophy24Regular,
-  Trophy24Color,
+  Alert24Regular, Alert24Color,
+  ArrowMove24Regular, ArrowSquare24Color,
+  ArrowTrendingLines24Regular, ArrowTrendingLines24Color,
+  Briefcase24Regular, Briefcase24Color,
+  Building24Regular, Building24Color,
+  BuildingMultiple24Regular, BuildingMultiple24Color,
+  CalendarClock24Regular, CalendarClock24Color,
+  Clock24Regular, Clock24Color,
+  CoinMultiple24Regular, CoinMultiple24Color,
+  DataBarVerticalAscending24Regular, DataBarVerticalAscending24Color,
+  DataTrending24Regular, DataTrending24Color,
+  DocumentFolder24Regular, DocumentFolder24Color,
+  PeopleCommunity24Regular, PeopleCommunity24Color,
+  PeopleTeam24Regular, PeopleTeam24Color,
+  ShieldCheckmark24Regular, ShieldCheckmark24Color,
+  Trophy24Regular, Trophy24Color,
   type FluentIcon,
 } from "@fluentui/react-icons"
 import type { AdminResourceKey } from "@/lib/admin-api"
@@ -301,6 +285,12 @@ const adminData: SidebarData = {
       icon: EmployeesIcon,
       activeIcon: ActiveEmployeesIcon,
       items: sidebarWorkspacesFromSections(employeeSectionTabGroups),
+    },
+    {
+      title: "Assets",
+      url: "/dashboard/assets",
+      icon: PositionsIcon,
+      activeIcon: ActivePositionsIcon,
     },
     {
       title: "Data protection",
@@ -575,6 +565,7 @@ const platformSearchIndex: SearchItem[] = [
   { title: `${ROLES_AND_PERMISSIONS_TITLE} / Roles`, url: "/dashboard/roles", section: ROLES_AND_PERMISSIONS_TITLE, keywords: ["access", "roles"] },
   { title: `${ROLES_AND_PERMISSIONS_TITLE} / Permissions`, url: "/dashboard/permissions", section: ROLES_AND_PERMISSIONS_TITLE, keywords: ["access", "permissions"] },
   { title: "Notifications / Current notifications", url: "/dashboard/operations/notifications", section: "Notifications", keywords: ["inbox", "alerts", "read", "seen", "archive"] },
+  { title: "Notifications / Company broadcasts", url: "/dashboard/operations/broadcasts", section: "Notifications", keywords: ["announcement", "all employees", "sms", "email"] },
   { title: "Notifications / Mail / SMTP configuration", url: "/dashboard/smtp", section: "Notifications", keywords: ["smtp", "email", "mail"] },
   { title: "Notifications / SMS configuration", url: "/dashboard/sms", section: "Notifications", keywords: ["sms", "registry", "logs"] },
 ]
@@ -596,6 +587,7 @@ const ATTENDANCE_SEARCH_WORDS: Record<string, string[]> = {
 
 const adminSearchIndex = [
   { title: "Dashboard", url: "/dashboard", section: "General", keywords: ["home", "overview"] },
+  { title: "My dashboard", url: "/dashboard/me", section: "General", keywords: ["personal", "employee", "overview"] },
   { title: "Data protection / My data requests", url: "/dashboard/me/data-requests", section: "Data protection", keywords: ["personal", "access", "correction", "erasure"] },
   { title: "Data protection / Data protection requests", url: "/dashboard/data-protection", section: "Data protection", keywords: ["privacy", "case", "deadline"] },
   { title: "Employees / All Employees", url: "/dashboard/employees/all", section: "Employees", keywords: ["employee", "directory", "staff"] },
@@ -876,7 +868,8 @@ export function resolveDashboardSearchItems({
     accessMode,
     homeDashboardKind,
     employeeLinked,
-  )
+  ).filter((item) => item.url !== "/dashboard/me" ||
+    (scope === "company" && employeeLinked === true && homeDashboardKind !== "employee"))
   const hasEmployeeManagement = visibleItems.some((item) =>
     item.url.startsWith("/dashboard/employees/") || item.url === "/dashboard/operations/recruitment"
   )
@@ -985,6 +978,10 @@ export function AppSidebar({
       homeDashboardKind,
       employeeLinked,
     )
+    if (employeeLinked === true && scope === "company" && homeDashboardKind !== "employee" &&
+      canSeeDashboardPage("/dashboard/me", normalizedPermissions, resolvedAccessMode, { homeDashboardKind, roleNames, scope })) {
+      adminItems.unshift({ title: "My dashboard", url: "/dashboard/me" })
+    }
     return {
       navMain: adminItems,
     }
@@ -1025,9 +1022,7 @@ export function AppSidebar({
             activeResource={activeResource}
             onSelectResource={onSelectResource}
           />
-        ) : (
-          <div className="px-1 py-3"><UmojaLoader variant="content" label="Loading navigation" compact /></div>
-        )}
+        ) : null}
       </SidebarContent>
       <SidebarRail />
     </Sidebar>

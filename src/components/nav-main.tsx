@@ -18,13 +18,7 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components"
-import {
-  Home24Regular,
-  ArrowSort20Regular,
-  Pin20Filled,
-  Pin20Regular,
-  type FluentIcon,
-} from "@fluentui/react-icons"
+import { Home24Regular, ArrowSort20Regular, Pin20Filled, Pin20Regular, type FluentIcon } from "@fluentui/react-icons"
 
 import { useSidebar } from "@/components/ui/sidebar"
 import type { AdminResourceKey } from "@/lib/admin-api"
@@ -271,6 +265,7 @@ function pathMatches(url: string | undefined, currentPath: string): boolean {
   if (!url) return false
   const candidate = normalizedPath(url)
   const current = normalizedPath(currentPath)
+  if (candidate === "/dashboard/me") return current === candidate
   return current === candidate || current.startsWith(`${candidate}/`)
 }
 
@@ -439,8 +434,9 @@ export function NavMain({
   const [sortOrder, setSortOrder] = React.useState<NavSortOrder>("alpha-asc")
   const [randomOrder, setRandomOrder] = React.useState<string[]>([])
   const [linkUsage, setLinkUsage] = React.useState<Record<string, number>>({})
-  const pinnableNodes = React.useMemo(() => collectPinnableNodes(items), [items])
+  const pinnableNodes = React.useMemo(() => collectPinnableNodes(items.filter((item) => item.title !== "My dashboard")), [items])
   const todoItem = React.useMemo(() => items.find((item) => item.title === "To do"), [items])
+  const myDashboardItem = React.useMemo(() => items.find((item) => item.title === "My dashboard"), [items])
   const pinnedItems = React.useMemo(
     () => pinnedUrls
       .map((url) => pinnableNodes.find((node) => node.url === url))
@@ -450,7 +446,7 @@ export function NavMain({
   const arrangedItems = React.useMemo(() => {
     const compareTitle = (left: NavMainItem, right: NavMainItem) =>
       left.title.localeCompare(right.title, undefined, { sensitivity: "base" })
-    const next = items.filter((item) => item.title !== "To do")
+    const next = items.filter((item) => item.title !== "To do" && item.title !== "My dashboard")
 
     if (sortOrder === "alpha-desc") return next.sort((left, right) => compareTitle(right, left))
     if (sortOrder === "usage") {
@@ -599,6 +595,16 @@ export function NavMain({
           className={styles.label}
         />
       </NavItem>
+
+      {myDashboardItem?.url && (
+        <NavItem
+          value={myDashboardItem.url}
+          icon={<span className={styles.iconBadge} aria-hidden="true"><Home /></span>}
+          className={styles.item}
+        >
+          <AttentionLabel title={myDashboardItem.title} attention={false} className={styles.label} />
+        </NavItem>
+      )}
 
       {todoItem?.items?.length ? (() => {
         const isActive = nodeContainsCurrentPath(todoItem, currentPath)

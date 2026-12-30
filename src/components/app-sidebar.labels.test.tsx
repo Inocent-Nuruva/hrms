@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AppSidebar, resolveDashboardSearchItems } from "./app-sidebar"
 import allPermissions from "@/lib/permission-catalogue.json"
 import { isSelfServiceDashboardRoute, PAYE_SETUP_PATH, PAYROLL_SETUP_PATH, PENSION_SETUP_PATH } from "@/lib/dashboard-nav"
+import { Alert24Regular, Clock24Regular, CoinMultiple24Regular, DataTrending24Regular } from "@fluentui/react-icons"
 
-type Item = { title: string; url?: string; items?: Item[] }
+type Item = { title: string; url?: string; icon?: React.ComponentType; items?: Item[] }
 const capture = vi.hoisted(() => {
   return { items: [] as Item[] }
 })
@@ -53,7 +54,7 @@ afterEach(async () => {
 const CANONICAL_MODULE_NAMES = [
   "Bank directory",
   "KPI & Performance", "Forms & Feedback", "To do", "Access Control", "Attendance", "Branches",
-  "Companies", "Departments", "Employees", "My space", "My Promotion", "Leave Management", "Probation", "Field",
+  "Companies", "Departments", "Employees", "Assets", "My space", "My Promotion", "Leave Management", "Probation", "Field",
   "My Documents",
   "Finance", "Movements", "Positions", "Structure", "Reports & Analytics", "Notifications", "Insights",
   "Data protection", "Official Duty & Activities",
@@ -71,6 +72,43 @@ async function topLevelTitles(role: string, permissions: string[], accessMode: "
 }
 
 describe("sidebar module labels follow accessible workspaces", () => {
+  it("keeps navigation empty until identity resolves without a second loader", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="admin" scope="company" identityReady={false} />)
+    })
+    expect(container.textContent).not.toContain("Loading navigation")
+    expect(container.querySelector('[data-testid="nav-main"]')).toBeNull()
+  })
+
+  it("offers a personal dashboard to linked HR and admin users only", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="admin" scope="company" homeDashboardKind="hr" employeeLinked identityReady permissionLabels={["data_scope:company", "employees:read"]} />)
+    })
+    expect(capture.items).toContainEqual(expect.objectContaining({ title: "My dashboard", url: "/dashboard/me" }))
+    expect(resolveDashboardSearchItems({ scope: "company", accessMode: "admin", homeDashboardKind: "hr", employeeLinked: true, permissionLabels: ["data_scope:company"] }))
+      .toContainEqual(expect.objectContaining({ title: "My dashboard", url: "/dashboard/me" }))
+    await act(async () => root?.unmount())
+    root = undefined
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="admin" scope="company" homeDashboardKind="hr" employeeLinked={false} identityReady permissionLabels={["data_scope:company"]} />)
+    })
+    expect(capture.items.some((item) => item.url === "/dashboard/me")).toBe(false)
+  })
+
+  it("uses the restored Fluent icons across employee and HR modules", async () => {
+    await act(async () => {
+      root = createRoot(container)
+      root.render(<AppSidebar accessMode="admin" scope="company" homeDashboardKind="hr" employeeLinked identityReady permissionLabels={["data_scope:company", "employees:read", "kpi:read", "kpi:self-service", "employee_finance:products-read"]} />)
+    })
+    expect(capture.items.find((item) => item.title === "To do")?.icon).toBe(Alert24Regular)
+    expect(capture.items.find((item) => item.title === "Attendance")?.icon).toBe(Clock24Regular)
+    expect(capture.items.find((item) => item.title === "KPI & Performance")?.icon).toBe(DataTrending24Regular)
+    expect(capture.items.find((item) => item.title === "Finance")?.icon).toBe(CoinMultiple24Regular)
+  })
+
   it("keeps the Umoja brand and keyboard accessible collapse control in the existing sidebar", async () => {
     await act(async () => {
       root = createRoot(container)

@@ -12,6 +12,7 @@ import { onboardingStepAssignmentPayload } from "@/lib/onboarding-step-assignmen
 import { onboardingStepProgress } from "@/lib/onboarding-step-progress";
 import { normalizeOnboardingWorkspaceTab } from "@/lib/onboarding-workspace-link";
 import { OnboardingDeviceProvisioningStatus } from "@/components/dashboard/onboarding-device-provisioning-status";
+import { OnboardingAssetIssueDrawer, type OnboardingAssetIssue } from "@/components/dashboard/onboarding-asset-issue-drawer";
 import {
   OnboardingTaskReassignDialog,
   type OnboardingTaskReassignTarget,
@@ -1905,6 +1906,7 @@ export function OnboardingView() {
   const [selectedRequestTasks, setSelectedRequestTasks] = React.useState<
     AdminRecord[]
   >([]);
+  const [taskToIssue, setTaskToIssue] = React.useState<AdminRecord | null>(null);
   const [selectedRequestReadiness, setSelectedRequestReadiness] = React.useState<OnboardingReadiness | null>(null);
   const [selectedWorkflowSteps, setSelectedWorkflowSteps] = React.useState<
     AdminRecord[]
@@ -5548,7 +5550,7 @@ export function OnboardingView() {
     }
   }
 
-  async function completeRequestTask(taskRow: AdminRecord) {
+  async function completeRequestTask(taskRow: AdminRecord, assetIssue?: OnboardingAssetIssue) {
     if (!canUpdateOnboardingRequests && !canCompleteOnboardingRequests) {
       showErrorAlert(
         "You do not have permission to complete onboarding tasks.",
@@ -5568,7 +5570,9 @@ export function OnboardingView() {
     try {
       const result = await completeOnboardingTask(token, requestId, taskId, {
         completion_notes: "Completed from onboarding workspace",
+        ...(assetIssue ? { completion_data: assetIssue } : {}),
       });
+      if (assetIssue) setTaskToIssue(null);
       showSuccessAlert(
         onboardingActionMessage(result, "Onboarding task completed."),
       );
@@ -5876,6 +5880,7 @@ export function OnboardingView() {
     dirtyReviewKeys.current.clear();
     workspaceRequestRef.current = null;
     workspaceLoadSequence.current += 1;
+    setTaskToIssue(null);
     setRequestDetailsOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.delete("request_id");
@@ -10045,6 +10050,10 @@ export function OnboardingView() {
                               "completed",
                               "cancelled",
                             ].includes(taskStatus.trim().toLowerCase());
+                            const completionData = taskRow.completion_data && typeof taskRow.completion_data === "object" && !Array.isArray(taskRow.completion_data)
+                              ? taskRow.completion_data as AdminRecord
+                              : {};
+                            const issuedAssetId = readNumber(completionData, ["employee_asset_id"]);
                             return (
                               <div
                                 key={`onboarding-task-${taskId ?? index}`}
@@ -10076,6 +10085,7 @@ export function OnboardingView() {
                                         ? toTitleCaseWords(taskStatus)
                                         : "Pending"}
                                     </p>
+                                    {issuedAssetId !== null ? <p className="text-xs text-muted-foreground">Issued asset #{issuedAssetId}{readString(completionData, ["asset_identifier"], "") ? ` · ${readString(completionData, ["asset_identifier"])}` : ""}</p> : null}
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1.5">
                                   {!isTaskClosed && canUpdateOnboardingTasks ? (
@@ -10097,9 +10107,13 @@ export function OnboardingView() {
                                     <Button
                                       type="button"
                                       className="h-7 px-2 text-[11px]"
-                                      onClick={() =>
-                                        void completeRequestTask(taskRow)
-                                      }
+                                      onClick={() => {
+                                        if (readString(taskRow, ["task_type", "type"]).toLowerCase() === "asset") {
+                                          setTaskToIssue(taskRow);
+                                        } else {
+                                          void completeRequestTask(taskRow);
+                                        }
+                                      }}
                                       disabled={saving}
                                     >
                                       {readString(taskRow, [
@@ -11776,6 +11790,13 @@ export function OnboardingView() {
         saving={saving}
         onClose={() => setTaskToReassign(null)}
         onSubmit={(payload) => void saveTaskReassignment(payload)}
+      />
+      <OnboardingAssetIssueDrawer
+        key={readNumber(taskToIssue ?? {}, ["id", "task_id"]) ?? "none"}
+        title={taskToIssue ? readString(taskToIssue, ["title", "name", "task_title"]) : null}
+        saving={saving}
+        onClose={() => setTaskToIssue(null)}
+        onSubmit={(details) => { if (taskToIssue) void completeRequestTask(taskToIssue, details) }}
       />
       <OnboardingDocumentEditDialog
         target={documentToEdit}

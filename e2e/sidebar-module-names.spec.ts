@@ -77,11 +77,14 @@ for (const persona of personas) {
 
       await expect(sidebar.getByRole("button", { name: "Attendance", exact: true })).toBeVisible({ timeout: 60_000 })
       const employees = sidebar.getByRole("button", { name: "Employees", exact: true })
+      const assets = sidebar.getByRole("button", { name: "Assets", exact: true })
       if (persona.scope === "employee") {
         await expect(sidebar.getByRole("button", { name: "My space", exact: true })).toBeVisible()
         await expect(employees).toHaveCount(0)
+        await expect(assets).toHaveCount(0)
       } else {
         await expect(employees).toBeVisible()
+        await expect(assets).toBeVisible()
       }
       await expect(sidebar.getByRole("button", { name: "My profile", exact: true }).filter({ visible: true })).toHaveCount(0)
       await expect(sidebar.getByRole("button", { name: "My attendance", exact: true }).filter({ visible: true })).toHaveCount(0)
@@ -95,3 +98,18 @@ for (const persona of personas) {
     })
   }
 }
+
+test("sidebar collapse keeps navigation available from the header", async ({ page }) => {
+  await signInAs(page, personas[1]!)
+  await page.goto("/dashboard/settings", { waitUntil: "domcontentloaded" })
+  const sidebar = page.locator('[data-sidebar="sidebar"]:visible').first()
+  await expect(sidebar.getByRole("button", { name: "Attendance", exact: true })).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: "Collapse navigation" })).toBeVisible()
+  const sidebarShell = page.locator('[data-slot="sidebar"][data-state]')
+  await expect(sidebarShell).toHaveAttribute("data-state", "expanded")
+  await sidebar.getByRole("button", { name: "Collapse navigation" }).click()
+  await expect(sidebarShell).toHaveAttribute("data-state", "collapsed")
+  await page.getByRole("button", { name: "Toggle navigation" }).click()
+  await expect(sidebarShell).toHaveAttribute("data-state", "expanded")
+  await expect(page.locator('[data-sidebar="sidebar"]:visible').first().getByText("Attendance", { exact: true })).toBeVisible()
+})

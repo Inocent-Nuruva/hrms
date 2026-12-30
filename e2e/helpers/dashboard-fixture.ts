@@ -5,7 +5,8 @@ export async function installDashboardFixture(
   page: Page,
   scope: "platform" | "company" | "employee",
   grants: string[],
-  includeLegacyToken = true
+  includeLegacyToken = true,
+  employeeLinked?: boolean,
 ) {
   const platform = scope === "platform"
   const employee = scope === "employee"
@@ -32,6 +33,7 @@ export async function installDashboardFixture(
         ],
     ...(platform ? {} : { companyId: 17, companyMembershipId: 33 }),
     dashboardType: employee ? "employee" : "admin",
+    ...(employeeLinked === undefined ? {} : { employeeLinked, employeeId: employeeLinked ? "7" : undefined }),
     accessContextResolved: true,
   }
   const tokenPayload = {

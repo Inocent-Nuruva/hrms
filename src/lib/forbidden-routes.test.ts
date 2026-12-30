@@ -11,6 +11,11 @@ import {
 } from "./forbidden-routes"
 
 describe("forbidden route memory", () => {
+  it("allows a company admin to open the personal dashboard route", () => {
+    expect(canAccessDashboardRoute("/dashboard/me", [], "admin")).toBe(true)
+    expect(canSeeDashboardPage("/dashboard/me", [], "admin", { scope: "company" })).toBe(true)
+    expect(canSeeDashboardPage("/dashboard/me", [], "admin", { scope: "platform" })).toBe(false)
+  })
   afterEach(() => {
     vi.unstubAllGlobals()
   })

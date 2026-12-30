@@ -14,6 +14,7 @@ const ALLOWED_VIEWS = new Set([
   "reports",
   "scheduled-reporting",
   "notifications",
+  "broadcast",
 ])
 
 interface OperationsViewPageProps {
@@ -64,6 +65,10 @@ export default async function OperationsViewPage({
 
   if (normalized === "notifications") {
     return <NotificationsView />
+  }
+
+  if (normalized === "broadcast") {
+    redirect("/dashboard/operations/broadcasts")
   }
 
   return null

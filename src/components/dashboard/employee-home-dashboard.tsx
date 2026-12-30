@@ -2802,7 +2802,7 @@ function isPunchOnLocalDate(row: AdminRecord, dateIso: string): boolean {
   return !sawDate
 }
 
-export function EmployeeHomeDashboard() {
+export function EmployeeHomeDashboard({ allowAdmin = false }: { allowAdmin?: boolean } = {}) {
   const [dashboardData, setDashboardData] = React.useState<EmployeeDashboardData | null>(null)
   const [attendanceToday, setAttendanceToday] = React.useState<AdminRecord | null>(null)
   const [attendancePunchesToday, setAttendancePunchesToday] = React.useState<AdminRecord[]>([])
@@ -2832,7 +2832,7 @@ export function EmployeeHomeDashboard() {
   const [publicCitiesLoading, setPublicCitiesLoading] = React.useState(false)
 
   React.useEffect(() => {
-    const adminIdentity = isAdminIdentity()
+    const adminIdentity = !allowAdmin && isAdminIdentity()
     setIsAdmin(adminIdentity)
 
     if (adminIdentity || typeof window === "undefined") {
@@ -2979,7 +2979,7 @@ export function EmployeeHomeDashboard() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [allowAdmin])
 
   React.useEffect(() => {
     const userId = dashboardData?.user?.id

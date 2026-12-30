@@ -415,7 +415,8 @@ export type NotificationPreferenceType =
   | "PAYSLIP_AVAILABLE"
   | "STAFF_LOAN_INSTALLMENT_DEDUCTED"
   | "APPROVAL_OVERDUE"
-  | "SYSTEM_ALERT";
+  | "SYSTEM_ALERT"
+  | "COMPANY_BROADCAST";
 export type NotificationDeliveryStatus =
   "PENDING" | "SENDING" | "ACCEPTED" | "DELIVERED" | "FAILED" |
   "RETRYING" | "PERMANENT_FAILURE" | "UNKNOWN" | "CANCELLED" | "SKIPPED" | "WAITING_FALLBACK";
@@ -4151,6 +4152,112 @@ export async function retryPlatformNotificationMailLog(
     (normalizeSingle(payload) as NotificationMailLog | null) ??
     (asRecord(payload) as NotificationMailLog | null)
   );
+}
+
+export async function listEmployeeAssets(token: string, employeeId: number): Promise<AdminRecord[]> {
+  const payload = await adminRequest<unknown>(`/api/employees/${employeeId}/assets`, { token });
+  return normalizeList(payload);
+}
+
+export async function listAssetRegister(token: string, filters: {
+  page?: number;
+  limit?: number;
+  status?: string;
+  employeeId?: number;
+  search?: string;
+} = {}): Promise<{ rows: AdminRecord[]; total: number; page: number; limit: number; statuses: Record<string, number> }> {
+  const query = new URLSearchParams();
+  if (filters.page) query.set("page", String(filters.page));
+  if (filters.limit) query.set("limit", String(filters.limit));
+  if (filters.status) query.set("status", filters.status);
+  if (filters.employeeId) query.set("employee_id", String(filters.employeeId));
+  if (filters.search) query.set("search", filters.search);
+  const payload = await adminRequest<unknown>(`/api/assets?${query.toString()}`, { token });
+  const record = asRecord(payload) ?? {};
+  return {
+    rows: Array.isArray(record.rows) ? record.rows.filter((row): row is AdminRecord => Boolean(asRecord(row))) : [],
+    total: Number(record.total ?? 0),
+    page: Number(record.page ?? 1),
+    limit: Number(record.limit ?? 20),
+    statuses: asRecord(record.statuses) as Record<string, number> | null ?? {},
+  };
+}
+
+export async function searchHrBroadcastRecipients(token: string, search: string): Promise<AdminRecord[]> {
+  const payload = await adminRequest<unknown>(`/api/notifications/hr-broadcasts/recipients?search=${encodeURIComponent(search)}`, { token });
+  return normalizeList(payload);
+}
+
+export async function sendHrBroadcast(token: string, body: {
+  requestId: string;
+  employeeIds: number[];
+  title: string;
+  message: string;
+}): Promise<{ selected: number; accepted: number; skipped: number; failed: number; delivery: string }> {
+  return adminRequest("/api/notifications/hr-broadcasts", { token, method: "POST", body });
+}
+
+export async function createEmployeeAsset(
+  token: string,
+  employeeId: number,
+  details: {
+    asset_type: string;
+    asset_label: string;
+    asset_identifier?: string;
+    condition_at_issue?: string;
+  },
+): Promise<AdminRecord> {
+  const payload = await adminRequest<unknown>(`/api/employees/${employeeId}/assets`, {
+    method: "POST",
+    token,
+    body: details,
+  });
+  return (normalizeSingle(payload) as AdminRecord | null) ?? asRecord(payload) ?? {};
+}
+
+export type InventoryAssetRecord = {
+  id: number; asset_type: string; name: string; tag: string; description: string | null;
+  condition: string | null; status: "AVAILABLE" | "ISSUED" | "MISSING" | "RETIRED";
+  category_id: number | null; batch_id: number | null;
+  purchase_date: string | null; purchase_cost: string | null; warranty_expiry: string | null;
+};
+
+export type AssetCategoryRecord = { id: number; name: string; description: string | null };
+export type AssetBatchRecord = { id: number; batch_number: string; description: string | null };
+
+export async function listAssetCategories(token: string) {
+  return normalizeList(await adminRequest<unknown>("/api/assets/categories", { token })) as AssetCategoryRecord[];
+}
+export async function createAssetCategory(token: string, body: { name: string; description?: string }) {
+  return adminRequest<AssetCategoryRecord>("/api/assets/categories", { token, method: "POST", body });
+}
+export async function listAssetBatches(token: string) {
+  return normalizeList(await adminRequest<unknown>("/api/assets/batches", { token })) as AssetBatchRecord[];
+}
+export async function createAssetBatch(token: string, body: { batch_number: string; description?: string }) {
+  return adminRequest<AssetBatchRecord>("/api/assets/batches", { token, method: "POST", body });
+}
+
+export async function listInventoryAssets(token: string, filters: { page?: number; search?: string } = {}) {
+  const query = new URLSearchParams();
+  if (filters.page) query.set("page", String(filters.page));
+  if (filters.search) query.set("search", filters.search);
+  const payload = await adminRequest<unknown>(`/api/assets/inventory?${query}`, { token });
+  const record = asRecord(payload) ?? {};
+  return {
+    rows: Array.isArray(record.rows) ? record.rows as InventoryAssetRecord[] : [],
+    total: Number(record.total ?? 0),
+    page: Number(record.page ?? filters.page ?? 1),
+    limit: Number(record.limit ?? 20),
+  };
+}
+
+export function createInventoryAsset(token: string, body: { asset_type: string; name: string; tag: string; category_id: number; batch_id?: number; description?: string; condition?: string; purchase_date?: string; purchase_cost?: number; warranty_expiry?: string }) {
+  return adminRequest<InventoryAssetRecord>("/api/assets/inventory", { token, method: "POST", body });
+}
+
+export function issueInventoryAsset(token: string, id: number, employeeId: number) {
+  return adminRequest<AdminRecord>(`/api/assets/inventory/${id}/issue`, { token, method: "POST", body: { employee_id: employeeId } });
 }
 
 export async function listEmployees(
