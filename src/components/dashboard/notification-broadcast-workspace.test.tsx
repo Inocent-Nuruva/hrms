@@ -55,7 +55,7 @@ it("requires the company-wide grant and only queues after confirmation", async (
   }
 });
 
-it("shows both selected-recipient and all-employee options to company-scoped HR senders", async () => {
+it("keeps selected-recipient messaging available without granting all-employee sends", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fixtures.actor.permissionLabels = ["notifications:send", "data_scope:company"];
   fixtures.actor.companyWidePermissionLabels = [];
@@ -66,7 +66,7 @@ it("shows both selected-recipient and all-employee options to company-scoped HR 
   try {
     await act(async () => root.render(<NotificationBroadcastWorkspace />));
     expect(host.textContent).toContain("Select recipients");
-    expect(host.textContent).toContain("Send to all employees");
+    expect(host.textContent).not.toContain("Send to all employees");
   } finally {
     await act(async () => root.unmount());
     host.remove();
