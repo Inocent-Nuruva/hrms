@@ -1861,6 +1861,16 @@ main.relative.flex table:not(.fui-Table):not([role="grid"]) > tbody > tr > td {
   outline-offset: 2px;
 }
 
+.app-sidebar-reopen {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  [data-slot="sidebar"][data-state="collapsed"] ~ .app-sidebar-reopen {
+    display: inline-flex !important;
+  }
+}
+
 /* Footer: same surface as sidebar */
 [data-sidebar="footer"] {
   position: relative;

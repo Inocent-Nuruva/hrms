@@ -1373,7 +1373,7 @@ export default function AdminDashboardView({
           }) : []}
         />
         <SidebarTrigger
-          className="fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] !hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-foreground)] md:!inline-flex [&_svg]:!size-5"
+          className="app-sidebar-reopen fixed left-3 top-[calc((var(--header-height)-2.5rem)/2)] z-[60] hidden !size-10 !min-w-10 text-[var(--sidebar-icon-color)] transition-colors duration-200 hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-foreground)] [&_svg]:!size-5"
           aria-label="Toggle navigation"
           title="Navigation"
         />
