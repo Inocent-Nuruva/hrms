@@ -1,13 +1,29 @@
 "use client"
 
 import * as React from "react"
+import {
+  Add16Regular,
+  ArrowSwap16Regular,
+  ArrowSwap20Regular,
+  CalculatorArrowClockwise20Regular,
+  DocumentRibbon16Regular,
+  DocumentRibbon20Regular,
+  Eye16Regular,
+} from "@fluentui/react-icons"
+import { ATTENDANCE_TABLE_PROPS, AttendanceListError } from "@/components/dashboard/attendance-ops-ui"
+import { ProfileErrorState, RecordStatusTag } from "@/components/dashboard/employee-profile/profile-kit"
+import { PageShellField } from "@/components/dashboard/page-shell"
+import { PageShellToolbar, type PageShellToolbarAction } from "@/components/dashboard/page-shell-toolbar"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { FluentSelect } from "@/components/ui/fluent-select"
+import { ResizableTable, type Column } from "@/components/ui/resizable-table"
 import { Button } from "@/components/ui/button"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import { adminRequest } from "@/lib/admin-api"
 import { PayrollPayeInputs } from "./payroll-paye-inputs"
 import { PayrollPayeCertificates } from "./payroll-paye-certificates"
+import { formatArrearsAmount } from "./payroll-arrears/arrears-kit"
 import { formatDate, humanize, readToken, useSetupData } from "./payroll-setup/payroll-setup-kit"
 
 const path = "/api/payroll/statutory-corrections"
@@ -52,55 +68,97 @@ export function PayrollStatutoryCorrections({ canPrepare, canApprove, membership
   const [selected, setSelected] = React.useState<number | "paye" | "manual" | null>(null)
   const [showInputs, setShowInputs] = React.useState(false)
   const [showCertificates, setShowCertificates] = React.useState(false)
+  const [search, setSearch] = React.useState("")
+  const [status, setStatus] = React.useState("")
   const row = data.data?.find(({ id }) => id === selected)
+  const statusLabel = (item: Correction) => item.paye_calculation && item.status === "DRAFT" ? "Pending approval" : humanize(item.status)
+  const needle = search.trim().toLowerCase()
+  const rows = (data.data ?? []).filter((item) => (!status || statusLabel(item) === status) && (!needle ||
+    [item.reference, item.employee_name, item.employee_no, item.original_period, item.scheme_code].join(" ").toLowerCase().includes(needle)))
+  const statuses = [...new Set((data.data ?? []).map(statusLabel))].sort()
 
   function saved() {
     setSelected(null)
     void data.reload()
   }
 
-  return <section className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-semibold">Statutory corrections</h2>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => setShowInputs(true)}>PAYE relief and transfers</Button>
-        <Button variant="outline" onClick={() => setShowCertificates(true)}>PAYE certificates</Button>
-        {canPrepare && <>
-          <Button variant="outline" onClick={() => setSelected("manual")}>Manual correction</Button>
-          <Button onClick={() => setSelected("paye")}>Recalculate PAYE</Button>
-        </>}
-      </div>
-    </div>
-    {data.error && <p role="alert" className="text-sm text-destructive">{data.error}</p>}
-    {data.loading && <p role="status" className="text-sm">Loading statutory corrections…</p>}
-    {data.data?.length === 0 && <p className="text-sm text-muted-foreground">No statutory corrections recorded.</p>}
-    {data.data?.length ? <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[46rem] text-left text-sm">
-        <thead className="bg-muted/50"><tr>
-          {["Reference", "Employee", "Original period", "Scheme", "Employee difference", "Employer difference", "Status"].map((label) =>
-            <th scope="col" className="p-3 font-medium" key={label}>{label}</th>)}
-        </tr></thead>
-        <tbody>{data.data.map((item) => <tr key={item.id} className="border-t">
-          <td className="p-3"><button className="font-medium text-primary hover:underline" onClick={() => setSelected(item.id)}>{item.reference}</button></td>
-          <td className="p-3">{item.employee_name}<span className="block text-xs text-muted-foreground">{item.employee_no}</span></td>
-          <td className="p-3">{item.original_period}</td>
-          <td className="p-3">{item.scheme_code}</td>
-          <td className="p-3 tabular-nums">{item.currency} {item.employee_difference}</td>
-          <td className="p-3 tabular-nums">{item.currency} {item.employer_difference}</td>
-          <td className="p-3 capitalize">{item.paye_calculation && item.status === "DRAFT" ? "Pending approval" : item.status.toLowerCase()}</td>
-        </tr>)}</tbody>
-      </table>
-    </div> : null}
+  const money = (key: "employee_difference" | "employer_difference", label: string): Column<Correction> => ({
+    key, label, numeric: true, defaultWidth: 170, sortValue: (item) => Number(item[key]),
+    render: (item) => <span className="whitespace-nowrap tabular-nums">{formatArrearsAmount(item.currency, item[key])}</span>,
+  })
+  const columns: Column<Correction>[] = [
+    { key: "reference", label: "Reference", defaultWidth: 170, render: (item) => <span className="font-medium">{item.reference}</span> },
+    {
+      key: "employee_name", label: "Employee", defaultWidth: 210,
+      render: (item) => <div className="min-w-0"><div className="truncate">{item.employee_name}</div><div className="truncate text-xs text-muted-foreground">{item.employee_no}</div></div>,
+    },
+    { key: "original_period", label: "Original period", defaultWidth: 150 },
+    { key: "scheme_code", label: "Scheme", defaultWidth: 110 },
+    money("employee_difference", "Employee difference"),
+    money("employer_difference", "Employer difference"),
+    {
+      key: "status", label: "Status", defaultWidth: 150, sortValue: statusLabel,
+      render: (item) => <RecordStatusTag status={statusLabel(item)} />,
+    },
+    {
+      key: "actions", label: "Actions", defaultWidth: 100, sortable: false,
+      render: (item) => <Button size="sm" variant="outline" className="max-lg:!min-h-9" aria-label={`View ${item.reference}`}
+        onClick={(event) => { event.stopPropagation(); setSelected(item.id) }}><Eye16Regular aria-hidden="true" />View</Button>,
+    },
+  ]
+  const actions: PageShellToolbarAction[] = [
+    ...(canPrepare ? [
+      { id: "paye", label: "Recalculate PAYE", icon: <CalculatorArrowClockwise20Regular className="size-4" />, primary: true, onClick: () => setSelected("paye") },
+      { id: "manual", label: "Manual correction", icon: <Add16Regular />, showFrom: "medium" as const, onClick: () => setSelected("manual") },
+    ] : []),
+    { id: "inputs", label: "PAYE relief and transfers", icon: <ArrowSwap16Regular />, showFrom: "extra-wide", onClick: () => setShowInputs(true) },
+    { id: "certificates", label: "PAYE certificates", icon: <DocumentRibbon16Regular />, showFrom: "extra-wide", onClick: () => setShowCertificates(true) },
+  ]
+
+  return <>
+    <PageShellToolbar
+      search={<Input type="search" className="w-full !max-w-none" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search reference, employee or period" aria-label="Search statutory corrections" />}
+      filters={<PageShellField label="Status">
+        <FluentSelect ariaLabel="Correction status" value={status} onChange={setStatus}
+          options={[{ value: "", label: "All statuses" }, ...statuses.map((value) => ({ value, label: value }))]} />
+      </PageShellField>}
+      activeFilters={status ? [{ key: "status", label: `Status: ${status}`, clear: () => setStatus("") }] : []}
+      onClearFilters={() => setStatus("")}
+      summary={data.data ? <span className="text-xs whitespace-nowrap text-muted-foreground">{rows.length} {rows.length === 1 ? "correction" : "corrections"}</span> : null}
+      actions={actions}
+      onRefresh={() => void data.reload()}
+      refreshing={data.loading && !!data.data}
+    />
+    {data.error && !data.data ? (
+      <div className="px-4 py-4 sm:px-6"><ProfileErrorState message={data.error} onRetry={() => void data.reload()} /></div>
+    ) : <>
+      <AttendanceListError>{data.error}</AttendanceListError>
+      <ResizableTable
+        {...ATTENDANCE_TABLE_PROPS}
+        title="Statutory corrections"
+        data={rows}
+        columns={columns}
+        getRowId={(item) => String(item.id)}
+        onRowSelect={(_id, item) => { if (item) setSelected(item.id) }}
+        itemsPerPage={20}
+        loading={data.loading && !data.data}
+        storageKey="payroll-statutory-corrections"
+        emptyContent={<p className="py-8 text-center text-sm text-muted-foreground">
+          {needle || status ? "No statutory corrections match your search or filter." : "No statutory corrections recorded."}
+        </p>}
+      />
+    </>}
     {(selected === "paye" || selected === "manual") && <NewCorrection key={selected} mode={selected} saved={saved} close={() => setSelected(null)} />}
-    {showInputs && <AppDrawer open title="PAYE relief and transfers" onOpenChange={(open) => { if (!open) setShowInputs(false) }}>
+    {showInputs && <AppDrawer open icon={<ArrowSwap20Regular />} title="PAYE relief and transfers" onOpenChange={(open) => { if (!open) setShowInputs(false) }}>
       <PayrollPayeInputs canPrepare={canPrepare} canApprove={canApprove} membershipId={membershipId} />
     </AppDrawer>}
-    {showCertificates && <AppDrawer open title="PAYE withholding certificates" onOpenChange={(open) => { if (!open) setShowCertificates(false) }}>
+    {showCertificates && <AppDrawer open icon={<DocumentRibbon20Regular />} title="PAYE withholding certificates" onOpenChange={(open) => { if (!open) setShowCertificates(false) }}>
       <PayrollPayeCertificates canPrepare={canPrepare} canApprove={canApprove} membershipId={membershipId} />
     </AppDrawer>}
     {row && <CorrectionDetails key={row.id} row={row} canApprove={canApprove && row.prepared_by !== membershipId}
       saved={saved} close={() => setSelected(null)} />}
-  </section>
+  </>
 }
 
 function NewCorrection({ mode, saved, close }: { mode: "paye" | "manual"; saved: () => void; close: () => void }) {

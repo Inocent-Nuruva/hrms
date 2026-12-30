@@ -2204,6 +2204,7 @@ export function ResizableTable<T = Record<string, unknown>>({
               disabled={activePage === 1 || loading}
               appearance="outline"
               size="small"
+              className="max-lg:!min-h-9"
             >
               Prev
             </Button>
@@ -2213,6 +2214,7 @@ export function ResizableTable<T = Record<string, unknown>>({
               disabled={activePage === totalPages || loading}
               appearance="outline"
               size="small"
+              className="max-lg:!min-h-9"
             >
               Next
             </Button>

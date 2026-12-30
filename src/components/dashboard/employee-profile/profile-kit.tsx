@@ -62,10 +62,17 @@ const STAT_GRID: Record<2 | 3 | 4 | 6, string> = {
   6: "sm:grid-cols-3 xl:grid-cols-6",
 }
 
-/** Summary / statistic cards in the record-card style. */
-export function ProfileStatGrid({ items, columns = 4 }: { items: ProfileStat[]; columns?: 2 | 3 | 4 | 6 }) {
+/**
+ * Summary / statistic cards in the record-card style. `stackOnPhone` puts one
+ * card per row below `sm`, for values too long for half a phone screen (money).
+ */
+export function ProfileStatGrid({ items, columns = 4, stackOnPhone = false }: {
+  items: ProfileStat[]
+  columns?: 2 | 3 | 4 | 6
+  stackOnPhone?: boolean
+}) {
   return (
-    <dl className={cn("grid grid-cols-2 gap-3", STAT_GRID[columns])}>
+    <dl className={cn("grid gap-3", stackOnPhone ? "grid-cols-1" : "grid-cols-2", STAT_GRID[columns])}>
       {items.map((item) => (
         <div key={item.label} className="min-w-0 rounded-lg border border-border bg-background p-4">
           <dt className="truncate text-[11px] font-medium text-muted-foreground">{item.label}</dt>
