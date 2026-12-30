@@ -3068,7 +3068,7 @@ export function AttendanceActivityView({ section }: { section: string }) {
           key: "dates",
           label: appliedDailySummaryFilters.from_date === appliedDailySummaryFilters.to_date
             ? `Date: ${formatDayLabel(appliedDailySummaryFilters.from_date)}`
-            : formatFilterRange(appliedDailySummaryFilters.from_date, appliedDailySummaryFilters.to_date),
+            : `Dates: ${formatDayLabel(appliedDailySummaryFilters.from_date)} – ${formatDayLabel(appliedDailySummaryFilters.to_date)}`,
           clear: () => patchDailySummaryFilters({ from_date: today, to_date: today }),
         }]
       : []),
@@ -4154,14 +4154,36 @@ export function AttendanceActivityView({ section }: { section: string }) {
 
   const dailySummaryFilterFields = (
     <>
-      <PageShellField label="Date">
+      <PageShellField label="From date">
         <DatePickerPresets
           value={dailySummaryFilters.from_date}
           onChange={(value) => {
-            const day = value || today
-            setDailySummaryFilters((current) => ({ ...current, from_date: day, to_date: day }))
+            const from = value || today
+            // Keep the range valid: a "from" after "to" moves "to" with it.
+            setDailySummaryFilters((current) => ({
+              ...current,
+              from_date: from,
+              to_date: !current.to_date || current.to_date < from ? from : current.to_date,
+            }))
           }}
-          placeholder="Attendance date"
+          placeholder="From date"
+        />
+      </PageShellField>
+      <PageShellField label="To date">
+        <DatePickerPresets
+          value={dailySummaryFilters.to_date}
+          min={dailySummaryFilters.from_date || undefined}
+          onChange={(value) => {
+            setDailySummaryFilters((current) => {
+              const to = value || current.from_date || today
+              return {
+                ...current,
+                to_date: to,
+                from_date: !current.from_date || current.from_date > to ? to : current.from_date,
+              }
+            })
+          }}
+          placeholder="To date"
         />
       </PageShellField>
       <PageShellField label="Branch">
@@ -4529,6 +4551,9 @@ export function AttendanceActivityView({ section }: { section: string }) {
           loading={loading}
           available={dailySummaryStatusCounts != null}
           hasPrimaryDimensions={Boolean(dailySummaryStatusCounts?.dimensions)}
+          allLabel={
+            appliedDailySummaryFilters.from_date !== appliedDailySummaryFilters.to_date ? "All records" : "All employees"
+          }
           note={!usesServerStatusFilter && (dailySummaryTotalPages ?? 1) > 1 ? "Counts cover the rows loaded on this page." : undefined}
         />
       ) : isOpsSection && opsCounters.length > 1 ? (

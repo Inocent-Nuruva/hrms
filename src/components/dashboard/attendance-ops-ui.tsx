@@ -266,6 +266,7 @@ export function AttendanceDailySummaryRibbon({
   available = true,
   hasPrimaryDimensions = false,
   note,
+  allLabel = "All employees",
 }: {
   items: AttendanceCounter[]
   value: string
@@ -274,6 +275,8 @@ export function AttendanceDailySummaryRibbon({
   available?: boolean
   hasPrimaryDimensions?: boolean
   note?: React.ReactNode
+  /** Label of the "all" tab; a multi-day range counts employee-days, not employees. */
+  allLabel?: string
 }) {
   const total = items.find((item) => item.key === "")?.count ?? 0
   const primaryItems = items.filter((item) => item.key.startsWith("primary:"))
@@ -302,7 +305,7 @@ export function AttendanceDailySummaryRibbon({
       onChange={onChange}
       items={items.map((item) => ({
         ...item,
-        label: item.key ? item.label : "All employees",
+        label: item.key ? item.label : allLabel,
         title: item.key && total > 0 ? `${item.label}: ${percent(item.count)} of ${total.toLocaleString()}` : undefined,
       }))}
     >

@@ -46,30 +46,36 @@ async function openDailyAttendance(page: Page, width = 1700) {
   return { calls, toolbar, releaseRefresh }
 }
 
-test("date lives in Filters, shows as a removable chip and drives the list", async ({ page }) => {
+test("date range lives in Filters, shows as a removable chip and drives the list", async ({ page }) => {
   const { calls, toolbar } = await openDailyAttendance(page)
   const today = localToday()
+  const month = today.slice(0, 8)
 
-  await expect(toolbar.getByPlaceholder("Attendance date")).toHaveCount(0)
+  await expect(toolbar.getByPlaceholder("From date")).toHaveCount(0)
   await toolbar.getByRole("button", { name: /^Filters/ }).click()
   const panel = page.getByRole("dialog", { name: "Filters" })
-  await expect(panel.getByText("Date", { exact: true })).toBeVisible()
-  await panel.getByPlaceholder("Attendance date").click()
-  const day = today.slice(8) === "15" ? "14" : "15"
-  await page.getByRole("gridcell", { name: new RegExp(`^${Number(day)}\\b`) }).first().click()
+  await expect(panel.getByText("From date", { exact: true })).toBeVisible()
+  await expect(panel.getByText("To date", { exact: true })).toBeVisible()
+
+  await panel.getByPlaceholder("From date").click()
+  await page.getByRole("gridcell", { name: /^10\b/ }).first().click()
+  await panel.getByPlaceholder("To date").click()
+  await page.getByRole("gridcell", { name: /^15\b/ }).first().click()
   await panel.getByRole("button", { name: "Apply" }).click()
 
-  const picked = `${today.slice(0, 8)}${day}`
   await expect(toolbar.getByRole("button", { name: /^Filters\s*·\s*1$/ })).toBeVisible()
-  const chip = toolbar.getByRole("button", { name: /^Remove filter Date: \d{1,2} \w{3} \d{4}$/ })
+  const chip = toolbar.getByRole("button", { name: /^Remove filter Dates: 10 \w{3} \d{4} – 15 \w{3} \d{4}$/ })
   await expect(chip).toBeVisible()
-  await expect.poll(() => calls.list.at(-1)?.get("from_date")).toBe(picked)
-  expect(calls.list.at(-1)?.get("to_date")).toBe(picked)
+  await expect.poll(() => calls.list.at(-1)?.get("from_date")).toBe(`${month}10`)
+  expect(calls.list.at(-1)?.get("to_date")).toBe(`${month}15`)
+  await expect(page.getByRole("button", { name: /^All records/ })).toBeVisible()
 
   await chip.click()
   await expect(chip).toHaveCount(0)
   await expect(toolbar.getByRole("button", { name: /^Filters$/ })).toBeVisible()
   await expect.poll(() => calls.list.at(-1)?.get("from_date")).toBe(today)
+  expect(calls.list.at(-1)?.get("to_date")).toBe(today)
+  await expect(page.getByRole("button", { name: /^All employees/ })).toBeVisible()
 })
 
 test("export menu downloads with the current filters and a dated, status-named file", async ({ page }) => {
