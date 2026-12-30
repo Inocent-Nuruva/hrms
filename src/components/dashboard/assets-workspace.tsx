@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Badge, Button, Combobox, Field, Input, Option, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from "@fluentui/react-components"
+import { Badge, Button, Combobox, Field, Input, Option, Tab, TabList, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text } from "@fluentui/react-components"
 import { Add20Regular, Box20Regular, Search20Regular } from "@fluentui/react-icons"
 import { Archive, Package, RotateCcw, TriangleAlert } from "lucide-react"
 import { PageShell } from "@/components/dashboard/page-shell"
@@ -56,6 +56,7 @@ function AssetErrorIllustration() {
 }
 
 export function AssetsWorkspace() {
+  const [activeTab, setActiveTab] = React.useState<"inventory" | "issued">("inventory")
   const actor = useDashboardActor()
   const canIssue = actor.ready && canPerformPermission(actor.permissionLabels, "employees:update")
   const canCreateInventory = actor.ready && canPerformPermission(actor.companyWidePermissionLabels?.length ? actor.companyWidePermissionLabels : actor.permissionLabels, "employees:update") && canPerformPermission(actor.permissionLabels, "data_scope:company")
@@ -178,11 +179,12 @@ export function AssetsWorkspace() {
           <h1 className="assets-workspace-title text-2xl font-semibold tracking-tight text-primary sm:text-3xl">Assets</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Register company assets, issue them to employees, and track returns across onboarding and offboarding.</p>
         </div>
-        {canIssue ? <Button appearance="primary" size="large" icon={<Add20Regular />} onClick={() => { setEmployeeLoading(true); setIssueOpen(true) }}>Register issued asset</Button> : null}
       </header>
-
-      <AssetInventorySection canManage={canIssue} canCreate={canCreateInventory} onIssued={() => setRefreshKey((key) => key + 1)} />
-      <h2 className="mt-8 text-xl font-semibold">Issued assets</h2>
+      <TabList className="mt-5" selectedValue={activeTab} onTabSelect={(_event, data) => setActiveTab(data.value as "inventory" | "issued")} aria-label="Asset workspace sections">
+        <Tab value="inventory">Inventory</Tab><Tab value="issued">Issued assets</Tab>
+      </TabList>
+      {activeTab === "inventory" ? <AssetInventorySection canManage={canIssue} canCreate={canCreateInventory} onIssued={() => { setRefreshKey((key) => key + 1); setActiveTab("issued") }} /> : <div>
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Issued assets</h2>{canIssue ? <Button appearance="primary" icon={<Add20Regular />} onClick={() => { setEmployeeLoading(true); setIssueOpen(true) }}>Register issued asset</Button> : null}</div>
       <dl className="mt-5 grid grid-cols-2 gap-y-5 border-b border-border pb-7 lg:grid-cols-4">
         {statusStats.map(({ value: stat, label: statLabel, Icon }, index) => <div key={stat} className={`flex min-w-0 items-center gap-3 px-2 sm:px-4 ${index % 2 === 0 ? "border-r border-border" : ""} ${index === 1 ? "lg:border-r lg:border-border" : ""}`}>
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true"><Icon className="size-6" strokeWidth={1.8} /></span>
@@ -236,6 +238,7 @@ export function AssetsWorkspace() {
         <Button disabled={page * 20 >= total} onClick={() => setPage((current) => current + 1)}>Next</Button>
       </div> : null}
       <p className="mt-6 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground sm:text-sm">Asset returns and missing-item decisions are completed in the existing Offboarding workflow. This register reflects those decisions.</p>
+      </div>}
     </div>
     <AppDrawer open={issueOpen} onOpenChange={(open) => { setIssueOpen(open); if (!open) setEmployeeLoading(false) }} title="Register issued asset" description="Record an item that has already been handed to an employee. Onboarding handovers are registered automatically." size="sm" busy={saving} dirty={Boolean(employeeId || assetType || label || identifier || condition)} footer={<>
       <Button disabled={saving} onClick={closeIssue}>Cancel</Button>

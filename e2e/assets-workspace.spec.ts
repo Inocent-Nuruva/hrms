@@ -24,6 +24,7 @@ test("assets workspace lists issued items and registers through the existing API
 
   await page.goto("/dashboard/assets")
   await expect(page.getByRole("heading", { name: "Assets", exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "Issued assets" }).click()
   await expect(page.getByRole("table", { name: "Issued asset register" })).toContainText("LT-41")
   await page.screenshot({ path: "outputs/assets-workspace/list.png" })
   await page.getByRole("button", { name: "Register issued asset" }).click()
@@ -57,6 +58,7 @@ test("assets workspace presents a recoverable error state", async ({ page }) => 
   })
 
   await page.goto("/dashboard/assets")
+  await page.getByRole("tab", { name: "Issued assets" }).click()
   await expect(page.getByRole("heading", { name: "Unable to load assets" })).toBeVisible()
   expect(await page.getByRole("heading", { name: "Assets", exact: true }).evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThan(20)
   await page.screenshot({ path: "outputs/assets-workspace/error.png" })
@@ -70,11 +72,17 @@ test("assets workspace presents a recoverable error state", async ({ page }) => 
 test("assets can be created in inventory and issued to an employee", async ({ page }) => {
   const user = await installDashboardFixture(page, "company", ["data_scope:company", "employees:read", "employees:update"])
   const inventory: Array<Record<string, unknown>> = []
+  const categories: Array<Record<string, unknown>> = []
+  const batches: Array<Record<string, unknown>> = []
   const issues: unknown[] = []
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     const method = route.request().method()
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) return route.fulfill({ json: { ...user, data: user } })
+    if (path === "/api/assets/categories" && method === "GET") return route.fulfill({ json: categories })
+    if (path === "/api/assets/batches" && method === "GET") return route.fulfill({ json: batches })
+    if (path === "/api/assets/categories" && method === "POST") { const row = { id: 7, ...route.request().postDataJSON() }; categories.push(row); return route.fulfill({ json: row }) }
+    if (path === "/api/assets/batches" && method === "POST") { const row = { id: 8, ...route.request().postDataJSON() }; batches.push(row); return route.fulfill({ json: row }) }
     if (path === "/api/assets/inventory" && method === "GET") return route.fulfill({ json: { rows: inventory, total: inventory.length, page: 1, limit: 20 } })
     if (path === "/api/assets/inventory" && method === "POST") {
       const input = route.request().postDataJSON()
@@ -91,7 +99,18 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
     return route.fulfill({ json: { data: [], total: 0 } })
   })
   await page.goto("/dashboard/assets")
+  await page.getByRole("button", { name: "Create category" }).first().click()
+  await page.getByRole("textbox", { name: "Category name" }).fill("IT equipment")
+  await page.getByRole("button", { name: "Create category" }).last().click()
+  await expect(page.getByText("IT equipment")).toBeVisible()
+  await page.getByRole("button", { name: "Create batch" }).first().click()
+  await page.getByRole("textbox", { name: "Batch number" }).fill("B-2026")
+  await page.getByRole("button", { name: "Create batch" }).last().click()
   await page.getByRole("button", { name: "Add asset", exact: true }).click()
+  await page.getByRole("combobox", { name: "Category *" }).click()
+  await page.getByRole("option", { name: "IT equipment" }).click()
+  await page.getByRole("combobox", { name: "Batch" }).click()
+  await page.getByRole("option", { name: "B-2026" }).click()
   await page.getByRole("combobox", { name: "Asset type *" }).click()
   await page.getByRole("option", { name: "Laptop" }).click()
   await page.getByRole("textbox", { name: "Asset name" }).fill("Claims laptop")
@@ -104,5 +123,6 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
   await page.getByRole("button", { name: "Issue asset", exact: true }).click()
   await expect.poll(() => issues.length).toBe(1)
   expect(issues[0]).toEqual({ employee_id: 2 })
+  await page.getByRole("tab", { name: "Inventory" }).click()
   await expect(page.getByRole("table", { name: "Asset inventory" })).toContainText("ISSUED")
 })
