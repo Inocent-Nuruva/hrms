@@ -918,7 +918,7 @@ export function TrainingWorkspace({
                     className={`flex flex-wrap items-center justify-between gap-2 py-2${linkedParticipant === person.id ? " bg-muted" : ""}`}
                   >
                     <div className="text-sm">
-                      {personal ? <p className="flex flex-wrap items-center gap-2"><Badge appearance="outline" color={person.status === "CONFIRMED" || person.status === "COMPLETED" ? "success" : person.status === "REQUESTED" || person.status === "WAITLISTED" ? "warning" : "subtle"}>{statusText(person.status)}</Badge>{person.status === "REQUESTED" && <span className="text-xs text-muted-foreground">Awaiting a decision</span>}</p> : <p>{person.employeeName} · {statusText(person.status)}</p>}
+                      {personal ? <div className="flex flex-wrap items-center gap-2"><Badge appearance="outline" color={person.status === "CONFIRMED" || person.status === "COMPLETED" ? "success" : person.status === "REQUESTED" || person.status === "WAITLISTED" ? "warning" : "subtle"}>{statusText(person.status)}</Badge>{person.status === "REQUESTED" && <span className="text-xs text-muted-foreground">Awaiting a decision</span>}</div> : <p>{person.employeeName} · {statusText(person.status)}</p>}
                       {person.baselineScore != null && person.followupScore != null && (
                         <p className="text-muted-foreground">
                           Performance before training {person.baselineScore}% · Follow-up {person.followupScore}%

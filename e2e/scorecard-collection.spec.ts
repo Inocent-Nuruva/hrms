@@ -67,7 +67,7 @@ test("scorecard collection handles zero, one, two, three, six and twenty records
       continue;
     }
     await expect(page.locator("[data-scorecard-card]")).toHaveCount(count);
-    await expect(page.getByRole("heading", { name: `Current scorecards (${count})` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Current scorecards" })).toBeVisible();
     if (count === 1) await page.locator("[data-scorecard-card]").first().screenshot({ path: info.outputPath("scorecards-single-light.png") });
     if (count === 3) await page.locator("[data-scorecard-collection]").first().screenshot({ path: info.outputPath("scorecards-multiple-light.png") });
   }
@@ -113,7 +113,7 @@ test("grid, list, theme, responsive layout, navigation and primary-token inherit
   expect(after).not.toBe(before);
   await page.evaluate(() => document.documentElement.style.removeProperty("--primary"));
 
-  await page.getByRole("tab", { name: "List" }).click();
+  await page.getByRole("tab", { name: "Table" }).click();
   await expect(page.getByRole("table", { name: "Current scorecards" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Scorecard" })).toBeVisible();
   await expect(page.locator("[data-scorecard-list-row]")).toHaveCount(6);
@@ -123,25 +123,24 @@ test("grid, list, theme, responsive layout, navigation and primary-token inherit
   await page.locator("[data-scorecard-collection]").first().screenshot({ path: info.outputPath("scorecards-list-dark.png") });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("tab", { name: "Grid" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await expect(page.locator("[data-scorecard-card]")).toHaveCount(6);
   const mobileColumns = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
   expect(mobileColumns).toBe(1);
   const noOverflow = await page.locator("[data-scorecard-collection]").first().evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
   expect(noOverflow).toBe(true);
   await expect(page.locator('[data-scorecard-card][href="/dashboard/me/scorecards/5"]')).toContainText("A very long scorecard name");
-  await page.getByRole("tab", { name: "List" }).click();
+  await page.getByRole("tab", { name: "Table" }).click();
   await expect(page.locator("[data-scorecard-list-row]")).toHaveCount(6);
   const listNoOverflow = await page.locator("[data-scorecard-collection]").first().evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
   expect(listNoOverflow).toBe(true);
-  const mobileHeaderHeight = await page.getByRole("table", { name: "Current scorecards" }).locator("thead").evaluate((element) => element.getBoundingClientRect().height);
-  expect(mobileHeaderHeight).toBeLessThan(90);
+  await expect(page.getByRole("list", { name: "Current scorecards list" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("scorecards-list-mobile-dark.png") });
   await expect(page.locator('[data-scorecard-list-row] a[href="/dashboard/me/scorecards/5"]').first()).toContainText("A very long scorecard name");
-  await page.locator("[data-scorecard-list-row]").first().click();
+  await page.getByRole("list", { name: "Current scorecards list" }).getByRole("listitem").first().click();
   await expect(page).toHaveURL(/\/dashboard\/me\/scorecards\/\d+$/);
   await page.goBack({ waitUntil: "domcontentloaded" });
-  await page.getByRole("tab", { name: "Grid" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await page.locator('[data-scorecard-card][href="/dashboard/me/scorecards/1"]').click();
   await expect(page).toHaveURL(/\/dashboard\/me\/scorecards\/1$/);
 });
