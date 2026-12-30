@@ -1,5 +1,7 @@
 "use client"
 
+import { UmojaLoader } from "@/components/ui/umoja-loader"
+
 import { FormField } from "@/components/ui/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -1033,7 +1035,7 @@ export function DepartmentsView() {
               Cancel
             </button>
             <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium !text-white" disabled={saving} onClick={() => void submitForm()}>
-              {saving ? "Saving..." : "Save"}
+              {saving ? <UmojaLoader variant="action" label="Saving..." /> : "Save"}
             </button>
           </>
         }

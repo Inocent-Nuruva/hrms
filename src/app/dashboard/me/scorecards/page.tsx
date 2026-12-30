@@ -2,22 +2,26 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Button, Spinner, Tab, TabList } from "@fluentui/react-components";
+import { Button, Dropdown, Option, Tab, TabList } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { readKpiToken } from "@/lib/kpi-session";
 import { scorecardApi, type Scorecard } from "@/lib/scorecard-api";
 import { selectVisiblePersonalScorecards } from "@/lib/personal-performance";
-import { CalendarLtr20Regular, ClipboardTask20Regular, History20Regular } from "@fluentui/react-icons";
-import { SelfServicePage } from "@/components/dashboard/self-service/self-service-page";
+import { ClipboardTask20Regular, Grid20Regular, TableSimple20Regular } from "@fluentui/react-icons";
+import { PageShell, PageShellField, PageShellHeader } from "@/components/dashboard/page-shell";
+import { PageShellToolbar, type PageShellActiveFilter } from "@/components/dashboard/page-shell-toolbar";
+import { FluentSearchBox } from "@/components/common/fluent-search-box";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { KpiFeedback } from "@/components/dashboard/kpi/kpi-page-elements";
 import { ScorecardCollection } from "@/components/dashboard/kpi/scorecard-collection";
-import type { ScorecardCollectionView } from "@/components/dashboard/kpi/scorecard-collection-model";
-import styles from "@/components/dashboard/kpi/scorecard-collection.module.css";
+import { scorecardDisplay, type ScorecardCollectionView } from "@/components/dashboard/kpi/scorecard-collection-model";
 
 export default function MyScorecardsPage() {
   const router = useRouter();
   const [rows, setRows] = React.useState<Scorecard[]>([]);
   const [view, setView] = React.useState<ScorecardCollectionView>("grid");
+  const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState("all");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const load = React.useCallback(async () => {
@@ -45,29 +49,45 @@ export default function MyScorecardsPage() {
     (b.period?.endDate ?? "").localeCompare(a.period?.endDate ?? "") ||
     (b.currentVersion?.publishedAt ?? "").localeCompare(a.currentVersion?.publishedAt ?? "") || b.id - a.id,
   );
+  const searchTerm = search.trim().toLocaleLowerCase();
+  const matches = (row: Scorecard) => {
+    const display = scorecardDisplay(row);
+    return (statusFilter === "all" || display.status === statusFilter) &&
+      (!searchTerm || `${display.name} ${row.code} ${row.period?.label ?? ""}`.toLocaleLowerCase().includes(searchTerm));
+  };
+  const visibleCurrent = currentScorecards.filter(matches);
+  const visibleHistory = history.filter(matches);
   const grouped = new Map<string, Scorecard[]>();
-  history.forEach((row) => {
+  visibleHistory.forEach((row) => {
     const key = `${row.periodId}:${row.period?.label ?? "Period unavailable"}`;
     grouped.set(key, [...(grouped.get(key) ?? []), row]);
   });
 
-  const stats = loading || error ? undefined : [
-    { icon: <ClipboardTask20Regular />, label: "Scorecards", value: String(rows.length) },
-    { icon: <CalendarLtr20Regular />, label: hasActivePeriod ? "Current period" : "Latest", value: String(currentScorecards.length) },
-    { icon: <History20Regular />, label: "History", value: String(history.length) },
-  ];
+  const statuses = [...new Set(rows.map((row) => scorecardDisplay(row).status))].sort();
+  const activeFilters: PageShellActiveFilter[] = statusFilter === "all" ? [] : [{
+    key: "status", label: `Status: ${statusFilter.replaceAll("_", " ")}`, clear: () => setStatusFilter("all"),
+  }];
+  const visibleCount = visibleCurrent.length + visibleHistory.length;
 
-  return <SelfServicePage icon={ClipboardTask20Regular} title="My Scorecards" description="Your published KPI scorecards, current and past." facts={rows.length ? stats : undefined}><div className={`flex min-w-0 flex-col gap-6 ${styles.page}`}>
-    {loading && <Spinner size="small" label="Loading your scorecards" />}
-    {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
-    {!loading && !error && rows.length === 0 && <div className="flex flex-col items-start gap-3 py-8"><IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" /><h2 className="text-lg font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button appearance="secondary" onClick={() => router.push("/dashboard/me/kpi")}>View My KPIs</Button></div>}
+  return <PageShell spacing="tight" className="overflow-hidden">
+    <PageShellHeader title="My Scorecards" icon={ClipboardTask20Regular} dense />
+    <PageShellToolbar
+      search={<FluentSearchBox size="small" aria-label="Search my scorecards" placeholder="Search scorecard or reporting period" value={search} onChange={(_, data) => setSearch(data.value)} className="w-full !max-w-none" />}
+      view={<TabList size="small" aria-label="Scorecard view" selectedValue={view} onTabSelect={(_, data) => setView(data.value as ScorecardCollectionView)}><Tab icon={<Grid20Regular />} value="grid">Cards</Tab><Tab icon={<TableSimple20Regular />} value="list">Table</Tab></TabList>}
+      filters={<PageShellField label="Status"><Dropdown aria-label="Filter scorecard status" value={statusFilter === "all" ? "All statuses" : statusFilter.replaceAll("_", " ")} selectedOptions={[statusFilter]} onOptionSelect={(_, data) => setStatusFilter(data.optionValue ?? "all")} className="w-full"><Option value="all">All statuses</Option>{statuses.map((status) => <Option key={status} value={status}>{status.replaceAll("_", " ")}</Option>)}</Dropdown></PageShellField>}
+      activeFilters={activeFilters}
+      onClearFilters={() => setStatusFilter("all")}
+      summary={loading ? "Loading…" : `Showing ${visibleCount} of ${rows.length}`}
+      onRefresh={() => void load()}
+      refreshing={loading}
+    />
+    {loading && <div className="px-4 py-8 sm:px-6"><Spinner size="small" label="Loading your scorecards" /></div>}
+    {error && <div className="px-4 py-3 sm:px-6"><KpiFeedback intent="error">{error}</KpiFeedback></div>}
+    {!loading && !error && rows.length === 0 && <div className="flex flex-col items-start gap-3 px-4 py-8 sm:px-6"><IconBadge icon={ClipboardTask20Regular} size="empty" tone="muted" /><h2 className="text-base font-semibold">No scorecards yet</h2><p className="text-sm text-muted-foreground">Your published scorecards will appear here when they are ready.</p><Button appearance="secondary" onClick={() => router.push("/dashboard/me/kpi")}>View My KPIs</Button></div>}
+    {!loading && !error && rows.length > 0 && visibleCount === 0 && <p className="px-4 py-8 text-sm text-muted-foreground sm:px-6">No scorecards match your search or filters.</p>}
     {!loading && !error && rows.length > 0 && <>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <h2 className={`font-semibold ${styles.sectionHeading}`}>{currentScorecards.length > 0 ? (hasActivePeriod ? "Current scorecards" : "Latest scorecards") : "My scorecards"} <span className="font-normal text-muted-foreground">({currentScorecards.length || rows.length})</span></h2>
-        <TabList size="small" aria-label="Scorecard view" selectedValue={view} onTabSelect={(_, data) => setView(data.value as ScorecardCollectionView)}><Tab value="grid">Grid</Tab><Tab value="list">List</Tab></TabList>
-      </div>
-      {currentScorecards.length > 0 && <ScorecardCollection scorecards={currentScorecards} view={view} label={hasActivePeriod ? "Current scorecards" : "Latest scorecards"} />}
-      {history.length > 0 && <div className="space-y-5 pt-2"><h3 className={`border-b border-border pb-3 font-semibold ${styles.groupHeading}`}>History ({history.length})</h3>{[...grouped].map(([key, periodRows]) => <div key={key} className="space-y-3"><h4 className="break-words text-sm font-medium text-muted-foreground [overflow-wrap:anywhere]">{periodRows[0].period?.label ?? "Period unavailable"}</h4><ScorecardCollection scorecards={periodRows} view={view} label={`${periodRows[0].period?.label ?? "Period"} scorecards`} /></div>)}</div>}
+      {visibleCurrent.length > 0 && <section className="min-w-0"><div className="flex items-center gap-2 border-b border-border px-4 py-2.5 sm:px-6"><h2 className="text-sm font-semibold">{hasActivePeriod ? "Current scorecards" : "Latest scorecards"}</h2><span className="text-xs tabular-nums text-muted-foreground">{visibleCurrent.length}</span></div><div className={view === "grid" ? "px-4 py-4 sm:px-6" : ""}><ScorecardCollection scorecards={visibleCurrent} view={view} label={hasActivePeriod ? "Current scorecards" : "Latest scorecards"} /></div></section>}
+      {visibleHistory.length > 0 && <section className="min-w-0"><div className="flex items-center gap-2 border-y border-border px-4 py-2.5 sm:px-6"><h2 className="text-sm font-semibold">History</h2><span className="text-xs tabular-nums text-muted-foreground">{visibleHistory.length}</span></div>{[...grouped].map(([key, periodRows]) => <div key={key} className="min-w-0"><h3 className="break-words border-b border-border/60 px-4 py-2 text-xs font-medium text-muted-foreground sm:px-6">{periodRows[0].period?.label ?? "Period unavailable"}</h3><div className={view === "grid" ? "px-4 py-4 sm:px-6" : ""}><ScorecardCollection scorecards={periodRows} view={view} label={`${periodRows[0].period?.label ?? "Period"} scorecards`} /></div></div>)}</section>}
     </>}
-  </div></SelfServicePage>;
+  </PageShell>;
 }

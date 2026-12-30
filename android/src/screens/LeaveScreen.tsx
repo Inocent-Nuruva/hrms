@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
+  Keyboard,
   Modal,
   Pressable,
   RefreshControl,
@@ -22,6 +23,7 @@ import {
   Info,
   Landmark,
   Plus,
+  Search,
   ShieldCheck,
   X,
 } from 'lucide-react-native';
@@ -34,6 +36,14 @@ import {
   CalendarMonthRegular,
   AddStarburstColor,
   Checkmark20Regular,
+  AppsList20Regular,
+  ArrowUndo20Regular,
+  CheckmarkCircle20Regular,
+  Clock20Regular,
+  DismissCircle20Regular,
+  DocumentEdit20Regular,
+  Filter20Regular,
+  Prohibited20Regular,
   RadioButtonFilled,
   ShieldCheckmarkColor,
 } from '@fluentui/react-native-icons';
@@ -61,11 +71,23 @@ import { FluentInput } from '../components/ui/fluent-input';
 import { FluentDateTrigger } from '../components/ui/fluent-date-field';
 import { AttendanceDatePicker } from '../components/attendance/AttendanceDatePicker';
 import { FluentText } from '../components/ui/fluent-text';
+import { FluentSheetHeader } from '../components/ui/fluent-sheet-header';
 
 type MobileRecord = Record<string, unknown>;
 type LeaveTab = 'requests' | 'balances' | 'holidays' | 'policies';
 type DateFieldKey = 'start_date' | 'end_date';
 type HolidayFilter = 'all' | 'upcoming' | 'past';
+type RequestStatusFilter = 'all' | 'open' | 'draft' | 'approved' | 'rejected' | 'cancelled' | 'returned_for_correction';
+
+const REQUEST_STATUS_FILTERS = [
+  { key: 'all', label: 'All', icon: AppsList20Regular },
+  { key: 'open', label: 'Open', icon: Clock20Regular },
+  { key: 'draft', label: 'Draft', icon: DocumentEdit20Regular },
+  { key: 'approved', label: 'Approved', icon: CheckmarkCircle20Regular },
+  { key: 'rejected', label: 'Rejected', icon: DismissCircle20Regular },
+  { key: 'cancelled', label: 'Cancelled', icon: Prohibited20Regular },
+  { key: 'returned_for_correction', label: 'Returned', icon: ArrowUndo20Regular },
+] as const satisfies ReadonlyArray<{ key: RequestStatusFilter; label: string; icon: typeof Filter20Regular }>;
 
 const LEAVE_TABS = [
   { key: 'balances', label: 'Balances', icon: Landmark },
@@ -103,9 +125,15 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const [leaveTypeMenuOpen, setLeaveTypeMenuOpen] = useState(false);
   const [leaveTypeSearch, setLeaveTypeSearch] = useState('');
   const [holidayFilter, setHolidayFilter] = useState<HolidayFilter>('all');
+  const [requestSearch, setRequestSearch] = useState('');
+  const [debouncedRequestSearch, setDebouncedRequestSearch] = useState('');
+  const [requestStatusFilter, setRequestStatusFilter] = useState<RequestStatusFilter>('all');
+  const [requestFilterOpen, setRequestFilterOpen] = useState(false);
+  const [requestPageSize, setRequestPageSize] = useState(50);
   const [holidayFilterOpen, setHolidayFilterOpen] = useState(false);
   const [selectedHoliday, setSelectedHoliday] = useState<MobileRecord | null>(null);
   const [selectedPolicy, setSelectedPolicy] = useState<MobileRecord | null>(null);
+  const [selectedBalance, setSelectedBalance] = useState<MobileRecord | null>(null);
   const [leaveTabsWidth, setLeaveTabsWidth] = useState(0);
   const [calendarMonth, setCalendarMonth] = useState(startOfMonth(new Date()));
   const [calendarView, setCalendarView] = useState<'days' | 'months' | 'years'>('days');
@@ -114,6 +142,23 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const [leaveAttachment, setLeaveAttachment] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const openedHighlightedRequestRef = React.useRef('');
   const [tabIndicatorIndex] = React.useState(() => new Animated.Value(0));
+  const tabSwipeStart = React.useRef<{ x: number; y: number } | null>(null);
+  const tabSwipeInProgress = React.useRef(false);
+  const finishTabSwipe = (x: number, y: number) => {
+    const start = tabSwipeStart.current;
+    tabSwipeStart.current = null;
+    if (!start) return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      tabSwipeInProgress.current = true;
+      setActiveTab((current) => {
+        const index = LEAVE_TABS.findIndex((tab) => tab.key === current);
+        const nextIndex = Math.min(LEAVE_TABS.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1)));
+        return LEAVE_TABS[nextIndex].key;
+      });
+    }
+  };
 
   const toast = useToast();
 
@@ -129,6 +174,13 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     : calendarView === 'months'
       ? calendarMonth.getFullYear() <= currentCalendarYear
       : calendarMonth.getFullYear() <= currentCalendarYear && calendarMonth.getMonth() === 0;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedRequestSearch(requestSearch.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [requestSearch]);
+
+  useEffect(() => setRequestPageSize(50), [debouncedRequestSearch, requestStatusFilter]);
 
   const balancesQuery = useQuery({
     queryKey: ['mobileLeaveBalances'],
@@ -147,8 +199,18 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
   }, [balancesQuery.data]);
   const requestsQuery = useQuery({
-    queryKey: ['mobileLeaveRequests'],
-    queryFn: async () => normalizeList(await api.listMyLeaveRequests({ limit: 20 })),
+    queryKey: ['mobileLeaveRequests', debouncedRequestSearch, requestStatusFilter, requestPageSize],
+    queryFn: async () => {
+      const payload = await api.listMyLeaveRequests({
+        limit: requestPageSize,
+        ...(debouncedRequestSearch ? { search: debouncedRequestSearch } : {}),
+        ...(requestStatusFilter !== 'all' ? { status: requestStatusFilter } : {}),
+      });
+      const rows = await normalizeList(payload);
+      const totalValue = asRecord(asRecord(payload)?.meta)?.totalItems;
+      const total = typeof totalValue === 'number' ? totalValue : Number(totalValue);
+      return { rows, total: Number.isFinite(total) ? total : rows.length };
+    },
     enabled: auth.isAuthenticated && (activeTab === 'requests' || requestDetailVisible),
   });
   const typesQuery = useQuery({
@@ -164,7 +226,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
   const policiesQuery = useQuery({
     queryKey: ['mobileLeavePolicies'],
     queryFn: async () => normalizeList(await api.listMyApplicableLeavePolicies()),
-    enabled: auth.isAuthenticated && activeTab === 'policies',
+    enabled: auth.isAuthenticated && (activeTab === 'policies' || selectedBalance !== null),
   });
 
   const evidenceUploadMutation = useMutation({
@@ -256,7 +318,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     [typesQuery.data]
   );
   const leaveRequests = useMemo(
-    () => (requestsQuery.data || []).map((item) => asRecord(item)).filter((item): item is MobileRecord => Boolean(item)),
+    () => (requestsQuery.data?.rows || []).map((item) => asRecord(item)).filter((item): item is MobileRecord => Boolean(item)),
     [requestsQuery.data]
   );
   const holidayRows = useMemo(
@@ -328,7 +390,10 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
     },
     enabled: auth.isAuthenticated && requestDetailVisible && Boolean(selectedRequestId),
   });
-  const selectedRequest = asRecord(requestDetailQuery.data) || selectedRequestFromList;
+  const detailRequest = asRecord(requestDetailQuery.data);
+  const selectedRequest = detailRequest && readString(detailRequest, ['status']) && readString(detailRequest, ['start_date', 'startDate'])
+    ? detailRequest
+    : selectedRequestFromList || detailRequest;
   const requestWorkflow = useMemo(
     () => buildLeaveWorkflowSummary(selectedRequest),
     [selectedRequest]
@@ -351,7 +416,12 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
           ? holidaysQuery
           : policiesQuery;
 
-  const activeHasItems = Array.isArray(activeQuery.data) && activeQuery.data.length > 0;
+  const activeHasItems = activeTab === 'requests'
+    ? leaveRequests.length > 0
+    : Array.isArray(activeQuery.data) && activeQuery.data.length > 0;
+  const requestFiltersUpdating = requestSearch.trim() !== debouncedRequestSearch || requestsQuery.isFetching;
+  const selectedRequestFilter = REQUEST_STATUS_FILTERS.find((filter) => filter.key === requestStatusFilter) || REQUEST_STATUS_FILTERS[0];
+  const ActiveRequestFilterIcon = requestStatusFilter === 'all' ? Filter20Regular : selectedRequestFilter.icon;
 
   React.useEffect(() => {
     const indicatorAnimation = Animated.spring(tabIndicatorIndex, {
@@ -456,6 +526,19 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
         style={{ flex: 1, backgroundColor }}
         contentContainerStyle={[styles.content, (activeTab === 'requests' || activeTab === 'balances') && styles.contentWithFloatingAction]}
         refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} colors={[accent]} />}
+        onTouchStart={(event) => {
+          tabSwipeStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+          tabSwipeInProgress.current = false;
+        }}
+        onTouchMove={(event) => {
+          const start = tabSwipeStart.current;
+          if (!start) return;
+          const dx = event.nativeEvent.pageX - start.x;
+          const dy = event.nativeEvent.pageY - start.y;
+          if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) tabSwipeInProgress.current = true;
+        }}
+        onTouchEnd={(event) => finishTabSwipe(event.nativeEvent.pageX, event.nativeEvent.pageY)}
+        onTouchCancel={() => { tabSwipeStart.current = null; tabSwipeInProgress.current = false; }}
       >
         <ScreenTransition style={styles.leaveScreenTransition}>
 
@@ -475,7 +558,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                   key={item.key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
-                  onPress={() => setActiveTab(item.key)}
+                  onPress={() => { if (!tabSwipeInProgress.current) setActiveTab(item.key); }}
                   style={styles.leaveTab}
                 >
                   <View style={styles.leaveTabContent}>
@@ -509,7 +592,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
           </View>
 
           <View style={styles.leaveTabPanel}>
-            {activeQuery.isFetching && !activeHasItems ? (
+            {activeTab !== 'requests' && activeQuery.isFetching && !activeHasItems ? (
               <View style={styles.loadingState}>
                 <LoadingIndicator type="dot-circle" size="md" />
               </View>
@@ -517,9 +600,40 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
 
           {activeTab === 'requests' ? (
             <>
+              <View style={styles.requestListHeading}>
+                <View style={styles.requestListTitleRow}>
+                  <SectionHeader title="My requests" textColor={textColor} />
+                  <FluentText style={[styles.requestResultCount, { color: mutedColor }]}>
+                    {requestFiltersUpdating ? 'Updating…' : requestsQuery.data ? `${leaveRequests.length} of ${requestsQuery.data.total}` : '—'}
+                  </FluentText>
+                </View>
+                <View style={styles.requestSearchRow}>
+                  <Search size={18} color={mutedColor} />
+                  <FluentInput
+                    value={requestSearch}
+                    onChangeText={setRequestSearch}
+                    placeholder="Search request number"
+                    accessibilityLabel="Search leave requests by number"
+                    wrapperStyle={styles.requestSearchInput}
+                    style={styles.requestSearchField}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter leave requests. Current status: ${selectedRequestFilter.label}`}
+                    accessibilityState={{ expanded: requestFilterOpen }}
+                    onPress={() => { if (!tabSwipeInProgress.current) { Keyboard.dismiss(); setRequestFilterOpen(true); } }}
+                    style={[styles.requestFilterButton, { borderColor: requestStatusFilter === 'all' ? outlineColor : accent, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}
+                  >
+                    <ActiveRequestFilterIcon width={18} height={18} color={requestStatusFilter === 'all' ? textColor : accent} />
+                    <FluentText style={[styles.requestFilterButtonText, { color: requestStatusFilter === 'all' ? textColor : accent }]}>{requestStatusFilter === 'all' ? 'Filter' : selectedRequestFilter.label}</FluentText>
+                  </Pressable>
+                </View>
+              </View>
+              {requestFiltersUpdating && !leaveRequests.length ? (
+                <View style={styles.loadingState}><LoadingIndicator type="dot-circle" size="md" /></View>
+              ) : null}
               {leaveRequests.length ? (
                 <>
-                  <SectionHeader title="My requests" textColor={textColor} />
                   {leaveRequests.map((item, index: number) => {
                     const leaveType = asRecord(item?.leave_type);
                     const rowRequestId = readRequestId(item);
@@ -527,7 +641,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                     return (
                       <TouchableScale
                         key={rowRequestId || index}
-                        onPress={() => openRequestDetails(item, rowRequestId)}
+                        onPress={() => { if (!tabSwipeInProgress.current) openRequestDetails(item, rowRequestId); }}
                         style={[
                           styles.listRow,
                           {
@@ -551,18 +665,24 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       </TouchableScale>
                     );
                   })}
+                  {requestsQuery.data && leaveRequests.length < requestsQuery.data.total ? (
+                    <Pressable accessibilityRole="button" onPress={() => setRequestPageSize((size) => size + 50)} style={[styles.requestLoadMore, { borderColor: outlineColor }]}>
+                      <FluentText style={{ color: accent, fontWeight: '700' }}>Load more requests</FluentText>
+                    </Pressable>
+                  ) : null}
                 </>
-              ) : !requestsQuery.isFetching ? (
+              ) : !requestsQuery.isFetching && !requestsQuery.isError ? (
                 <LeaveEmptyState
                   isDark={isDark}
                   textColor={textColor}
                   mutedColor={mutedColor}
                   subtleBlock={subtleBlock}
                   icon={<ClipboardTaskColor width={32} height={32} title="Leave requests" />}
-                  title="No leave requests yet"
-                  description="Your leave requests and their approval progress will appear here."
+                  title={requestSearch || requestStatusFilter !== 'all' ? 'No matching requests' : 'No leave requests yet'}
+                  description={requestSearch || requestStatusFilter !== 'all' ? 'Try another reference or status.' : 'Your leave requests and their approval progress will appear here.'}
                 />
               ) : null}
+              {requestsQuery.isError ? <FluentText style={[styles.emptyText, { color: COLORS.error }]}>Unable to load leave requests. Pull down to retry.</FluentText> : null}
             </>
           ) : null}
 
@@ -620,7 +740,13 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       ? Math.max(0, Math.min(100, (used / entitlement) * 100))
                       : null;
                     return (
-                      <View key={readRecordId(item, ['id', 'leave_type_id', 'leaveTypeId']) || `${name}-${index}`} style={[styles.balanceCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
+                      <Pressable
+                        key={readRecordId(item, ['id', 'leave_type_id', 'leaveTypeId']) || `${name}-${index}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${name} balance details`}
+                        onPress={() => { if (item && !tabSwipeInProgress.current) setSelectedBalance(item); }}
+                        style={({ pressed }) => [styles.balanceCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor, opacity: pressed ? 0.8 : 1 }]}
+                      >
                         <View style={styles.balanceCardTop}>
                           <View style={[styles.balanceTypeIcon, { backgroundColor: isDark ? '#202F3D' : '#F0F6FA' }]}>
                             <CoinMultipleColor width={21} height={21} title={name} />
@@ -649,7 +775,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                             </View>
                           </View>
                         ) : null}
-                      </View>
+                      </Pressable>
                     );
                   })}
                 </>
@@ -686,7 +812,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${nextName}, ${formatDate(nextDate)}`}
-                        onPress={() => setSelectedHoliday(nextHoliday)}
+                        onPress={() => { if (!tabSwipeInProgress.current) setSelectedHoliday(nextHoliday); }}
                         style={({ pressed }) => [styles.holidayFeatureCard, { backgroundColor: isDark ? '#142E43' : '#EAF4FC', borderColor: isDark ? '#244A68' : '#C8E0F3', opacity: pressed ? 0.8 : 1 }]}
                       >
                         <View style={[styles.holidayFeatureIcon, { backgroundColor: isDark ? '#1E496B' : '#D5EAF9' }]}>
@@ -713,7 +839,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       </View>
                       <FluentButtonV1
                         appearance="outline"
-                        onClick={() => setHolidayFilterOpen((open) => !open)}
+                        onClick={() => { if (!tabSwipeInProgress.current) setHolidayFilterOpen((open) => !open); }}
                         accessibilityRole="combobox"
                         accessibilityState={{ expanded: holidayFilterOpen }}
                         style={[styles.holidayFilterButton, { borderColor: outlineColor, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}
@@ -736,6 +862,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                             accessibilityRole="radio"
                             accessibilityState={{ checked: holidayFilter === value }}
                             onPress={() => {
+                              if (tabSwipeInProgress.current) return;
                               setHolidayFilter(value);
                               setHolidayFilterOpen(false);
                             }}
@@ -759,7 +886,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                         key={readRecordId(item, ['id']) || `${dateValue}-${index}`}
                         accessibilityRole="button"
                         accessibilityLabel={`${name}, ${formatDate(dateValue)}`}
-                        onPress={() => setSelectedHoliday(item)}
+                        onPress={() => { if (!tabSwipeInProgress.current) setSelectedHoliday(item); }}
                         style={({ pressed }) => [
                           styles.holidayCard,
                           {
@@ -816,7 +943,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       <FluentText style={[styles.balanceEyebrow, { color: accentColor }]}>POLICY CENTER</FluentText>
                       <FluentText style={[styles.balancePageTitle, { color: textColor }]}>Leave policies</FluentText>
                     </View>
-                    <Pressable accessibilityRole="button" accessibilityLabel="About leave policies" onPress={() => setPolicyInfoOpen((open) => !open)} style={styles.policyInfoButton}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="About leave policies" onPress={() => { if (!tabSwipeInProgress.current) setPolicyInfoOpen((open) => !open); }} style={styles.policyInfoButton}>
                       <Info size={19} color={accentColor} />
                     </Pressable>
                   </View>
@@ -831,7 +958,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                       ? [readString(policy, ['name']) || 'Applicable policy', policy.version_no == null ? '' : `Version ${policy.version_no}`].filter(Boolean).join(' · ')
                       : defaults ? 'Basic leave type settings' : 'No effective policy assigned';
                     return (
-                      <Pressable key={readRecordId(item, ['leave_type_id']) || `${name}-${index}`} accessibilityRole="button" accessibilityLabel={`View ${name} policy details`} onPress={() => setSelectedPolicy(item)} style={[styles.policyCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
+                      <Pressable key={readRecordId(item, ['leave_type_id']) || `${name}-${index}`} accessibilityRole="button" accessibilityLabel={`View ${name} policy details`} onPress={() => { if (!tabSwipeInProgress.current) setSelectedPolicy(item); }} style={[styles.policyCard, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface, borderColor: outlineColor }]}>
                         <View style={styles.policyCardHeader}>
                           <View style={styles.policyCardIcon}>
                             <ShieldCheckmarkColor width={23} height={23} title={name} />
@@ -877,6 +1004,41 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
           </View>
         </ScreenTransition>
       </ScrollView>
+
+      <Modal visible={requestFilterOpen} transparent animationType="slide" onRequestClose={() => setRequestFilterOpen(false)}>
+        <View style={[styles.requestProgressOverlay, { backgroundColor: overlayColor }]}>
+          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close request filters" onPress={() => setRequestFilterOpen(false)} />
+          <View style={[styles.requestFilterSheet, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+            <FluentSheetHeader title="Filter requests" onClose={() => setRequestFilterOpen(false)} />
+            <ScrollView contentContainerStyle={styles.requestFilterSheetBody} showsVerticalScrollIndicator={false}>
+              <FluentText style={[styles.requestFilterSectionLabel, { color: mutedColor }]}>STATUS</FluentText>
+              {REQUEST_STATUS_FILTERS.map((filter, index) => {
+                const selected = requestStatusFilter === filter.key;
+                const StatusIcon = filter.icon;
+                const iconColor = filter.key === 'approved' ? COLORS.success
+                  : filter.key === 'rejected' || filter.key === 'cancelled' ? COLORS.error
+                    : filter.key === 'open' || filter.key === 'returned_for_correction' ? COLORS.warning
+                      : selected ? accent : mutedColor;
+                return (
+                  <Pressable
+                    key={filter.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => { setRequestStatusFilter(filter.key); setRequestFilterOpen(false); }}
+                    style={[styles.requestFilterOption, index > 0 && { borderTopColor: outlineColor, borderTopWidth: StyleSheet.hairlineWidth }]}
+                  >
+                    <View style={styles.requestFilterOptionLeading}>
+                      <StatusIcon width={20} height={20} color={iconColor} />
+                      <FluentText style={[styles.requestFilterOptionText, { color: selected ? accent : textColor }]}>{filter.label}</FluentText>
+                    </View>
+                    {selected ? <Checkmark20Regular width={20} height={20} color={accent} /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {(activeTab === 'requests' || activeTab === 'balances') && !showApplyForm ? (
         <View style={styles.leaveApplyFabPosition}>
@@ -1192,6 +1354,82 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
         );
       })() : null}
 
+      {selectedBalance ? (() => {
+        const item = selectedBalance;
+        const leaveType = asRecord(item.leave_type) || asRecord(item.leaveType) || asRecord(item.type);
+        const name = readString(leaveType, ['name', 'display_name']) || readString(item, ['leave_type_name', 'name']) || 'Leave';
+        const typeId = readRecordId(item, ['leave_type_id', 'leaveTypeId']) || readRecordId(leaveType, ['id']);
+        const applicablePolicy = policyRows.find((row) => {
+          const rowTypeId = readRecordId(row, ['leave_type_id', 'leaveTypeId']) || readRecordId(asRecord(row.leave_type), ['id']);
+          return typeId && rowTypeId ? typeId === rowTypeId : readString(row, ['leave_type_name']).toLowerCase() === name.toLowerCase();
+        });
+        const policy = asRecord(applicablePolicy?.policy);
+        const available = readAvailableLeaveDays(item);
+        const metrics = [
+          ['Entitlement', ['entitlement_days', 'entitlementDays']],
+          ['Allocated', ['allocated_days', 'allocatedDays']],
+          ['Accrued', ['accrued_days', 'accruedDays']],
+          ['Used', ['used_days', 'usedDays']],
+          ['Pending approval', ['pending_days', 'pendingDays']],
+          ['Approved future', ['approved_future_days', 'approvedFutureDays']],
+          ['Opening balance', ['opening_balance_days', 'openingBalanceDays']],
+          ['Carried forward', ['carried_forward_days', 'carriedForwardDays']],
+          ['Expired', ['expired_days', 'expiredDays']],
+          ['Adjustments', ['adjusted_days', 'adjustedDays']],
+          ['Attendance deductions', ['attendance_deduction_days', 'attendanceDeductionDays']],
+        ] as const;
+        const start = readString(item, ['leave_year_start_date', 'leaveYearStartDate']);
+        const end = readString(item, ['leave_year_end_date', 'leaveYearEndDate']);
+        return (
+          <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedBalance(null)}>
+            <View style={[styles.requestProgressOverlay, { backgroundColor: overlayColor }]}>
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedBalance(null)} accessibilityLabel="Close balance details" />
+              <View style={[styles.requestProgressSheet, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+                <FluentSheetHeader title="Leave balance details" onClose={() => setSelectedBalance(null)} />
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.balanceDetailContent}>
+                  <View style={styles.balanceDetailHeading}>
+                    <CoinMultipleColor width={27} height={27} title={name} />
+                    <View style={{ flex: 1 }}>
+                      <FluentText style={[styles.balanceDetailName, { color: textColor }]}>{name}</FluentText>
+                      <FluentText style={[styles.balanceTypeMeta, { color: mutedColor }]}>{readString(item, ['fiscal_year', 'fiscalYear']) || 'Current year'}</FluentText>
+                    </View>
+                  </View>
+                  <View style={[styles.balanceDetailAvailable, { backgroundColor: subtleBlock }]}>
+                    <FluentText style={[styles.balanceDetailLabel, { color: mutedColor }]}>AVAILABLE BALANCE</FluentText>
+                    <FluentText style={[styles.balanceDetailValue, { color: available !== null && available < 0 ? COLORS.error : accent }]}>{available === null ? 'Unavailable' : `${formatBalanceDays(available)} days`}</FluentText>
+                    {available !== null && available < 0 ? <FluentText style={[styles.balanceTypeMeta, { color: COLORS.error }]}>Negative leave balance</FluentText> : null}
+                  </View>
+                  {(start || end) ? <FluentText style={[styles.balanceDetailPeriod, { color: mutedColor }]}>Leave year: {start ? start.slice(0, 10) : '—'} – {end ? end.slice(0, 10) : '—'}</FluentText> : null}
+                  <FluentText style={[styles.balanceDetailSectionTitle, { color: textColor }]}>Balance breakdown</FluentText>
+                  <View style={[styles.balanceDetailMetrics, { borderColor: outlineColor }]}>
+                    {metrics.map(([label, keys]) => {
+                      const value = readDaysMetric(item, [...keys]);
+                      return <View key={label} style={styles.balanceDetailMetric}>
+                        <FluentText style={[styles.balanceDetailMetricLabel, { color: mutedColor }]}>{label}</FluentText>
+                        <FluentText style={[styles.balanceDetailMetricValue, { color: textColor }]}>{value === null ? '—' : `${formatBalanceDays(value)} days`}</FluentText>
+                      </View>;
+                    })}
+                  </View>
+                  <FluentText style={[styles.balanceDetailSectionTitle, { color: textColor }]}>How this leave is earned</FluentText>
+                  {policiesQuery.isFetching && !policiesQuery.data ? <LoadingIndicator type="dot-circle" size="sm" /> : policiesQuery.isError ? (
+                    <FluentText style={[styles.secondaryText, { color: COLORS.error }]}>Policy details are unavailable right now.</FluentText>
+                  ) : applicablePolicy ? (
+                    <>
+                      <FluentText style={[styles.secondaryText, { color: mutedColor }]}>{policy ? readString(policy, ['name']) || 'Applicable policy' : 'Leave type settings'}</FluentText>
+                      {getApplicablePolicyFacts(applicablePolicy).map((fact) => <View key={fact.label} style={[styles.balanceDetailFact, { borderBottomColor: outlineColor }]}>
+                        <FluentText style={[styles.balanceDetailMetricLabel, { color: mutedColor }]}>{fact.label}</FluentText>
+                        <FluentText style={[styles.balanceDetailMetricValue, { color: textColor }]}>{fact.value}</FluentText>
+                      </View>)}
+                      {policy && readString(policy, ['description']) ? <FluentText style={[styles.secondaryText, { color: mutedColor, marginTop: 10 }]}>{readString(policy, ['description'])}</FluentText> : null}
+                    </>
+                  ) : <FluentText style={[styles.secondaryText, { color: mutedColor }]}>No applicable policy details were returned for this leave type.</FluentText>}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        );
+      })() : null}
+
       {selectedPolicy ? (() => {
         const name = readString(selectedPolicy, ['leave_type_name']) || 'Leave type';
         const policy = asRecord(selectedPolicy.policy);
@@ -1238,30 +1476,12 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
       })() : null}
 
       <Modal visible={requestDetailVisible} animationType="slide" transparent onRequestClose={() => setRequestDetailVisible(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: overlayColor }]}>
+        <View style={[styles.requestProgressOverlay, { backgroundColor: overlayColor }]}>
+          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close leave request progress" onPress={() => setRequestDetailVisible(false)} />
           <View
-            style={{
-              backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
-              padding: 20,
-              borderRadius: 16,
-              maxHeight: '88%',
-            }}
+            style={[styles.requestProgressSheet, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}
           >
-            <View style={styles.modalHeader}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[styles.sectionTitle, { color: textColor }]}>Leave request progress</Text>
-                <Text style={[styles.secondaryText, { color: mutedColor }]}>
-                  {selectedRequestId ? `Request #${selectedRequestId}` : 'Leave request'}
-                </Text>
-              </View>
-              <TouchableScale
-                onPress={() => setRequestDetailVisible(false)}
-                style={[styles.closeButton, { backgroundColor: subtleBlock }]}
-                pressedScale={0.95}
-              >
-                <X size={16} color={textColor} />
-              </TouchableScale>
-            </View>
+            <FluentSheetHeader title="Leave request progress" onClose={() => setRequestDetailVisible(false)} />
 
             {requestDetailQuery.isFetching && !selectedRequest ? (
               <View style={styles.loadingState}>
@@ -1271,105 +1491,62 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
 
             {selectedRequest ? (
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailContent}>
-                <View
-                  style={[
-                    styles.detailHero,
-                    {
-                      backgroundColor: isDark ? COLORS.surfaceVariantDark : '#eef2ff',
-                      borderColor: outlineColor,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1, paddingRight: 12 }}>
-                    <Text style={[styles.detailHeroTitle, { color: textColor }]}>{selectedRequestTypeLabel}</Text>
-                    <Text style={[styles.secondaryText, { color: mutedColor }]}>
-                      {formatDate(readString(selectedRequest, ['start_date']))} - {formatDate(readString(selectedRequest, ['end_date']))}
-                    </Text>
+                <View style={[styles.requestProgressHero, { borderBottomColor: outlineColor }]}>
+                  <FluentText style={[styles.requestProgressReference, { color: mutedColor }]}>{readString(selectedRequest, ['leave_no', 'leaveNo']) || `Request #${selectedRequestId}`}</FluentText>
+                  <View style={styles.requestProgressTitleRow}>
+                    <FluentText numberOfLines={2} style={[styles.detailHeroTitle, { color: textColor }]}>{selectedRequestTypeLabel}</FluentText>
+                    <StatusPill label={formatLeaveWorkflowStatus(selectedRequestStatus)} tone={statusTone(selectedRequestStatus)} />
                   </View>
-                  <StatusPill
-                    label={formatLeaveWorkflowStatus(selectedRequestStatus)}
-                    tone={statusTone(selectedRequestStatus)}
-                  />
+                  <FluentText style={[styles.secondaryText, { color: mutedColor }]}>{formatDate(readString(selectedRequest, ['start_date']))} – {formatDate(readString(selectedRequest, ['end_date']))}</FluentText>
                 </View>
 
-                <View style={styles.detailGrid}>
-                  <DetailCard
-                    label="Current step"
-                    value={requestWorkflow.currentLevel > 0 ? `Level ${requestWorkflow.currentLevel}` : 'Complete'}
-                    textColor={textColor}
-                    mutedColor={mutedColor}
-                    outlineColor={outlineColor}
-                  />
-                  <DetailCard
-                    label="Waiting on"
-                    value={requestWorkflow.waitingLabel}
-                    textColor={textColor}
-                    mutedColor={mutedColor}
-                    outlineColor={outlineColor}
-                  />
-                  <DetailCard
-                    label="Approved"
-                    value={`${requestWorkflow.approvedCount}/${requestWorkflow.totalCount || 0}`}
-                    textColor={textColor}
-                    mutedColor={mutedColor}
-                    outlineColor={outlineColor}
-                  />
-                  <DetailCard
-                    label="Updated"
-                    value={formatDateTime(readString(selectedRequest, ['updated_at', 'updatedAt', 'created_at', 'createdAt']))}
-                    textColor={textColor}
-                    mutedColor={mutedColor}
-                    outlineColor={outlineColor}
-                  />
+                <View style={[styles.requestProgressSummary, { backgroundColor: subtleBlock }]}>
+                  <View style={styles.requestProgressSummaryRow}>
+                    <FluentText style={[styles.requestProgressSummaryLabel, { color: mutedColor }]}>Current step</FluentText>
+                    <FluentText style={[styles.requestProgressSummaryValue, { color: textColor }]}>{['approved', 'rejected', 'cancelled'].includes(selectedRequestStatus) ? formatLeaveWorkflowStatus(selectedRequestStatus) : requestWorkflow.currentLevel > 0 ? `Level ${requestWorkflow.currentLevel}` : formatLeaveWorkflowStatus(selectedRequestStatus)}</FluentText>
+                  </View>
+                  <View style={styles.requestProgressSummaryRow}>
+                    <FluentText style={[styles.requestProgressSummaryLabel, { color: mutedColor }]}>Waiting on</FluentText>
+                    <FluentText style={[styles.requestProgressSummaryValue, { color: textColor }]}>{requestWorkflow.waitingLabel}</FluentText>
+                  </View>
+                  <View style={styles.requestProgressSummaryRow}>
+                    <FluentText style={[styles.requestProgressSummaryLabel, { color: mutedColor }]}>Last updated</FluentText>
+                    <FluentText style={[styles.requestProgressSummaryValue, { color: textColor }]}>{formatDateTime(readString(selectedRequest, ['updated_at', 'updatedAt', 'created_at', 'createdAt']))}</FluentText>
+                  </View>
                 </View>
 
-                <View
-                  style={[
-                    styles.detailSection,
-                    {
-                      borderColor: outlineColor,
-                      backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
-                    },
-                  ]}
-                >
+                <View style={[styles.requestProgressSection, { borderBottomColor: outlineColor }]}>
+                  <Text style={[styles.detailSectionTitle, { color: textColor }]}>Request details</Text>
                   {selectedRequest.routing_required === true ? <Text style={{ color: textColor }}>Awaiting manager assignment. HR must correct routing before approval begins.</Text> : null}
                   {['awaiting_evidence', 'overdue', 'received'].includes(String(selectedRequest.evidence_status)) ? (
                     <Text style={{ color: textColor }}>
                       {selectedRequest.evidence_status === 'received' ? 'Supporting evidence received.' : `Supporting evidence ${selectedRequest.evidence_status === 'overdue' ? 'is overdue' : 'is needed'}. Due ${formatDateTime(String(selectedRequest.evidence_due_at || ''))}.`}
                     </Text>
                   ) : null}
+                  <FluentText style={[styles.requestProgressSummaryLabel, { color: mutedColor }]}>Reason</FluentText>
+                  <Text style={[styles.detailBodyText, { color: textColor }]}>{selectedRequestReason}</Text>
                   {!['cancelled', 'rejected'].includes(selectedRequestStatus) ? (
                     <FluentButtonV1 appearance="outline" disabled={evidenceUploadMutation.isPending} onClick={() => evidenceUploadMutation.mutate(selectedRequestId)}>
                       <FluentText>{evidenceUploadMutation.isPending ? 'Uploading…' : 'Upload supporting document'}</FluentText>
                     </FluentButtonV1>
                   ) : null}
-                  <Text style={[styles.detailSectionTitle, { color: textColor }]}>Reason</Text>
-                  <Text style={[styles.detailBodyText, { color: mutedColor }]}>{selectedRequestReason}</Text>
                 </View>
 
-                <View
-                  style={[
-                    styles.detailSection,
-                    {
-                      borderColor: outlineColor,
-                      backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface,
-                    },
-                  ]}
-                >
+                <View style={[styles.requestProgressSection, { borderBottomWidth: 0 }]}>
                   <View style={styles.workflowHeader}>
                     <Text style={[styles.detailSectionTitle, { color: textColor }]}>Approval workflow</Text>
                     <Text style={[styles.workflowSummaryText, { color: mutedColor }]}>
-                      {requestWorkflow.progressPercent}% complete
+                      {requestWorkflow.totalCount > 0 ? `${requestWorkflow.approvedCount} of ${requestWorkflow.totalCount} approved` : 'Steps unavailable'}
                     </Text>
                   </View>
-                  <View style={[styles.progressTrack, { backgroundColor: subtleBlock }]}>
+                  {requestWorkflow.totalCount > 0 ? <View style={[styles.progressTrack, { backgroundColor: subtleBlock }]}>
                     <View
                       style={[
                         styles.progressFill,
-                        { width: `${requestWorkflow.totalCount > 0 ? Math.max(8, requestWorkflow.progressPercent) : 0}%` },
+                        { width: `${requestWorkflow.progressPercent}%`, backgroundColor: COLORS.success },
                       ]}
                     />
-                  </View>
+                  </View> : null}
                   {requestWorkflow.approvals.length ? (
                     requestWorkflow.approvals.map((approval, index) => (
                       <View
@@ -1379,6 +1556,9 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                           index !== 0 ? [styles.withTopBorder, { borderTopColor: outlineColor }] : null,
                         ]}
                       >
+                        <View style={[styles.workflowStepMarker, { backgroundColor: leaveWorkflowStatusTone(approval.status) === 'good' ? COLORS.success : approval.isCurrentLevel ? accent : subtleBlock }]}>
+                          <FluentText style={[styles.workflowStepMarkerText, { color: leaveWorkflowStatusTone(approval.status) === 'good' || approval.isCurrentLevel ? accentForeground : mutedColor }]}>{approval.level || index + 1}</FluentText>
+                        </View>
                         <View style={{ flex: 1, paddingRight: 12 }}>
                           <Text style={[styles.primaryText, { color: textColor }]}>
                             {approval.name || 'Approver'}
@@ -1411,7 +1591,7 @@ export function LeaveScreen({ auth, requestId, initialTab }: Props) {
                 </View>
 
                 {requestDetailQuery.error instanceof Error ? (
-                  <Text style={[styles.detailErrorText, { color: '#dc2626' }]}>
+                  <Text style={[styles.detailErrorText, { color: COLORS.error }]}>
                     {requestDetailQuery.error.message}
                   </Text>
                 ) : null}
@@ -1455,27 +1635,6 @@ function DateFieldButton({ value, placeholder, onPress }: {
   outlineColor: string;
 }) {
   return <FluentDateTrigger value={value} placeholder={placeholder === 'YYYY-MM-DD' ? 'Select a date...' : placeholder} onPress={onPress} />;
-}
-
-function DetailCard({
-  label,
-  value,
-  textColor,
-  mutedColor,
-  outlineColor,
-}: {
-  label: string;
-  value: string;
-  textColor: string;
-  mutedColor: string;
-  outlineColor: string;
-}) {
-  return (
-    <View style={[styles.detailCard, { borderColor: outlineColor }]}>
-      <Text style={[styles.detailCardLabel, { color: mutedColor }]}>{label}</Text>
-      <Text style={[styles.detailCardValue, { color: textColor }]}>{value}</Text>
-    </View>
-  );
 }
 
 function asRecord(value: unknown): MobileRecord | null {
@@ -1940,8 +2099,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailContent: {
-    gap: 14,
-    paddingBottom: 4,
+    gap: 0,
+    paddingHorizontal: 18,
+    paddingBottom: 30,
   },
   detailHero: {
     borderRadius: 16,
@@ -2281,6 +2441,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingVertical: 12,
   },
+  workflowStepMarker: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  workflowStepMarkerText: { fontSize: 11, fontWeight: '700' },
   workflowMetaText: {
     fontSize: 12,
     lineHeight: 18,
@@ -2292,6 +2461,44 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  requestListHeading: { paddingTop: 10, paddingBottom: 10, gap: 10 },
+  requestListTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  requestResultCount: { fontSize: 12 },
+  requestSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  requestSearchInput: { flex: 1, marginBottom: 0 },
+  requestSearchField: { minHeight: 42, paddingVertical: 7 },
+  requestFilterButton: { minHeight: 42, maxWidth: 120, borderWidth: 1, borderRadius: 4, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  requestFilterButtonText: { fontSize: 12, fontWeight: '700' },
+  requestFilterSheet: { width: '100%', maxHeight: '76%', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
+  requestFilterSheetBody: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 30 },
+  requestFilterSectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.7, marginBottom: 8 },
+  requestFilterOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
+  requestFilterOptionLeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  requestFilterOptionText: { fontSize: 14, fontWeight: '600' },
+  requestLoadMore: { alignSelf: 'center', borderWidth: 1, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, marginTop: 14 },
+  requestProgressOverlay: { flex: 1, justifyContent: 'flex-end' },
+  requestProgressSheet: { width: '100%', maxHeight: '90%', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
+  balanceDetailContent: { paddingHorizontal: 18, paddingBottom: 30 },
+  balanceDetailHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
+  balanceDetailName: { fontSize: 18, fontWeight: '700' },
+  balanceDetailAvailable: { borderRadius: 10, padding: 16, gap: 4 },
+  balanceDetailLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  balanceDetailValue: { fontSize: 30, fontWeight: '700' },
+  balanceDetailPeriod: { fontSize: 12, marginTop: 12 },
+  balanceDetailSectionTitle: { fontSize: 14, fontWeight: '700', marginTop: 20, marginBottom: 10 },
+  balanceDetailMetrics: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: StyleSheet.hairlineWidth },
+  balanceDetailMetric: { width: '50%', paddingVertical: 11, paddingHorizontal: 10 },
+  balanceDetailMetricLabel: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.3 },
+  balanceDetailMetricValue: { fontSize: 14, fontWeight: '600', marginTop: 3 },
+  balanceDetailFact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
+  requestProgressHero: { paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, gap: 5 },
+  requestProgressReference: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  requestProgressTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  requestProgressSummary: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, marginTop: 16 },
+  requestProgressSummaryRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 6 },
+  requestProgressSummaryLabel: { fontSize: 12, lineHeight: 17 },
+  requestProgressSummaryValue: { flex: 1, textAlign: 'right', fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  requestProgressSection: { paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
   balancePageHeading: {
     flexDirection: 'row',
     alignItems: 'center',

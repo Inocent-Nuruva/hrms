@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { Input } from "@/components/ui/input"
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Textarea } from "@/components/ui/textarea"
@@ -60,7 +61,7 @@ export function EmployeeAccountAccessPanel({ employeeId, token }: { employeeId: 
     setRefresh((current) => current + 1)
   }
 
-  if (loading) return <p role="status" className="text-sm">Loading account access…</p>
+  if (loading) return <UmojaLoader variant="content" compact label="Loading account access" />
   if (!account) return error ? <div className="space-y-2"><p role="alert">{error}</p><Button variant="outline" onClick={reload}>Reload access</Button></div> : <p className="text-sm text-muted-foreground">No login account is linked.</p>
 
   const changes = memberRoleChanges(account.roles, selection, scopes)

@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, ChevronDownIcon, Loader2Icon, SearchIcon, XIcon } from "lucide-react"
-
+import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from "lucide-react"
+import { UmojaActivityIcon as Loader2Icon, UmojaLoader } from "@/components/ui/umoja-loader"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
@@ -590,14 +590,8 @@ export function ServerSearchSelect<T>(props: ServerSearchSelectProps<T>) {
                   {`Type at least ${minChars} characters to search`}
                 </p>
               ) : pending ? (
-                <div className="grid gap-1 p-1" data-slot="server-search-loading">
-                  <span className="sr-only">Loading results</span>
-                  {[0, 1, 2].map((row) => (
-                    <div key={row} className="grid gap-1.5 rounded-sm px-2 py-1.5" aria-hidden="true">
-                      <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
-                      <div className="h-2.5 w-1/3 animate-pulse rounded bg-muted" />
-                    </div>
-                  ))}
+                <div data-slot="server-search-loading" className="min-h-20">
+                  <UmojaLoader variant="content" label="Loading results" compact className="min-h-20" />
                 </div>
               ) : failed ? (
                 <div className="grid justify-items-center gap-2 px-2 py-3 text-center">

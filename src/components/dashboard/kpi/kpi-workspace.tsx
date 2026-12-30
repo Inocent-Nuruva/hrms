@@ -2,7 +2,7 @@
 import { kpiIdentifierFromName, kpiNumericCodeFromName } from "./kpi-identifier"
 
 import { Button, Dropdown, Option, Menu, MenuButton, MenuItem, MenuList, MenuPopover, MenuTrigger, Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@fluentui/react-components";
-import { Add20Regular, Archive16Regular, Archive20Regular, ArrowClockwise20Regular, CalendarLtr20Regular, CheckmarkCircle20Regular, Dismiss16Regular, Delete16Regular, DocumentCopy20Regular, DocumentEdit20Regular, Edit16Regular, Eye16Regular, Library20Regular, MoreHorizontal20Regular, PeopleTeam20Regular, PersonAdd16Regular, Send16Regular, Target20Regular, TargetArrow20Regular } from "@fluentui/react-icons";
+import { Add20Regular, Archive16Regular, Archive20Regular, ArrowClockwise20Regular, CalendarLtr20Regular, CheckmarkCircle20Regular, Dismiss16Regular, Delete16Regular, DocumentAdd48Color, DocumentCopy20Regular, DocumentEdit20Regular, Edit16Regular, ErrorCircle48Color, Eye16Regular, Library20Color, Library20Regular, MoreHorizontal20Regular, PeopleTeam20Regular, PersonAdd16Regular, SearchSparkle48Color, Send16Regular, Target20Regular, TargetArrow20Regular } from "@fluentui/react-icons";
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { KpiFluentInput } from "./kpi-fluent-fields";
 import * as React from "react"
@@ -31,7 +31,6 @@ import { KpiAssignmentWizard, KpiPeriodWizard, KpiTemplateWizard } from "./kpi-s
 import { KpiWorkflowGuidancePanel } from "./kpi-workflow-guidance"
 import { PageShell, PageShellBody } from "@/components/dashboard/page-shell"
 import { AppDrawer } from "@/components/ui/app-drawer"
-import { IconBadge } from "@/components/ui/icon-badge"
 import type { KpiWorkflowGuidance } from "@/lib/kpi-workflow-api"
 import overviewStyles from "./kpi-library-overview.module.css"
 import { ReportingPeriodsWorkspace } from "./reporting-periods-workspace"
@@ -57,37 +56,62 @@ function KpiLibraryOverview({ definitions, unavailable }: { definitions: KpiDefi
   const percentage = (count: number) => total > 0 ? count / total * 100 : 0
   const percentLabel = (count: number) => `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(percentage(count))}%`
   const metrics = [
-    { label: "Total KPIs", value: total, icon: <Library20Regular aria-hidden="true" /> },
-    { label: "Published", value: published, icon: <CheckmarkCircle20Regular aria-hidden="true" /> },
-    { label: "Drafts", value: drafts, icon: <DocumentEdit20Regular aria-hidden="true" /> },
-    { label: "Archived", value: archived, icon: <Archive20Regular aria-hidden="true" /> },
+    { label: "Total KPIs", value: total, icon: <Library20Regular aria-hidden="true" />, share: null },
+    { label: "Published", value: published, icon: <CheckmarkCircle20Regular aria-hidden="true" />, share: percentLabel(published) },
+    { label: "Drafts", value: drafts, icon: <DocumentEdit20Regular aria-hidden="true" />, share: percentLabel(drafts) },
+    { label: "Archived", value: archived, icon: <Archive20Regular aria-hidden="true" />, share: percentLabel(archived) },
   ]
-  const distribution = [
-    { label: "Published", count: published, color: "var(--overview-published)" },
-    { label: "Drafts", count: drafts, color: "var(--overview-drafts)" },
-    { label: "Archived", count: archived, color: "var(--overview-archived)" },
-  ]
-
-  return <section aria-label="Library overview" className={`${overviewStyles.overview} rounded-lg border border-border bg-card p-3 text-card-foreground sm:px-4 sm:py-3`}>
-    <dl className="grid grid-cols-2 gap-y-2 lg:grid-cols-4 lg:gap-y-0">
-      {metrics.map((metric, index) => <div key={metric.label} className={`flex min-w-0 flex-col px-2 sm:px-3 ${index % 2 === 1 ? "border-l border-border" : ""} ${index === 2 ? "lg:border-l lg:border-border" : ""} ${index >= 2 ? "border-t border-border pt-2 lg:border-t-0 lg:pt-0" : ""}`}>
-        <dt className="contents"><span className={`${overviewStyles.accentIcon} order-1`}>{metric.icon}</span><span className={`${overviewStyles.metricLabel} order-3 mt-0.5 text-muted-foreground`}>{metric.label}</span></dt>
-        <dd className={`${overviewStyles.metricValue} order-2 mt-0.5 font-semibold tabular-nums text-card-foreground`}>{unavailable ? "—" : metric.value}</dd>
+  return <section aria-label="Library overview" className={`${overviewStyles.overview} border-b border-border pb-4 text-foreground`}>
+    <dl className="grid grid-cols-2 gap-y-3 lg:grid-cols-4 lg:gap-y-0">
+      {metrics.map((metric, index) => <div key={metric.label} className={`min-w-0 px-2 sm:px-4 ${index % 2 === 1 ? "border-l border-border" : ""} ${index === 2 ? "lg:border-l lg:border-border" : ""} ${index >= 2 ? "border-t border-border pt-3 lg:border-t-0 lg:pt-0" : ""}`}>
+        <dt className={`${overviewStyles.metricLabel} flex items-center gap-2 font-medium text-muted-foreground`}><span className={`${overviewStyles.accentIcon} shrink-0`} aria-hidden="true">{metric.icon}</span>{metric.label}</dt>
+        <dd className="mt-1 flex items-baseline gap-2 pl-7"><span className={`${overviewStyles.metricValue} font-semibold tabular-nums`}>{unavailable ? "—" : metric.value}</span>{metric.share !== null && <span className="text-xs tabular-nums text-muted-foreground">{unavailable ? "—" : metric.share}</span>}</dd>
       </div>)}
     </dl>
-    <div className="mt-2 border-t border-border pt-2">
-      <div role="img" aria-label={unavailable ? "KPI definition distribution unavailable" : total === 0 ? "No KPI definitions" : `KPI distribution: ${percentLabel(published)} published, ${percentLabel(drafts)} drafts, ${percentLabel(archived)} archived`} className="flex h-1 overflow-hidden rounded-full bg-muted">
-        {!unavailable && total > 0 && distribution.map((item) => <span key={item.label} style={{ width: `${percentage(item.count)}%`, backgroundColor: item.color }} />)}
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-        {distribution.map((item) => <span key={item.label} className={`${overviewStyles.legendItem} inline-flex items-center gap-2`}><span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.label} {unavailable ? "—" : percentLabel(item.count)}</span>)}
-      </div>
-    </div>
   </section>
+}
+
+function KpiLibraryEmptyState({ kind, canCreate, onCreate, onClear }: {
+  kind: "empty" | "no-match" | "error"
+  canCreate: boolean
+  onCreate: () => void
+  onClear: () => void
+}) {
+  const content = {
+    empty: { icon: DocumentAdd48Color, title: "No KPI definitions yet", description: canCreate ? "Create a KPI draft to start building your library. Publish it when it is ready to assign." : "Published KPIs and drafts will appear here when they are available." },
+    "no-match": { icon: SearchSparkle48Color, title: "No KPIs match your filters", description: "Try another name or code, or clear the filters to see the full library." },
+    error: { icon: ErrorCircle48Color, title: "KPI definitions are unavailable", description: "The library could not be loaded. Refresh to try again." },
+  }[kind]
+  const EmptyIcon = content.icon
+  return <div className="flex min-h-60 flex-col items-center justify-center px-5 py-8 text-center" role={kind === "error" ? "alert" : "status"}>
+    <div className="relative h-16 w-20" aria-hidden="true">
+      <EmptyIcon className="absolute left-0 top-0 size-14" />
+      {kind !== "error" && <Library20Color className="absolute bottom-0 right-0 size-7" />}
+    </div>
+    <h3 className="mt-3 text-lg font-semibold text-foreground">{content.title}</h3>
+    <p className="mt-1 max-w-md text-sm text-muted-foreground">{content.description}</p>
+    {kind === "empty" && canCreate ? <Button type="button" appearance="primary" icon={<Add20Regular aria-hidden="true" />} onClick={onCreate} className="mt-4" data-hrms-button-tone="brand" style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}>Create KPI</Button> : null}
+    {kind === "no-match" ? <Button type="button" appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} onClick={onClear} className="mt-4">Clear filters</Button> : null}
+  </div>
 }
 
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : "Request failed" }
 function targetText(target: Record<string, unknown> | undefined) { return target ? Object.entries(target).map(([key, value]) => `${key}: ${String(value)}`).join(" · ") : "—" }
+function assignmentTargetText(assignment: KpiAssignment) {
+  const target = assignment.currentTarget?.target
+  if (!target) return "—"
+  const unit = assignment.definitionVersion?.measurementUnit?.trim()
+  const suffix = unit ? `${unit === "%" ? "" : " "}${unit}` : ""
+  const display = (value: unknown) => typeof value === "boolean" ? value ? "Yes" : "No" : String(value)
+  if (target.value !== undefined && target.value !== null) return `${display(target.value)}${suffix}`
+  if (target.min !== undefined && target.max !== undefined) return `${display(target.min)}–${display(target.max)}${suffix}`
+  if (typeof target.description === "string" && target.description.trim()) return target.description
+  return targetText(target)
+}
+function assignmentSubjectParts(subject: string) {
+  const match = subject.match(/^(.*) \(([^()]+@[^()]+)\)$/)
+  return match ? { name: match[1], detail: match[2] } : { name: subject, detail: "" }
+}
 function targetInputValue(assignment: KpiAssignment) {
   const target = assignment.currentTarget?.target
   if (!target) return ""
@@ -278,8 +302,8 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
   function setField<K extends keyof KpiDefinitionForm>(key: K, value: KpiDefinitionForm[K]) { setForm((current) => ({ ...current, [key]: value })) }
   const filteredDefinitions = definitions.filter((row) =>
     (statusFilter === "all" || row.status === statusFilter || (statusFilter === "draft" && row.status !== "archived" && (!!row.draftVersion || !row.currentVersion?.publishedAt))) &&
-    (!categoryFilter || ((row.currentVersion?.category ?? "").trim() || "Uncategorized").toLocaleLowerCase() === categoryFilter.toLocaleLowerCase()) &&
-    `${row.code} ${row.currentVersion?.name ?? ""} ${row.currentVersion?.category ?? ""}`.toLowerCase().includes(search.toLowerCase()))
+    (!categoryFilter || ((row.currentVersion?.category ?? row.draftVersion?.category ?? "").trim() || "Uncategorized").toLocaleLowerCase() === categoryFilter.toLocaleLowerCase()) &&
+    `${row.code} ${row.currentVersion?.name ?? ""} ${row.currentVersion?.category ?? ""} ${row.draftVersion?.name ?? ""} ${row.draftVersion?.category ?? ""}`.toLowerCase().includes(search.toLowerCase()))
   const selectedDefinition = definitions.find((row) => row.id === selectedDefinitionId)
   const selectedDefinitionName = selectedDefinitionTitle?.id === selectedDefinitionId
     ? selectedDefinitionTitle.name
@@ -335,17 +359,26 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     </form>
   const definitionActions = (row: KpiDefinition) => <Menu><MenuTrigger disableButtonEnhancement><MenuButton appearance="subtle" size="small" icon={<MoreHorizontal20Regular aria-hidden="true" />} aria-label={`Actions for ${row.code}`} /></MenuTrigger><MenuPopover><MenuList><MenuItem icon={<Eye16Regular aria-hidden="true" />} onClick={() => setSelectedDefinitionId(row.id)}>View & history</MenuItem>{canCreateDefinition && row.status !== "archived" && (!!row.draftVersion || !row.currentVersion?.publishedAt) && <><MenuItem icon={<Edit16Regular aria-hidden="true" />} onClick={() => setEditingDefinitionId(row.id)}>Edit draft</MenuItem>{(row.draftVersion ?? row.currentVersion)?.preferredPeriodId && <MenuItem icon={<Send16Regular aria-hidden="true" />} disabled={busy} onClick={() => void action(() => kpiApi.publishDefinition(token, row.id), "KPI published. You can now assign it.")}>Publish</MenuItem>}</>}{canDefine && row.status === "published" && <MenuItem icon={<Archive16Regular aria-hidden="true" />} disabled={busy} onClick={() => { void fluentConfirm(`Archive ${row.code}? Existing assignments and history will remain.`).then((confirmed) => { if (confirmed) void action(() => kpiApi.archiveDefinition(token, row.id), "KPI archived") }) }}>Archive</MenuItem>}{canAssign && row.status === "published" && !!row.currentVersion?.publishedAt && <MenuItem icon={<PersonAdd16Regular aria-hidden="true" />} onClick={() => router.push(`/dashboard/kpi/assignments?definition=${row.id}`)}>Assign</MenuItem>}{canCreateDefinition && row.status !== "archived" && <MenuItem icon={<Delete16Regular aria-hidden="true" />} disabled={busy} onClick={() => { void fluentConfirm(`Delete ${row.code}? This is only possible when it has never been assigned or used by a scorecard template.`).then((confirmed) => { if (confirmed) void action(() => kpiApi.deleteUnassignedDefinition(token, row.id), "Unassigned KPI deleted") }) }}>Delete unassigned KPI</MenuItem>}</MenuList></MenuPopover></Menu>
   const pageIcon = ({ library: Library20Regular, create: Library20Regular, templates: DocumentCopy20Regular, periods: CalendarLtr20Regular, assignments: PeopleTeam20Regular, targets: TargetArrow20Regular } as Record<string, typeof Library20Regular>)[view] ?? Target20Regular
-  return <PageShell surface="plain">
+  return <PageShell surface="plain" spacing={view === "library" ? "tight" : "default"}>
     {view === "library"
-      ? <KpiPageHeader title="KPI Library" description={page.description} icon={pageIcon} actions={<>
-        <Button type="button" appearance="secondary" icon={<ArrowClockwise20Regular aria-hidden="true" />} aria-label="Refresh KPI Library" disabled={loading || busy} onClick={() => void load({ silent: true })}>Refresh</Button>
-        {canCreateDefinition && <Button type="button" appearance="primary" icon={<Add20Regular aria-hidden="true" />} onClick={openCreateDialog} data-hrms-button-tone="brand" style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}>Create KPI</Button>}
-      </>} />
+      ? <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Library20Regular aria-hidden="true" className="size-6 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold tracking-tight text-foreground">KPI Library</h1>
+              <p className="text-sm text-muted-foreground">{page.description}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" appearance="secondary" icon={<ArrowClockwise20Regular aria-hidden="true" />} aria-label="Refresh KPI Library" disabled={loading || busy} onClick={() => void load({ silent: true })}>Refresh</Button>
+            {canCreateDefinition && <Button type="button" appearance="primary" icon={<Add20Regular aria-hidden="true" />} onClick={openCreateDialog} data-hrms-button-tone="brand" style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}>Create KPI</Button>}
+          </div>
+        </header>
       : <KpiPageHeader title={page.title} description={page.description} icon={pageIcon} actions={<>
         {view === "templates" && canDefine && <KpiFluentButton type="button" className={buttonClass} onClick={() => { if (showTemplateForm) { setShowTemplateForm(false); setSetupMode("choose"); return } setEditingId(null); setForm(fields); setSetupMode("guided"); setShowTemplateForm(true) }}>{showTemplateForm ? "Close form" : "Create template"}</KpiFluentButton>}
         {view === "periods" && canDefine && <KpiFluentButton type="button" className={buttonClass} onClick={() => setShowPeriodForm((value) => !value)}>{showPeriodForm ? "Close form" : "Create period"}</KpiFluentButton>}
-        {view === "assignments" && canAssign && <KpiFluentButton type="button" className={buttonClass} disabled={!!blockedAssignment} title={blockedAssignment?.reason} onClick={() => setShowAssignmentForm(true)}>Assign a KPI</KpiFluentButton>}
-        {view === "assignments" && canReviseTarget && <Button type="button" onClick={() => { setTargetForm({ assignmentId: "", target: "", reason: "" }); setShowTargetRevisionDialog(true) }} appearance="secondary">Revise a target</Button>}
+        {view === "assignments" && canAssign && <Button type="button" appearance="primary" icon={<Add20Regular aria-hidden="true" />} disabled={!!blockedAssignment} title={blockedAssignment?.reason} onClick={() => setShowAssignmentForm(true)} data-hrms-button-tone="brand" style={{ backgroundColor: "var(--primary)", color: "var(--primary-foreground)" }}>Assign a KPI</Button>}
+        {view === "assignments" && canReviseTarget && <Button type="button" icon={<TargetArrow20Regular aria-hidden="true" />} onClick={() => { setTargetForm({ assignmentId: "", target: "", reason: "" }); setShowTargetRevisionDialog(true) }} appearance="secondary">Revise a target</Button>}
         {view === "targets" && <Button as="a" href="/dashboard/kpi/assignments" appearance="secondary">View assignments</Button>}
         {view !== "library" && view !== "templates" && view !== "assignments" && <Button as="a" href="/dashboard/kpi" appearance="secondary">KPI Library</Button>}
     </>} />}
@@ -354,7 +387,7 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     {view === "assignments" && blockedAssignment && assignments.length > 0 && <KpiFeedback intent="warning">{blockedAssignment.reason} Responsible: {blockedAssignment.owner}.</KpiFeedback>}
     {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
     {notice && <KpiFeedback intent="success">{notice}</KpiFeedback>}
-    {loading && view !== "periods" ? <KpiLoading label="Loading KPI data…" /> : null}
+    {loading && view !== "periods" && view !== "library" ? <KpiLoading label="Loading KPI data…" /> : null}
     {view === "create" && canCreateDefinition && !editingId && creationMode === "guided" && <KpiCreationWizard token={token} periods={periods} onCancel={() => router.push("/dashboard/kpi")} />}
     {view === "templates" && canDefine && <AppDrawer open={showTemplateForm && !editingId && setupMode === "guided"} onOpenChange={(open) => { if (!open) { setShowTemplateForm(false); setSetupMode("choose") } }} busy={busy} size="lg" icon={<DocumentCopy20Regular />} title="Create KPI template" description="Save a reusable KPI setup. Set targets when you assign it."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiTemplateWizard token={token} definitions={definitions} onCancel={() => { setShowTemplateForm(false); setSetupMode("choose") }} onDone={() => { setShowTemplateForm(false); setSetupMode("choose"); void load() }} /></div></AppDrawer>}
     {view === "periods" && canDefine && <AppDrawer open={showPeriodForm} onOpenChange={(open) => { if (!open) setShowPeriodForm(false) }} busy={busy} size="lg" icon={<CalendarLtr20Regular />} title="Create reporting period" description="Set the dates used by KPI assignments and scorecards."><div className="flex min-w-0 flex-col gap-4">{error && <KpiFeedback intent="error">{error}</KpiFeedback>}<KpiPeriodWizard token={token} onCreated={(period) => setPeriods((rows) => [period, ...rows.filter((row) => row.id !== period.id)].sort((a, b) => b.startDate.localeCompare(a.startDate)))} onCancel={() => setShowPeriodForm(false)} onDone={() => setShowPeriodForm(false)} /></div></AppDrawer>}
@@ -366,25 +399,77 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
     <KpiDefinitionEditDialog definitionId={editingDefinitionId} onClose={() => setEditingDefinitionId(null)} onSaved={() => { setEditingDefinitionId(null); void load({ silent: true }) }} />
     {view === "library" && <>
       <KpiLibraryOverview definitions={definitions} unavailable={loading || (!!error && definitions.length === 0)} />
-      <section className="space-y-4" aria-label="KPI definitions">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Browse definitions</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Open a KPI to see how it is measured and review its history.</p>
+      <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label="KPI definitions">
+        <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-foreground">Definitions</h2>
+            {!loading && !error && <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{filteredDefinitions.length} of {definitions.length} shown</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2"><p className="text-sm tabular-nums text-muted-foreground" aria-live="polite">Showing {filteredDefinitions.length} of {definitions.length}</p>{categoryFilter && <Button appearance="subtle" size="small" icon={<Dismiss16Regular />} onClick={() => setCategoryFilter("")}>Category: {categoryFilter}</Button>}</div>
+          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+            <FluentSearchBox size="medium" aria-label="Search KPI definitions" placeholder="Search KPIs" value={search} onChange={(_, data) => setSearch(data.value)} className="min-w-0 w-full sm:!w-64" />
+            <Dropdown aria-label="Filter KPI status" value={{ all: "All statuses", draft: "Draft", published: "Published", archived: "Archived" }[statusFilter]} selectedOptions={[statusFilter]} onOptionSelect={(_, data) => setStatusFilter(data.optionValue ?? "all")} className="w-full sm:!w-40"><Option value="all">All statuses</Option><Option value="draft">Draft</Option><Option value="published">Published</Option><Option value="archived">Archived</Option></Dropdown>
+            {categoryFilter && <Button appearance="subtle" size="small" icon={<Dismiss16Regular />} onClick={() => setCategoryFilter("")}>Category: {categoryFilter}</Button>}
+          </div>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <FluentSearchBox size="medium" aria-label="Search KPI definitions" placeholder="Search name, code or category" value={search} onChange={(_, data) => setSearch(data.value)} className="w-full sm:max-w-lg" />
-          <Dropdown aria-label="Filter KPI status" value={{ all: "All statuses", draft: "Draft", published: "Published", archived: "Archived" }[statusFilter]} selectedOptions={[statusFilter]} onOptionSelect={(_, data) => setStatusFilter(data.optionValue ?? "all")} className="w-full sm:!w-44"><Option value="all">All statuses</Option><Option value="draft">Draft</Option><Option value="published">Published</Option><Option value="archived">Archived</Option></Dropdown>
-        </div>
-        {loading ? <KpiLoading label="Loading KPI definitions…" /> : filteredDefinitions.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-card px-5 py-10 text-center"><IconBadge icon={Library20Regular} size="empty" className="mx-auto" /><h3 className="mt-3 text-lg font-semibold">{definitions.length ? "No matching KPIs" : "Your library is empty"}</h3><p className="mt-1 text-sm text-muted-foreground">{definitions.length ? "Try another search or status." : "Create a draft, then publish it when it is ready to assign."}</p>{canCreateDefinition && !definitions.length && <Button type="button" onClick={openCreateDialog} appearance="primary" icon={<Add20Regular aria-hidden="true" />} className="mt-4">Create KPI</Button>}</div> : <>
-          <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-sm md:block"><Table aria-label="KPI definitions" size="small" className="min-w-[760px] w-full text-left text-sm" style={{ tableLayout: "fixed" }}><colgroup><col style={{ width: "30%" }} /><col style={{ width: "18%" }} /><col style={{ width: "19%" }} /><col style={{ width: "9%" }} /><col style={{ width: "16%" }} /><col style={{ width: "8%" }} /></colgroup><TableHeader><TableRow><TableHeaderCell className="px-4 py-3">KPI name</TableHeaderCell><TableHeaderCell className="px-4 py-3">Code</TableHeaderCell><TableHeaderCell className="px-4 py-3">Measurement</TableHeaderCell><TableHeaderCell className="px-4 py-3">Version</TableHeaderCell><TableHeaderCell className="px-4 py-3">Status</TableHeaderCell><TableHeaderCell className="px-4 py-3 text-center">Actions</TableHeaderCell></TableRow></TableHeader><TableBody>{filteredDefinitions.map((row) => <TableRow key={row.id} className="cursor-pointer hover:bg-primary/5 focus-within:bg-primary/5" onClick={(event) => {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-            if (event.target instanceof Element && event.target.closest("a, button, [role='button'], [role='menuitem']")) return
-            setSelectedDefinitionId(row.id)
-          }}><TableCell className="px-4 py-3 align-middle"><button type="button" onClick={() => setSelectedDefinitionId(row.id)} className="block break-words text-left font-semibold leading-5 hover:text-primary hover:underline focus-visible:underline">{row.currentVersion?.name ?? "Unnamed KPI"}</button><span className="mt-1 block break-words text-xs text-muted-foreground">Category: <button type="button" className="font-semibold text-primary hover:underline focus-visible:underline" onClick={(event) => { event.stopPropagation(); setCategoryFilter(row.currentVersion?.category?.trim() || "Uncategorized") }} aria-label={`Filter KPIs by category ${row.currentVersion?.category?.trim() || "Uncategorized"}`}>{row.currentVersion?.category?.trim() || "Uncategorized"}</button></span></TableCell><TableCell className="break-all px-4 py-3 font-mono text-xs align-middle">{row.code}</TableCell><TableCell className="break-words px-4 py-3 align-middle capitalize">{row.currentVersion?.measurementType?.replaceAll("_", " ") ?? "—"}{row.currentVersion?.measurementUnit ? ` · ${row.currentVersion.measurementUnit}` : ""}</TableCell><TableCell className="whitespace-nowrap px-4 py-3 align-middle">{row.currentVersion?.version ? `v${row.currentVersion.version}` : "—"}</TableCell><TableCell className="whitespace-nowrap px-4 py-3 align-middle"><KpiStatusBadge status={row.status === "published" && (!!row.draftVersion || !row.currentVersion?.publishedAt) ? "draft_revision" : row.status} /></TableCell><TableCell className="px-4 py-3 align-middle text-center">{definitionActions(row)}</TableCell></TableRow>)}</TableBody></Table></div>
-          <div className="space-y-2 md:hidden">{filteredDefinitions.map((row) => <div key={row.id} className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><button type="button" onClick={() => setSelectedDefinitionId(row.id)} className="break-words text-left text-base font-semibold hover:text-primary hover:underline">{row.currentVersion?.name ?? "Unnamed KPI"}</button><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{row.code}</p></div>{definitionActions(row)}</div><p className="mt-3 text-xs text-muted-foreground">Category: <button type="button" className="font-semibold text-primary hover:underline focus-visible:underline" onClick={(event) => { event.stopPropagation(); setCategoryFilter(row.currentVersion?.category?.trim() || "Uncategorized") }} aria-label={`Filter KPIs by category ${row.currentVersion?.category?.trim() || "Uncategorized"}`}>{row.currentVersion?.category?.trim() || "Uncategorized"}</button></p><div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"><span className="text-sm capitalize text-muted-foreground">{row.currentVersion?.measurementType?.replaceAll("_", " ") ?? "—"}{row.currentVersion?.measurementUnit ? ` · ${row.currentVersion.measurementUnit}` : ""} · {row.currentVersion?.version ? `v${row.currentVersion.version}` : "—"}</span><KpiStatusBadge status={row.status === "published" && (!!row.draftVersion || !row.currentVersion?.publishedAt) ? "draft_revision" : row.status} /></div></div>)}</div>
+        {loading ? <KpiLoading label="Loading KPI definitions…" /> : error && definitions.length === 0 ? <KpiLibraryEmptyState kind="error" canCreate={canCreateDefinition} onCreate={openCreateDialog} onClear={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("") }} /> : filteredDefinitions.length === 0 ? <KpiLibraryEmptyState kind={definitions.length === 0 && !search.trim() && statusFilter === "all" && !categoryFilter ? "empty" : "no-match"} canCreate={canCreateDefinition} onCreate={openCreateDialog} onClear={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("") }} /> : <>
+          <div className="hidden overflow-x-auto md:block">
+            <Table aria-label="KPI definitions" size="medium" className="min-w-[760px] w-full text-left text-sm" style={{ tableLayout: "fixed" }}>
+              <colgroup><col style={{ width: "36%" }} /><col style={{ width: "20%" }} /><col style={{ width: "10%" }} /><col style={{ width: "22%" }} /><col style={{ width: "12%" }} /></colgroup>
+              <TableHeader><TableRow className="bg-muted/35">
+                <TableHeaderCell className="px-5 py-3">KPI</TableHeaderCell>
+                <TableHeaderCell className="px-4 py-3">Measurement</TableHeaderCell>
+                <TableHeaderCell className="px-4 py-3">Version</TableHeaderCell>
+                <TableHeaderCell className="px-4 py-3">Status</TableHeaderCell>
+                <TableHeaderCell className="px-4 py-3 text-center">Actions</TableHeaderCell>
+              </TableRow></TableHeader>
+              <TableBody>{filteredDefinitions.map((row) => {
+                const version = row.currentVersion ?? row.draftVersion
+                const category = version?.category?.trim() || "Uncategorized"
+                return <TableRow key={row.id} className="cursor-pointer border-t border-border/70 hover:bg-primary/5 focus-within:bg-primary/5" onClick={(event) => {
+                  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  if (event.target instanceof Element && event.target.closest("a, button, [role='button'], [role='menuitem']")) return
+                  setSelectedDefinitionId(row.id)
+                }}>
+                  <TableCell className="min-w-0 px-5 py-3 align-middle">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Library20Color aria-hidden="true" className="size-5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <button type="button" onClick={() => setSelectedDefinitionId(row.id)} className="block max-w-full truncate text-left font-semibold text-foreground hover:text-primary hover:underline focus-visible:underline" title={version?.name ?? "Unnamed KPI"}>{version?.name ?? "Unnamed KPI"}</button>
+                        <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                          <span className="min-w-0 max-w-[65%] truncate font-mono" title={row.code}>{row.code}</span>
+                          <span aria-hidden="true">·</span>
+                          <button type="button" className="min-w-0 truncate text-primary hover:underline focus-visible:underline" onClick={(event) => { event.stopPropagation(); setCategoryFilter(category) }} aria-label={`Filter KPIs by category ${category}`} title={category}>{category}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 align-middle capitalize text-muted-foreground">{version?.measurementType?.replaceAll("_", " ") ?? "—"}{version?.measurementUnit ? ` · ${version.measurementUnit}` : ""}</TableCell>
+                  <TableCell className="whitespace-nowrap px-4 py-3 align-middle text-muted-foreground">{version?.version ? `v${version.version}` : "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap px-4 py-3 align-middle"><KpiStatusBadge status={row.status === "published" && (!!row.draftVersion || !row.currentVersion?.publishedAt) ? "draft_revision" : row.status} /></TableCell>
+                  <TableCell className="px-4 py-3 align-middle text-center">{definitionActions(row)}</TableCell>
+                </TableRow>
+              })}</TableBody>
+            </Table>
+          </div>
+          <div className="md:hidden">{filteredDefinitions.map((row) => {
+            const version = row.currentVersion ?? row.draftVersion
+            const category = version?.category?.trim() || "Uncategorized"
+            return <div key={row.id} className="border-t border-border px-4 py-3 first:border-t-0">
+              <div className="flex min-w-0 items-start gap-3">
+                <Library20Color aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => setSelectedDefinitionId(row.id)} className="block w-full break-words text-left text-sm font-semibold text-foreground hover:text-primary hover:underline">{version?.name ?? "Unnamed KPI"}</button>
+                  <p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={row.code}>{row.code}</p>
+                </div>
+                {definitionActions(row)}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-8">
+                <span className="text-xs capitalize text-muted-foreground">{version?.measurementType?.replaceAll("_", " ") ?? "—"}{version?.measurementUnit ? ` · ${version.measurementUnit}` : ""}{version?.version ? ` · v${version.version}` : ""}</span>
+                <KpiStatusBadge status={row.status === "published" && (!!row.draftVersion || !row.currentVersion?.publishedAt) ? "draft_revision" : row.status} />
+              </div>
+              <button type="button" className="mt-2 pl-8 text-xs text-primary hover:underline focus-visible:underline" onClick={() => setCategoryFilter(category)} aria-label={`Filter KPIs by category ${category}`}>{category}</button>
+            </div>
+          })}</div>
         </>}
       </section>
     </>}
@@ -460,14 +545,51 @@ export function KpiWorkspace({ view = "library" }: { view?: string }) {
       </div>
     </AppDrawer>}
 
-    {view === "assignments" && canRead && !loading && assignments.length > 0 && <div className="flex flex-wrap items-end gap-3" aria-label="Filter KPI assignments">
-      <FluentSearchBox aria-label="Search KPI assignments" placeholder="Search KPI, employee, period or assigner" value={assignmentSearch} onChange={(_, value) => setAssignmentSearch(value.value)} className="w-full sm:max-w-sm" />
-      <Dropdown aria-label="Filter assignment status" value={assignmentStatus === "all" ? "All statuses" : assignmentStatus === "active" ? "Active" : "Inactive"} selectedOptions={[assignmentStatus]} onOptionSelect={(_, value) => setAssignmentStatus(value.optionValue ?? "all")} className="w-full sm:!w-44"><Option value="all">All statuses</Option><Option value="active">Active</Option><Option value="inactive">Inactive</Option></Dropdown>
-      <Dropdown aria-label="Filter assignment period" value={assignmentPeriod === "all" ? "All periods" : assignmentPeriods.find((period) => String(period.id) === assignmentPeriod)?.label ?? "All periods"} selectedOptions={[assignmentPeriod]} onOptionSelect={(_, value) => setAssignmentPeriod(value.optionValue ?? "all")} className="w-full sm:!w-56"><Option value="all">All periods</Option>{assignmentPeriods.map((period) => <Option key={period.id} value={String(period.id)}>{period.label}</Option>)}</Dropdown>
-      {(assignmentSearch || assignmentStatus !== "all" || assignmentPeriod !== "all") && <Button appearance="subtle" onClick={() => { setAssignmentSearch(""); setAssignmentStatus("all"); setAssignmentPeriod("all") }}>Clear filters</Button>}
-      <span className="ml-auto text-sm text-muted-foreground">Showing {filteredAssignments.length} of {assignments.length}</span>
-    </div>}
-    {view === "assignments" && canRead && <section className="space-y-4">{!loading && assignments.length === 0 ? <div className="rounded-lg border border-border bg-card px-5 py-8 text-center"><h2 className="font-semibold">No KPI assignments yet</h2><p className="mt-2 text-sm text-muted-foreground">{!definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) ? "Publish a KPI before assigning it." : periods.length === 0 ? "Create a reporting period before assigning a KPI." : blockedAssignment ? blockedAssignment.reason : canAssign ? "Use Assign a KPI above to select a person or team, reporting period, and target." : "Your company has not assigned a KPI yet."}</p>{!definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) && canCreateDefinition && <Link className="mt-3 inline-flex text-sm font-medium text-primary underline" href="/dashboard/kpi">Open KPI Library</Link>}{definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) && periods.length === 0 && canDefine && <Link className="mt-3 inline-flex text-sm font-medium text-primary underline" href="/dashboard/kpi/periods">Create reporting period</Link>}{blockedAssignment?.resolveHref && <Link className="mt-3 inline-flex text-sm font-medium text-primary underline" href={blockedAssignment.resolveHref}>Resolve prerequisite</Link>}</div> : filteredAssignments.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No assignments match your filters.</p> : <div className="overflow-x-auto"><Table aria-label="KPI assignments" size="small" className="w-full text-left text-sm"><TableHeader><TableRow><TableHeaderCell className="px-3 py-2">KPI</TableHeaderCell><TableHeaderCell className="px-3 py-2">Subject</TableHeaderCell><TableHeaderCell className="px-3 py-2">Reporting period</TableHeaderCell><TableHeaderCell className="px-3 py-2">Target</TableHeaderCell><TableHeaderCell className="px-3 py-2">Status</TableHeaderCell><TableHeaderCell className="px-3 py-2">Assigned by</TableHeaderCell><TableHeaderCell className="px-3 py-2">Assigned on</TableHeaderCell><TableHeaderCell className="w-16 px-3 py-2 text-center">Actions</TableHeaderCell></TableRow></TableHeader><TableBody>{filteredAssignments.map((row) => { const subjectName = assignmentSubjectName(row, assignmentSubjectNames); return <TableRow key={row.id}><TableCell className="max-w-64 break-words px-3 py-2 font-medium">{row.definitionVersion?.name ?? "—"}</TableCell><TableCell className="max-w-56 break-words px-3 py-2">{subjectName}</TableCell><TableCell className="px-3 py-2">{row.period?.label ?? "—"}</TableCell><TableCell className="px-3 py-2"><span className="inline-flex rounded-full border border-primary/25 bg-primary/5 px-2 py-1 text-sm font-medium text-primary">{targetText(row.currentTarget?.target)}</span></TableCell><TableCell className="px-3 py-2"><KpiStatusBadge status={row.status} /></TableCell><TableCell className="px-3 py-2">{row.creatorName ?? (row.createdBy ? `User #${row.createdBy}` : "—")}</TableCell><TableCell className="whitespace-nowrap px-3 py-2">{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "—"}</TableCell><TableCell className="w-16 px-3 py-2 text-center"><Menu><MenuTrigger disableButtonEnhancement><MenuButton appearance="subtle" size="small" icon={<MoreHorizontal20Regular aria-hidden />} aria-label={`Actions for assignment ${row.id}`} /></MenuTrigger><MenuPopover><MenuList><MenuItem onClick={() => { setTargetForm({ assignmentId: String(row.id), target: targetInputValue(row), reason: "" }); setShowTargetRevisionDialog(true) }}>Revise target</MenuItem>{row.status === "active" && canUpdateAssignment && <MenuItem disabled={busy} onClick={() => { void fluentConfirm("Deactivate this KPI assignment? The employee will no longer be able to record results for it.").then((confirmed) => { if (confirmed) void action(() => kpiApi.updateAssignment(token, row.id, { status: "inactive" }), "Assignment deactivated") }) }}>Deactivate</MenuItem>}</MenuList></MenuPopover></Menu></TableCell></TableRow> })}</TableBody></Table></div>}</section>}
+    {view === "assignments" && canRead && !loading && <section aria-label="KPI assignments" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground">Assignments</h2>
+          {!error && <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{filteredAssignments.length} of {assignments.length} shown</p>}
+        </div>
+        {assignments.length > 0 && <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end" aria-label="Filter KPI assignments">
+          <FluentSearchBox aria-label="Search KPI assignments" placeholder="Search assignments" value={assignmentSearch} onChange={(_, value) => setAssignmentSearch(value.value)} className="w-full sm:!w-64" />
+          <Dropdown aria-label="Filter assignment status" value={assignmentStatus === "all" ? "All statuses" : assignmentStatus === "active" ? "Active" : "Inactive"} selectedOptions={[assignmentStatus]} onOptionSelect={(_, value) => setAssignmentStatus(value.optionValue ?? "all")} className="w-full sm:!w-36"><Option value="all">All statuses</Option><Option value="active">Active</Option><Option value="inactive">Inactive</Option></Dropdown>
+          <Dropdown aria-label="Filter assignment period" value={assignmentPeriod === "all" ? "All periods" : assignmentPeriods.find((period) => String(period.id) === assignmentPeriod)?.label ?? "All periods"} selectedOptions={[assignmentPeriod]} onOptionSelect={(_, value) => setAssignmentPeriod(value.optionValue ?? "all")} className="w-full sm:!w-48"><Option value="all">All periods</Option>{assignmentPeriods.map((period) => <Option key={period.id} value={String(period.id)}>{period.label}</Option>)}</Dropdown>
+          {(assignmentSearch || assignmentStatus !== "all" || assignmentPeriod !== "all") && <Button appearance="subtle" size="small" icon={<Dismiss16Regular aria-hidden="true" />} onClick={() => { setAssignmentSearch(""); setAssignmentStatus("all"); setAssignmentPeriod("all") }}>Clear</Button>}
+        </div>}
+      </div>
+      {error && assignments.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center px-5 py-8 text-center" role="alert"><ErrorCircle48Color aria-hidden="true" className="size-14" /><h3 className="mt-3 text-lg font-semibold">Assignments are unavailable</h3><p className="mt-1 text-sm text-muted-foreground">Refresh to try loading the assignments again.</p><Button className="mt-4" appearance="secondary" icon={<ArrowClockwise20Regular aria-hidden="true" />} onClick={() => void load()}>Retry</Button></div>
+      : assignments.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center px-5 py-8 text-center" role="status"><DocumentAdd48Color aria-hidden="true" className="size-14" /><h3 className="mt-3 text-lg font-semibold">No KPI assignments yet</h3><p className="mt-1 max-w-md text-sm text-muted-foreground">{!definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) ? "Publish a KPI before assigning it." : periods.length === 0 ? "Create a reporting period before assigning a KPI." : blockedAssignment ? blockedAssignment.reason : canAssign ? "Choose a published KPI, the employee or team, a reporting period and a target." : "Your company has not assigned a KPI yet."}</p>{!definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) && canCreateDefinition && <Link className="mt-4 text-sm font-medium text-primary underline" href="/dashboard/kpi">Open KPI Library</Link>}{definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) && periods.length === 0 && canDefine && <Link className="mt-4 text-sm font-medium text-primary underline" href="/dashboard/kpi/periods">Create reporting period</Link>}{blockedAssignment?.resolveHref && <Link className="mt-4 text-sm font-medium text-primary underline" href={blockedAssignment.resolveHref}>Resolve prerequisite</Link>}{canAssign && !blockedAssignment && definitions.some((definition) => definition.status === "published" && definition.currentVersion?.publishedAt) && periods.length > 0 && <Button className="mt-4" appearance="primary" icon={<Add20Regular aria-hidden="true" />} onClick={() => setShowAssignmentForm(true)}>Assign a KPI</Button>}</div>
+      : filteredAssignments.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center px-5 py-8 text-center" role="status"><SearchSparkle48Color aria-hidden="true" className="size-14" /><h3 className="mt-3 text-lg font-semibold">No assignments match your filters</h3><p className="mt-1 text-sm text-muted-foreground">Try a different KPI, employee, period or status.</p><Button className="mt-4" appearance="secondary" icon={<Dismiss16Regular aria-hidden="true" />} onClick={() => { setAssignmentSearch(""); setAssignmentStatus("all"); setAssignmentPeriod("all") }}>Clear filters</Button></div>
+      : <>
+        <div className="hidden overflow-x-auto md:block">
+          <Table aria-label="KPI assignments" size="medium" className="min-w-[840px] w-full text-left text-sm" style={{ tableLayout: "fixed" }}>
+            <colgroup><col style={{ width: "27%" }} /><col style={{ width: "22%" }} /><col style={{ width: "25%" }} /><col style={{ width: "11%" }} /><col style={{ width: "9%" }} /><col style={{ width: "6%" }} /></colgroup>
+            <TableHeader><TableRow className="bg-muted/35"><TableHeaderCell className="px-4 py-3">KPI</TableHeaderCell><TableHeaderCell className="px-4 py-3">Assigned to</TableHeaderCell><TableHeaderCell className="px-4 py-3">Reporting period</TableHeaderCell><TableHeaderCell className="px-4 py-3">Target</TableHeaderCell><TableHeaderCell className="px-4 py-3">Status</TableHeaderCell><TableHeaderCell className="px-2 py-3 text-center">Actions</TableHeaderCell></TableRow></TableHeader>
+            <TableBody>{filteredAssignments.map((row) => {
+              const subject = assignmentSubjectParts(assignmentSubjectName(row, assignmentSubjectNames))
+              return <TableRow key={row.id} className="border-t border-border/70 hover:bg-primary/5">
+                <TableCell className="px-4 py-3 align-middle"><span className="block break-words font-semibold text-foreground">{row.definitionVersion?.name ?? "—"}</span><span className="mt-1 block text-xs text-muted-foreground">Assignment #{row.id}</span></TableCell>
+                <TableCell className="min-w-0 px-4 py-3 align-middle"><span className="block truncate font-medium" title={subject.name}>{subject.name}</span>{subject.detail && <span className="mt-1 block truncate text-xs text-muted-foreground" title={subject.detail}>{subject.detail}</span>}</TableCell>
+                <TableCell className="min-w-0 px-4 py-3 align-middle"><span className="block line-clamp-2" title={row.period?.label ?? ""}>{row.period?.label ?? "—"}</span><span className="mt-1 block truncate text-xs text-muted-foreground" title={row.creatorName ?? ""}>{row.creatorName ?? (row.createdBy ? `User #${row.createdBy}` : "—")}{row.createdAt ? ` · ${new Date(row.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}</span></TableCell>
+                <TableCell className="px-4 py-3 align-middle font-semibold tabular-nums">{assignmentTargetText(row)}</TableCell>
+                <TableCell className="px-4 py-3 align-middle"><KpiStatusBadge status={row.status} /></TableCell>
+                <TableCell className="px-2 py-3 text-center align-middle">{(canReviseTarget || (row.status === "active" && canUpdateAssignment)) && <Menu><MenuTrigger disableButtonEnhancement><MenuButton appearance="subtle" size="small" icon={<MoreHorizontal20Regular aria-hidden="true" />} aria-label={`Actions for assignment ${row.id}`} /></MenuTrigger><MenuPopover><MenuList>{canReviseTarget && <MenuItem icon={<TargetArrow20Regular aria-hidden="true" />} onClick={() => { setTargetForm({ assignmentId: String(row.id), target: targetInputValue(row), reason: "" }); setShowTargetRevisionDialog(true) }}>Revise target</MenuItem>}{row.status === "active" && canUpdateAssignment && <MenuItem disabled={busy} onClick={() => { void fluentConfirm("Deactivate this KPI assignment? The employee will no longer be able to record results for it.").then((confirmed) => { if (confirmed) void action(() => kpiApi.updateAssignment(token, row.id, { status: "inactive" }), "Assignment deactivated") }) }}>Deactivate</MenuItem>}</MenuList></MenuPopover></Menu>}</TableCell>
+              </TableRow>
+            })}</TableBody>
+          </Table>
+        </div>
+        <div className="md:hidden">{filteredAssignments.map((row) => {
+          const subject = assignmentSubjectParts(assignmentSubjectName(row, assignmentSubjectNames))
+          return <div key={row.id} className="border-t border-border px-4 py-3 first:border-t-0">
+            <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{row.definitionVersion?.name ?? "—"}</h3><p className="mt-1 truncate text-sm" title={subject.name}>{subject.name}</p>{subject.detail && <p className="truncate text-xs text-muted-foreground" title={subject.detail}>{subject.detail}</p>}</div>{(canReviseTarget || (row.status === "active" && canUpdateAssignment)) && <Menu><MenuTrigger disableButtonEnhancement><MenuButton appearance="subtle" size="small" icon={<MoreHorizontal20Regular aria-hidden="true" />} aria-label={`Actions for assignment ${row.id}`} /></MenuTrigger><MenuPopover><MenuList>{canReviseTarget && <MenuItem onClick={() => { setTargetForm({ assignmentId: String(row.id), target: targetInputValue(row), reason: "" }); setShowTargetRevisionDialog(true) }}>Revise target</MenuItem>}{row.status === "active" && canUpdateAssignment && <MenuItem disabled={busy} onClick={() => { void fluentConfirm("Deactivate this KPI assignment? The employee will no longer be able to record results for it.").then((confirmed) => { if (confirmed) void action(() => kpiApi.updateAssignment(token, row.id, { status: "inactive" }), "Assignment deactivated") }) }}>Deactivate</MenuItem>}</MenuList></MenuPopover></Menu>}</div>
+            <p className="mt-2 break-words text-xs text-muted-foreground">{row.period?.label ?? "—"}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold tabular-nums">Target: {assignmentTargetText(row)}</span><KpiStatusBadge status={row.status} /></div>
+            <p className="mt-2 text-xs text-muted-foreground">{row.creatorName ?? (row.createdBy ? `User #${row.createdBy}` : "—")}{row.createdAt ? ` · ${new Date(row.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}</p>
+          </div>
+        })}</div>
+      </>}
+    </section>}
     {(view === "targets" || (view === "assignments" && showTargetRevisionDialog)) && canReviseTarget && <AppDrawer open onOpenChange={(open) => { if (!open) { if (view === "targets") router.push("/dashboard/kpi/assignments"); else setShowTargetRevisionDialog(false) } }} busy={busy} size="lg" icon={<TargetArrow20Regular />} title="Revise KPI target" description="Change an assigned target with a reason. Each change is kept in the revision history." footer={<><Button appearance="secondary" disabled={busy} onClick={() => { if (view === "targets") router.push("/dashboard/kpi/assignments"); else setShowTargetRevisionDialog(false) }}>Close</Button><Button type="submit" form="kpi-target-revision-form" appearance="primary" disabled={busy || !selectedAssignment || selectedAssignment.status !== "active"}>{busy ? "Saving…" : "Save target revision"}</Button></>}><section className="space-y-3" aria-label="Target revision">
       <form id="kpi-target-revision-form" className="grid gap-3 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); if (!selectedAssignment) return; let target: Record<string, unknown>; try { target = targetFor(selectedAssignment.definitionVersion.measurementType, selectedAssignment.definitionVersion.direction, targetForm.target) } catch (err) { setError(errorMessage(err)); return } const assignmentId = selectedAssignment.id; void action(() => kpiApi.reviseTarget(token, assignmentId, target, targetForm.reason), "Target revision saved").then(async (saved) => { if (!saved) return; try { const detail = await kpiApi.assignment(token, assignmentId); setAssignments((rows) => rows.map((row) => row.id === detail.id ? detail : row)) } catch (err) { setError(errorMessage(err)) } }) }}>
         <label className="space-y-1 text-sm md:col-span-2"><span className="font-medium">Assignment</span><Dropdown aria-label="Assignment" className="w-full" button={{ className: "!w-full" }} value={selectedAssignment ? `${selectedAssignment.definitionVersion?.name ?? "KPI"} · ${assignmentSubjectNames[`${selectedAssignment.subjectType}:${selectedAssignment.subjectId}`] || selectedAssignment.subjectType.replaceAll("_", " ")} · ${selectedAssignment.period?.label ?? "Period"}` : "Select an assignment"} selectedOptions={targetForm.assignmentId ? [targetForm.assignmentId] : []} onOptionSelect={(_, data) => { const assignmentId = data.optionValue ?? ""; const assignment = assignments.find((item) => item.id === Number(assignmentId)); setTargetForm((current) => ({ ...current, assignmentId, target: assignment ? targetInputValue(assignment) : "", reason: "" })) }}><Option value="" text="Select an assignment">Select an assignment</Option>{assignments.map((assignment) => { const lookup = assignmentSubjectNames[`${assignment.subjectType}:${assignment.subjectId}`]; const employee = assignment.subjectType === "employee" ? lookup || "Employee" : `${assignment.subjectType.replaceAll("_", " ")} · ${lookup || "Unassigned"}`; const label = `${assignment.definitionVersion?.name ?? "KPI"} · ${employee} · ${assignment.period?.label ?? "Period"}`; return <Option key={assignment.id} value={String(assignment.id)} text={label}><span className="flex w-full items-center justify-between gap-3"><span className="min-w-0 truncate">{label}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${assignment.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}`}>{assignment.status === "active" ? "Active" : "Inactive"}</span></span></Option> })}</Dropdown></label>

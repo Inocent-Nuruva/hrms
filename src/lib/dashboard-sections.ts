@@ -227,6 +227,7 @@ export const personalKpiSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "My KPIs", url: "/dashboard/me/kpi" },
       { title: "My Scorecards", url: "/dashboard/me/scorecards" },
       { title: "My Evaluations", url: "/dashboard/me/evaluations" },
+      { title: "My Development", url: "/dashboard/me/development" },
     ],
   },
 ];
@@ -370,7 +371,7 @@ export const financeSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Opening balances", url: "/dashboard/payroll/opening-balances" },
       { title: "Enrollment", url: "/dashboard/payroll/enrollment" },
       { title: "Activation", url: "/dashboard/payroll/activation" },
-      { title: "Arrears & Recovery", url: "/dashboard/payroll/arrears" },
+      { title: "Arrears & Corrections", url: "/dashboard/payroll/arrears" },
       { title: "Deductions", url: "/dashboard/payroll/deductions" },
       { title: "Final settlements", url: "/dashboard/payroll/final-settlements" },
     ],

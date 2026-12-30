@@ -2,6 +2,7 @@
 
 import { StandardTable, StandardTableHeader, StandardTableBody, StandardTableRow, StandardTableHead, StandardTableCell } from "@/components/ui/standard-fluent-table"
 import * as React from "react"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import Link from "next/link"
 import { CalendarLtr20Regular, CheckmarkCircle20Regular, Clock20Regular, DismissCircle20Regular, PersonClock20Regular } from "@fluentui/react-icons"
 import {
@@ -611,15 +612,7 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
             </StandardTableHeader>
             <StandardTableBody className="divide-y divide-border">
               {loading
-                ? Array.from({ length: 5 }, (_, i) => (
-                    <StandardTableRow key={`skeleton-${i}`} aria-hidden>
-                      {Array.from({ length: isQueue ? 7 : 6 }, (__, j) => (
-                        <StandardTableCell key={j} className="px-4 py-3.5">
-                          <div className="h-3.5 w-full max-w-28 animate-pulse rounded bg-muted" />
-                        </StandardTableCell>
-                      ))}
-                    </StandardTableRow>
-                  ))
+                ? <StandardTableRow><StandardTableCell colSpan={isQueue ? 7 : 6}><UmojaLoader variant="content" label="Loading leave requests" className="min-h-32" /></StandardTableCell></StandardTableRow>
                 : rows.map((row) => (
                     <DesktopRow key={String(row.id)} row={row} view={view} panel={props} busy={busy} highlighted={isHighlighted(row, highlightedRequestId)} />
                   ))}
@@ -631,9 +624,7 @@ export function LeaveRequestsPanel(props: LeaveRequestsPanelProps) {
       {/* Cards (mobile) */}
       <ul className="space-y-2 md:hidden">
         {loading
-          ? Array.from({ length: 3 }, (_, i) => (
-              <li key={`card-skeleton-${i}`} aria-hidden className="h-28 animate-pulse rounded-xl border border-border bg-muted/40" />
-            ))
+          ? <li><UmojaLoader variant="content" label="Loading leave requests" className="min-h-32" aria-hidden /></li>
           : rows.map((row) => (
               <MobileCard key={String(row.id)} row={row} view={view} panel={props} busy={busy} highlighted={isHighlighted(row, highlightedRequestId)} />
             ))}

@@ -11,6 +11,7 @@ import { authService } from "@/services/authService"
 import { ApiError } from "@/services/api"
 import { showSuccessAlert } from "@/lib/success-alert"
 import { IconBadge } from "@/components/ui/icon-badge"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 
 function useClientReady() {
   const [ready, setReady] = React.useState(false)
@@ -146,12 +147,7 @@ export default function ResetPasswordPage() {
                       success={success}
                     />
                   ) : (
-                    <div className="space-y-3" aria-hidden>
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/60" />
-                      <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/60" />
-                      <div className="h-10 animate-pulse rounded-lg bg-muted/70" />
-                    </div>
+                    <UmojaLoader variant="content" label="Preparing password reset" className="min-h-40" />
                   )}
                 </div>
               </div>

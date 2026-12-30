@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody, ProgressBar, Spinner, Text, Tooltip, tokens } from "@fluentui/react-components"
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody, ProgressBar, Text, Tooltip, tokens } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { ArrowRight24Regular, CheckmarkCircle24Regular, LockClosed24Regular } from "@fluentui/react-icons"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { kpiResponsibilityLabel } from "@/lib/kpi-permissions"

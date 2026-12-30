@@ -15,7 +15,6 @@ import {
   MessageBar,
   MessageBarBody,
   ProgressBar,
-  Spinner,
   Tab,
   TabList,
   Table,
@@ -24,7 +23,8 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
-} from "@fluentui/react-components";
+} from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import {
   Add24Regular,
   ArrowLeft24Regular,

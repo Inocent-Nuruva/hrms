@@ -1,0 +1,140 @@
+.shortcut .icon {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.staticIcon,
+.animatedIcon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.25);
+  transition: opacity 140ms ease;
+}
+
+.animatedIcon {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  overflow: visible;
+}
+
+.split .staticIcon,
+.split .animatedIcon {
+  transform: scale(1.2);
+  filter: grayscale(1) sepia(.7) saturate(2) hue-rotate(var(--overview-icon-hue, 205deg));
+}
+
+.shortcut:hover .staticIcon,
+.shortcut:focus-visible .staticIcon { opacity: 0; }
+.shortcut:hover .animatedIcon,
+.shortcut:focus-visible .animatedIcon { opacity: 1; }
+
+.clockRim,
+.clockHour,
+.clockMinute {
+  transform-box: view-box;
+  transform-origin: 48px 46px;
+}
+
+.calendarRingLeft,
+.calendarRingRight,
+.calendarDates,
+.personBack,
+.personFront,
+.walletNotes,
+.walletClasp,
+.folderPapers,
+.folderFront {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.shortcut:hover .clockRim,
+.shortcut:focus-visible .clockRim { animation: rim-rock 1.7s ease-in-out infinite; }
+.shortcut:hover .clockHour,
+.shortcut:focus-visible .clockHour { animation: clock-turn 3.6s linear infinite; }
+.shortcut:hover .clockMinute,
+.shortcut:focus-visible .clockMinute { animation: clock-turn 1.4s linear infinite; }
+
+.shortcut:hover .calendarRingLeft,
+.shortcut:focus-visible .calendarRingLeft { animation: ring-bounce 1.2s ease-in-out infinite; }
+.shortcut:hover .calendarRingRight,
+.shortcut:focus-visible .calendarRingRight { animation: ring-bounce 1.2s ease-in-out .18s infinite; }
+.shortcut:hover .calendarDates,
+.shortcut:focus-visible .calendarDates { animation: date-flip 1.2s ease-in-out infinite; }
+
+.shortcut:hover .personFront,
+.shortcut:focus-visible .personFront { animation: person-greet 1.5s ease-in-out infinite; }
+.shortcut:hover .personBack,
+.shortcut:focus-visible .personBack { animation: person-greet 1.5s ease-in-out .22s infinite; }
+
+.shortcut:hover .walletNotes,
+.shortcut:focus-visible .walletNotes { animation: notes-rise 1.4s ease-in-out infinite; }
+.shortcut:hover .walletClasp,
+.shortcut:focus-visible .walletClasp { animation: clasp-open 1.4s ease-in-out infinite; }
+
+.shortcut:hover .folderPapers,
+.shortcut:focus-visible .folderPapers { animation: papers-rise 1.5s ease-in-out infinite; }
+.shortcut:hover .folderFront,
+.shortcut:focus-visible .folderFront { animation: folder-rock 1.5s ease-in-out infinite; }
+
+.minimalIcon > * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="attendance"] .minimalIcon circle {
+  stroke-dasharray: 40 8;
+  animation: rim-rock 1.7s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="attendance"] .minimalIcon polyline {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: clock-turn 2s linear infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="leave"] .minimalIcon rect {
+  animation: folder-rock 1.5s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="leave"] .minimalIcon path {
+  animation: date-flip 1.5s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="family"] .minimalIcon path:nth-child(odd) {
+  animation: person-greet 1.6s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="family"] .minimalIcon path:nth-child(even) {
+  animation: person-greet 1.6s ease-in-out .2s infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="finance"] .minimalIcon path {
+  animation: clasp-open 1.5s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="documents"] .minimalIcon path:first-child {
+  animation: papers-rise 1.5s ease-in-out infinite;
+}
+.minimalShortcut:is(:hover, :focus-visible)[data-icon-kind="documents"] .minimalIcon path:last-child {
+  animation: folder-rock 1.5s ease-in-out infinite;
+}
+
+@keyframes rim-rock { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes clock-turn { to { transform: rotate(360deg); } }
+@keyframes ring-bounce { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-5px) rotate(-8deg); } }
+@keyframes date-flip { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.08) translateY(-2px); } }
+@keyframes person-greet { 0%, 100% { transform: translateY(0) rotate(0); } 45% { transform: translateY(-5px) rotate(-5deg); } }
+@keyframes notes-rise { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-8px) rotate(-4deg); } }
+@keyframes clasp-open { 0%, 100% { transform: rotate(0); } 45% { transform: rotate(-18deg) translateX(3px); } }
+@keyframes papers-rise { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes folder-rock { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-5deg) translateY(2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .shortcut:hover .animatedIcon *,
+  .shortcut:focus-visible .animatedIcon *,
+  .minimalShortcut:is(:hover, :focus-visible) .minimalIcon * {
+    animation: none !important;
+  }
+  .staticIcon,
+  .animatedIcon { transition: none; }
+}

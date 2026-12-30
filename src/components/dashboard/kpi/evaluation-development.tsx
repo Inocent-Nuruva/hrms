@@ -7,6 +7,7 @@ import { readKpiToken, readKpiWorkspace } from "@/lib/kpi-session"
 import type { Competency, ScalePoint } from "@/lib/evaluation-api"
 import { KpiFluentSelect } from "./kpi-fluent-fields"
 import { KpiFeedback } from "./kpi-page-elements"
+import { KpiSearchSelect, type KpiChoice } from "./kpi-search-select"
 
 const api = "/api/hr/kpi/evaluations"
 const actions = {
@@ -31,6 +32,7 @@ type RecordItem = {
     relatedId?: number
     outcome?: string
     trainingProgramId?: number
+    trainingProgramName?: string
     employeeId?: number
     weight?: number
   }
@@ -62,6 +64,16 @@ export function EvaluationDevelopment({
   const [fields, setFields] = React.useState<Record<string, string>>({})
   const [error, setError] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const loadPrograms = React.useCallback(async (search: string): Promise<KpiChoice[]> => {
+    const programs = await readKpiWorkspace(token, () => adminRequest<Array<{ id: number; code: string; title: string; revision: number }>>(
+      `${api}/${id}/development/programs?search=${encodeURIComponent(search)}`,
+      { token, dedupe: false },
+    ))
+    return programs.map((program) => ({
+      id: program.id,
+      label: `${program.title} (${program.code} · v${program.revision})`,
+    }))
+  }, [id, token])
   React.useEffect(() => {
     let active = true
     if (token)
@@ -232,8 +244,7 @@ export function EvaluationDevelopment({
               )}
               {event.details.trainingProgramId && (
                 <p>
-                  Recommended training program #
-                  {event.details.trainingProgramId}
+                  Recommended training program: {event.details.trainingProgramName ?? `#${event.details.trainingProgramId}`}
                 </p>
               )}
             </li>
@@ -320,13 +331,17 @@ export function EvaluationDevelopment({
                   </Field>
                 )}
                 {action === "PROPOSE_PLAN" && (
-                  <Field label="Recommended training program ID">
-                    <Input
-                      type="number"
+                  <>
+                    <KpiSearchSelect
+                      label="Recommended training program"
                       value={fields.programId ?? ""}
-                      onChange={(_, data) => change("programId", data.value)}
+                      onChange={(value) => change("programId", value)}
+                      load={loadPrograms}
+                      emptyLabel="No program selected"
+                      fluentDropdown
                     />
-                  </Field>
+                    <p className="text-xs text-muted-foreground">Optional. Once HR approves this plan, its training recommendation appears in Training needs.</p>
+                  </>
                 )}
                 {targets.length > 0 && (
                   <label className="text-sm">
@@ -447,12 +462,12 @@ export function AdditionalEvaluationTasks() {
   }
   if (!tasks.length && !error) return null
   return (
-    <section className="mb-4 space-y-3 rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">Assigned competency reviews</h2>
+    <section className="space-y-3 border-b border-border px-4 py-3 sm:px-6">
+      <h2 className="text-sm font-semibold">Assigned competency reviews</h2>
       {error && <KpiFeedback intent="error">{error}</KpiFeedback>}
       {tasks.map((task) => (
         <form
-          className="grid gap-2 border-t pt-2"
+          className="grid gap-2 border-t border-border pt-3"
           key={task.evaluationId}
           onSubmit={(event) => {
             event.preventDefault()

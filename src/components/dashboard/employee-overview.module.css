@@ -1,0 +1,30 @@
+.splitFrame,
+.splitPanel,
+.splitRule {
+  border-color: var(--overview-split-rule);
+}
+
+.splitPanel {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--overview-accent) 6%, var(--overview-surface)),
+    color-mix(in srgb, var(--overview-accent) 15%, var(--overview-surface))
+  );
+}
+
+.splitWave {
+  background: linear-gradient(
+    160deg,
+    transparent 20%,
+    color-mix(in srgb, var(--overview-accent) 18%, var(--overview-surface)) 100%
+  );
+}
+
+.splitInk {
+  color: var(--overview-split-ink);
+}
+
+.splitAvatarFallback {
+  background: color-mix(in srgb, var(--overview-accent) 13%, var(--overview-surface));
+  color: var(--overview-split-ink);
+}

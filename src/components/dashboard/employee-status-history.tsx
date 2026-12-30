@@ -1,8 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Loader2 } from "lucide-react"
-
+import { UmojaActivityIcon as Loader2 } from "@/components/ui/umoja-loader"
 import { listEmployeeEmploymentHistory, type EmploymentEventRecord } from "@/lib/admin-api"
 import {
   ProfileRecordCollection,

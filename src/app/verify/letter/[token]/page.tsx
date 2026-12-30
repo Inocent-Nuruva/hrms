@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { useParams } from "next/navigation";
 import { AlertTriangle, BadgeCheck, Layers, ShieldAlert, ShieldX, XCircle } from "lucide-react";
 
@@ -111,12 +112,7 @@ export default function LetterVerificationPage() {
   if (!result) {
     return (
       <Shell>
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-[0_24px_80px_rgba(15,23,42,0.08)]" aria-busy="true">
-          <div className="mx-auto size-14 animate-pulse rounded-full bg-slate-100" />
-          <div className="mx-auto mt-4 h-5 w-48 animate-pulse rounded bg-slate-100" />
-          <div className="mx-auto mt-3 h-4 w-64 animate-pulse rounded bg-slate-100" />
-          <p className="sr-only">Checking letter…</p>
-        </div>
+        <UmojaLoader variant="content" label="Checking letter" className="min-h-48" />
       </Shell>
     );
   }

@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { FieldVisitReferences, type FieldVisitReference } from "./field-visit-references"
-import { Button, Dropdown, Field, Input, Option, Spinner, Textarea } from "@fluentui/react-components"
+import { Button, Dropdown, Field, Input, Option, Textarea } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { AddRegular, ArrowClockwise16Regular, SendRegular, TaskListLtrRegular } from "@fluentui/react-icons"
 import { DailyReportScopeButton } from "@/components/dashboard/official-duty-menus"
 import { AppDrawer } from "@/components/ui/app-drawer"

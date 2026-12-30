@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { DashboardIdentitySummary } from "@/components/dashboard/dashboard-identity"
 import { SharedDashboardHeroBackground } from "@/components/dashboard/welcome-card-background"
@@ -103,7 +104,7 @@ function MetricCard({
           </p>
           <div className="mt-3 min-h-9">
             {loading ? (
-              <div className="h-8 w-16 animate-pulse rounded-md bg-muted" />
+              <UmojaLoader variant="action" label={`Loading ${label}`} showLabel={false} delayMs={160} />
             ) : (
               <p className="text-3xl font-semibold tracking-tight text-foreground">
                 {error ? "—" : (value ?? 0).toLocaleString()}

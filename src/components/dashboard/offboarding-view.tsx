@@ -1,4 +1,6 @@
-"use client";
+"use client"
+
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 
 import * as React from "react";
 import Link from "next/link";
@@ -4000,7 +4002,7 @@ export function OffboardingView() {
                           disabled={saving}
                           onClick={() => void submitRequestDocument()}
                         >
-                          {saving ? "Uploading..." : "Upload"}
+                          {saving ? <UmojaLoader variant="action" label="Uploading..." /> : "Upload"}
                         </Button>
                       </div>
                     </div>
@@ -4911,7 +4913,7 @@ export function OffboardingView() {
                         disabled={saving}
                         onClick={() => void saveExitInterview()}
                       >
-                        {saving ? "Saving..." : "Save interview"}
+                        {saving ? <UmojaLoader variant="action" label="Saving..." /> : "Save interview"}
                       </Button>
                     ) : null}
                   </div>

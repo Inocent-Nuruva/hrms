@@ -12,8 +12,8 @@ import {
   Select,
   Text,
   Textarea,
-  Spinner,
-} from "@fluentui/react-components";
+  } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { AppDrawer } from "@/components/ui/app-drawer";
 import {
   addOnboardingWorkspaceNote,

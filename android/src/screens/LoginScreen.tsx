@@ -143,6 +143,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
               onSubmitEditing={() => passwordRef.current?.focus()}
               placeholder="Email address"
               style={styles.credentialInput}
+              wrapperStyle={styles.credentialInputWrapper}
               chrome="none"
             />}
               </View>
@@ -159,6 +160,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                   onSubmitEditing={() => { if (!auth.isSubmitting) void handleLogin(); }}
                   placeholder="Password"
                   style={styles.credentialInput}
+                  wrapperStyle={styles.credentialInputWrapper}
                   chrome="none"
                   trailing={(
                     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((current) => !current)} style={styles.eyeButton}>
@@ -343,6 +345,7 @@ const styles = StyleSheet.create({
   credentialRow: { minHeight: 49, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, gap: 8 },
   passwordRow: { borderTopWidth: 1, borderTopColor: '#EDF0F5' },
   credentialInput: { flex: 1, minHeight: 48, fontSize: 14, paddingLeft: 0 },
+  credentialInputWrapper: { flex: 1, minWidth: 0 },
   credentialEmail: { flex: 1, minHeight: 48, textAlignVertical: 'center', fontSize: 14 },
   forgotRow: { alignItems: 'center', marginTop: 10 },
   headline: {

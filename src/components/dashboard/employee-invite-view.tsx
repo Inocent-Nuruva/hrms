@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Dropdown, Option } from "@/components/ui/dropdown"
 import { Input as FluentInput } from "@/components/ui/input"
 import { DatePickerPresets } from "@/components/ui/date-picker-presets"
-import { Skeleton } from "@/components/ui/skeleton"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import {
   invitationChannels,
   invitationDeliveryOutcome,
@@ -1060,11 +1060,7 @@ export function EmployeeInviteView() {
             description="Who you are inviting and how to reach them."
           >
             {loading ? (
-              <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-                {Array.from({ length: 4 }).map((_, index) => (
-                  <Skeleton key={index} className="h-16 w-full" />
-                ))}
-              </div>
+              <UmojaLoader variant="content" label="Loading invitation details" className="min-h-32" />
             ) : (
               <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
                 <FieldShell label="First name" htmlFor="first_name" required>

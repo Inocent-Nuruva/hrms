@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Spinner } from "@fluentui/react-components"
+import { UmojaSpinner as Spinner } from "@/components/ui/umoja-loader"
 import { ArrowClockwise16Regular, ChevronDown16Regular, Dismiss12Regular, Filter16Regular, MoreHorizontal20Regular } from "@fluentui/react-icons"
 
 import { Badge } from "@/components/ui/badge"

@@ -4,6 +4,7 @@ import * as React from "react";
 import { KeyRoundIcon, ShieldCheckIcon } from "lucide-react";
 import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { Input } from "@/components/ui/input";
@@ -81,7 +82,7 @@ function useAccessQuery<T>(key: string | null, load: () => Promise<T>): Result<T
 }
 
 function QueryNotice({ result, label, retry }: { result: Result<unknown>; label: string; retry: () => void }) {
-  if (result.state === "loading") return <p role="status" className="text-sm text-muted-foreground">{label}…</p>;
+  if (result.state === "loading") return <UmojaLoader variant="content" compact label={`${label}…`} />;
   if (result.state !== "error") return null;
   return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>{result.error}</span><Button size="sm" variant="outline" onClick={retry}>Retry</Button></div>;
 }

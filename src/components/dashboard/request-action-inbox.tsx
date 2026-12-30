@@ -6,6 +6,7 @@ import { Avatar, Badge as FluentBadge, Field, Tab, TabList } from "@fluentui/rea
 import { Search, ChevronRight, X } from "lucide-react"
 import { CheckmarkCircle20Regular, DismissCircle20Regular, Circle20Regular, CalendarLtrRegular, FilterRegular, FlagRegular, OpenRegular, PersonRegular } from "@fluentui/react-icons"
 import { Button } from "@/components/ui/button"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { FluentSelect } from "@/components/ui/fluent-select"
@@ -313,7 +314,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
             </div> : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {loading ? <p role="status" className="px-6 py-10 text-center text-sm text-muted-foreground">Loading assigned requests…</p> : groups.length === 0 ? (
+      {loading ? <UmojaLoader variant="content" label="Loading assigned requests" className="min-h-40" /> : groups.length === 0 ? (
         <div className="mx-auto flex w-full max-w-lg flex-col items-center px-6 py-10 text-center sm:py-12">
           <CheckmarkCircle20Regular className="size-8 text-primary" aria-hidden />
           <h2 className="mt-3 text-base font-semibold text-foreground">{hasSearchOrAdvancedFilters ? "No matching requests" : filters.status === "open" ? "You’re all caught up" : filters.status === "completed" ? "No completed requests yet" : "No requests yet"}</h2>
@@ -446,7 +447,7 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
                   </div>
                   {safeActionUrl ? <Button render={<a href={safeActionUrl} />} size="sm"><OpenRegular data-icon="inline-start" aria-hidden />Review sections</Button> : null}
                 </div>
-                {reviewDetailsLoading ? <p role="status" className="p-4 text-sm text-muted-foreground">Loading submitted sections…</p> : reviewDetailsError ? <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                {reviewDetailsLoading ? <UmojaLoader variant="content" compact label="Loading submitted sections" /> : reviewDetailsError ? <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div>
                     <p role="alert" className="font-medium text-destructive">Submitted sections are unavailable</p>
                     <p className="mt-1 text-sm text-muted-foreground">{reviewDetailsError} Open the onboarding workspace to verify whether this request still exists.</p>

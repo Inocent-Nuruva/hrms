@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { getEmployeeAccessHistory, type EmployeeAccessHistoryEntry } from "@/lib/admin-api"
 
 const eventLabels: Record<string, string> = {
@@ -54,7 +55,7 @@ export function EmployeeAccountHistory({ token, employeeId }: { token: string; e
   return <section className="space-y-2" aria-label="Access history">
     <h3 className="text-sm font-semibold">Access history</h3>
     {error ? <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{error}</p><Button variant="outline" size="sm" onClick={() => load(page)}>Retry</Button></div> : null}
-    {!error && !result ? <p role="status" className="text-sm">Loading access history…</p> : null}
+    {!error && !result ? <UmojaLoader variant="content" compact label="Loading access history" /> : null}
     {result?.data.length ? <ul className="divide-y divide-border rounded-md border border-border px-3">
       {result.data.map((entry) => <li key={entry.id} className="py-2 text-sm">
         <details>

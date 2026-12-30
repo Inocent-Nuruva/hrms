@@ -1,7 +1,8 @@
 "use client";
 
 import { type FormEvent, type MouseEvent, useEffect, useState } from "react";
-import { Button, Checkbox, Field, Input, Link, Spinner } from "@fluentui/react-components";
+import { Button, Checkbox, Field, Input, Link } from "@fluentui/react-components"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { Eye20Regular, EyeOff20Regular } from "@fluentui/react-icons";
 import { ShieldCheck } from "lucide-react";
 
@@ -303,22 +304,7 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
 
   if (isDone) {
     return (
-      <div
-        className="flex min-h-[180px] w-full flex-col items-center justify-center gap-3 py-4"
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-      >
-        <Spinner
-          size="large"
-          appearance="primary"
-          labelPosition="below"
-          label="Checking your access…"
-        />
-        <p className="text-center text-sm text-muted-foreground">
-          Verifying permissions and signing you in securely
-        </p>
-      </div>
+      <UmojaLoader variant="startup" compact label="Preparing your workspace" delayMs={0} />
     );
   }
 

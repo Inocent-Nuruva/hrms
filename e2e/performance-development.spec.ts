@@ -143,6 +143,7 @@ test("employee signs in and views the training certificate and recognition from 
     await page.goto("/dashboard/me/training", { waitUntil: "commit", timeout: 90000 })
   }
   await expect(page.getByRole("heading", { name: "My training" })).toBeVisible({ timeout: 90000 })
+  await page.getByRole("button", { name: "Calendar", exact: true }).click()
   const recentTraining = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
   await page.getByLabel("Calendar date").fill(recentTraining)
   await expect(page.getByRole("heading", { name: "Safe workplace orientation" })).toBeVisible()
@@ -163,12 +164,12 @@ test("employee requests training from the calendar at mobile width", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  const startsAt = new Date(Date.now() + 60 * 60 * 1000)
+  const endsAt = new Date(startsAt.getTime() + 3 * 60 * 60 * 1000)
   const actor = await installDashboardFixture(page, "employee", [
     "training:own",
     "engagement:own",
   ])
-  const year = new Date().getUTCFullYear() + 1
-  const date = `${year}-02-08`
   let requested = false
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
@@ -188,31 +189,25 @@ test("employee requests training from the calendar at mobile width", async ({
     }
     if (url.pathname === "/api/hr/training/my-calendar") {
       return route.fulfill({
-        json: url.searchParams.get("from")?.startsWith(String(year))
-          ? [
-              {
-                id: 51,
-                status: "SCHEDULED",
+        json: [{
+          id: 51,
+          status: "SCHEDULED",
+          version: 1,
+          startsAt: startsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
+          venue: "Arusha Learning Centre",
+          trainer: "Asha Mushi",
+          program: { id: 5, title: "Customer service coaching" },
+          participants: requested
+            ? [{
+                id: 7,
+                employeeName: "Neema Mushi",
+                status: "REQUESTED",
                 version: 1,
-                startsAt: `${date}T09:00:00+03:00`,
-                endsAt: `${date}T12:00:00+03:00`,
-                venue: "Arusha Learning Centre",
-                trainer: "Asha Mushi",
-                program: { id: 5, title: "Customer service coaching" },
-                participants: requested
-                  ? [
-                      {
-                        id: 7,
-                        employeeName: "Neema Mushi",
-                        status: "REQUESTED",
-                        version: 1,
-                        certificates: [],
-                      },
-                    ]
-                  : [],
-              },
-            ]
-          : [],
+                certificates: [],
+              }]
+            : [],
+        }],
       })
     }
     return route.fulfill({ json: [] })
@@ -224,14 +219,16 @@ test("employee requests training from the calendar at mobile width", async ({
   await expect(page.getByRole("heading", { name: "My training" })).toBeVisible({
     timeout: 90000,
   })
-  await page.getByLabel("Calendar date").fill(date)
+  await page.getByRole("button", { name: "Calendar", exact: true }).click()
+  await expect(page.getByLabel("Calendar date")).toBeVisible()
   await expect(
     page.getByRole("heading", { name: "Customer service coaching" }),
   ).toBeVisible()
-  await page.getByRole("button", { name: "Week", exact: true }).click()
+  await page.getByRole("combobox", { name: "Calendar view" }).click()
+  await page.getByRole("option", { name: "Week", exact: true }).click()
   await expect(page.getByLabel("Week calendar")).toBeVisible()
   await page.getByRole("button", { name: "Request a place" }).click()
-  await expect(page.getByText("Neema Mushi · requested")).toBeVisible()
+  await expect(page.getByText("Awaiting a decision")).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Request a place" }),
   ).toHaveCount(0)

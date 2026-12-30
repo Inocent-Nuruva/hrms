@@ -1,4 +1,6 @@
-"use client";
+"use client"
+
+import { UmojaLoader } from "@/components/ui/umoja-loader";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -3553,7 +3555,7 @@ export function AttendanceDeviceDetailView({
             >
               {assignedEmployeeForCredentialStep ? (
                 savingCredentials ? (
-                  "Saving..."
+                  <UmojaLoader variant="action" label="Saving..." />
                 ) : includeCredentialsOnAssign && isFingerprintCredential ? (
                   "Save & Capture Fingerprint"
                 ) : includeCredentialsOnAssign ? (
@@ -3853,7 +3855,7 @@ export function AttendanceDeviceDetailView({
                           disabled={savingAssignedEmployeeDetails}
                         >
                           {savingAssignedEmployeeDetails
-                            ? "Saving..."
+                            ? <UmojaLoader variant="action" label="Saving..." />
                             : "Save changes"}
                         </Button>
                       </div>
@@ -4007,7 +4009,7 @@ export function AttendanceDeviceDetailView({
               disabled={savingCredentials || !credentialEmployee || !manageCredentialModeReady || (isFingerprintCredential && !canCaptureFingerprint(manageCredentialModeReady, credentialForm.fingerprint_id, manageFingerprintSlots.map((slot) => slot.slotNo !== null ? String(slot.slotNo) : slot.id)))}
             >
               {savingCredentials
-                ? "Saving..."
+                ? <UmojaLoader variant="action" label="Saving..." />
                 : isFingerprintCredential
                   ? "Save & Capture Fingerprint"
                   : "Save Credentials"}

@@ -4,6 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 
 import { NavMain } from "@/components/nav-main"
+import { UmojaLoader, UmojaMark } from "@/components/ui/umoja-loader"
 import { HeaderGlobalSearch, type HeaderSearchItem } from "@/components/header-global-search"
 import {
   Sidebar,
@@ -181,7 +182,6 @@ const adminData: SidebarData = {
       icon: ReportsIcon,
       activeIcon: ActiveReportsIcon,
       items: [
-        { title: "My Development", url: "/dashboard/me/development" },
         {
           title: "My KPI & Performance",
           url: "/dashboard/me/kpi",
@@ -426,7 +426,7 @@ const adminData: SidebarData = {
               url: "/dashboard/payroll/activation",
             },
             {
-              title: "Arrears & Recovery",
+              title: "Arrears & Corrections",
               url: "/dashboard/payroll/arrears",
             },
             {
@@ -906,7 +906,7 @@ export function AppSidebar({
   ...props
 }: AppSidebarProps) {
   const pathname = usePathname()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, toggleSidebar } = useSidebar()
   const attentionUrls = useNotificationAttentionRoutes(notificationsEnabled)
   const { attentionItems, markAsRead } = useNotifications(notificationsEnabled)
   const acknowledgingAttentionIds = React.useRef(new Set<number>())
@@ -1001,8 +1001,22 @@ export function AppSidebar({
 
   return (
     <Sidebar collapsible="offcanvas" className="app-sidebar" {...props}>
-      <SidebarContent className="gap-2 px-0 pb-2 pt-14">
-        {isMobile && <button type="button" className="absolute left-3 top-2 z-10 flex size-10 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" className="size-5"><path d="M3 8h26M3 16h26M3 24h26" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>}
+      <div className="app-sidebar-header">
+        <div className="app-sidebar-brand" aria-label="Umoja HRMS">
+          <span className="app-sidebar-brand-mark"><UmojaMark /></span>
+          <span className="app-sidebar-brand-name">Umoja HRMS</span>
+        </div>
+        <button
+          type="button"
+          className="app-sidebar-collapse"
+          aria-label={isMobile ? "Close navigation" : "Collapse navigation"}
+          title={isMobile ? "Close navigation" : "Collapse navigation"}
+          onClick={isMobile ? () => setOpenMobile(false) : toggleSidebar}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        </button>
+      </div>
+      <SidebarContent className="gap-1 px-0 pb-3 pt-1">
         {permissionsResolved && <div className="mx-3 mb-1 lg:hidden"><HeaderGlobalSearch items={searchItems} placement="sidebar" shortcutBreakpoint="small" /></div>}
         {permissionsResolved ? (
           <NavMain
@@ -1012,11 +1026,7 @@ export function AppSidebar({
             onSelectResource={onSelectResource}
           />
         ) : (
-          <div className="flex flex-col gap-1.5 px-1" aria-hidden>
-            {Array.from({ length: 8 }, (_, index) => (
-              <div key={index} className="h-8 animate-pulse rounded-lg bg-muted/50" />
-            ))}
-          </div>
+          <div className="px-1 py-3"><UmojaLoader variant="content" label="Loading navigation" compact /></div>
         )}
       </SidebarContent>
       <SidebarRail />

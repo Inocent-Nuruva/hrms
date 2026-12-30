@@ -4,5 +4,5 @@ export default async function PayrollArrearsPage({ searchParams }: {
   searchParams: Promise<{ view?: string | string[] }>
 }) {
   const { view } = await searchParams
-  return <PayrollArrearsView initialStatutory={view === "statutory"} />
+  return <PayrollArrearsView initialView={typeof view === "string" ? view : undefined} />
 }

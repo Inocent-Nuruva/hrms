@@ -4,6 +4,7 @@ import * as React from "react"
 import { Checkbox } from "@fluentui/react-components"
 import { AppDrawer } from "@/components/ui/app-drawer"
 import { Button } from "@/components/ui/button"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { FormField } from "@/components/ui/form-field"
 import { Input } from "@/components/ui/input"
 import {
@@ -151,7 +152,7 @@ export function FamilyContactPolicyDrawer({
           ))}
         </div>
       ) : !error ? (
-        <p role="status">Loading requirements…</p>
+        <UmojaLoader variant="content" compact label="Loading requirements" />
       ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-destructive">

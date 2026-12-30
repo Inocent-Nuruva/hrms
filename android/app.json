@@ -44,6 +44,7 @@
     },
     "plugins": [
       "./plugins/withLocalHttp",
+      "./plugins/withPayslipDownloads",
       "expo-dev-client",
       "expo-router",
       [
@@ -66,7 +67,7 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/sounds/mixkit-software-interface-remove-2576.wav"
+            "./assets/sounds/notification_remove.wav"
           ]
         }
       ],

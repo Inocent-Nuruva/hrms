@@ -2,7 +2,9 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { KpiPage } from "@/components/dashboard/kpi/kpi-page-elements"
+import { ArrowClockwise16Regular, ArrowUpRight16Regular, CalendarLtr20Regular, Gauge20Regular, Target20Regular, Trophy20Regular } from "@fluentui/react-icons"
+import { PageShell, PageShellHeader } from "@/components/dashboard/page-shell"
+import { Button } from "@/components/ui/button"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { adminRequest } from "@/lib/admin-api"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
@@ -15,6 +17,36 @@ type DevelopmentTotals = {
   engagement?: number | null
 }
 
+function DevelopmentArea({
+  icon: Icon,
+  title,
+  description,
+  value,
+  unit,
+  links,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  description: string
+  value: number | null | undefined
+  unit: string
+  links: { label: string; href: string }[]
+}) {
+  return <section className="grid min-w-0 gap-3 px-4 py-4 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(10rem,auto)_minmax(0,1fr)] md:items-center md:gap-5">
+    <div className="flex min-w-0 items-start gap-3">
+      <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+      <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">{title}</h2><p className="mt-0.5 text-xs text-muted-foreground">{description}</p></div>
+    </div>
+    <div aria-live="polite" className="pl-8 md:pl-0">
+      <p className="text-xl font-semibold leading-tight tabular-nums text-foreground">{value === undefined ? "…" : value === null ? "—" : value}</p>
+      <p className="text-xs text-muted-foreground">{value === undefined ? "Loading" : value === null ? "Summary unavailable" : unit}</p>
+    </div>
+    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 pl-8 md:justify-end md:pl-0">
+      {links.map(({ label, href }) => <Link key={href} href={href} className="inline-flex min-h-8 items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">{label}<ArrowUpRight16Regular aria-hidden="true" /></Link>)}
+    </div>
+  </section>
+}
+
 export default function MyDevelopmentPage() {
   const actor = useDashboardActor()
   const token = actor.ready ? readKpiToken() : ""
@@ -22,6 +54,7 @@ export default function MyDevelopmentPage() {
   const training = canPerformPermission(actor.permissionLabels, "training:own")
   const engagement = canPerformPermission(actor.permissionLabels, "engagement:own")
   const [totals, setTotals] = React.useState<DevelopmentTotals>({})
+  const [refreshKey, setRefreshKey] = React.useState(0)
 
   React.useEffect(() => {
     if (!token) return
@@ -46,33 +79,21 @@ export default function MyDevelopmentPage() {
       if (!controller.signal.aborted) setTotals({ assignments: null, upcomingTraining: null, engagement: null })
     })
     return () => controller.abort()
-  }, [token, performance, training, engagement])
+  }, [token, performance, training, engagement, refreshKey])
 
-  const count = (value: number | null | undefined, unit: string) =>
-    value === undefined ? "Loading…" : value === null ? "Summary unavailable" : value + " " + unit
-  return <KpiPage title="My development" personal>
-    <div className="grid gap-3 md:grid-cols-3">
-      {performance && <section className="rounded-lg border p-4">
-        <h2 className="font-semibold">Performance</h2>
-        <p className="my-2">{count(totals.assignments, "active KPI assignments")}</p>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link className="text-primary underline" href="/dashboard/me/kpi">My KPIs</Link>
-          <Link className="text-primary underline" href="/dashboard/me/evaluations">Evaluations and development plans</Link>
-        </div>
-      </section>}
-      {training && <section className="rounded-lg border p-4">
-        <h2 className="font-semibold">Training and credentials</h2>
-        <p className="my-2">{count(totals.upcomingTraining, "confirmed sessions in the next 30 days")}</p>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link className="text-primary underline" href="/dashboard/me/training">My training</Link>
-          <Link className="text-primary underline" href="/dashboard/me/profile">Training history and credentials</Link>
-        </div>
-      </section>}
-      {engagement && <section className="rounded-lg border p-4">
-        <h2 className="font-semibold">Recognition and rewards</h2>
-        <p className="my-2">{count(totals.engagement, "visible engagement records")}</p>
-        <Link className="text-sm text-primary underline" href="/dashboard/me/engagement">Recognition, awards and rewards</Link>
-      </section>}
+  return <PageShell spacing="tight" className="overflow-hidden">
+    <PageShellHeader
+      title="My Development"
+      description="Performance, learning and recognition in one place."
+      icon={Gauge20Regular}
+      dense
+      actions={<Button type="button" variant="outline" size="sm" onClick={() => { setTotals({}); setRefreshKey((key) => key + 1) }}><ArrowClockwise16Regular data-icon="inline-start" />Refresh</Button>}
+    />
+    <div className="divide-y divide-border">
+      {performance && <DevelopmentArea icon={Target20Regular} title="Performance" description="Your active KPIs and evaluation plans" value={totals.assignments} unit="active KPI assignments" links={[{ label: "My KPIs", href: "/dashboard/me/kpi" }, { label: "My Evaluations", href: "/dashboard/me/evaluations" }]} />}
+      {training && <DevelopmentArea icon={CalendarLtr20Regular} title="Training and credentials" description="Sessions confirmed for the next 30 days" value={totals.upcomingTraining} unit="confirmed sessions" links={[{ label: "My Training", href: "/dashboard/me/training" }, { label: "Training history", href: "/dashboard/me/profile" }]} />}
+      {engagement && <DevelopmentArea icon={Trophy20Regular} title="Recognition and rewards" description="Recognition, awards and rewards on your record" value={totals.engagement} unit="visible records" links={[{ label: "My Recognition", href: "/dashboard/me/engagement" }]} />}
+      {!performance && !training && !engagement && actor.ready && <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">No development areas are available for this account.</p>}
     </div>
-  </KpiPage>
+  </PageShell>
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import NetInfo from '@react-native-community/netinfo';
-import { AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { AppState, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
@@ -12,11 +12,13 @@ import { FluentText as Text } from '../../components/ui/fluent-text';
 import { FluentInput } from '../../components/ui/fluent-input';
 import { FluentButton } from '../../components/ui/fluent-button';
 import { FluentSwitch } from '../../components/ui/fluent-switch';
+import { FluentSheetHeader } from '../../components/ui/fluent-sheet-header';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { useThemePreference } from '../../hooks/useThemePreference';
 import { useAppAccent } from '../../hooks/useAppAccent';
 import { api, normalizeList } from '../../lib/api';
+import { isStrongNewPassword, NEW_PASSWORD_REQUIREMENTS } from '../../lib/password-rules';
 import * as LocalStorage from '../../lib/secure-store';
 import { COLORS } from '../../lib/config';
 import {
@@ -47,6 +49,15 @@ export default function SettingsTab() {
   const newPasswordRef = React.useRef<TextInput | null>(null);
   const confirmPasswordRef = React.useRef<TextInput | null>(null);
   const [passwordSaving, setPasswordSaving] = React.useState(false);
+  const [passwordSheetOpen, setPasswordSheetOpen] = React.useState(false);
+  const closePasswordSheet = () => {
+    if (passwordSaving) return;
+    setPasswordSheetOpen(false);
+    setOldPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+  const [biometricBusy, setBiometricBusy] = React.useState(false);
   const [preferenceBusy, setPreferenceBusy] = React.useState<string | null>(null);
   const [preferenceOverrides, setPreferenceOverrides] = React.useState<Record<string, boolean>>({});
   const [mfaSetup, setMfaSetup] = React.useState<{ secret: string; qrCode?: string } | null>(null);
@@ -55,12 +66,13 @@ export default function SettingsTab() {
   const [backupCodes, setBackupCodes] = React.useState<string[]>([]);
   React.useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (passwordSheetOpen) { closePasswordSheet(); return true; }
       if (section !== 'home') { setSection('home'); return true; }
       if (personalizationOpen) { setPersonalizationOpen(false); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [section, personalizationOpen]);
+  }, [section, personalizationOpen, passwordSheetOpen, passwordSaving]);
   const [saving, setSaving] = React.useState(false);
   const [syncPending, setSyncPending] = React.useState(false);
   const syncLock = React.useRef(false);
@@ -123,17 +135,36 @@ export default function SettingsTab() {
   const backgroundColor = isDark ? COLORS.backgroundDark : COLORS.background;
   const textColor = isDark ? COLORS.onSurfaceDark : COLORS.onSurface;
   const mutedColor = isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant;
+  const signedInEmail = auth.user?.email?.trim().toLowerCase() ?? '';
+  const linkedEmail = auth.biometricAccountEmail?.trim().toLowerCase() ?? '';
+  const biometricLinkedToAnotherAccount = Boolean(linkedEmail && linkedEmail !== signedInEmail);
+  const biometricAvailable = auth.biometricSupported && auth.biometricEnrolled;
+
+  const changeBiometricSignIn = async (enabled: boolean) => {
+    if (biometricBusy || biometricLinkedToAnotherAccount) return;
+    setBiometricBusy(true);
+    try {
+      if (enabled) await auth.enableBiometricLogin();
+      else await auth.disableBiometricLogin();
+      toast.success(enabled ? 'Biometric sign-in enabled for this account.' : 'Biometric sign-in disabled on this device.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update biometric sign-in.');
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
 
   const changePassword = async () => {
     if (!oldPassword || !newPassword) return toast.error('Enter your current and new password.');
     if (newPassword !== confirmPassword) return toast.error('The new passwords do not match.');
-    if (newPassword.length < 8) return toast.error('Use at least eight characters for the new password.');
+    if (!isStrongNewPassword(newPassword)) return toast.error(NEW_PASSWORD_REQUIREMENTS);
     setPasswordSaving(true);
     try {
-      await api.changeMyPassword(oldPassword, newPassword);
+      await auth.changePassword(oldPassword, newPassword);
       setOldPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordSheetOpen(false);
       toast.success('Password changed.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not change password.');
@@ -300,9 +331,9 @@ export default function SettingsTab() {
     <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
       <MobileTopBar auth={auth} title="Settings" />
       <ScrollView contentContainerStyle={styles.landingContent}>
-        <View style={[styles.settingsList, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+        <View style={styles.settingsList}>
           <SettingsListRow title="Personalization" description="Artwork and color" icon="profile" onPress={() => setPersonalizationOpen(true)} />
-          <SettingsListRow title="Security" description="Password and MFA" icon="settings" onPress={() => setSection('security')} />
+          <SettingsListRow title="Security" description="Password, biometrics and MFA" icon="settings" onPress={() => setSection('security')} />
           <SettingsListRow title="Notifications" description="In-app and push alerts" icon="notifications" onPress={() => setSection('notifications')} last />
         </View>
       </ScrollView>
@@ -312,13 +343,39 @@ export default function SettingsTab() {
   if (section === 'security') return (
     <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
       <MobileTopBar auth={auth} title="Security" showBackButton onBackPress={() => setSection('home')} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 16 }]}>Change password</Text>
-        <FluentInput label="Current password" value={oldPassword} onChangeText={setOldPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => newPasswordRef.current?.focus()} blurOnSubmit={false} />
-        <FluentInput inputRef={newPasswordRef} label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => confirmPasswordRef.current?.focus()} blurOnSubmit={false} />
-        <FluentInput inputRef={confirmPasswordRef} label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" returnKeyType="done" />
-        <FluentButton onPress={() => void changePassword()} disabled={passwordSaving} loading={passwordSaving} block>{passwordSaving ? 'Saving…' : 'Change password'}</FluentButton>
-        <View style={[styles.securityPanel, { borderColor: isDark ? COLORS.outlineDark : COLORS.outline, backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+      <ScrollView contentContainerStyle={styles.securityContent}>
+        <View style={[styles.securityAction, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+          <View style={styles.biometricCopy}>
+            <Text style={[styles.sectionTitle, { color: textColor }]}>Password</Text>
+            <Text style={[styles.helper, { color: mutedColor }]}>Update the password for your account.</Text>
+          </View>
+          <FluentButton size="small" appearance="secondary" onPress={() => setPasswordSheetOpen(true)}>Change</FluentButton>
+        </View>
+        <View style={[styles.securityPanel, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
+          <View style={styles.biometricRow}>
+            <View style={styles.biometricCopy}>
+              <Text style={[styles.sectionTitle, { color: textColor }]}>Biometric sign-in</Text>
+              <Text style={[styles.helper, { color: mutedColor }]}>
+                {biometricLinkedToAnotherAccount
+                  ? `Linked to ${auth.biometricAccountEmail}. Sign in to that account to turn it off.`
+                  : !auth.biometricSupported
+                    ? 'Biometric sign-in is unavailable on this device.'
+                    : !auth.biometricEnrolled
+                      ? `Set up ${auth.biometricTypeLabel.toLowerCase()} in your device settings first.`
+                      : auth.biometricEnabled
+                        ? `${auth.biometricTypeLabel} is enabled for ${auth.biometricAccountEmail ?? signedInEmail}.`
+                        : `Use ${auth.biometricTypeLabel.toLowerCase()} to sign in to this account on this device.`}
+              </Text>
+            </View>
+            <FluentSwitch
+              label="Biometric sign-in on this device"
+              checked={auth.biometricEnabled && !biometricLinkedToAnotherAccount}
+              disabled={biometricBusy || biometricLinkedToAnotherAccount || !biometricAvailable}
+              onChange={(enabled) => void changeBiometricSignIn(enabled)}
+            />
+          </View>
+        </View>
+        <View style={[styles.securityPanel, { borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
           <Text style={[styles.sectionTitle, { color: textColor }]}>Multi-factor authentication</Text>
           <Text style={[styles.helper, { color: mutedColor }]}>
             {securityQuery.isLoading ? 'Checking your account…' : mfaEnabled ? 'Enabled for this account on web and mobile.' : 'Protect sign-in with a code from an authenticator app.'}
@@ -340,6 +397,21 @@ export default function SettingsTab() {
           </View> : null}
         </View>
       </ScrollView>
+      <Modal visible={passwordSheetOpen} transparent animationType="slide" onRequestClose={closePasswordSheet}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.sheetOverlay}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close change password" onPress={closePasswordSheet} style={styles.sheetBackdrop} />
+          <SafeAreaView edges={['bottom']} style={[styles.passwordSheet, { backgroundColor: isDark ? COLORS.surfaceDark : COLORS.surface }]}>
+            <FluentSheetHeader title="Change password" onClose={closePasswordSheet} />
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.passwordSheetContent}>
+              <FluentInput label="Current password" value={oldPassword} onChangeText={setOldPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => newPasswordRef.current?.focus()} blurOnSubmit={false} />
+              <FluentInput inputRef={newPasswordRef} label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => confirmPasswordRef.current?.focus()} blurOnSubmit={false} />
+              <Text style={[styles.helper, { color: isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant }]}>{NEW_PASSWORD_REQUIREMENTS}</Text>
+              <FluentInput inputRef={confirmPasswordRef} label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" returnKeyType="done" />
+              <FluentButton onPress={() => void changePassword()} disabled={passwordSaving} loading={passwordSaving} block>{passwordSaving ? 'Saving…' : 'Change password'}</FluentButton>
+            </ScrollView>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 
@@ -355,7 +427,7 @@ export default function SettingsTab() {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor }]} edges={[]}>
         <MobileTopBar auth={auth} title="Notifications" showBackButton onBackPress={() => setSection('home')} />
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.notificationsContent}>
           <Text style={[styles.helper, { color: mutedColor, marginBottom: 14, marginTop: 0 }]}>Choose how you receive each alert.</Text>
           {preferencesQuery.isLoading ? <Text style={{ color: mutedColor }}>Loading preferences…</Text> : null}
           {preferencesQuery.isError ? <Pressable onPress={() => void preferencesQuery.refetch()}><Text style={{ color: appAccent }}>Could not load preferences. Tap to retry.</Text></Pressable> : null}
@@ -475,7 +547,7 @@ function SettingsListRow({ title, description, icon, onPress, last }: {
   const { isDark } = useThemePreference();
   return <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onPress}
     style={[styles.settingsRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? COLORS.outlineDark : COLORS.outline }]}>
-    <FluentSystemIcon name={icon} size={28} />
+    <FluentSystemIcon name={icon} size={24} />
     <View style={{ flex: 1, gap: 3 }}>
       <Text style={[styles.personalizationTitle, { color: isDark ? COLORS.onSurfaceDark : COLORS.onSurface }]}>{title}</Text>
       <Text style={[styles.helper, { color: isDark ? COLORS.onSurfaceVariantDark : COLORS.onSurfaceVariant, marginTop: 0 }]}>{description}</Text>
@@ -486,21 +558,30 @@ function SettingsListRow({ title, description, icon, onPress, last }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  landingContent: { padding: 20, paddingBottom: 36, gap: 18 },
+  landingContent: { paddingTop: 0, paddingBottom: 24 },
   settingsList: { overflow: 'hidden' },
-  settingsRow: { minHeight: 82, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  settingsRow: { minHeight: 64, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   landingTitle: { fontSize: 24, lineHeight: 32, fontWeight: '700' },
   settingsCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, overflow: 'hidden' },
   settingsArtwork: { height: 130, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   artworkBadge: { width: 58, height: 58, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
   settingsCaption: { padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  securityPanel: { marginTop: 26, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 16, gap: 12 },
+  securityContent: { paddingBottom: 24 },
+  securityAction: { minHeight: 68, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  securityPanel: { borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingVertical: 16, gap: 12 },
+  biometricRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  biometricCopy: { flex: 1 },
+  sheetOverlay: { flex: 1, justifyContent: 'flex-end' },
+  sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: '#00000066' },
+  passwordSheet: { maxHeight: '82%', borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' },
+  passwordSheetContent: { padding: 20, gap: 10 },
   mfaQr: { width: 180, height: 180, alignSelf: 'center' },
   mfaSecret: { fontSize: 12, lineHeight: 18 },
   backupPanel: { padding: 12, borderRadius: 8, backgroundColor: '#EDF5FB', gap: 4 },
   backupCode: { fontSize: 13, lineHeight: 20, letterSpacing: 1 },
   statusNotice: { marginTop: 18, borderRadius: 8, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   preferenceRow: { paddingVertical: 15, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
+  notificationsContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 30 },
   preferenceLabel: { fontSize: 15, fontWeight: '600' },
   preferenceSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   personalizationCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, overflow: 'hidden' },
@@ -513,10 +594,10 @@ const styles = StyleSheet.create({
   artPreviewLine: { height: 7, borderRadius: 4, opacity: 0.7 },
   personalizationCaption: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   personalizationTitle: { fontSize: 17, fontWeight: '700' },
-  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 30 },
+  content: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 30 },
   title: { fontSize: 21, lineHeight: 29, fontWeight: '400' },
   description: { marginTop: 6, fontSize: 13, lineHeight: 19 },
-  section: { marginTop: 28 },
+  section: { marginTop: 12 },
   sectionTitle: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   helper: { marginTop: 5, fontSize: 12, lineHeight: 18 },
   groupLabel: { marginTop: 18, fontSize: 13, lineHeight: 19, fontWeight: '600' },

@@ -7,6 +7,7 @@ import { SearchSparkle20Regular as Search } from "@fluentui/react-icons"
 import { PageShell, PageShellBody, PageShellHeader } from "@/components/dashboard/page-shell"
 import type { PageStat } from "@/components/ui/page-header"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { cn } from "@/lib/utils"
 
 export type LeaveCatalogFilterGroup = {
@@ -240,11 +241,7 @@ export function LeaveCatalogFrame({
   )
 
   const content = showSkeleton ? (
-    <div className="divide-y divide-slate-100 dark:divide-border">
-      {Array.from({ length: 8 }).map((_, index) => (
-        <div key={index} className="h-14 animate-pulse bg-slate-50 dark:bg-muted/30" />
-      ))}
-    </div>
+    <UmojaLoader variant="content" label="Loading leave options" className="min-h-56" />
   ) : isEmpty ? (
     <div className="px-3 py-10 text-center">
       <p className="text-sm font-medium text-slate-900 dark:text-white">{emptyTitle}</p>

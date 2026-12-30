@@ -98,14 +98,15 @@ import type { AttendanceMapPoint } from "@/components/dashboard/attendance-locat
 import { AttendanceMobileDeviceRegistrations } from "@/components/dashboard/attendance-mobile-device-registrations"
 import { AttendanceRetentionGovernance } from "@/components/dashboard/attendance-retention-governance"
 import { AttendanceSyncAlertReadiness } from "@/components/dashboard/attendance-sync-alert-readiness"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 
 const AttendanceLocationMap = dynamic(
   () => import("@/components/dashboard/attendance-location-map").then((module) => module.AttendanceLocationMap),
-  { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-lg bg-muted" /> },
+  { ssr: false, loading: () => <UmojaLoader variant="content" label="Loading location map" className="min-h-64" /> },
 )
 const AttendanceGeofenceMapEditor = dynamic(
   () => import("@/components/dashboard/attendance-location-map").then((module) => module.AttendanceGeofenceMapEditor),
-  { ssr: false, loading: () => <div className="h-72 animate-pulse rounded-lg bg-muted" /> },
+  { ssr: false, loading: () => <UmojaLoader variant="content" label="Loading geofence map" className="min-h-72" /> },
 )
 import {
   Tooltip,

@@ -7,6 +7,8 @@ import * as Device from 'expo-device';
 import * as Network from 'expo-network';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
+import type { AccessHistoryEntry, AccessPreview, EmployeeAccountAccess, RoleAssignment } from './employee-account-access';
+import type { CatalogHoliday, HolidayAutoLoad, HolidayCatalog, HolidayCountry } from './holiday-admin';
 
 export interface ApiError extends Error {
   status?: number;
@@ -27,6 +29,8 @@ export interface AuthUser {
   role?: string;
   companyId?: number;
   companyName?: string;
+  permissions?: string[];
+  requiresPasswordChange?: boolean;
 }
 
 let accessToken: string | null = null;
@@ -561,6 +565,42 @@ export const api = {
     return normalizeSingle(payload);
   },
 
+  async listMyActionItems(page = 1, limit = 100) {
+    return request<unknown>(`/api/me/action-items?page=${page}&limit=${limit}`);
+  },
+
+  async getLeaveRequestForApproval(id: string | number) {
+    return request<unknown>(`/api/leave/requests/${id}`);
+  },
+
+  async getLeaveReviewContext(id: string | number) {
+    return request<unknown>(`/api/leave/requests/${id}/review-context`);
+  },
+
+  async decideLeaveRequest(id: string | number, data: {
+    action: 'approve' | 'reject' | 'return_for_correction';
+    comments?: string;
+    signature: { kind: 'TYPED'; text: string };
+  }) {
+    return request<unknown>(`/api/leave/requests/${id}/approval-action`, { method: 'POST', body: data });
+  },
+
+  async downloadLeaveApprovalDocument(requestId: string | number, documentId: string | number) {
+    const url = `${API_BASE_URL}/api/leave/requests/${encodeURIComponent(String(requestId))}/documents/${encodeURIComponent(String(documentId))}/download`;
+    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    let response = await fetchFile(await getBearerToken());
+    if (response.status === 401) {
+      const refreshedToken = await refreshAccessToken();
+      if (refreshedToken) response = await fetchFile(refreshedToken);
+    }
+    if (!response.ok) throw new Error(`Supporting document could not be opened (${response.status}).`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    const disposition = response.headers.get('content-disposition') ?? '';
+    return { base64: globalThis.btoa(binary), fileName: disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `leave-document-${documentId}`, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
+  },
+
   async createMyLeaveRequest(data: Record<string, unknown>) {
     return request<unknown>('/api/me/leave/requests', {
       method: 'POST',
@@ -674,6 +714,26 @@ export const api = {
   async listHolidays(params: Record<string, unknown> = {}) {
     const q = buildQuery(params);
     return request<unknown>(`/api/attendance/holidays${q}`);
+  },
+  getHolidayCatalog(country: HolidayCountry, year: number) {
+    return request<HolidayCatalog>(`/api/leave/holidays/catalog${buildQuery({ country, year })}`);
+  },
+  getHolidayAutoLoad() {
+    return request<HolidayAutoLoad>('/api/leave/holidays/auto-load');
+  },
+  updateHolidayAutoLoad(enabled: boolean, country: HolidayCountry) {
+    return request<HolidayAutoLoad>('/api/leave/holidays/auto-load', { method: 'PUT', body: { enabled, country } });
+  },
+  importReviewedHolidays(country: HolidayCountry, year: number, approvalReference: string, holidays: CatalogHoliday[]) {
+    return request<{ added: number; skipped: number }>('/api/leave/holidays/reviewed-import', {
+      method: 'POST',
+      body: {
+        country,
+        year,
+        approval_reference: approvalReference,
+        holidays: holidays.map(({ name, holiday_date, type, is_provisional }) => ({ name, holiday_date, type, is_provisional })),
+      },
+    });
   },
 
   // Update basic profile fields (re-uses users endpoint)
@@ -864,9 +924,20 @@ export const api = {
     });
   },
 
-  async listMyPayslips(page = 1, limit = 20) {
+  async listMyPayslips(page = 1, limit = 20, filters: {
+    year?: number;
+    month?: number;
+    from?: string;
+    to?: string;
+    payment_status?: 'PAID' | 'PENDING' | 'FAILED';
+    search?: string;
+  } = {}) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') params.set(key, String(value));
+    }
     return request<{ items: Record<string, unknown>[]; total: number; page: number; limit: number }>(
-      `/api/me/finance/payslips?page=${encodeURIComponent(String(page))}&limit=${encodeURIComponent(String(limit))}`,
+      `/api/me/finance/payslips?${params.toString()}`,
     );
   },
 
@@ -880,6 +951,144 @@ export const api = {
 
   async listCompanyBanks() {
     return normalizeList(await request<unknown>('/api/employees/bank-directory'));
+  },
+
+  async getOpeningBalanceWorkspace() {
+    return request<Record<string, unknown>>('/api/opening-balances/batches');
+  },
+  async getOpeningBalanceBatch(id: number) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}`);
+  },
+  async getOpeningBalanceEmployees(id: number, search = '', page = 1) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}/employees${buildQuery({ search, page })}`);
+  },
+  async getOpeningBalanceEmployee(batchId: number, employeeId: number) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${batchId}/employees/${employeeId}`);
+  },
+  async saveOpeningBalanceEmployee(batchId: number, employeeId: number, data: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${batchId}/employees/${employeeId}`, { method: 'PUT', body: data });
+  },
+  async validateOpeningBalanceEmployee(batchId: number, employeeId: number, data: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${batchId}/employees/${employeeId}/validate`, { method: 'POST', body: data });
+  },
+  async createOpeningBalanceBatch(data: Record<string, unknown>) {
+    return request<Record<string, unknown>>('/api/opening-balances/batches', { method: 'POST', body: data });
+  },
+  async configureOpeningBalances(data: { periodId: number; enabled: boolean; tolerance: string; reason: string }) {
+    return request<Record<string, unknown>>('/api/opening-balances/settings', { method: 'PUT', body: data });
+  },
+  async validateOpeningBalanceBatch(id: number) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}/validate`, { method: 'POST' });
+  },
+  async transitionOpeningBalanceBatch(id: number, action: 'submit' | 'approve' | 'return', comment: string) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}/${action}`, { method: 'POST', body: { comment, ...(action === 'approve' ? { confirm: true } : {}) } });
+  },
+  async getOpeningBalanceReconciliation(id: number) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}/reconciliation`);
+  },
+  async saveOpeningBalanceReconciliation(id: number, field: string, filedAmount: string, evidence: string, reason: string) {
+    return request<Record<string, unknown>>(`/api/opening-balances/batches/${id}/reconciliation`, { method: 'PUT', body: { rows: [{ field, filed_amount: filedAmount, evidence }], reason } });
+  },
+  async uploadOpeningBalanceWorkbook(batchId: number, file: { uri: string; name: string; mimeType?: string | null }) {
+    const upload = async (token: string | null) => {
+      const form = new FormData();
+      form.append('batchId', String(batchId));
+      form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as unknown as Blob);
+      return fetch(`${API_BASE_URL}/api/opening-balances/import`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    };
+    let response = await upload(await getBearerToken());
+    if (response.status === 401) response = await upload(await refreshAccessToken());
+    const payload = await response.json() as Record<string, unknown>;
+    if (!response.ok) throw new Error(typeof payload.message === 'string' ? payload.message : `Import failed (${response.status}).`);
+    return payload;
+  },
+  async getOpeningBalanceImport(jobId: string) {
+    return request<Record<string, unknown>>(`/api/opening-balances/import/${encodeURIComponent(jobId)}`);
+  },
+  async applyOpeningBalanceImport(jobId: string, mode: 'REPLACE' | 'ADD_NEW') {
+    return request<Record<string, unknown>>(`/api/opening-balances/import/${encodeURIComponent(jobId)}/apply`, { method: 'POST', body: { mode } });
+  },
+  async getOpeningObligations() {
+    return request<Record<string, unknown>>('/api/opening-balances/obligations');
+  },
+  async getOpeningObligationBatch(id: number) {
+    return request<Record<string, unknown>>(`/api/opening-balances/obligations/batches/${id}`);
+  },
+  async decideOpeningObligationBatch(id: number, decision: 'POST' | 'REJECT', evidence: string) {
+    return request<Record<string, unknown>>(`/api/opening-balances/obligations/batches/${id}/decision`, { method: 'POST', body: { decision, evidence } });
+  },
+  async getEmploymentClassificationSummary(asOf?: string) {
+    return request<Record<string, unknown>>(`/api/employees/classification/summary${buildQuery({ as_of: asOf })}`);
+  },
+  async previewEmployeeImport(file: { uri: string; name: string; mimeType?: string | null }, options: { importMode: string; activationMode: string; processValidOnly: boolean; reason: string }) {
+    const upload = async (token: string | null) => {
+      const form = new FormData();
+      form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || (file.name.toLowerCase().endsWith('.csv') ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') } as unknown as Blob);
+      form.append('import_mode', options.importMode);
+      form.append('activation_mode', options.activationMode);
+      form.append('process_valid_rows_only', String(options.processValidOnly));
+      form.append('import_reason', options.reason);
+      return fetch(`${API_BASE_URL}/api/employees/import/preview`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    };
+    let response = await upload(await getBearerToken());
+    if (response.status === 401) response = await upload(await refreshAccessToken());
+    const payload = await response.json() as Record<string, unknown>;
+    if (!response.ok) throw new Error(typeof payload.message === 'string' ? payload.message : `Preview failed (${response.status}).`);
+    return payload;
+  },
+  async confirmEmployeeImport(batchId: string, previewToken: string | null, rowIds: number[]) {
+    return request<Record<string, unknown>>('/api/employees/import/confirm', { method: 'POST', body: { batch_id: batchId, ...(previewToken ? { preview_token: previewToken } : {}), ...(rowIds.length ? { row_ids: rowIds } : {}), skip_existing_records: true, exclude_invalid_records: true, process_valid_rows_only: true } });
+  },
+  listEmployeesForAccountAccess(search: string, page = 1) {
+    return request<unknown>(`/api/employees${buildQuery({ search, page, limit: 20 })}`);
+  },
+  getEmployeeAccountAccess(employeeId: number) {
+    return request<{ account: EmployeeAccountAccess | null }>(`/api/employees/${employeeId}/account-access`);
+  },
+  editEmployeeAccountRoles(employeeId: number, account: EmployeeAccountAccess, changes: { assignments: RoleAssignment[]; remove_role_ids: number[] }, preview: boolean, reason?: string) {
+    return request<AccessPreview>(`/api/employees/${employeeId}/account-access/roles`, {
+      method: 'PATCH',
+      body: { membership_id: account.membership_id, revision: account.revision, ...changes, preview, ...(reason ? { reason } : {}) },
+    });
+  },
+  editEmployeePermissionBlock(employeeId: number, account: EmployeeAccountAccess, permissionId: number, change: { blocked: boolean; reason: string; expires_at?: string }) {
+    return request<{ blocked: boolean }>(`/api/employees/${employeeId}/account-access/permissions/${permissionId}/block`, {
+      method: 'PATCH',
+      body: { membership_id: account.membership_id, revision: account.revision, ...change },
+    });
+  },
+  getEmployeeAccessHistory(employeeId: number, page = 1) {
+    return request<{ data: AccessHistoryEntry[]; meta: { currentPage: number; totalPages: number; hasNextPage: boolean; hasPreviousPage: boolean } }>(`/api/employees/${employeeId}/account-access/history${buildQuery({ page, limit: 20 })}`);
+  },
+  async getAttendanceDailySummaries(date: string, page = 1) {
+    return request<Record<string, unknown>>(`/api/attendance/daily-summaries${buildQuery({ from_date: date, to_date: date, page, limit: 25 })}`);
+  },
+  async getAttendanceDailyStatusCounts(date: string) {
+    return request<Record<string, unknown>>(`/api/attendance/daily-summaries/status-counts${buildQuery({ from_date: date, to_date: date })}`);
+  },
+  async getHikvisionDevices() {
+    return request<Record<string, unknown>>('/api/attendance/devices?limit=100');
+  },
+  async getHikvisionDeviceSyncStatus(deviceId: number) {
+    return request<Record<string, unknown>>(`/api/attendance/devices/${deviceId}/sync-status`);
+  },
+  async startHikvisionDeviceImport(deviceId: number) {
+    return request<Record<string, unknown>>(`/api/hikvision/devices/${deviceId}/manage`, { method: 'POST', body: { action: 'SYNC_ALL', background: true } });
+  },
+  async startHikvisionAttendancePull(deviceId: number, date: string) {
+    return request<Record<string, unknown>>(`/api/hikvision/devices/${deviceId}/attendance/sync-date`, { method: 'POST', body: { date, timezone: 'Africa/Dar_es_Salaam' } });
+  },
+  async getHikvisionSyncJob(jobId: string, deviceId: number) {
+    return request<Record<string, unknown>>(`/api/hikvision/sync-jobs/${encodeURIComponent(jobId)}${buildQuery({ device_id: deviceId })}`);
+  },
+  async getExternalWorkers() {
+    return request<Record<string, unknown>>('/api/external-workers');
+  },
+  async createExternalWorker(data: Record<string, unknown>) {
+    return request<Record<string, unknown>>('/api/external-workers', { method: 'POST', body: data });
+  },
+  async updateExternalWorker(id: number, data: Record<string, unknown>) {
+    return request<Record<string, unknown>>(`/api/external-workers/${id}`, { method: 'PATCH', body: data });
   },
 
   async listMyKpiAssignments() {

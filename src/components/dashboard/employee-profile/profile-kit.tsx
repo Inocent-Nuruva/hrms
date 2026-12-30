@@ -11,6 +11,7 @@ import {
   type ProfileRecordDisplay,
 } from "@/components/dashboard/employee-profile/profile-record-views"
 import { cn } from "@/lib/utils"
+import { UmojaLoader } from "@/components/ui/umoja-loader"
 
 // Shared building blocks of the self-service design: /dashboard/me/profile
 // and every other /dashboard/me page use these, so cards, tags, stats,
@@ -61,10 +62,17 @@ const STAT_GRID: Record<2 | 3 | 4 | 6, string> = {
   6: "sm:grid-cols-3 xl:grid-cols-6",
 }
 
-/** Summary / statistic cards in the record-card style. */
-export function ProfileStatGrid({ items, columns = 4 }: { items: ProfileStat[]; columns?: 2 | 3 | 4 | 6 }) {
+/**
+ * Summary / statistic cards in the record-card style. `stackOnPhone` puts one
+ * card per row below `sm`, for values too long for half a phone screen (money).
+ */
+export function ProfileStatGrid({ items, columns = 4, stackOnPhone = false }: {
+  items: ProfileStat[]
+  columns?: 2 | 3 | 4 | 6
+  stackOnPhone?: boolean
+}) {
   return (
-    <dl className={cn("grid grid-cols-2 gap-3", STAT_GRID[columns])}>
+    <dl className={cn("grid gap-3", stackOnPhone ? "grid-cols-1" : "grid-cols-2", STAT_GRID[columns])}>
       {items.map((item) => (
         <div key={item.label} className="min-w-0 rounded-lg border border-border bg-background p-4">
           <dt className="truncate text-[11px] font-medium text-muted-foreground">{item.label}</dt>
@@ -162,22 +170,9 @@ export function ProfileNotice({ tone = "warning", children }: { tone?: keyof typ
   )
 }
 
-/** Loading placeholder: skeleton rows in the record-card shape. */
-export function ProfileLoadingState({ label = "Loading…", rows = 3 }: { label?: string; rows?: number }) {
-  return (
-    <div role="status" aria-live="polite" className="flex flex-col gap-3">
-      <span className="sr-only">{label}</span>
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex animate-pulse items-start gap-3 rounded-lg border border-border bg-background p-4">
-          <span className="size-9 shrink-0 rounded-full bg-muted" />
-          <span className="flex min-w-0 flex-1 flex-col gap-2">
-            <span className="h-3.5 w-1/3 rounded bg-muted" />
-            <span className="h-3 w-2/3 rounded bg-muted/70" />
-          </span>
-        </div>
-      ))}
-    </div>
-  )
+/** Loading state for profile record collections. */
+export function ProfileLoadingState({ label = "Loading…" }: { label?: string; rows?: number }) {
+  return <UmojaLoader variant="content" label={label} className="min-h-32" compact delayMs={160} />
 }
 
 export function ProfileErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
