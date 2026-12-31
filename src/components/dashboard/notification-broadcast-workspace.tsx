@@ -28,10 +28,8 @@ type Overview = {
 
 export function NotificationBroadcastWorkspace() {
   const actor = useDashboardActor();
-  const broadcastPermission = { permissions: ["notifications:broadcast", "notifications:send"], mode: "any" as const };
-  const allowed = actor.scope === "company" && (actor.companyWidePermissionLabels?.length
-    ? canPerformPermission(actor.companyWidePermissionLabels, broadcastPermission)
-    : canPerformPermission(actor.permissionLabels, broadcastPermission) && canPerformPermission(actor.permissionLabels, "data_scope:company"));
+  const allowed = actor.scope === "company" &&
+    canPerformPermission(actor.companyWidePermissionLabels ?? [], "notifications:broadcast");
   const canSelectEmployees = actor.ready && canPerformPermission(actor.permissionLabels, "notifications:send");
   const [overview, setOverview] = React.useState<Overview | null>(null);
   const [title, setTitle] = React.useState("");
