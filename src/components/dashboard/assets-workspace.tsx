@@ -12,9 +12,11 @@ import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { fluentConfirm } from "@/components/ui/fluent-dialog-service"
 import { useDashboardActor } from "@/hooks/use-dashboard-actor"
 import { canPerformPermission } from "@/lib/dashboard-permissions"
-import { createEmployeeAsset, listAssetRegister, listEmployees, type AdminRecord } from "@/lib/admin-api"
+import { createEmployeeAsset, listAssetRegister, type AdminRecord } from "@/lib/admin-api"
 import { readStoredToken } from "@/components/dashboard/employee-profile/profile-shared"
 import { AssetInventorySection } from "@/components/dashboard/asset-inventory-section"
+import { assetEmployeeName, assetEmployeeNumber, assetEmployeeOptionLabel } from "@/components/dashboard/asset-employee-label"
+import { loadAssetEmployees } from "@/components/dashboard/load-asset-employees"
 
 const assetTypes = [
   { value: "laptop", label: "Laptop" },
@@ -40,7 +42,6 @@ const statusStats = [
   { value: "RETIRED", label: "Retired", Icon: Archive },
 ] as const
 const value = (input: unknown) => input == null ? "" : String(input)
-const employeeName = (row: AdminRecord) => [value(row.first_name), value(row.last_name)].filter(Boolean).join(" ") || value(row.employee_no)
 
 function AssetErrorIllustration() {
   return <svg viewBox="0 0 176 116" fill="none" className="h-28 w-44 max-w-full text-primary" aria-hidden="true">
@@ -117,14 +118,16 @@ export function AssetsWorkspace() {
         if (!cancelled) { setEmployeeSearchError("Sign in again to search employees."); setEmployeeLoading(false) }
         return
       }
-      void listEmployees(token, { page: 1, limit: 20, search: query || undefined }, { signal: controller.signal })
-        .then((result) => {
+      void loadAssetEmployees(token, query, controller.signal, (rows) => {
           if (cancelled) return
-          setEmployeeOptions(result.rows)
-          if (result.rows.length === 0) setEmployeeSearchError(query ? "No authorized employees matched that search." : "No employees are available in your authorized scope.")
+          setEmployeeOptions(rows)
+          if (rows.length > 0) setEmployeeSearchError("")
+        })
+        .then((rows) => {
+          if (!cancelled && rows?.length === 0) setEmployeeSearchError(query ? "No authorized employees matched that search." : "No employees are available in your authorized scope.")
         })
         .catch((cause) => {
-          if (!cancelled) setEmployeeSearchError(cause instanceof Error ? cause.message : "Could not search employees.")
+          if (!cancelled && !controller.signal.aborted) setEmployeeSearchError(cause instanceof Error ? cause.message : "Could not search employees.")
         })
         .finally(() => { if (!cancelled) setEmployeeLoading(false) })
     }, query ? 300 : 0)
@@ -173,18 +176,18 @@ export function AssetsWorkspace() {
   }
 
   return <PageShell surface="plain">
-    <div className="assets-workspace min-w-0 px-4 pb-6 pt-2 sm:px-6">
+    <div className="min-w-0 px-4 pb-6 pt-2 sm:px-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="assets-workspace-title text-3xl font-semibold tracking-tight text-primary sm:text-4xl">Assets</h1>
+          <h1 className="assets-workspace-title text-2xl font-semibold tracking-tight text-primary">Assets</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Register company assets, issue them to employees, and track returns across onboarding and offboarding.</p>
         </div>
       </header>
-      <TabList className="mt-5" selectedValue={activeTab} onTabSelect={(_event, data) => setActiveTab(data.value as "inventory" | "issued")} aria-label="Asset workspace sections">
+      <TabList className="mt-3" selectedValue={activeTab} onTabSelect={(_event, data) => setActiveTab(data.value as "inventory" | "issued")} aria-label="Asset workspace sections">
         <Tab value="inventory">Inventory</Tab><Tab value="issued">Issued assets</Tab>
       </TabList>
       {activeTab === "inventory" ? <AssetInventorySection canManage={canIssue} canCreate={canCreateInventory} onIssued={() => { setRefreshKey((key) => key + 1); setActiveTab("issued") }} /> : <div>
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Issued assets</h2>{canIssue ? <Button appearance="primary" icon={<Add20Regular />} onClick={() => { setEmployeeLoading(true); setIssueOpen(true) }}>Register issued asset</Button> : null}</div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Issued assets</h2>{canIssue ? <Button appearance="primary" icon={<Add20Regular />} onClick={() => { setEmployeeLoading(true); setIssueOpen(true) }}>Register issued asset</Button> : null}</div>
       <dl className="mt-5 grid grid-cols-2 gap-y-5 border-b border-border pb-7 lg:grid-cols-4">
         {statusStats.map(({ value: stat, label: statLabel, Icon }, index) => <div key={stat} className={`flex min-w-0 items-center gap-3 px-2 sm:px-4 ${index % 2 === 0 ? "border-r border-border" : ""} ${index === 1 ? "lg:border-r lg:border-border" : ""}`}>
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true"><Icon className="size-6" strokeWidth={1.8} /></span>
@@ -196,11 +199,11 @@ export function AssetsWorkspace() {
       </dl>
 
       <form className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-stretch" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(searchDraft.trim()) }}>
-        <Input aria-label="Search assets or employees" className="!min-w-0 !w-full lg:!flex-[2]" size="large" value={searchDraft} onChange={(_event, data) => setSearchDraft(data.value)} contentBefore={<Search20Regular />} placeholder="Name, tag, or employee number" maxLength={100} />
-        <FluentSelect ariaLabel="Status" className="lg:flex-1" size="large" value={status} onChange={(next) => { setPage(1); setStatus(next) }} options={statusOptions} />
+        <Input aria-label="Search assets or employees" className="!min-w-0 !w-full lg:!flex-[2]" value={searchDraft} onChange={(_event, data) => setSearchDraft(data.value)} contentBefore={<Search20Regular />} placeholder="Name, tag, or employee number" maxLength={100} />
+        <FluentSelect ariaLabel="Status" className="lg:flex-1" value={status} onChange={(next) => { setPage(1); setStatus(next) }} options={statusOptions} />
         <div className="flex gap-2 sm:justify-end">
-          <Button appearance="primary" size="large" className="min-w-24 flex-1 sm:flex-none" type="submit">Search</Button>
-          <Button appearance="secondary" size="large" className="min-w-24 flex-1 !bg-primary/10 !text-primary hover:!bg-primary/15 sm:flex-none" type="button" onClick={() => { setSearchDraft(""); setSearch(""); setStatus(""); setPage(1) }}>Reset</Button>
+          <Button appearance="primary" className="min-w-24 flex-1 sm:flex-none" type="submit">Search</Button>
+          <Button appearance="secondary" className="min-w-24 flex-1 !bg-primary/10 !text-primary hover:!bg-primary/15 sm:flex-none" type="button" onClick={() => { setSearchDraft(""); setSearch(""); setStatus(""); setPage(1) }}>Reset</Button>
         </div>
       </form>
 
@@ -208,7 +211,7 @@ export function AssetsWorkspace() {
         <AssetErrorIllustration />
         <h2 className="assets-workspace-state-title mt-2 text-xl font-semibold text-primary">Unable to load assets</h2>
         <p className="text-sm text-muted-foreground">Please try again.</p>
-        <Button appearance="primary" size="large" className="mt-3 min-w-28" onClick={() => setRefreshKey((key) => key + 1)}>Retry</Button>
+        <Button appearance="primary" className="mt-3 min-w-28" onClick={() => setRefreshKey((key) => key + 1)}>Retry</Button>
         <details className="mt-2 max-w-lg text-xs text-muted-foreground"><summary className="cursor-pointer">Error details</summary><p className="mt-1 break-words">{error}</p></details>
       </div> : null}
       {loading ? <UmojaLoader variant="content" label="Loading assets" className="min-h-64" /> : null}
@@ -224,11 +227,11 @@ export function AssetsWorkspace() {
           </TableRow></TableHeader>
           <TableBody>{rows.map((row) => <TableRow key={value(row.id)}>
             <TableCell><div className="font-medium">{value(row.asset_label)}</div><div className="text-xs text-muted-foreground">{value(row.asset_type).replaceAll("_", " ")} · #{value(row.id)}</div></TableCell>
-            <TableCell>{employeeName(row)}<div className="text-xs text-muted-foreground">{value(row.employee_no)}</div></TableCell>
+            <TableCell>{assetEmployeeName(row)}<div className="text-xs text-muted-foreground">{assetEmployeeNumber(row)}</div></TableCell>
             <TableCell>{value(row.asset_identifier) || "—"}</TableCell>
             <TableCell>{value(row.issued_at)}</TableCell>
             <TableCell><Badge appearance="tint" color={row.status === "ACTIVE" ? "success" : row.status === "MISSING" ? "danger" : "informative"}>{value(row.status)}</Badge></TableCell>
-            <TableCell><Link className="text-primary underline-offset-2 hover:underline" href={`/dashboard/employees/profile/${encodeURIComponent(value(row.employee_no))}`}>Employee profile</Link></TableCell>
+            <TableCell><Link className="text-primary underline-offset-2 hover:underline" href={`/dashboard/employees/profile/${encodeURIComponent(assetEmployeeNumber(row))}`}>Employee profile</Link></TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </div> : null}
@@ -250,7 +253,7 @@ export function AssetsWorkspace() {
             aria-label="Employee"
             className="!w-full"
             placeholder="Search employees"
-            value={employeeSearch || (selectedEmployee ? `${employeeName(selectedEmployee)} (${value(selectedEmployee.employee_no)})` : "")}
+            value={employeeSearch || (selectedEmployee ? assetEmployeeOptionLabel(selectedEmployee) : "")}
             selectedOptions={employeeId ? [employeeId] : []}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => {
@@ -274,7 +277,7 @@ export function AssetsWorkspace() {
             positioning="below"
             listbox={{ style: { maxHeight: 240, overflowY: "auto", zIndex: 100000 } }}
           >
-            {employeeOptions.map((employee) => <Option key={value(employee.id)} value={value(employee.id)} text={`${employeeName(employee)} (${value(employee.employee_no)})`}>{employeeName(employee)} ({value(employee.employee_no)})</Option>)}
+            {employeeOptions.map((employee) => <Option key={value(employee.id)} value={value(employee.id)} text={assetEmployeeOptionLabel(employee)}>{assetEmployeeOptionLabel(employee)}</Option>)}
           </Combobox>
         </Field>
         {employeeLoading ? <Text size={200} role="status">Searching employees…</Text> : employeeSearchError ? <Text size={200} role="alert">{employeeSearchError}</Text> : null}

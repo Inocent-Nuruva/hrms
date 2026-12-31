@@ -4,6 +4,7 @@ import { installDashboardFixture } from "./helpers/dashboard-fixture"
 test("assets workspace lists issued items and registers through the existing API", async ({ page }) => {
   const user = await installDashboardFixture(page, "company", ["data_scope:company", "employees:read", "employees:update"])
   const requests: unknown[] = []
+  const employeePages: number[] = []
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url())
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(url.pathname)) {
@@ -13,7 +14,12 @@ test("assets workspace lists issued items and registers through the existing API
       return route.fulfill({ json: { rows: [{ id: 41, employee_id: 2, employee_no: "EMP-2", first_name: "Maya", last_name: "Test", asset_type: "laptop", asset_label: "Laptop", asset_identifier: "LT-41", issued_at: "2026-12-30", status: "ACTIVE" }], total: 1, page: 1, limit: 20, statuses: { ACTIVE: 1 } } })
     }
     if (url.pathname === "/api/employees" && route.request().method() === "GET") {
-      return route.fulfill({ json: { data: [{ id: 2, employee_no: "EMP-2", first_name: "Maya", last_name: "Test" }], total: 1 } })
+      const employeePage = Number(url.searchParams.get("page") || 1)
+      employeePages.push(employeePage)
+      const rows = employeePage === 1 && !url.searchParams.get("search")
+        ? Array.from({ length: 20 }, (_, index) => ({ id: index + 10, employeeNo: `EMP-${index + 10}`, fullName: `Employee ${index + 10}` }))
+        : [{ id: 2, employeeNo: "EMP-2", fullName: "Maya Test" }]
+      return route.fulfill({ json: { data: rows, meta: { page: employeePage, total: 21, totalPages: 2 } } })
     }
     if (url.pathname === "/api/employees/2/assets" && route.request().method() === "POST") {
       requests.push(route.request().postDataJSON())
@@ -29,9 +35,11 @@ test("assets workspace lists issued items and registers through the existing API
   await page.screenshot({ path: "outputs/assets-workspace/list.png" })
   await page.getByRole("button", { name: "Register issued asset" }).click()
   await page.getByRole("combobox", { name: "Employee" }).click()
-  await expect(page.getByRole("option", { name: /Maya Test/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: "Maya Test (EMP-2)" })).toBeVisible()
+  expect(employeePages).toContain(2)
   await page.getByRole("combobox", { name: "Employee" }).fill("Maya")
-  await page.getByRole("option", { name: /Maya Test/ }).click()
+  await page.getByRole("option", { name: "Maya Test (EMP-2)" }).click()
+  await expect(page.getByRole("combobox", { name: "Employee" })).toHaveValue("Maya Test (EMP-2)")
   await page.getByRole("combobox", { name: "Asset type *" }).click()
   await page.getByRole("option", { name: "Other" }).click()
   await page.getByRole("textbox", { name: "Asset name" }).fill("Headset")
@@ -97,7 +105,7 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
       return route.fulfill({ json: { id: 52, employee_id: 2, inventory_asset_id: 51, status: "ACTIVE" } })
     }
     if (path === "/api/assets") return route.fulfill({ json: { rows: [], total: 0, statuses: {} } })
-    if (path === "/api/employees") return route.fulfill({ json: { data: [{ id: 2, employee_no: "EMP-2", first_name: "Maya", last_name: "Test" }], total: 1 } })
+    if (path === "/api/employees") return route.fulfill({ json: { data: [{ id: 2, employeeNo: "EMP-2", fullName: "Maya Test" }], total: 1 } })
     return route.fulfill({ json: { data: [], total: 0 } })
   })
   await page.goto("/dashboard/assets")
@@ -135,7 +143,8 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
   await page.getByRole("button", { name: "Issue to employee" }).click()
   await page.getByRole("combobox", { name: "Employee" }).fill("Maya")
   await page.getByRole("combobox", { name: "Employee" }).click()
-  await page.getByRole("option", { name: /Maya Test.*EMP-2/ }).click()
+  await page.getByRole("option", { name: "Maya Test (EMP-2)" }).click()
+  await expect(page.getByRole("combobox", { name: "Employee" })).toHaveValue("Maya Test (EMP-2)")
   await page.getByRole("button", { name: "Issue asset", exact: true }).click()
   await expect.poll(() => issues.length).toBe(1)
   expect(issues[0]).toEqual({ employee_id: 2 })

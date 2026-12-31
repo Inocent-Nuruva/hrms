@@ -5,13 +5,14 @@ import { Badge, Button, Card, Combobox, Dialog, DialogActions, DialogBody, Dialo
 import { Add20Regular, Search20Regular } from "@fluentui/react-icons"
 import { Layers3, Package } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { assetEmployeeOptionLabel } from "@/components/dashboard/asset-employee-label"
+import { loadAssetEmployees } from "@/components/dashboard/load-asset-employees"
 import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { readStoredToken } from "@/components/dashboard/employee-profile/profile-shared"
-import { createAssetBatch, createAssetCategory, createInventoryAsset, issueInventoryAsset, listAssetBatches, listAssetCategories, listEmployees, listInventoryAssets, type AdminRecord, type AssetBatchRecord, type AssetCategoryRecord, type InventoryAssetRecord } from "@/lib/admin-api"
+import { createAssetBatch, createAssetCategory, createInventoryAsset, issueInventoryAsset, listAssetBatches, listAssetCategories, listInventoryAssets, type AdminRecord, type AssetBatchRecord, type AssetCategoryRecord, type InventoryAssetRecord } from "@/lib/admin-api"
 
-const fullName = (row: AdminRecord) => `${row.first_name ?? ""} ${row.last_name ?? ""}`.trim() || String(row.employee_no ?? row.id)
 const legacyAssetTypes: Record<string, string> = {
   laptop: "laptop", laptops: "laptop", phone: "phone", phones: "phone",
   "sim card": "sim_card", "sim cards": "sim_card", "id card": "id_card", "id cards": "id_card",
@@ -127,9 +128,9 @@ export function AssetInventorySection({ canManage, canCreate, onIssued }: { canM
     let cancelled = false
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void listEmployees(token, { page: 1, limit: 20, search: query || undefined }, { signal: controller.signal })
-        .then((result) => { if (!cancelled) setEmployees(result.rows) })
-        .catch((cause) => { if (!cancelled) setFormError(cause instanceof Error ? cause.message : "Could not search employees.") })
+      setEmployeeLoading(true)
+      void loadAssetEmployees(token, query, controller.signal, (rows) => { if (!cancelled) setEmployees(rows) })
+        .catch((cause) => { if (!cancelled && !controller.signal.aborted) setFormError(cause instanceof Error ? cause.message : "Could not search employees.") })
         .finally(() => { if (!cancelled) setEmployeeLoading(false) })
     }, query ? 300 : 0)
     return () => { cancelled = true; window.clearTimeout(timer); controller.abort() }
@@ -162,34 +163,34 @@ export function AssetInventorySection({ canManage, canCreate, onIssued }: { canM
     finally { setSaving(false) }
   }
 
-  return <section className="mt-8" aria-label="Asset inventory">
-    <div className="grid gap-5 border-b border-border pb-7 md:grid-cols-2 md:gap-0" aria-label="Asset setup">
+  return <section className="mt-6" aria-label="Asset inventory">
+    <div className="grid gap-4 border-b border-border pb-5 md:grid-cols-2 md:gap-0" aria-label="Asset setup">
       <div className="flex min-w-0 flex-wrap items-center gap-4 md:pr-6">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden="true"><Layers3 className="size-7" strokeWidth={1.7} /></span>
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true"><Layers3 className="size-5" strokeWidth={1.7} /></span>
         <div className="min-w-0 flex-1"><h2 className="text-base font-semibold text-foreground">Categories</h2><p className="mt-0.5 text-sm text-muted-foreground">{categories.length ? categories.map((row) => row.name).join(", ") : "Create a category before adding assets."}</p></div>
-        {canCreate && <Button size="large" className="!w-full sm:!w-auto" onClick={() => openCatalog("category")}>Create category</Button>}
+        {canCreate && <Button className="!w-full sm:!w-auto" onClick={() => openCatalog("category")}>Create category</Button>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-4 border-t border-border pt-5 md:border-l md:border-t-0 md:py-0 md:pl-6">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden="true"><Package className="size-7" strokeWidth={1.7} /></span>
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true"><Package className="size-5" strokeWidth={1.7} /></span>
         <div className="min-w-0 flex-1"><h2 className="text-base font-semibold text-foreground">Batches</h2><p className="mt-0.5 text-sm text-muted-foreground">{batches.length ? batches.map((row) => row.batch_number).join(", ") : "Optional: group related purchases into a batch."}</p></div>
-        {canCreate && <Button size="large" className="!w-full sm:!w-auto" onClick={() => openCatalog("batch")}>Create batch</Button>}
+        {canCreate && <Button className="!w-full sm:!w-auto" onClick={() => openCatalog("batch")}>Create batch</Button>}
       </div>
     </div>
     {catalogError && !categoryOpen && !batchOpen && <Text role="alert">{catalogError}</Text>}
-    <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
       <div><h2 className="text-xl font-semibold text-foreground">Asset inventory</h2><p className="mt-1 text-sm text-muted-foreground">Create an asset before assigning it. Available assets can then be issued to employees.</p></div>
-      {canCreate && <Button appearance="primary" size="large" icon={<Add20Regular />} onClick={() => { setFormError(""); setCreateOpen(true) }}>Add asset</Button>}
+      {canCreate && <Button appearance="primary" icon={<Add20Regular />} onClick={() => { setFormError(""); setCreateOpen(true) }}>Add asset</Button>}
     </div>
-    <form className="mt-6 flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); setPage(1); setFilter(search.trim()) }}>
-      <Input aria-label="Search inventory" size="large" contentBefore={<Search20Regular />} className="!min-w-0 !w-full sm:!flex-1" placeholder="Asset name or tag" value={search} onChange={(_event, data) => setSearch(data.value)} maxLength={100} />
-      <Button size="large" className="sm:min-w-28" type="submit">Search</Button>
+    <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); setPage(1); setFilter(search.trim()) }}>
+      <Input aria-label="Search inventory" contentBefore={<Search20Regular />} className="!min-w-0 !w-full sm:!flex-1" placeholder="Asset name or tag" value={search} onChange={(_event, data) => setSearch(data.value)} maxLength={100} />
+      <Button className="sm:min-w-28" type="submit">Search</Button>
     </form>
     {error ? <Card className="mt-6"><Text role="alert">{error}</Text><Button onClick={() => setRefresh((current) => current + 1)}>Retry</Button></Card>
       : loading ? <UmojaLoader variant="content" label="Loading inventory" className="min-h-64" />
         : rows.length === 0 ? <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 py-6 text-center">
             <EmptyInventoryIllustration />
             <p className="text-base text-foreground">{filter ? "No assets match your search." : "No assets have been added to inventory yet."}</p>
-            {canCreate && !filter && <Button appearance="primary" size="large" className="mt-1" onClick={() => setCreateOpen(true)}>Add the first asset</Button>}
+            {canCreate && !filter && <Button appearance="primary" className="mt-1" onClick={() => setCreateOpen(true)}>Add the first asset</Button>}
           </div>
           : <div className="mt-6 overflow-x-auto rounded-lg border border-border"><Table aria-label="Asset inventory" size="small"><TableHeader><TableRow>
             <TableHeaderCell>Asset</TableHeaderCell><TableHeaderCell>Category</TableHeaderCell><TableHeaderCell>Batch</TableHeaderCell><TableHeaderCell>Tag</TableHeaderCell><TableHeaderCell>Status</TableHeaderCell><TableHeaderCell>Action</TableHeaderCell>
@@ -229,8 +230,8 @@ export function AssetInventorySection({ canManage, canCreate, onIssued }: { canM
     </Dialog>
     <AppDrawer open={Boolean(issueAsset)} onOpenChange={(open) => { if (!open) { setIssueAsset(null); setEmployeeId(null); setEmployeeSearch(""); setEmployees([]); setEmployeeLoading(false) } }} title="Issue asset" description={issueAsset ? `${issueAsset.name} (${issueAsset.tag})` : undefined} size="sm" busy={saving} footer={<><Button disabled={saving} onClick={() => setIssueAsset(null)}>Cancel</Button><Button appearance="primary" disabled={saving || !employeeId} onClick={() => void issue()}>{saving ? "Issuing…" : "Issue asset"}</Button></>}>
       <div className="space-y-3"><Field label="Employee" required hint="Select an employee or type a name or employee number.">
-        <Combobox aria-label="Employee" className="!w-full" placeholder="Search employees" value={employeeSearch} selectedOptions={employeeId ? [String(employeeId)] : []} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const query = event.target.value; setEmployeeSearch(query); setEmployeeId(null); setEmployees([]); setFormError(""); setEmployeeLoading(query.trim().length >= 2 || query.length === 0) }} onOptionSelect={(_event, data) => { const employee = employees.find((row) => String(row.id) === data.optionValue); if (!employee) return; setEmployeeId(Number(employee.id)); setEmployeeSearch(`${fullName(employee)} (${String(employee.employee_no ?? "")})`); setEmployeeLoading(false) }} positioning="below" listbox={{ style: { maxHeight: 240, overflowY: "auto", zIndex: 100000 } }}>
-          {employees.map((employee) => <Option key={String(employee.id)} value={String(employee.id)} text={`${fullName(employee)} (${String(employee.employee_no ?? "")})`}>{fullName(employee)} ({String(employee.employee_no ?? "")})</Option>)}
+        <Combobox aria-label="Employee" className="!w-full" placeholder="Search employees" value={employeeSearch} selectedOptions={employeeId ? [String(employeeId)] : []} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const query = event.target.value; setEmployeeSearch(query); setEmployeeId(null); setEmployees([]); setFormError(""); setEmployeeLoading(query.trim().length >= 2 || query.length === 0) }} onOptionSelect={(_event, data) => { const employee = employees.find((row) => String(row.id) === data.optionValue); if (!employee) return; setEmployeeId(Number(employee.id)); setEmployeeSearch(assetEmployeeOptionLabel(employee)); setEmployeeLoading(false) }} positioning="below" listbox={{ style: { maxHeight: 240, overflowY: "auto", zIndex: 100000 } }}>
+          {employees.map((employee) => <Option key={String(employee.id)} value={String(employee.id)} text={assetEmployeeOptionLabel(employee)}>{assetEmployeeOptionLabel(employee)}</Option>)}
         </Combobox>
       </Field>
         {employeeLoading && <Text size={200} role="status">Searching employees…</Text>}{formError && <Text role="alert">{formError}</Text>}</div>

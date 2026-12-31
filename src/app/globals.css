@@ -343,7 +343,7 @@ body[data-app-text-scale="compact"]
     [role="tooltip"],
     [role="status"]
   )
-  :where(*:not(svg):not(path):not(.fui-Switch__indicator):not(.kpi-hero-metric):not(.kpi-hero-emphasis):not(.employee-overview):not(.employee-overview *):not(.assets-workspace):not(.assets-workspace *):not(.assets-workspace-title):not(.assets-workspace-stat-value):not(.assets-workspace-state-title)) {
+  :where(*:not(svg):not(path):not(.fui-Switch__indicator):not(.kpi-hero-metric):not(.kpi-hero-emphasis):not(.employee-overview):not(.employee-overview *):not(.assets-workspace-title):not(.assets-workspace-stat-value):not(.assets-workspace-state-title)) {
   font-size: 11px !important;
   line-height: 16px !important;
 }
