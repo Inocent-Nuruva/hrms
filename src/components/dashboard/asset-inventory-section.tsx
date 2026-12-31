@@ -5,6 +5,7 @@ import { Badge, Button, Card, Combobox, Dialog, DialogActions, DialogBody, Dialo
 import { Add20Regular, Search20Regular } from "@fluentui/react-icons"
 import { Layers3, Package } from "lucide-react"
 import { AppDrawer } from "@/components/ui/app-drawer"
+import { DateInput } from "@/components/ui/date-input"
 import { FluentSelect } from "@/components/ui/fluent-select"
 import { UmojaLoader } from "@/components/ui/umoja-loader"
 import { readStoredToken } from "@/components/dashboard/employee-profile/profile-shared"
@@ -209,9 +210,9 @@ export function AssetInventorySection({ canManage, canCreate, onIssued }: { canM
         <Field label="Asset tag or serial number" required><Input value={tag} onChange={(_event, data) => setTag(data.value)} maxLength={120} /></Field>
         <Field label="Description"><Textarea value={description} onChange={(_event, data) => setDescription(data.value)} maxLength={500} /></Field>
         <Field label="Current condition"><Input value={condition} onChange={(_event, data) => setCondition(data.value)} maxLength={50} /></Field>
-        <Field label="Purchase date"><Input type="date" value={purchaseDate} onChange={(_event, data) => setPurchaseDate(data.value)} /></Field>
+        <Field label="Purchase date"><DateInput aria-label="Purchase date" className="!max-w-none" value={purchaseDate} onValueChange={setPurchaseDate} /></Field>
         <Field label="Purchase cost"><Input type="number" min="0" step="0.01" value={purchaseCost} onChange={(_event, data) => setPurchaseCost(data.value)} /></Field>
-        <Field label="Warranty expiry"><Input type="date" value={warrantyExpiry} onChange={(_event, data) => setWarrantyExpiry(data.value)} /></Field>
+        <Field label="Warranty expiry"><DateInput aria-label="Warranty expiry" className="!max-w-none" value={warrantyExpiry} onValueChange={setWarrantyExpiry} /></Field>
         {formError && <Text role="alert">{formError}</Text>}</div>
     </AppDrawer>
     <Dialog open={categoryOpen || batchOpen} onOpenChange={(_event, data) => { if (!data.open && !saving) closeCatalog() }}>
