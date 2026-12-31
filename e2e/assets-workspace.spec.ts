@@ -75,6 +75,7 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
   const categories: Array<Record<string, unknown>> = []
   const batches: Array<Record<string, unknown>> = []
   const issues: unknown[] = []
+  let createdAssetPayload: Record<string, unknown> | null = null
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     const method = route.request().method()
@@ -86,6 +87,7 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
     if (path === "/api/assets/inventory" && method === "GET") return route.fulfill({ json: { rows: inventory, total: inventory.length, page: 1, limit: 20 } })
     if (path === "/api/assets/inventory" && method === "POST") {
       const input = route.request().postDataJSON()
+      createdAssetPayload = input
       inventory.push({ id: 51, ...input, status: "AVAILABLE" })
       return route.fulfill({ json: inventory[0] })
     }
@@ -99,27 +101,35 @@ test("assets can be created in inventory and issued to an employee", async ({ pa
     return route.fulfill({ json: { data: [], total: 0 } })
   })
   await page.goto("/dashboard/assets")
-  await page.getByRole("button", { name: "Create category" }).first().click()
-  await page.getByRole("textbox", { name: "Category name" }).fill("IT equipment")
-  await page.getByRole("button", { name: "Create category" }).last().click()
-  await expect(page.getByText("IT equipment")).toBeVisible()
+  await expect(page.getByText("No assets have been added to inventory yet.")).toBeVisible()
+  await page.screenshot({ path: "outputs/assets-workspace/inventory-empty.png" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: "outputs/assets-workspace/inventory-mobile.png" })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
+  await page.setViewportSize({ width: 1280, height: 720 })
   await page.getByRole("button", { name: "Create batch" }).first().click()
   await page.getByRole("textbox", { name: "Batch number" }).fill("B-2026")
   await page.getByRole("button", { name: "Create batch" }).last().click()
   await page.getByRole("button", { name: "Add asset", exact: true }).click()
-  await page.getByRole("combobox", { name: "Category *" }).click()
-  await page.getByRole("option", { name: "IT equipment" }).click()
+  await page.getByRole("textbox", { name: "Asset name" }).fill("Claims laptop")
+  await page.getByRole("button", { name: "Add category" }).click()
+  const categoryDialog = page.getByRole("dialog", { name: "Create asset category" })
+  await expect(categoryDialog).toBeVisible()
+  await categoryDialog.getByRole("textbox", { name: "Category name" }).fill("IT equipment")
+  await categoryDialog.getByRole("button", { name: "Create category" }).click()
+  await expect(categoryDialog).not.toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Category *" })).toContainText("IT equipment")
+  await expect(page.getByRole("textbox", { name: "Asset name" })).toHaveValue("Claims laptop")
   await page.getByRole("combobox", { name: "Batch" }).click()
   await page.getByRole("option", { name: "B-2026" }).click()
-  await page.getByRole("combobox", { name: "Asset type *" }).click()
-  await page.getByRole("option", { name: "Laptop" }).click()
-  await page.getByRole("textbox", { name: "Asset name" }).fill("Claims laptop")
   await page.getByRole("textbox", { name: "Asset tag or serial number" }).fill("LT-51")
   await page.getByRole("button", { name: "Create asset" }).click()
+  expect(createdAssetPayload).toMatchObject({ category_id: 7, asset_type: "other", name: "Claims laptop", tag: "LT-51" })
   await expect(page.getByRole("table", { name: "Asset inventory" })).toContainText("LT-51")
   await page.getByRole("button", { name: "Issue to employee" }).click()
-  await page.getByRole("textbox", { name: "Find employee" }).fill("Maya")
-  await page.getByRole("button", { name: /Maya Test.*EMP-2/ }).click()
+  await page.getByRole("combobox", { name: "Employee" }).fill("Maya")
+  await page.getByRole("combobox", { name: "Employee" }).click()
+  await page.getByRole("option", { name: /Maya Test.*EMP-2/ }).click()
   await page.getByRole("button", { name: "Issue asset", exact: true }).click()
   await expect.poll(() => issues.length).toBe(1)
   expect(issues[0]).toEqual({ employee_id: 2 })

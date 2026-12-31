@@ -173,10 +173,10 @@ export function AssetsWorkspace() {
   }
 
   return <PageShell surface="plain">
-    <div className="min-w-0 px-4 pb-6 pt-2 sm:px-6">
+    <div className="assets-workspace min-w-0 px-4 pb-6 pt-2 sm:px-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="assets-workspace-title text-2xl font-semibold tracking-tight text-primary sm:text-3xl">Assets</h1>
+          <h1 className="assets-workspace-title text-3xl font-semibold tracking-tight text-primary sm:text-4xl">Assets</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Register company assets, issue them to employees, and track returns across onboarding and offboarding.</p>
         </div>
       </header>
