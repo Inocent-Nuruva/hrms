@@ -23,7 +23,7 @@ const GROUPS: Array<{ title: string; types: NotificationPreferenceType[] }> = [
   { title: "KPI & Performance", types: ["KPI_PERIOD_CREATED", "KPI_ASSIGNED"] },
   {
     title: "General",
-    types: ["GENERAL", "AUTH_SECURITY", "ACCESS_CHANGE", "SYSTEM_ALERT"],
+    types: ["GENERAL", "COMPANY_BROADCAST", "AUTH_SECURITY", "ACCESS_CHANGE", "SYSTEM_ALERT"],
   },
   {
     title: "Leave",

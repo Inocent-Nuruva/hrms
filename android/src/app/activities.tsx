@@ -79,6 +79,7 @@ export default function ActivitiesScreen() {
   const [linkEntryId, setLinkEntryId] = React.useState<string | null>(null);
   const [linkReportId, setLinkReportId] = React.useState<string | null>(null);
   const [linkAssignmentId, setLinkAssignmentId] = React.useState('');
+  const [editedMeasurement, setEditedMeasurement] = React.useState({ value: '', numerator: '', denominator: '' });
   const [assignmentSearch, setAssignmentSearch] = React.useState('');
   const [evidenceEntryId, setEvidenceEntryId] = React.useState<string | null>(null);
   const [editingEvidenceId, setEditingEvidenceId] = React.useState<string | null>(null);
@@ -220,16 +221,36 @@ export default function ActivitiesScreen() {
     if (!targetReportId || !linkEntryId) return false;
     const entry = [...asRows(report?.entries), ...rows].find((item) => str(item.id) === linkEntryId);
     const changingKpi = str(entry?.kpiAssignmentId ?? entry?.kpi_assignment_id) !== linkAssignmentId;
-    if (changingKpi && entry?.kpiMeasurement && !confirmed) {
-      showFluentDialog('Change linked KPI?', 'This removes the activity’s recorded KPI measurement. Continue?', [
+    const mode = str(assignments.find((item) => str(item.id) === linkAssignmentId)?.activityAggregation);
+    let measurement: Record<string, number> | null | undefined = changingKpi ? null : undefined;
+    if (view === 'reports' && mode === 'sum') {
+      const value = Number(editedMeasurement.value);
+      if (editedMeasurement.value.trim() && !Number.isFinite(value)) {
+        showFluentDialog('Invalid KPI contribution', 'Enter a valid number.');
+        return false;
+      }
+      measurement = editedMeasurement.value.trim() ? { value } : null;
+    } else if (view === 'reports' && mode === 'ratio') {
+      const { numerator: completed, denominator: eligible } = editedMeasurement;
+      const numerator = Number(completed), denominator = Number(eligible);
+      if (completed.trim() || eligible.trim()) {
+        if (!completed.trim() || !eligible.trim() || !Number.isFinite(numerator) || !Number.isFinite(denominator) || numerator < 0 || denominator < 0 || numerator > denominator) {
+          showFluentDialog('Invalid KPI counts', 'Enter valid completed and eligible counts.');
+          return false;
+        }
+        measurement = { numerator, denominator };
+      } else measurement = null;
+    }
+    if (measurement === null && entry?.kpiMeasurement && !confirmed) {
+      showFluentDialog('Remove KPI measurement?', 'This removes the activity’s recorded KPI measurement.', [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Change KPI', onPress: () => { void saveLink(true).then((saved) => { if (saved) setAssignmentPickerOpen(false); }); } },
+        { text: 'Remove measurement', onPress: () => { void saveLink(true).then((saved) => { if (saved) setAssignmentPickerOpen(false); }); } },
       ]);
       return false;
     }
     setBusy(true);
     try {
-      await api.updateMyActivityEntry(targetReportId, linkEntryId, { kpi_assignment_id: linkAssignmentId ? Number(linkAssignmentId) : null, ...(changingKpi && entry?.kpiMeasurement ? { kpi_measurement: null } : {}) });
+      await api.updateMyActivityEntry(targetReportId, linkEntryId, { kpi_assignment_id: linkAssignmentId ? Number(linkAssignmentId) : null, ...(measurement !== undefined ? { kpi_measurement: measurement } : {}) });
       setLinkEntryId(null);
       setLinkReportId(null);
       await refresh();
@@ -405,6 +426,7 @@ export default function ActivitiesScreen() {
         {view === 'reports' && report ? <View style={[styles.reportOverview, { borderColor: border, backgroundColor: surface }]}>
           <View style={styles.reportHeading}><CalendarRegular width={20} height={20} primaryFill={accent} /><Text style={[styles.heading, { color: fg, flex: 1 }]}>{selectedReportId ? 'Daily report' : 'Current report'} · {displayDate(reportDate) || 'Date unavailable'}</Text><Text style={[styles.reportStatus, { color: accent }]}>{str(report.status).replaceAll('_', ' ')}</Text></View>
           <Text style={[styles.copy, { color: muted }]}>{reportEntries.length} {reportEntries.length === 1 ? 'activity' : 'activities'} recorded</Text>
+          {str(report.status) === 'RETURNED_FOR_CORRECTION' && str(report.managerComments ?? report.manager_comments) ? <Text style={[styles.copy, { color: fg }]}>Manager’s return reason: {str(report.managerComments ?? report.manager_comments)}</Text> : null}
           {reportEntries.map((entry, index) => {
             const entryId = str(entry.id, String(index));
             const linkedId = str(entry.kpiAssignmentId ?? entry.kpi_assignment_id);
@@ -415,7 +437,7 @@ export default function ActivitiesScreen() {
               <Text style={[styles.copy, { color: muted }]}>{str(entry.description)}</Text>
               {str(entry.outcome) ? <Text style={[styles.copy, { color: fg }]}>Outcome: {str(entry.outcome)}</Text> : null}
               {entry.kpiMeasurement && typeof entry.kpiMeasurement === 'object' ? <Text style={[styles.copy, { color: fg }]}>KPI measurement: {typeof (entry.kpiMeasurement as Record<string, unknown>).value === 'number' ? String((entry.kpiMeasurement as Record<string, unknown>).value) : `${String((entry.kpiMeasurement as Record<string, unknown>).numerator)} completed / ${String((entry.kpiMeasurement as Record<string, unknown>).denominator)} eligible`}</Text> : null}
-              <View style={styles.entryLink}><LinkRegular width={16} height={16} primaryFill={linkedName ? accent : muted} /><Text style={[styles.copy, { color: linkedName ? accent : muted, flex: 1 }]}>{linkedName ? `Supports KPI: ${linkedName}` : 'No KPI linked'}</Text>{editableReport ? <Pressable accessibilityRole="button" accessibilityLabel={`Change KPI link for ${str(entry.title, 'activity')}`} onPress={() => { setLinkEntryId(entryId); setLinkReportId(null); setLinkAssignmentId(linkedId); setAssignmentSearch(''); setAssignmentPickerOpen(true); }}><Text style={[styles.actionText, { color: accent }]}>Change</Text></Pressable> : null}</View>
+              <View style={styles.entryLink}><LinkRegular width={16} height={16} primaryFill={linkedName ? accent : muted} /><Text style={[styles.copy, { color: linkedName ? accent : muted, flex: 1 }]}>{linkedName ? `Supports KPI: ${linkedName}` : 'No KPI linked'}</Text>{editableReport ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit KPI details for ${str(entry.title, 'activity')}`} onPress={() => { const measurement = entry.kpiMeasurement as Record<string, unknown> | null | undefined; setEditedMeasurement({ value: String(measurement?.value ?? ""), numerator: String(measurement?.numerator ?? ""), denominator: String(measurement?.denominator ?? "") }); setLinkEntryId(entryId); setLinkReportId(null); setLinkAssignmentId(linkedId); setAssignmentSearch(''); setAssignmentPickerOpen(true); }}><Text style={[styles.actionText, { color: accent }]}>Edit KPI</Text></Pressable> : null}</View>
               <View style={styles.entryLink}><AttachRegular width={16} height={16} primaryFill={muted} /><Text style={[styles.copy, { color: muted, flex: 1 }]}>{evidenceRows.length} {evidenceRows.length === 1 ? 'attachment' : 'attachments'}</Text>{editableReport ? <Pressable accessibilityRole="button" accessibilityLabel={`Attach evidence to ${str(entry.title, 'activity')}`} onPress={() => openEvidence(entryId)}><Text style={[styles.actionText, { color: accent }]}>Add evidence</Text></Pressable> : null}</View>
               {evidenceRows.map((evidence, evidenceIndex) => {
                 const evidenceId = str(evidence.id, String(evidenceIndex));
@@ -499,8 +521,11 @@ export default function ActivitiesScreen() {
       </Modal>
       <Modal visible={assignmentPickerOpen} transparent animationType="fade" onRequestClose={() => { setAssignmentPickerOpen(false); setLinkEntryId(null); setLinkReportId(null); }}>
         <View style={styles.sheetOverlay}><Pressable accessibilityRole="button" accessibilityLabel="Close related KPI selector" onPress={() => { setAssignmentPickerOpen(false); setLinkEntryId(null); setLinkReportId(null); }} style={styles.sheetBackdrop} /><SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: surface }]}><FluentSheetHeader title="Related KPI" onClose={() => { setAssignmentPickerOpen(false); setLinkEntryId(null); setLinkReportId(null); }} /><FluentInput accessibilityLabel="Search KPIs" placeholder="Search KPI or period" value={assignmentSearch} onChangeText={setAssignmentSearch} wrapperStyle={styles.sheetSearch} />
-          <ScrollView keyboardShouldPersistTaps="handled"><Pressable accessibilityRole="button" accessibilityState={{ selected: !linkAssignmentId }} onPress={() => { setLinkAssignmentId(''); if (!linkEntryId) setAssignmentPickerOpen(false); }} style={[styles.sheetRow, { borderBottomColor: border }]}><Text style={[styles.selectText, { color: fg }]}>No KPI</Text>{!linkAssignmentId ? <CheckmarkRegular width={18} height={18} primaryFill={accent} /> : null}</Pressable>{filteredAssignments.map((item) => <Pressable key={str(item.id)} accessibilityRole="button" accessibilityState={{ selected: linkAssignmentId === str(item.id) }} onPress={() => { setLinkAssignmentId(str(item.id)); if (!linkEntryId) setAssignmentPickerOpen(false); }} style={[styles.sheetRow, { borderBottomColor: border }]}><View style={{ flex: 1 }}><Text style={[styles.selectText, { color: fg }]}>{str(item.name)}</Text><Text style={[styles.copy, { color: muted }]}>{str(item.periodLabel)}</Text></View>{linkAssignmentId === str(item.id) ? <CheckmarkRegular width={18} height={18} primaryFill={accent} /> : null}</Pressable>)}{assignmentsLoading ? <FluentActivityIndicator color={accent} /> : assignmentError ? <Text style={[styles.empty, { color: COLORS.error }]}>{assignmentError}</Text> : !filteredAssignments.length ? <Text style={[styles.empty, { color: muted }]}>No eligible KPIs match this search.</Text> : null}</ScrollView>
-          {linkEntryId ? <View style={[styles.sheetFooter, { borderTopColor: border }]}><FluentButton size="small" appearance="secondary" onPress={() => { setAssignmentPickerOpen(false); setLinkEntryId(null); setLinkReportId(null); }}>Cancel</FluentButton><FluentButton size="small" loading={busy || assignmentsLoading} onPress={() => { void saveLink().then((saved) => { if (saved) setAssignmentPickerOpen(false); }); }}>Save KPI link</FluentButton></View> : null}
+          <ScrollView keyboardShouldPersistTaps="handled"><Pressable accessibilityRole="button" accessibilityState={{ selected: !linkAssignmentId }} onPress={() => { if (linkEntryId && linkAssignmentId) setEditedMeasurement({ value: '', numerator: '', denominator: '' }); setLinkAssignmentId(''); if (!linkEntryId) setAssignmentPickerOpen(false); }} style={[styles.sheetRow, { borderBottomColor: border }]}><Text style={[styles.selectText, { color: fg }]}>No KPI</Text>{!linkAssignmentId ? <CheckmarkRegular width={18} height={18} primaryFill={accent} /> : null}</Pressable>{filteredAssignments.map((item) => <Pressable key={str(item.id)} accessibilityRole="button" accessibilityState={{ selected: linkAssignmentId === str(item.id) }} onPress={() => { if (linkEntryId && linkAssignmentId !== str(item.id)) setEditedMeasurement({ value: '', numerator: '', denominator: '' }); setLinkAssignmentId(str(item.id)); if (!linkEntryId) setAssignmentPickerOpen(false); }} style={[styles.sheetRow, { borderBottomColor: border }]}><View style={{ flex: 1 }}><Text style={[styles.selectText, { color: fg }]}>{str(item.name)}</Text><Text style={[styles.copy, { color: muted }]}>{str(item.periodLabel)}</Text></View>{linkAssignmentId === str(item.id) ? <CheckmarkRegular width={18} height={18} primaryFill={accent} /> : null}</Pressable>)}{assignmentsLoading ? <FluentActivityIndicator color={accent} /> : assignmentError ? <Text style={[styles.empty, { color: COLORS.error }]}>{assignmentError}</Text> : !filteredAssignments.length ? <Text style={[styles.empty, { color: muted }]}>No eligible KPIs match this search.</Text> : null}
+            {linkEntryId && view === 'reports' && selectedAssignment?.activityAggregation === 'sum' ? <FluentInput label="KPI contribution" value={editedMeasurement.value} onChangeText={(value) => setEditedMeasurement({ ...editedMeasurement, value })} keyboardType="decimal-pad" style={inputStyle} /> : null}
+            {linkEntryId && view === 'reports' && selectedAssignment?.activityAggregation === 'ratio' ? <View><FluentInput label="Completed count" value={editedMeasurement.numerator} onChangeText={(numerator) => setEditedMeasurement({ ...editedMeasurement, numerator })} keyboardType="decimal-pad" style={inputStyle} /><FluentInput label="Eligible count" value={editedMeasurement.denominator} onChangeText={(denominator) => setEditedMeasurement({ ...editedMeasurement, denominator })} keyboardType="decimal-pad" style={inputStyle} /></View> : null}
+          </ScrollView>
+          {linkEntryId ? <View style={[styles.sheetFooter, { borderTopColor: border }]}><FluentButton size="small" appearance="secondary" onPress={() => { setAssignmentPickerOpen(false); setLinkEntryId(null); setLinkReportId(null); }}>Cancel</FluentButton><FluentButton size="small" loading={busy || assignmentsLoading} onPress={() => { void saveLink().then((saved) => { if (saved) setAssignmentPickerOpen(false); }); }}>{view === 'reports' ? 'Save KPI details' : 'Save KPI link'}</FluentButton></View> : null}
         </SafeAreaView></View>
       </Modal>
     </SafeAreaView>

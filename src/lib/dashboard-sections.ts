@@ -438,6 +438,7 @@ export const notificationSectionTabGroups: DashboardSectionTabGroup[] = [
         title: "Current notifications",
         url: "/dashboard/operations/notifications",
       },
+      { title: "Company broadcasts", url: "/dashboard/operations/broadcasts" },
       { title: "Mail / SMTP configuration", url: "/dashboard/smtp" },
       { title: "SMS configuration", url: "/dashboard/sms" },
     ],
@@ -478,6 +479,7 @@ export const structureSectionTabGroups: DashboardSectionTabGroup[] = [
       { title: "Cost centers", url: "/dashboard/structure/cost-centers" },
       { title: "Grades", url: "/dashboard/structure/grades" },
       { title: "Employee numbering", url: "/dashboard/structure/numbering" },
+      { title: "Company profile", url: "/dashboard/structure/company-profile" },
     ],
   },
 ];

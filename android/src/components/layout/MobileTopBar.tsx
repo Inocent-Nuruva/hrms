@@ -433,7 +433,7 @@ function MenuContent({
         </View>
         <View style={styles.drawerAccountCopy}>
           <FluentText numberOfLines={1} style={[styles.drawerAccountName, { color: primaryTextColor }]}>{auth.user?.fullName || 'Employee'}</FluentText>
-          <FluentText numberOfLines={1} style={[styles.drawerAccountEmail, { color: mutedTextColor }]}>{auth.user?.email || 'HRMS account'}</FluentText>
+          <FluentText numberOfLines={1} style={[styles.drawerAccountEmail, { color: mutedTextColor }]}>{auth.user?.email || 'Umoja HRMS account'}</FluentText>
         </View>
       </View>
 

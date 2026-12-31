@@ -1,6 +1,7 @@
 "use client"
 
 import { UmojaLoader } from "@/components/ui/umoja-loader";
+import { CompanySignInBranding } from "./company-sign-in-branding";
 
 import { FormField } from "@/components/ui/form-field";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -653,6 +654,7 @@ export function CompaniesView() {
   const [editingCompanyId, setEditingCompanyId] = React.useState<number | null>(
     null,
   );
+  const brandingToken = canListPlatformCompanies && editingCompany ? readStoredToken() : null;
   const [companyForm, setCompanyForm] = React.useState<CompanyForm>({
     name: "",
     timezone: "",
@@ -1423,16 +1425,10 @@ export function CompaniesView() {
         );
         return;
       }
-      const existingMetadata =
-        editingCompany.metadata &&
-        typeof editingCompany.metadata === "object" &&
-        !Array.isArray(editingCompany.metadata)
-          ? (editingCompany.metadata as AdminRecord)
-          : {};
       await updateCompanyById(token, companyId, {
         name,
         company_name: name,
-        metadata: { ...existingMetadata, timezone },
+        metadata: { timezone },
       });
       const modules = toCompanyModulesPayload(companyForm.modules);
       await updateCompanyModules(token, companyId, modules);
@@ -2099,6 +2095,7 @@ export function CompaniesView() {
                     setCompanyForm((previous) => ({ ...previous, modules }))
                   }
                 />
+                {brandingToken && editingCompanyId !== null && <CompanySignInBranding key={editingCompanyId} companyId={editingCompanyId} token={brandingToken} />}
               </div>
               {error ? (
                 <p className="mt-3 text-sm text-rose-600">{error}</p>

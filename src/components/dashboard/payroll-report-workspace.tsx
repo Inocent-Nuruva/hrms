@@ -5,6 +5,7 @@ import { adminRequest, postAdminBlob } from "@/lib/admin-api"
 import { saveBlob } from "@/lib/contracts-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CompanyFinanceReportApproval } from "@/components/dashboard/company-finance-report-approval"
 
 const resource = "/api/analytics/payroll-reporting"
 const views = {
@@ -104,6 +105,7 @@ export function PayrollReportWorkspace({ token }: { token: string }) {
   const reportView = applied?.view ?? view
   return <section className="space-y-4 p-4 sm:p-6">
     <h2 className="text-lg font-semibold">Payroll reporting</h2>
+    <CompanyFinanceReportApproval token={token} />
     <form onSubmit={(event) => {
       event.preventDefault()
       void preview({ company_ids: selected, date_from: from, date_to: to, currency: currency.toUpperCase() || undefined, view })

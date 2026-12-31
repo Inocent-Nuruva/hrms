@@ -2,7 +2,7 @@ import type { AppProps } from "next/app";
 import { comfortaa } from "@/lib/fonts";
 import App from "@/App";
 import Head from "next/head";
-import { env } from "@/lib/env";
+import { APP_TITLE } from "@/lib/brand";
 import { SessionExpiryGuard } from "@/components/auth/session-expiry-guard";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppFluentThemeProvider } from "@/components/fluent-theme-provider";
@@ -24,7 +24,7 @@ export default function MyApp(props: AppProps) {
     <main className={`${comfortaa.variable} ${comfortaa.className}`}>
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-        <title>{`${pageTitles[props.router.pathname] ?? "Page unavailable"} | ${env.NEXT_PUBLIC_APP_NAME}`}</title>
+        <title>{`${pageTitles[props.router.pathname] ?? "Page unavailable"} | ${APP_TITLE}`}</title>
         <meta name="robots" content="noindex, nofollow" />
         <meta name="referrer" content="no-referrer" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

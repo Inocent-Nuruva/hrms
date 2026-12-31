@@ -106,7 +106,7 @@ export default function DownloadsScreen() {
             <Download size={25} color={accent} />
             <View style={styles.headingCopy}>
               <Text style={[styles.title, { color: foreground }]}>Your downloads</Text>
-              <Text style={[styles.subtitle, { color: muted }]}>Files saved from HRMS on this device.</Text>
+              <Text style={[styles.subtitle, { color: muted }]}>Files saved from Umoja HRMS on this device.</Text>
             </View>
             <Text style={[styles.count, { color: muted }]}>{entries.length}</Text>
           </View>
@@ -128,7 +128,7 @@ export default function DownloadsScreen() {
           {!loading && !error && sections.length === 0 ? <View style={styles.empty}>
             <FileText size={30} color={accent} />
             <Text style={[styles.emptyTitle, { color: foreground }]}>{entries.length ? 'No matching downloads' : 'No downloads yet'}</Text>
-            <Text style={[styles.subtitle, { color: muted, textAlign: 'center' }]}>{entries.length ? 'Try another search or category.' : 'Files you download from HRMS will appear here.'}</Text>
+            <Text style={[styles.subtitle, { color: muted, textAlign: 'center' }]}>{entries.length ? 'Try another search or category.' : 'Files you download from Umoja HRMS will appear here.'}</Text>
           </View> : null}
         </>}
         renderSectionHeader={({ section }) => <Text style={[styles.sectionTitle, { color: foreground }]}>{section.title}</Text>}

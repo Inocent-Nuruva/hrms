@@ -51,7 +51,7 @@ jobs:
       cancel-in-progress: true
     env:
       CI: true
-      NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'HRMS' }}
+      NEXT_PUBLIC_ENV_LABEL: ${{ !(github.event_name == 'workflow_dispatch' && inputs.environment == 'production') && 'UAT' || '' }}
       NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
       NEXT_PUBLIC_USE_MOCK_AUTH: ${{ vars.NEXT_PUBLIC_USE_MOCK_AUTH || 'false' }}
       COUNTRIES_API_BASE_URL: ${{ vars.COUNTRIES_API_BASE_URL || 'https://countriesnow.space/api/v0.1' }}
@@ -180,8 +180,9 @@ jobs:
             deploy/hrms-frontend/nginx/hrms.alliance.co.tz.conf; do
             [[ -f "$release/$file" ]] || { echo "Release is missing $file" >&2; exit 1; }
           done
-          cmp public/assets/alliance-logo.png "$release/public/assets/alliance-logo.png"
-          cmp public/favicon.ico "$release/public/favicon.ico"
+          for file in favicon.ico favicon.svg icon-192.png icon.png apple-icon.png icon-maskable-192.png icon-maskable-512.png badge-96.png logo.svg; do
+            cmp "public/$file" "$release/public/$file"
+          done
           chmod 750 "$release"/deploy/hrms-frontend/*.sh
           node scripts/ci-release-manifest.mjs create "$release/BUILD_MANIFEST.json"
           printf '%s\n' "$GITHUB_SHA" > "$release/REVISION"
@@ -376,7 +377,7 @@ jobs:
       REQUIRE_SSL: ${{ vars.REQUIRE_SSL || 'false' }}
       FRONTEND_PUBLIC_IP: ${{ vars.FRONTEND_PUBLIC_IP }}
       CI: true
-      NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'HRMS' }}
+      NEXT_PUBLIC_ENV_LABEL: ${{ !(github.event_name == 'workflow_dispatch' && inputs.environment == 'production') && 'UAT' || '' }}
       NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
       NEXT_PUBLIC_USE_MOCK_AUTH: ${{ vars.NEXT_PUBLIC_USE_MOCK_AUTH || 'false' }}
       COUNTRIES_API_BASE_URL: ${{ vars.COUNTRIES_API_BASE_URL || 'https://countriesnow.space/api/v0.1' }}

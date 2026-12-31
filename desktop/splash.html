@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'" />
+    <title>Umoja HRMS</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { display: grid; height: 100vh; margin: 0; place-items: center; overflow: hidden; background: #fff; }
+      img { display: block; width: 100vw; height: auto; }
+      @media (prefers-color-scheme: dark) { body { background: #14152e; } }
+    </style>
+  </head>
+  <body>
+    <picture>
+      <source srcset="splash-logo-dark.svg" media="(prefers-color-scheme: dark)" />
+      <img src="splash-logo.svg" alt="Starting Umoja HRMS" />
+    </picture>
+  </body>
+</html>

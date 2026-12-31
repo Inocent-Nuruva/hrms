@@ -31,6 +31,7 @@ import { readStoredSessionTokens } from "@/lib/session-client"
 import { showSuccessAlert } from "@/lib/success-alert"
 import { cn } from "@/lib/utils"
 
+import { LeaveHrRecordingSettingsPanel } from "./leave-hr-recording-settings-panel"
 import { LeaveNotificationsPanel } from "./leave-notifications-panel"
 
 const token = () => readStoredSessionTokens().accessToken ?? ""
@@ -60,6 +61,7 @@ const TABS = [
   { key: "reconciliation", label: "Encashment reconciliation" },
   { key: "backfill", label: "Allocation backfill" },
   { key: "notifications", label: "Notifications" },
+  { key: "hr-recording", label: "HR recording" },
   { key: "history", label: "History" },
 ] as const
 type Tab = (typeof TABS)[number]["key"]
@@ -73,6 +75,7 @@ type Tab = (typeof TABS)[number]["key"]
 export function LeaveOperationsView() {
   const actor = useDashboardActor()
   const canExecute = canPerformPermission(actor.permissionLabels, "leave_operations:execute")
+  const canManageHrRecording = canPerformPermission(actor.permissionLabels, "leave_requests:hr_record_settings")
   const [tab, setTab] = React.useState<Tab>("readiness")
 
   return (
@@ -85,7 +88,7 @@ export function LeaveOperationsView() {
         actions={<RecalculateLeaveBalanceButton token={token() || null} />}
       />
       <PageShellTabs
-        tabs={TABS.map((t) => ({ id: t.key, label: t.label }))}
+        tabs={TABS.filter((t) => t.key !== "hr-recording" || canManageHrRecording).map((t) => ({ id: t.key, label: t.label }))}
         active={tab}
         onChange={setTab}
         ariaLabel="Leave operations sections"
@@ -99,6 +102,7 @@ export function LeaveOperationsView() {
         {tab === "reconciliation" ? <ReconciliationTab /> : null}
         {tab === "backfill" ? <BackfillTab canExecute={canExecute} /> : null}
         {tab === "notifications" ? <LeaveNotificationsPanel /> : null}
+        {tab === "hr-recording" && canManageHrRecording ? <LeaveHrRecordingSettingsPanel /> : null}
         {tab === "history" ? <HistoryTab /> : null}
       </PageShellBody>
     </PageShell>

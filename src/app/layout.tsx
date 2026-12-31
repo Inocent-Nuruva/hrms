@@ -11,24 +11,24 @@ import { AppTextScale } from "@/components/app-text-scale";
 import "./globals.css";
 import "./form-controls.css";
 import { cn } from "@/lib/utils";
-import { env } from "@/lib/env";
+import { APP_DESCRIPTION, APP_TITLE } from "@/lib/brand";
 import { FluentDialogService } from "@/components/ui/fluent-dialog-service";
 
 
 export const metadata: Metadata = {
-  applicationName: env.NEXT_PUBLIC_APP_NAME,
+  applicationName: APP_TITLE,
   robots: { index: false, follow: false },
   referrer: "no-referrer",
   title: {
-    default: env.NEXT_PUBLIC_APP_NAME,
-    template: `%s | ${env.NEXT_PUBLIC_APP_NAME}`,
+    default: APP_TITLE,
+    template: `%s | ${APP_TITLE}`,
   },
-  description: "Alliance HRMS for attendance, leave, approvals, and reporting.",
+  description: APP_DESCRIPTION,
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: env.NEXT_PUBLIC_APP_NAME,
+    title: APP_TITLE,
   },
   formatDetection: {
     telephone: false,

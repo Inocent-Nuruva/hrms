@@ -30,6 +30,11 @@ describe("employee-only management isolation", () => {
   it("retains management access for scoped HR users", () => {
     expect(canAccessDashboardRoute("/dashboard/employees/all", [...employee, "data_scope:company"], "admin")).toBe(true)
   })
+  it("leaves organization workforce authorization to its own appointment policy", () => {
+    const route = "/dashboard/organizations/41/workforce"
+    expect(canAccessDashboardRoute(route, employee, "employee")).toBe(false)
+    expect(canAccessDashboardRoute(route, ["data_scope:company", "dashboard:management"], "admin")).toBe(false)
+  })
   it("gates unified activity approvals on the grants used by each review workflow", () => {
     const approvals = "/dashboard/official-duty/approvals"
     for (const read of ["attendance_business_trips:read", "attendance_processing:read", "field_visits:manager-read"]) {

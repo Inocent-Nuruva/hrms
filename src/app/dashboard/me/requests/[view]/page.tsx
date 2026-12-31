@@ -17,9 +17,10 @@ interface SelfRequestsViewPageProps {
   params: Promise<{
     view: string
   }>
+  searchParams: Promise<{ action_item?: string | string[] }>
 }
 
-export default async function SelfRequestsViewPage({ params }: SelfRequestsViewPageProps) {
+export default async function SelfRequestsViewPage({ params, searchParams }: SelfRequestsViewPageProps) {
   const { view } = await params
   const normalized = view?.toLowerCase() as RequestsSelfTab
   if (normalized === "documents") {
@@ -28,5 +29,7 @@ export default async function SelfRequestsViewPage({ params }: SelfRequestsViewP
   if (!ALLOWED_VIEWS.has(normalized)) {
     redirect("/dashboard/me/requests/actions")
   }
-  return <EmployeeRequestsView activeTab={normalized} />
+  const { action_item: requestedAction } = await searchParams
+  const actionItemId = typeof requestedAction === "string" && /^[1-9]\d{0,9}$/.test(requestedAction) ? requestedAction : undefined
+  return <EmployeeRequestsView activeTab={normalized} actionItemId={actionItemId} />
 }

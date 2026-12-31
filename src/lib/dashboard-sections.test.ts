@@ -109,6 +109,7 @@ describe("notification navigation", () => {
   it("groups the inbox and delivery configuration together", () => {
     expect(notificationSectionTabGroups[0]?.items).toEqual([
       { title: "Current notifications", url: "/dashboard/operations/notifications" },
+      { title: "Company broadcasts", url: "/dashboard/operations/broadcasts" },
       { title: "Mail / SMTP configuration", url: "/dashboard/smtp" },
       { title: "SMS configuration", url: "/dashboard/sms" },
     ])

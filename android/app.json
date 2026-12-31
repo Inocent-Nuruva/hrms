@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "HRMS",
+    "name": "Umoja HRMS",
     "slug": "hrms-employee",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -15,13 +15,13 @@
         "com.apple.developer.networking.wifi-info": true
       },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Allow HRMS to access your location so you can check in and check out with attendance verification."
+        "NSLocationWhenInUseUsageDescription": "Allow Umoja HRMS to access your location so you can check in and check out with attendance verification."
       }
     },
     "android": {
       "package": "com.hrms.employee",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#4546A5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -50,22 +50,26 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#14152E",
+            "image": "./assets/images/splash-icon-dark.png"
           }
         }
       ],
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow HRMS to use Face ID or biometrics for quick sign in."
+          "faceIDPermission": "Allow Umoja HRMS to use Face ID or biometrics for quick sign in."
         }
       ],
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#4546A5",
           "sounds": [
             "./assets/sounds/notification_remove.wav"
           ]
@@ -76,21 +80,21 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow HRMS to take photos for attendance check-in and activity evidence.",
+          "cameraPermission": "Allow Umoja HRMS to take photos for attendance check-in and activity evidence.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow HRMS to take photos for attendance check-in and activity evidence.",
-          "photosPermission": "Allow HRMS to choose a photo for activity evidence."
+          "cameraPermission": "Allow Umoja HRMS to take photos for attendance check-in and activity evidence.",
+          "photosPermission": "Allow Umoja HRMS to choose a photo for activity evidence."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow HRMS to access your location so you can check in and check out with attendance verification."
+          "locationWhenInUsePermission": "Allow Umoja HRMS to access your location so you can check in and check out with attendance verification."
         }
       ],
       [

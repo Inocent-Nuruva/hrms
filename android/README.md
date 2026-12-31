@@ -1,6 +1,6 @@
-# HRMS Employee App (iOS + Android / React Native + Expo)
+# Umoja HRMS Employee App (iOS + Android / React Native + Expo)
 
-Clean, professional mobile app for the HRMS user/employee self-service side on both iPhone and Android.
+Clean, professional mobile app for the Umoja HRMS user/employee self-service side on both iPhone and Android.
 
 - Not "AI-ish" — standard Material Design 3 inspired UI (clean cards, typography, primary blue accents, bottom nav, plenty of breathing room).
 - Built with **Expo + TypeScript + React Native Paper**.
@@ -58,6 +58,10 @@ Better options:
 - Or temporarily hardcode a public/reachable URL in `src/lib/config.ts`.
 
 You can also override at build time via `EXPO_PUBLIC_API_BASE_URL` (see eas.json).
+
+Open **Settings → Company and organization** to select an active company or view the directory for an organization appointment. An approved branded sign-in link uses `hrms://login?company=<company-slug>`. Use `EXPO_PUBLIC_SIGN_IN_COMPANY` to set the default approved slug for a company-specific build.
+
+Authorized organization administrators can enable or pause workforce reporting from the Android workspace with an approval reference. Central HR, group reporting, and full organization administration open in the system browser for eligible app users and use the normal web sign-in. Set `EXPO_PUBLIC_WEB_BASE_URL` to the HTTPS HRMS web origin when the web and API origins differ. When unset, the app uses the HTTPS origin of `EXPO_PUBLIC_API_BASE_URL`.
 
 ### 3. First-time EAS + Apple setup
 ```bash

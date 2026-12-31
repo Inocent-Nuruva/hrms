@@ -1,6 +1,6 @@
-import { createContext, createElement, useState, useEffect, useCallback, useContext, type ReactNode } from 'react';
+import { createContext, createElement, useState, useEffect, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { api, saveTokens, clearTokens, loadTokensFromStorage, AuthTokens, AuthUser } from '../lib/api';
+import { api, saveTokens, clearTokens, getAccessToken, getCompanyContextVersion, loadTokensFromStorage, AuthTokens, AuthUser } from '../lib/api';
 import * as SecureStore from '../lib/secure-store'; // use wrapper (fixes ExpoSecureStore.default.setValueWithKeyAsync on web)
 import {
   authenticateWithBiometrics as promptBiometricAuth,
@@ -45,6 +45,8 @@ interface AuthState {
 
 function useProvideAuth() {
   const queryClient = useQueryClient();
+  const switchingCompany = useRef(false);
+  const [isSwitchingCompany, setIsSwitchingCompany] = useState(false);
   const [state, setState] = useState<AuthState>({
     isLoading: true,
     isSubmitting: false,
@@ -82,6 +84,8 @@ function useProvideAuth() {
   }, []);
 
   const loadSession = useCallback(async ({ skipBiometricLock = false, quiet = false }: { skipBiometricLock?: boolean; quiet?: boolean } = {}) => {
+    const companyContextVersion = getCompanyContextVersion();
+    const isCurrentContext = () => companyContextVersion === getCompanyContextVersion();
     if (!quiet) setState((s) => ({ ...s, isLoading: true }));
     const [tokens, cachedUserJson] = await Promise.all([
       loadTokensFromStorage(),
@@ -94,6 +98,7 @@ function useProvideAuth() {
     const savedBiometricSession = boundStatus.enabled && boundStatus.boundAccountEmail
       ? await hasBiometricSession(boundStatus.boundAccountEmail)
       : false;
+    if (!isCurrentContext()) return;
     if (!tokens) {
       setState((s) => ({
         ...s,
@@ -139,6 +144,7 @@ function useProvideAuth() {
       const requiresPasswordChange = user?.requiresPasswordChange === true || cachedUser?.requiresPasswordChange === true;
       const empPayload = requiresPasswordChange ? null : await api.getCurrentEmployee().catch(() => null);
       const liveTokens = await loadTokensFromStorage();
+      if (!isCurrentContext()) return;
       if (!liveTokens) throw new Error('Session expired');
 
       const normalizedEmployee = await normalizeSingle(empPayload);
@@ -155,6 +161,7 @@ function useProvideAuth() {
         email: employee?.email || '',
       };
       const verifiedBiometricStatus = await getBiometricStatus(finalUser.email);
+      if (!isCurrentContext()) return;
       if (user && verifiedBiometricStatus.enabled && !requiresPasswordChange) {
         await saveBiometricSession(finalUser.email, liveTokens).catch(() => {});
       }
@@ -164,6 +171,7 @@ function useProvideAuth() {
       if (employee) void SecureStore.setItemAsync('hrms.employee', JSON.stringify(employee)).catch(() => {});
 
       const biometricLocked = verifiedBiometricStatus.enabled && !skipBiometricLock;
+      if (!isCurrentContext()) return;
 
       setState((s) => ({
         isLoading: false,
@@ -185,6 +193,7 @@ function useProvideAuth() {
         pendingLoginEmail: null,
       }));
     } catch {
+      if (!isCurrentContext()) return;
       // Invalid token probably
       await clearTokens();
       setState((s) => ({
@@ -213,10 +222,10 @@ function useProvideAuth() {
     void loadSession();
   }, [loadSession]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, companySlug?: string) => {
     setState((s) => ({ ...s, isSubmitting: true, error: null }));
     try {
-      const res: AnyRecord = await api.login(email.trim(), password) as AnyRecord;
+      const res: AnyRecord = await api.login(email.trim(), password, companySlug) as AnyRecord;
 
       // Align strictly with the provided OpenAPI spec examples for /api/auth/login
       const userFromResponse = (res?.user as AnyRecord) || ((res?.data as AnyRecord)?.user as AnyRecord) || {};
@@ -344,6 +353,7 @@ function useProvideAuth() {
   }, [state.tempToken, state.pendingLoginEmail, loadSession, queryClient]);
 
   const logout = useCallback(async (forceRevoke = false) => {
+    if (switchingCompany.current) return;
     const tokens = await loadTokensFromStorage();
     const biometricStatus = await getBiometricStatus(state.user?.email);
     const boundStatus = await getBiometricStatus();
@@ -377,6 +387,40 @@ function useProvideAuth() {
       pendingLoginEmail: null,
     });
   }, [queryClient, state.user]);
+
+  const switchCompany = useCallback(async (companyId: number) => {
+    if (!state.user || companyId === state.user.companyId || switchingCompany.current) return;
+    switchingCompany.current = true;
+    setIsSwitchingCompany(true);
+    try {
+      const switchedUser = await api.switchCompany(companyId, async (payload, tokens) => {
+        const user = extractUser(payload);
+        if (!user || user.companyId !== companyId || String(user.id) !== String(state.user?.id)) {
+          throw new Error('The new company session could not be verified. Sign in again.');
+        }
+
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        await SecureStore.deleteItemAsync('hrms.employee');
+        await SecureStore.setItemAsync('hrms.user', JSON.stringify(user));
+        await saveTokens(tokens);
+        if (state.biometricEnabled) await saveBiometricSession(user.email, tokens).catch(() => clearBiometricSession());
+        return user;
+      });
+      setState((current) => ({ ...current, user: switchedUser, employee: null, requiresPasswordChange: !!switchedUser.requiresPasswordChange, error: null }));
+      void loadSession({ skipBiometricLock: true, quiet: true });
+    } catch (error) {
+      if (!getAccessToken()) {
+        await clearBiometricSession().catch(() => {});
+        queryClient.clear();
+        setState((current) => ({ ...current, isAuthenticated: false, hasStoredSession: false, user: null, employee: null }));
+      }
+      throw error;
+    } finally {
+      switchingCompany.current = false;
+      setIsSwitchingCompany(false);
+    }
+  }, [loadSession, queryClient, state.biometricEnabled, state.user]);
 
   const refreshProfile = useCallback(async () => {
     await loadSession({ skipBiometricLock: true });
@@ -540,6 +584,8 @@ function useProvideAuth() {
 
   return {
     ...state,
+    isSwitchingCompany,
+    switchCompany,
     authenticateWithBiometricLogin,
     clearError,
     disableBiometricLogin,
@@ -607,13 +653,14 @@ function extractUser(payload: unknown): AuthUser | null {
   if (!root) return null;
 
   const r = root as AnyRecord;
-  const activeCompany = (r.active_company as AnyRecord) || (rootPayload.active_company as AnyRecord) || (p.company as AnyRecord);
+  const activeCompany = (r.active_company as AnyRecord) || (rootPayload.active_company as AnyRecord) || (rootPayload.company as AnyRecord);
   const companies = Array.isArray(p.companies)
     ? (p.companies as AnyRecord[])
     : Array.isArray(rootPayload.companies)
       ? (rootPayload.companies as AnyRecord[])
       : [];
-  const firstCompany = companies.find((entry) => entry && typeof entry === 'object') || null;
+  const contextCompanyId = r.companyId ?? r.company_id ?? activeCompany?.id ?? activeCompany?.company_id;
+  const currentCompany = companies.find((entry) => (entry?.companyId ?? entry?.id) === contextCompanyId);
   const id = r.id || r.user_id || r.sub;
   const email = r.email as string | undefined;
   let fullName = (r.fullName as string) || (r.full_name as string) || (r.name as string);
@@ -637,19 +684,16 @@ function extractUser(payload: unknown): AuthUser | null {
       ? ((r.roles[0] as AnyRecord).name as string | undefined)
       : undefined);
 
-  const companyId =
-    (typeof r.companyId === 'number' ? r.companyId : undefined) ||
-    (typeof activeCompany?.id === 'number' ? activeCompany.id : undefined) ||
-    (typeof activeCompany?.company_id === 'number' ? activeCompany.company_id : undefined) ||
-    (typeof firstCompany?.companyId === 'number' ? firstCompany.companyId : undefined);
+  const companyId = typeof contextCompanyId === 'number' ? contextCompanyId : undefined;
 
   const companyName =
     (r.companyName as string) ||
     (r.company_name as string) ||
     (activeCompany?.name as string) ||
     (activeCompany?.company_name as string) ||
-    (firstCompany?.companyName as string) ||
-    (firstCompany?.company_name as string);
+    (currentCompany?.companyName as string) ||
+    (currentCompany?.company_name as string) ||
+    (currentCompany?.name as string);
 
   const rawPermissions = Array.isArray(r.permissions) ? r.permissions : Array.isArray(rootPayload.permissions) ? rootPayload.permissions : [];
   const permissions = rawPermissions.map((entry) => typeof entry === 'string' ? entry : entry && typeof entry === 'object' ? String((entry as AnyRecord).name ?? '') : '').filter(Boolean);

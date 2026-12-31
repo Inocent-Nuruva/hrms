@@ -1,15 +1,19 @@
-.mark { display: block; width: 100%; height: 100%; }
 .logoFrame { position: relative; display: grid; place-items: center; width: 5.5rem; height: 5.5rem; color: var(--primary, #303194); }
-.logoFrame > .mark { width: 62%; height: 62%; animation: logo-breathe 2.4s ease-in-out infinite; }
+.logoFrame > svg:last-child { width: 62%; height: 62%; }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; animation: ring-turn 1.55s linear infinite; }
 .ringTrack { stroke: color-mix(in srgb, var(--primary, #303194) 17%, transparent); stroke-width: 1.5; }
-.ringArc { stroke: color-mix(in srgb, var(--primary, #303194) 53%, #c891f7); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 35 283; transform-origin: center; transform: rotate(-90deg); }
+.ringArc { stroke: color-mix(in srgb, var(--primary, #303194) 53%, #8889db); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 35 283; transform-origin: center; transform: rotate(-90deg); }
 .startup { position: relative; display: flex; min-height: min(100svh, 48rem); flex-direction: column; align-items: center; justify-content: center; overflow: hidden; gap: .4rem; padding: 3rem 1.5rem; background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--primary, #303194) 5%, var(--background, white)), var(--background, white) 62%); text-align: center; }
 .startup .logoFrame { width: 7.5rem; height: 7.5rem; margin-bottom: .35rem; }
-.startup .logoFrame > .mark { width: 85%; height: 85%; }
+.startup .logoFrame > svg:last-child { width: 66%; height: 66%; }
 .startupOrbit { position: absolute; inset: 0; border-radius: 50%; animation: ring-turn 3.2s linear infinite; }
-.startupOrbit::after { content: ""; position: absolute; top: .6rem; right: .6rem; width: .55rem; height: .55rem; border-radius: 50%; background: #a975ef; box-shadow: 0 0 .4rem #cba9ff; }
+.startupOrbit::after { content: ""; position: absolute; top: .6rem; right: .6rem; width: .55rem; height: .55rem; border-radius: 50%; background: #8889db; box-shadow: 0 0 .4rem #b9baf0; }
 .brand { color: color-mix(in srgb, var(--primary, #303194) 80%, #171452); font-size: clamp(1.35rem, 2.8vw, 1.8rem); font-weight: 700; line-height: 1.25; }
+:global(.dark) .brand { color: var(--foreground, #fff); }
+.waveBack { fill: #f0f0fb; }
+.waveFront { fill: #dcdcf5; fill-opacity: .85; }
+:global(.dark) .waveBack { fill: #1c1d3d; }
+:global(.dark) .waveFront { fill: #26275a; }
 .message { color: var(--muted-foreground, #68667e); font-size: .875rem; line-height: 1.5; }
 .waves { position: absolute; right: 0; bottom: 0; left: 0; width: 100%; height: 6rem; pointer-events: none; }
 .content { display: flex; min-height: 8rem; width: 100%; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; padding: 1.25rem; text-align: center; }
@@ -19,13 +23,13 @@
 .startup.compact { min-height: 11rem; background: transparent; }
 .action { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 0; color: inherit; white-space: nowrap; }
 .actionMark { position: relative; display: inline-grid; width: var(--umoja-action-size, 1.25rem); height: var(--umoja-action-size, 1.25rem); flex: none; place-items: center; }
-.actionMark > .mark { width: 62%; height: 62%; }
+.actionMark > svg:last-child { width: 62%; height: 62%; }
 .actionRing .ringTrack { stroke: currentColor; opacity: .22; stroke-width: 3; }
 .actionRing .ringArc { stroke: currentColor; stroke-width: 5; }
 .spinnerInline { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 .spinnerContent { display: block; width: 100%; }
 .activityIcon { position: relative; display: inline-grid; width: 1rem; height: 1rem; flex: none; place-items: center; vertical-align: middle; }
-.activityIcon > .mark { width: 62%; height: 62%; }
+.activityIcon > svg:last-child { width: 62%; height: 62%; }
 @keyframes ring-turn { to { transform: rotate(360deg); } }
-@keyframes logo-breathe { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2px) scale(1.035); } }
-@media (prefers-reduced-motion: reduce) { .ring, .logoFrame > .mark, .startupOrbit { animation: none !important; } }
+
+@media (prefers-reduced-motion: reduce) { .ring, .startupOrbit { animation: none !important; } }

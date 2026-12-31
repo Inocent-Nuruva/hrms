@@ -3,7 +3,6 @@ import {
   Animated,
   Easing,
   Keyboard,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,10 +17,10 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { FluentSystemIcon } from '../ui/fluent-system-icon';
 import { FluentText as Text } from '../ui/fluent-text';
+import { AppBrandName } from '../ui/umoja-logo';
 import { useThemePreference } from '../../hooks/useThemePreference';
 import { useAppAccent } from '../../hooks/useAppAccent';
 import { COLORS } from '../../lib/config';
-import allianceLogo from '../../../assets/images/alliance-logo-wide.png';
 
 export function useAuthColors() {
   const { isDark, toggleTheme } = useThemePreference();
@@ -52,10 +51,12 @@ export function AuthScaffold({
   onBack,
   children,
   variant,
+  issuerName,
 }: {
   onBack?: () => void;
   children: React.ReactNode;
   variant?: 'login';
+  issuerName?: string;
 }) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
@@ -125,13 +126,7 @@ export function AuthScaffold({
         </Pressable>
         <View style={[styles.heroBody, { paddingTop: insets.top }]}>
           <View style={styles.logoPlate}>
-            <Image
-              accessibilityLabel="Alliance Insurance"
-              alt="Alliance Insurance"
-              resizeMode="contain"
-              source={allianceLogo}
-              style={styles.logo}
-            />
+            <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{issuerName ?? <AppBrandName />}</Text>
           </View>
           <View style={styles.heroCaptionPill}>
             <FluentSystemIcon name="work" size={14} color="#FFFFFF" />

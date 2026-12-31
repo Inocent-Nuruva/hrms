@@ -16,6 +16,7 @@ interface LoginFlowProps {
   initialChallenge?: string;
   defaultEmail?: string;
   nextPath?: string;
+  companySlug?: string;
   onSuccess?: (redirectUrl: string) => void;
 }
 
@@ -57,7 +58,7 @@ function readableAuthError(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuccess }: LoginFlowProps) {
+export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, companySlug, onSuccess }: LoginFlowProps) {
   const homePath = safeNextPath(nextPath)
   const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
@@ -67,6 +68,10 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
   const [rememberMe, setRememberMe] = useState(true);
   const [ssoOpen,setSsoOpen]=useState(false);
   const [company,setCompany]=useState("");
+  const ssoCompany = companySlug ?? company;
+  const recoveryQuery = new URLSearchParams();
+  if (email.trim()) recoveryQuery.set("email", email.trim().toLowerCase());
+  if (companySlug) recoveryQuery.set("company", companySlug);
   const [ssoBusy,setSsoBusy]=useState(false);
   const [ssoError,setSsoError]=useState("");
   const [isDone, setIsDone] = useState(false);
@@ -182,6 +187,7 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
       const response = await login({
         email: normalizedEmail,
         password,
+        companySlug,
       });
 
       if (response.requiresOtp) {
@@ -476,9 +482,7 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
           />
           <Link
             href={
-              email.trim()
-                ? `${ROUTES.forgotPassword}?email=${encodeURIComponent(email.trim().toLowerCase())}`
-                : ROUTES.forgotPassword
+              recoveryQuery.size ? `${ROUTES.forgotPassword}?${recoveryQuery}` : ROUTES.forgotPassword
             }
           >
             Forgot password?
@@ -491,14 +495,14 @@ export function LoginFlow({ initialChallenge, defaultEmail = "", nextPath, onSuc
       </form>
       {ssoOpen ? <form className="mt-6 space-y-2" onSubmit={async event=>{
         event.preventDefault();setSsoBusy(true);setSsoError("");
-        try {await startBrowserSso("login",{company:company.trim()});}
+        try {await startBrowserSso("login",{company:ssoCompany.trim()});}
         catch(error){setSsoError(readableAuthError(error,"Could not start company sign-in."));setSsoBusy(false);}
       }}>
         <Field label="Company sign-in code" hint="Use the company code supplied by your administrator.">
-          <Input required maxLength={120} value={company} onChange={(_,data)=>setCompany(data.value)} />
+          <Input required maxLength={120} value={ssoCompany} readOnly={!!companySlug} onChange={(_,data)=>setCompany(data.value)} />
         </Field>
         {ssoError && <p role="alert" className="text-sm text-destructive">{ssoError}</p>}
-        <Button type="submit" className="w-full" disabled={!company.trim()||ssoBusy}>Continue to identity provider</Button>
+        <Button type="submit" className="w-full" disabled={!ssoCompany.trim()||ssoBusy}>Continue to identity provider</Button>
       </form> : <div className="mt-6"><Button type="button" className="w-full" onClick={()=>setSsoOpen(true)}>Sign in with SSO</Button></div>}
 
     </div>

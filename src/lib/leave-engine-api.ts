@@ -351,6 +351,25 @@ export function updateStatutorySettings(
   return adminRequest<StatutorySettings>("/api/leave/statutory/settings", { method: "PUT", token, body: body as AdminRecord })
 }
 
+export type HrLeaveRecordSettings = {
+  allow_own_leave: boolean
+  /** Notified when HR records their own leave. */
+  reviewers: Array<{ company_user_id: number; name: string }>
+}
+
+/** Permission leave_requests:hr_record_settings (company administrators). */
+export function getHrLeaveRecordSettings(token: string) {
+  return adminRequest<HrLeaveRecordSettings>("/api/leave/hr-record-settings", { token })
+}
+
+export function updateHrLeaveRecordSettings(token: string, allowOwnLeave: boolean) {
+  return adminRequest<HrLeaveRecordSettings>("/api/leave/hr-record-settings", {
+    method: "PUT",
+    token,
+    body: { allow_own_leave: allowOwnLeave },
+  })
+}
+
 export function calculatePublicHolidayCompensation(
   token: string,
   body: { from_date: string; to_date: string },

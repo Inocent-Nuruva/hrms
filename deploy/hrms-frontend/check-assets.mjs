@@ -37,7 +37,8 @@ try {
     }
   }
   assets.set(new URL("/icon.png", base).href, /^image\/png\b/i);
-  assets.set(new URL("/assets/alliance-logo.png", base).href, /^image\/png\b/i);
+  assets.set(new URL("/icon-maskable-512.png", base).href, /^image\/png\b/i);
+  assets.set(new URL("/favicon.svg", base).href, /^image\/svg\+xml\b/i);
   assets.set(new URL("/favicon.ico", base).href, /^image\/(?:x-icon|vnd\.microsoft\.icon)\b/i);
   for (const [url, type] of assets) await checkResponse(url, type);
 

@@ -5468,6 +5468,9 @@ export function OffboardingView() {
                             )}
                           </div>
                           <div className="mt-2 grid gap-2 text-xs">
+                            {readNumber(assetRow, ["employee_asset_id"]) !== null ? (
+                              <p className="text-muted-foreground">Linked to issued asset #{readNumber(assetRow, ["employee_asset_id"])}</p>
+                            ) : null}
                             <div>
                               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                                 Type

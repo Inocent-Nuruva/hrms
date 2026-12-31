@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   listLeaveBackfillBatches: vi.fn(),
   revertLeaveBackfillBatch: vi.fn(),
   listLeaveOperationsHistory: vi.fn(),
+  getHrLeaveRecordSettings: vi.fn(),
+  updateHrLeaveRecordSettings: vi.fn(),
 }))
 const perms = vi.hoisted(() => ({ labels: [] as string[] }))
 vi.mock("@/lib/leave-engine-api", () => api)
@@ -98,6 +100,28 @@ describe("LeaveOperationsView", () => {
     await click("Apply")
     expect(api.applyLeaveBackfill).toHaveBeenCalledTimes(1)
     prompt.mockRestore()
+  })
+
+  it("lets only holders of the settings permission switch on HR's own leave", async () => {
+    const hasTab = () =>
+      [...document.querySelectorAll("button")].some((b) => b.textContent === "HR recording")
+    perms.labels = ["leave_operations:read", "leave_requests:hr_record"]
+    await render()
+    expect(hasTab()).toBe(false)
+
+    perms.labels = ["leave_operations:read", "leave_requests:hr_record_settings"]
+    const reviewers = [{ company_user_id: 3, name: "Ada Admin" }]
+    api.getHrLeaveRecordSettings.mockResolvedValue({ allow_own_leave: false, reviewers })
+    api.updateHrLeaveRecordSettings.mockResolvedValue({ allow_own_leave: true, reviewers })
+    await render()
+    await click("HR recording")
+    const toggle = () =>
+      document.querySelector('[aria-label="Allow HR to record their own leave"]') as HTMLInputElement
+    expect(toggle().checked).toBe(false)
+    expect(document.body.textContent).toContain("Ada Admin")
+    await act(async () => toggle().click())
+    expect(api.updateHrLeaveRecordSettings).toHaveBeenCalledWith("t", true)
+    expect(toggle().checked).toBe(true)
   })
 
   it("reconciliation hides matched rows by default", async () => {

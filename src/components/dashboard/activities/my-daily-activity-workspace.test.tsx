@@ -17,6 +17,33 @@ vi.mock("@/components/dashboard/self-service/self-service-page", () => ({ SelfSe
 
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals() })
 
+it("shows the return reason and corrects a ratio on the original activity", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const entry = { id: 8, title: "Client visits", status: "COMPLETED", kpiAssignmentId: 31, kpiMeasurement: { numerator: 2, denominator: 4 }, evidence: [{ id: 1, documentId: 12 }] }
+  const report = { id: 5, activityDate: "2026-12-03", status: "RETURNED_FOR_CORRECTION", managerComments: "Please correct the completed count.", entries: [entry] }
+  api.getMyActivitiesToday.mockResolvedValue(report)
+  api.listMyActivityCategories.mockResolvedValue([])
+  api.listMyActivityKpiAssignments.mockResolvedValue([{ id: 31, name: "Visits", activityAggregation: "ratio" }])
+  api.updateMyActivityEntry.mockResolvedValue({ ...report, entries: [{ ...entry, kpiMeasurement: { numerator: 3, denominator: 4 } }] })
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => { root.render(<MyDailyActivityWorkspace />) })
+    expect(container.textContent).toContain(report.managerComments)
+    const button = (name: string) => [...container.querySelectorAll("button")].find((node) => node.textContent === name)!
+    await act(async () => { button("Edit KPI details").click() })
+    const completed = [...container.querySelectorAll("input")].find((input) => input.value === "2")!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(completed, "3")
+      completed.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => { button("Save KPI details").click() })
+    expect(api.updateMyActivityEntry).toHaveBeenCalledWith("token", 5, 8, { kpi_assignment_id: 31, kpi_measurement: { numerator: 3, denominator: 4 } })
+    expect(container.textContent).toContain("Evidence attached: 1")
+  } finally { await act(async () => root.unmount()); container.remove() }
+})
+
 it("opens an earlier report and loads KPI choices for its date", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const today = { id: 5, activityDate: "2026-12-03", status: "DRAFT", entries: [] }

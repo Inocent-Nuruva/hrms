@@ -6,7 +6,7 @@ function worker() {
   const handlers: Record<string, (event: unknown) => void> = {};
   const remove = vi.fn().mockResolvedValue(true);
   const caches = {
-    keys: vi.fn().mockResolvedValue(["hrms-static-v2", "hrms-runtime-v2", "hrms-static-v3", "hrms-static-v4", "another-app"]),
+    keys: vi.fn().mockResolvedValue(["hrms-static-v2", "hrms-runtime-v2", "hrms-static-v3", "hrms-static-v4", "hrms-static-v5", "another-app"]),
     delete: remove,
     match: vi.fn(),
     open: vi.fn(),
@@ -36,7 +36,7 @@ describe("service worker session isolation", () => {
     expect(remove).toHaveBeenCalledWith("hrms-runtime-v2");
     expect(remove).toHaveBeenCalledWith("hrms-static-v2");
     expect(remove).toHaveBeenCalledWith("hrms-static-v3");
-    expect(remove).not.toHaveBeenCalledWith("hrms-static-v4");
+    expect(remove).not.toHaveBeenCalledWith("hrms-static-v5");
     expect(remove).not.toHaveBeenCalledWith("another-app");
   });
 });

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   View,
+  Image,
   StyleSheet,
   Pressable,
   Modal,
@@ -13,11 +14,13 @@ import { useRouter } from 'expo-router';
 import { FluentInput as Input } from '../components/ui/fluent-input';
 import { FluentAlertDialog } from '../components/ui/fluent-alert-dialog';
 import { FluentSystemIcon } from '../components/ui/fluent-system-icon';
+import { AppBrandName, UmojaMark } from '../components/ui/umoja-logo';
 import type { UseAuthReturn } from '../hooks/useAuth';
 import { FluentText as Text } from '../components/ui/fluent-text';
 import { getRememberedEmails, rememberSuccessfulEmail } from '../lib/remembered-emails';
 import { useAppAccent } from '../hooks/useAppAccent';
 import { AuthScaffold, authFieldStyle, useAuthColors } from '../components/auth/auth-scaffold';
+import { useSignInBrand } from '../hooks/useSignInBrand';
 
 interface LoginScreenProps {
   auth: UseAuthReturn;
@@ -25,6 +28,7 @@ interface LoginScreenProps {
 
 export function LoginScreen({ auth }: LoginScreenProps) {
   const router = useRouter();
+  const { slug, brand, logoUri } = useSignInBrand();
   const colors = useAuthColors();
   const accent = useAppAccent();
   const passwordRef = React.useRef<TextInput>(null);
@@ -44,7 +48,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
   );
   const linkedAccountMode = Boolean(auth.biometricAccountEmail && (!useOtherAccount || selectedEmailMatchesLinkedAccount));
   const signInEmail = linkedAccountMode ? auth.biometricAccountEmail! : email.trim();
-  const showBiometricLogin = linkedAccountMode && auth.biometricEnabled && auth.hasStoredSession && !showOtp;
+  const showBiometricLogin = !slug && linkedAccountMode && auth.biometricEnabled && auth.hasStoredSession && !showOtp;
 
   React.useEffect(() => {
     if (auth.isAuthenticated) setUseOtherAccount(false);
@@ -75,7 +79,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
       return;
     }
     try {
-      const result = await auth.login(signInEmail, password);
+      const result = await auth.login(signInEmail, password, slug);
       if (!result.requiresOtp) {
         void saveCurrentEmail();
       }
@@ -119,9 +123,12 @@ export function LoginScreen({ auth }: LoginScreenProps) {
 
   return (
     <AuthScaffold variant="login">
-      <View style={styles.loginMark}><FluentSystemIcon name="account-key" size={46} /></View>
-      <Text style={[styles.loginHeadline, { color: colors.text }]}>{showOtp ? 'Verify your\nAccount' : 'HRMS'}</Text>
-      {showOtp ? <Text style={[styles.loginHint, { color: colors.muted }]}>Enter the code from your authenticator</Text> : null}
+      <View style={styles.loginMark}>{logoUri && brand ?
+        <Image source={{ uri: logoUri }} style={{ width: 152, height: 52 }} resizeMode="contain" accessibilityLabel={brand.name} /> :
+        <UmojaMark size={76} isDark={colors.isDark} />}</View>
+      <Text style={[styles.loginHeadline, { color: colors.text }]}>{showOtp ? 'Verify your account' : brand?.name ?? <AppBrandName />}</Text>
+      {showOtp ? <Text style={[styles.loginHint, { color: colors.muted }]}>Enter the code from your authenticator</Text> :
+        brand && brand.legalName !== brand.name ? <Text style={[styles.loginHint, { color: colors.muted }]}>{brand.legalName}</Text> : null}
 
       <View style={styles.authForm}>
         {!showOtp ? (
@@ -187,7 +194,7 @@ export function LoginScreen({ auth }: LoginScreenProps) {
                 onPress={() => {
                   router.push({
                     pathname: '/forgot-password',
-                    params: { email: signInEmail.toLowerCase() },
+                    params: { email: signInEmail.toLowerCase(), ...(slug ? { company: slug } : {}) },
                   });
                 }}
                 hitSlop={8}

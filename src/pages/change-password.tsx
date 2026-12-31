@@ -1,5 +1,7 @@
 import * as React from "react"
 import Head from "next/head"
+import { AppLogo } from "@/components/app-brand-name"
+import { APP_TITLE } from "@/lib/brand"
 import { useRouter } from "next/router"
 import { KeyRoundIcon } from "lucide-react"
 
@@ -92,7 +94,7 @@ export default function ChangePasswordPage() {
   return (
     <>
       <Head>
-        <title>{title} | Alliance HRMS</title>
+        <title>{`${title} | ${APP_TITLE}`}</title>
       </Head>
 
       <Toaster position="top-right" />
@@ -122,7 +124,7 @@ export default function ChangePasswordPage() {
               <div className="relative col-span-2 hidden overflow-hidden bg-gradient-to-br from-[#303194] to-[#252882] p-8 text-white md:flex lg:p-10">
                 <div className="relative z-10 flex w-full flex-col">
                   <div className="shrink-0">
-                    <span className="text-sm font-semibold tracking-tight">Alliance HRMS</span>
+                    <span className="text-sm font-semibold tracking-tight"><AppLogo onBrand /></span>
                   </div>
 
                   <div className="flex flex-1 flex-col items-center justify-center text-center">
@@ -148,12 +150,7 @@ export default function ChangePasswordPage() {
                 <div className="mx-auto w-full max-w-[380px]">
                   <div className="mb-5 md:hidden">
                     <div className="mb-3 flex justify-center">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/assets/alliance-logo-small.webp" width={96} height={86}
-                        alt="Alliance Insurance"
-                        className="h-7 w-auto dark:brightness-0 dark:invert"
-                      />
+                      <AppLogo className="font-semibold" />
                     </div>
                   </div>
 

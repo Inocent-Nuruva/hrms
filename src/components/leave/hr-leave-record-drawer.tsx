@@ -112,6 +112,7 @@ export function HrLeaveRecordDrawer({
   const [status, setStatus] = React.useState<"draft" | "active">("active")
   const [attachment, setAttachment] = React.useState<File | null>(null)
   const [overrideReason, setOverrideReason] = React.useState("")
+  const [ownLeaveReason, setOwnLeaveReason] = React.useState("")
   const [confirmClockIns, setConfirmClockIns] = React.useState(false)
   const [changeReason, setChangeReason] = React.useState("")
   const [preview, setPreview] = React.useState<HrLeaveRecordPreview | null>(null)
@@ -129,6 +130,7 @@ export function HrLeaveRecordDrawer({
     setStatus("active")
     setAttachment(null)
     setOverrideReason("")
+    setOwnLeaveReason("")
     setConfirmClockIns(false)
     setChangeReason("")
     setPreview(null)
@@ -191,6 +193,8 @@ export function HrLeaveRecordDrawer({
 
   const activating = mode === "activate" || mode === "edit" || (mode === "create" && status === "active")
   const needsOverride = activating && previewCurrent && preview.requires_balance_override
+  // Edits already ask why the leave is changing.
+  const needsOwnReason = mode !== "edit" && previewCurrent && preview.own_leave === true
   const clockIns = previewCurrent ? preview.clock_in_dates : []
   const blocked = previewCurrent
     ? activating
@@ -205,6 +209,8 @@ export function HrLeaveRecordDrawer({
     if (!ready) problems.push("Choose the employee, leave type and dates.")
     else if (!previewCurrent) problems.push("Checking the leave…")
     if (!fields.reason.trim()) problems.push("Give the reason for the leave.")
+    if (needsOwnReason && ownLeaveReason.trim().length < MIN_REASON)
+      problems.push(`Say why you are recording your own leave (at least ${MIN_REASON} characters).`)
     if (needsOverride && overrideReason.trim().length < MIN_REASON)
       problems.push(`Give the balance override reason (at least ${MIN_REASON} characters).`)
     if (activating && clockIns.length > 0 && !confirmClockIns) problems.push("Confirm the dates with clock-ins.")
@@ -232,6 +238,7 @@ export function HrLeaveRecordDrawer({
         start_date: fields.start_date,
         end_date: fields.end_date,
         reason: fields.reason.trim(),
+        ...(needsOwnReason ? { own_leave_reason: ownLeaveReason.trim() } : {}),
       }
       const file = attachment ? { attachment: await fileToBase64UploadDto(attachment) } : {}
       let message: string
@@ -438,6 +445,24 @@ export function HrLeaveRecordDrawer({
             error={ready ? previewError : null}
             activating={activating}
           />
+
+          {needsOwnReason ? (
+            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+              <p className="flex items-start gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                This is your own leave. Company administrators are notified when it becomes active.
+              </p>
+              <FormField label="Why are you recording it yourself?" htmlFor="hr-leave-own-reason" required>
+                <Textarea
+                  id="hr-leave-own-reason"
+                  value={ownLeaveReason}
+                  onChange={(event) => setOwnLeaveReason(event.target.value)}
+                  rows={2}
+                  placeholder="For example: I am the only HR person"
+                />
+              </FormField>
+            </div>
+          ) : null}
 
           {needsOverride ? (
             <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">

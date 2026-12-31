@@ -1,4 +1,4 @@
-const STATIC_CACHE = "hrms-static-v4";
+const STATIC_CACHE = "hrms-static-v5";
 const RUNTIME_CACHE = "hrms-runtime-v4";
 const OFFLINE_URL = "/offline";
 const PRECACHE_URLS = ["/offline", "/manifest.webmanifest", "/icon.png", "/apple-icon.png", "/favicon.ico"];
@@ -102,8 +102,8 @@ self.addEventListener("push", (event) => {
     } catch { /* Show a generic alert. */ }
     const notification = {
       id: Number(payload.id) || 0,
-      title: typeof payload.title === "string" ? payload.title : "New HRMS notification",
-      message: typeof payload.body === "string" ? payload.body : "Open HRMS to view your notification.",
+      title: typeof payload.title === "string" ? payload.title : "New Umoja HRMS notification",
+      message: typeof payload.body === "string" ? payload.body : "Open Umoja HRMS to view your notification.",
       action_url: safeNotificationPath(payload.actionUrl),
     };
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -115,7 +115,7 @@ self.addEventListener("push", (event) => {
     await self.registration.showNotification(notification.title, {
       body: notification.message,
       icon: "/icon.png",
-      badge: "/favicon.ico",
+      badge: "/badge-96.png",
       tag: notification.id ? `hrms-notification-${notification.id}` : undefined,
       data: { url: notification.action_url },
     });

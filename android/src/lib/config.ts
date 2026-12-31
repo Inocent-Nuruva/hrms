@@ -8,7 +8,20 @@ export const API_BASE_URL =
   // Change this to match your backend (same as web NEXT_PUBLIC_API_BASE_URL or default)
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || 'http://192.168.1.30:9999';
 
-export const APP_NAME = 'HRMS';
+export function organizationWebUrl(id: number, page: 'central-hr' | 'manage' | 'portfolio') {
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  try {
+    const base = new URL(process.env.EXPO_PUBLIC_WEB_BASE_URL?.trim() || API_BASE_URL);
+    if (base.protocol !== 'https:' || base.username || base.password) return null;
+    return new URL(`/dashboard/organizations/${id}/${page}`, base.origin).href;
+  } catch {
+    return null;
+  }
+}
+
+/** Product name. Keep in step with app.json and ios/HRMS/Info.plist. */
+export const APP_BRAND = { primary: 'Umoja', secondary: 'HRMS' } as const;
+export const APP_NAME = `${APP_BRAND.primary} ${APP_BRAND.secondary}`;
 export const APP_SUBTITLE = 'Employee Portal';
 
 // Storage keys (secure)

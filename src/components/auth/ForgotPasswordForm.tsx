@@ -16,6 +16,7 @@ interface ForgotPasswordFormProps {
   error?: string | null
   success?: string | null
   defaultEmail?: string
+  companySlug?: string
 }
 
 export function ForgotPasswordForm({
@@ -24,7 +25,9 @@ export function ForgotPasswordForm({
   error,
   success,
   defaultEmail = "",
+  companySlug,
 }: ForgotPasswordFormProps) {
+  const loginHref = companySlug ? `${ROUTES.login}?company=${encodeURIComponent(companySlug)}` : ROUTES.login
   const [email, setEmail] = React.useState(defaultEmail)
   const [fieldError, setFieldError] = React.useState<string | null>(null)
 
@@ -53,7 +56,7 @@ export function ForgotPasswordForm({
           {success}
         </div>
         <Link
-          href={ROUTES.login}
+          href={loginHref}
           className="inline-flex h-10 w-full items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Back to sign in
@@ -116,7 +119,7 @@ export function ForgotPasswordForm({
       </Button>
 
       <Link
-        href={ROUTES.login}
+        href={loginHref}
         className="inline-flex h-9 w-full items-center justify-center text-[12px] font-medium text-muted-foreground transition hover:text-foreground"
       >
         Back to sign in

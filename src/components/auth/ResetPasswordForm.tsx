@@ -18,6 +18,7 @@ interface ResetPasswordFormProps {
   error?: string | null
   success?: string | null
   tokenMissing?: boolean
+  companySlug?: string
 }
 
 type PasswordField = "next" | "confirm"
@@ -60,7 +61,9 @@ export function ResetPasswordForm({
   error,
   success,
   tokenMissing = false,
+  companySlug,
 }: ResetPasswordFormProps) {
+  const companyQuery = companySlug ? `?company=${encodeURIComponent(companySlug)}` : ""
   const [newPassword, setNewPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
   const [fieldError, setFieldError] = React.useState<string | null>(null)
@@ -109,13 +112,13 @@ export function ResetPasswordForm({
           missing or expired.
         </div>
         <Link
-          href={ROUTES.forgotPassword}
+          href={`${ROUTES.forgotPassword}${companyQuery}`}
           className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold !text-white transition hover:brightness-95"
         >
           Request reset link
         </Link>
         <Link
-          href={ROUTES.login}
+          href={`${ROUTES.login}${companyQuery}`}
           className="inline-flex h-9 w-full items-center justify-center rounded-md bg-transparent text-[12px] font-medium text-muted-foreground transition hover:bg-muted/50 hover:text-foreground"
         >
           Back to sign in
@@ -131,7 +134,7 @@ export function ResetPasswordForm({
           {success}
         </div>
         <Link
-          href={ROUTES.login}
+          href={`${ROUTES.login}${companyQuery}`}
           className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold !text-white transition hover:brightness-95"
         >
           Sign in with new password
@@ -289,7 +292,7 @@ export function ResetPasswordForm({
       </Button>
 
       <Link
-        href={ROUTES.login}
+        href={`${ROUTES.login}${companyQuery}`}
         className="inline-flex h-9 w-full items-center justify-center text-[12px] font-medium text-muted-foreground transition hover:text-foreground"
       >
         Back to sign in

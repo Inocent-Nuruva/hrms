@@ -11,8 +11,8 @@ cleanup() { status=$?; rm -f -- "$ARCHIVE_FILE" "$0" || true; [[ -z "$STAGING_DI
 trap cleanup EXIT
 [[ "$RELEASE_ID" =~ ^[0-9a-fA-F]{40}$ ]] || { echo 'Release ID must be a full Git SHA.' >&2; exit 1; }
 [[ -f "$ARCHIVE_FILE" && -d "$RELEASES_DIR" && -d "$SHARED_DIR" ]] || { echo 'Artifact or server layout missing.' >&2; exit 1; }
-if [[ -e "$RELEASE_DIR" ]]; then
-  [[ -d "$RELEASE_DIR" ]] || exit 1
+if [[ -e "$RELEASE_DIR" || -L "$RELEASE_DIR" ]]; then
+  [[ -d "$RELEASE_DIR" && ! -L "$RELEASE_DIR" ]] || exit 1
   CONTENT_DIR="$RELEASE_DIR"
 else
   while IFS= read -r path; do case "$path" in /*|../*|*/../*|*/..) echo "Unsafe archive path: $path" >&2; exit 1;; esac; done < <(tar -tzf "$ARCHIVE_FILE")
@@ -36,7 +36,7 @@ for file in \
   [[ -f "$file" ]] || { echo "Missing release file: $file" >&2; exit 1; }
 done
 [[ -d "$CONTENT_DIR/.next/static/chunks" ]] || { echo 'Missing release .next/static/chunks directory.' >&2; exit 1; }
-for asset in assets/alliance-logo.png favicon.ico; do
+for asset in favicon.ico favicon.svg icon-192.png apple-icon.png icon-maskable-192.png icon-maskable-512.png; do
   [[ -s "$CONTENT_DIR/public/$asset" ]] || { echo "Missing release public/$asset" >&2; exit 1; }
 done
 [[ "$(tr -d '[:space:]' < "$CONTENT_DIR/REVISION")" == "$RELEASE_ID" ]] || { echo 'Artifact revision mismatch.' >&2; exit 1; }

@@ -411,6 +411,7 @@ export const STRUCTURE_ROUTE_PERMISSION: PermissionRequirement = {
     ...GRADE_PERMISSIONS,
     "employee_numbering:read",
     "employee_numbering:update",
+    EMPLOYMENT_CONTRACT_MANAGE_PERMISSION,
   ],
   mode: "any",
 }
@@ -519,6 +520,7 @@ export const SCHEDULED_REPORTING_SMTP_PERMISSION: PermissionRequirement = {
 export const NOTIFICATIONS_ADMIN_ROUTE_PERMISSION: PermissionRequirement = {
   permissions: [
     "notifications:read",
+    "notifications:send",
     "notifications:update",
     "notifications:settings-read",
     "notifications:settings-update",
@@ -759,6 +761,7 @@ const ATTENDANCE_ROUTE_PERMISSIONS: PermissionRequirement = {
 }
 
 export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement | null> = {
+  "/dashboard/me": null,
   "/dashboard/me/kpi": null,
   "/dashboard/me/scorecards": null,
   "/dashboard/me/evaluations": null,
@@ -769,6 +772,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/training": { permissions: ["training:configure", "training:manage", "training:approve", "training:verify", "training:read-feedback", "training:certify", "training:budget", "training:export"], mode: "any" },
   "/dashboard/development": { permissions: ["kpi:administer", "kpi:manage", "kpi:read", "engagement:read", "engagement:finance", "training:configure", "training:manage", "training:approve", "training:verify", "training:certify", "training:budget", "training:export"], mode: "any" },
   "/dashboard/kpi": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_assignments:read", "kpi_definitions:create"], mode: "any" },
+  "/dashboard/kpi/evaluations": { permissions: ["kpi:read", "kpi:manage", "kpi:administer", "kpi_evaluations:hr-review", "kpi_evaluations:manager-review"], mode: "any" },
   "/dashboard/me/profile": null,
   "/dashboard/me/documents": null,
   "/dashboard/me/organization": null,
@@ -847,8 +851,9 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
     mode: "any",
   },
   "/dashboard/employees/all": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
+  "/dashboard/assets": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
   "/dashboard/employees/inactive": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
-  "/dashboard/employees/registration": EMPLOYEE_REGISTRATION_PERMISSION,
+  "/dashboard/employees/registration": { permissions: [...EMPLOYEE_REGISTRATION_PERMISSION.permissions, "employee_import:read-history"], mode: "any" },
   "/dashboard/employees/invite": "employees:create",
   // Employee Letters module; the old employee-admin access stays as an alternative.
   "/dashboard/employees/letters": {
@@ -1056,6 +1061,8 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/operations/reports": ATTENDANCE_REPORTS_ROUTE_PERMISSION,
   "/dashboard/operations/scheduled-reporting": SCHEDULED_REPORTING_ROUTE_PERMISSION,
   "/dashboard/operations/notifications": NOTIFICATIONS_ADMIN_ROUTE_PERMISSION,
+  "/dashboard/operations/broadcast": "notifications:send",
+  "/dashboard/operations/broadcasts": { permissions: ["notifications:broadcast", "notifications:send"], mode: "any" },
   "/dashboard/probation": PROBATION_SECTION_PERMISSION,
   "/dashboard/probation/overview": PROBATION_ROUTE_PERMISSION,
   "/dashboard/probation/policies": PROBATION_POLICIES_PERMISSION,
@@ -1101,6 +1108,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/sms/platform": COMPANY_MANAGEMENT_ROUTE_PERMISSION,
   "/dashboard/smtp": SCHEDULED_REPORTING_SMTP_PERMISSION,
   "/dashboard/structure": STRUCTURE_ROUTE_PERMISSION,
+  "/dashboard/structure/company-profile": EMPLOYMENT_CONTRACT_MANAGE_PERMISSION,
   "/dashboard/structure/cost-centers": COST_CENTER_ROUTE_PERMISSION,
   "/dashboard/structure/grades": GRADE_ROUTE_PERMISSION,
   "/dashboard/structure/numbering": NUMBERING_ROUTE_PERMISSION,
@@ -1697,7 +1705,7 @@ export function canAccessDashboardRoute(
   if (path === "/dashboard/operations/reports" && selfOnly && reportsEnabled) return true
   const personalAttendance = ["today", "punch-action", "attendance-history", "schedule-preview", "corrections", "work-from-home-requests", "my-schedule-requests"]
   const personalBusinessTrip = path === "/dashboard/leave-management/business-trips" || path === "/dashboard/attendance/business-trips"
-  if (selfOnly && !personalBusinessTrip && (path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
+  if (selfOnly && !personalBusinessTrip && (path === "/dashboard/assets" || path.startsWith("/dashboard/assets/") || path === "/dashboard/employees" || path.startsWith("/dashboard/employees/") || path === "/dashboard/leave-management" || path.startsWith("/dashboard/leave-management/") || path === "/dashboard/operations" || path.startsWith("/dashboard/operations/") || (path.startsWith("/dashboard/attendance/") && !personalAttendance.some((part) => path === `/dashboard/attendance/${part}` || path.startsWith(`/dashboard/attendance/${part}/`))))) {
     return false
   }
 
@@ -1726,6 +1734,9 @@ export function canPerformPermission(
 }
 
 export function hasAdminDashboardAccess(permissionLabels: string[]) {
+  if (hasPermission(permissionLabels, { permissions: ["notifications:broadcast", "data_scope:company"], mode: "all" })) {
+    return true
+  }
   if (canViewCompanyDashboard(permissionLabels)) {
     return true
   }

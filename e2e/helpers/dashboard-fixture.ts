@@ -5,8 +5,10 @@ export async function installDashboardFixture(
   page: Page,
   scope: "platform" | "company" | "employee",
   grants: string[],
-  includeLegacyToken = true
+  includeLegacyToken = true,
+  options: { employeeLinked?: boolean; preserveSwitchedSession?: boolean } = {},
 ) {
+  const { employeeLinked, preserveSwitchedSession = false } = options
   const platform = scope === "platform"
   const employee = scope === "employee"
   const user = {
@@ -32,6 +34,7 @@ export async function installDashboardFixture(
         ],
     ...(platform ? {} : { companyId: 17, companyMembershipId: 33 }),
     dashboardType: employee ? "employee" : "admin",
+    ...(employeeLinked === undefined ? {} : { employeeLinked, employeeId: employeeLinked ? "7" : undefined }),
     accessContextResolved: true,
   }
   const tokenPayload = {
@@ -49,7 +52,14 @@ export async function installDashboardFixture(
     },
   ])
   await page.addInitScript(
-    ({ user, token, includeLegacyToken }) => {
+    ({ user, token, includeLegacyToken, preserveSwitchedSession }) => {
+      if (
+        preserveSwitchedSession &&
+        sessionStorage.getItem("hrms.test.session-initialized")
+      )
+        return
+      if (preserveSwitchedSession)
+        sessionStorage.setItem("hrms.test.session-initialized", "1")
       localStorage.setItem(
         "hrms.auth.session.v1",
         JSON.stringify({
@@ -66,7 +76,7 @@ export async function installDashboardFixture(
         JSON.stringify(user.permissions)
       )
     },
-    { user, token, includeLegacyToken }
+    { user, token, includeLegacyToken, preserveSwitchedSession }
   )
 
   return user
