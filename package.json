@@ -7,6 +7,7 @@
     "dev": "next dev --turbopack --disable-source-maps",
     "dev:turbo": "next dev --turbopack --disable-source-maps",
     "dev:webpack": "next dev --webpack --disable-source-maps",
+    "brand:assets": "node scripts/generate-brand-assets.mjs",
     "desktop": "electron .",
     "desktop:build": "npm run desktop:package",
     "desktop:package": "npm run build && electron-builder --dir",
@@ -82,8 +83,9 @@
   },
   "build": {
     "appId": "com.hrms.desktop",
-    "productName": "HRMS",
+    "productName": "Umoja HRMS",
     "asar": false,
+    "npmRebuild": false,
     "icon": "desktop/icon.ico",
     "directories": {
       "output": "dist-desktop"

@@ -1,6 +1,8 @@
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator"
 import * as React from "react"
 import Head from "next/head"
+import { AppBrandName } from "@/components/app-brand-name"
+import { APP_TITLE } from "@/lib/brand"
 import Link from "next/link"
 import { useRouter } from "next/router"
 import { CheckCircle2Icon, MailCheckIcon } from "lucide-react";
@@ -109,7 +111,7 @@ export default function VerifyEmailPage() {
   return (
     <>
       <Head>
-        <title>Verify email | Alliance HRMS</title>
+        <title>{`Verify email | ${APP_TITLE}`}</title>
       </Head>
 
       <Toaster position="top-right" />
@@ -238,7 +240,7 @@ export default function VerifyEmailPage() {
           </div>
 
           <p className="mt-6 text-center text-[10px] text-muted-foreground">
-            © {copyrightYear} Alliance Insurance Corporation Ltd
+            © {copyrightYear} <AppBrandName />
           </p>
         </div>
       </div>

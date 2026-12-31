@@ -1,0 +1,16 @@
+/* Colours come from the supplied artwork in branding/source. */
+.mark { --mark-outer: #4546a5; --mark-centre: #8889db; display: block; width: 100%; height: 100%; overflow: visible; }
+:global(.dark) .auto, .onBrand { --mark-outer: #fff; --mark-centre: #b9baf0; }
+.monochrome { --mark-outer: currentColor; --mark-centre: currentColor; }
+.outer { fill: var(--mark-outer); }
+.centre { fill: var(--mark-centre); }
+
+/* The same dot movement as branding/source/umoja-hrms-loading-u-dots.svg. */
+.loading circle { animation: dot-bounce 1.2s infinite; }
+.loading .centre circle { animation-delay: .167s; }
+.loading .outer circle:nth-of-type(2) { animation-delay: .3s; }
+@keyframes dot-bounce {
+  0%, 41.7%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+  20.8% { transform: translateY(-13px); animation-timing-function: cubic-bezier(.37, 0, .63, 1); }
+}
+@media (prefers-reduced-motion: reduce) { .loading circle { animation: none; } }

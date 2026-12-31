@@ -37,10 +37,11 @@ function FilterRow({ label, children }: { label: string; children: React.ReactNo
   )
 }
 
-export function RequestActionInbox({ actions, loading, onRefresh }: {
+export function RequestActionInbox({ actions, loading, onRefresh, actionItemId }: {
   actions: AdminRecord[]
   loading: boolean
   onRefresh: () => Promise<void>
+  actionItemId?: string
 }) {
   const [filters, setFilters] = React.useState<InboxFilters>(defaultInboxFilters)
   const [selectedId, setSelectedId] = React.useState("")
@@ -61,7 +62,10 @@ export function RequestActionInbox({ actions, loading, onRefresh }: {
   const [filtersOpen, setFiltersOpen] = React.useState(false)
   const [expandedGroups, setExpandedGroups] = React.useState<Record<string, boolean>>({})
   const [settledId, setSettledId] = React.useState("")
-  const groups = React.useMemo(() => groupsForInboxTab(actions, filters), [actions, filters])
+  const groups = React.useMemo(() => {
+    const focused = actionItemId ? actions.find((row) => rowId(row) === actionItemId) : undefined
+    return groupsForInboxTab(focused && filters.status === defaultInboxFilters.status ? [focused] : actions, filters)
+  }, [actions, actionItemId, filters])
   const selected = groups.flatMap((group) => group.items).find((row) => rowId(row) === selectedId)
   const statusTabs = [
     { value: "open", label: "Pending" },

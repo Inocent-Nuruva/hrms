@@ -1,14 +1,16 @@
-const { app, BrowserWindow, shell } = require("electron");
+const { app, BrowserWindow, dialog, nativeTheme, shell } = require("electron");
 const { createServer } = require("node:http");
 const path = require("node:path");
 const next = require("next");
+const { name: APP_NAME } = require("./brand.json");
 
 const HOSTNAME = "127.0.0.1";
 const START_PATH = "/dashboard";
 const DEV_NODE_HEAP_LIMIT_MB = 1280;
 const isDevelopment = !app.isPackaged && process.env.NODE_ENV !== "production";
 
-let nextServer;
+let stopNextServer;
+let shuttingDown = false;
 
 // In development Electron hosts Next in its main process. Without a cap, the
 // V8 heap can expand toward several GB while its compiler watches the project.
@@ -48,20 +50,46 @@ async function startNextServer() {
         return;
       }
 
-      nextServer = server;
+      stopNextServer = async () => {
+        const closed = new Promise((resolveClose, rejectClose) => {
+          server.close(error => error ? rejectClose(error) : resolveClose());
+        });
+        server.closeAllConnections();
+        await Promise.all([closed, nextApp.close()]);
+      };
       resolve(`http://${HOSTNAME}:${address.port}`);
     });
   });
 }
 
-function createMainWindow(startUrl) {
-  const iconPath = path.join(app.getAppPath(), "desktop", "icon.png");
+const iconPath = path.join(__dirname, "icon.png");
+
+/** Shown while the local server starts, which can take several seconds. */
+function createSplashWindow() {
+  const splash = new BrowserWindow({
+    width: 640,
+    height: 260,
+    frame: false,
+    resizable: false,
+    center: true,
+    title: APP_NAME,
+    icon: iconPath,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#14152e" : "#ffffff",
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  splash.once("ready-to-show", () => splash.show());
+  splash.loadFile(path.join(__dirname, "splash.html"));
+  return splash;
+}
+
+function createMainWindow(startUrl, splash) {
   const window = new BrowserWindow({
     width: 1360,
     height: 860,
     minWidth: 1080,
     minHeight: 720,
-    title: "HRMS",
+    title: APP_NAME,
     icon: iconPath,
     backgroundColor: "#ffffff",
     show: false,
@@ -74,6 +102,7 @@ function createMainWindow(startUrl) {
 
   window.once("ready-to-show", () => {
     window.show();
+    if (splash && !splash.isDestroyed()) splash.destroy();
   });
 
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -92,15 +121,21 @@ function createMainWindow(startUrl) {
 }
 
 app.whenReady().then(async () => {
-  app.setName("HRMS");
+  app.setName(APP_NAME);
+  const splash = createSplashWindow();
   const startUrl = await startNextServer();
-  createMainWindow(startUrl);
+  createMainWindow(startUrl, splash);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow(startUrl);
     }
   });
+}).catch((error) => {
+  // Without this the splash screen would stay open forever.
+  console.error("Could not start the desktop app", error);
+  dialog.showErrorBox(APP_NAME, `${APP_NAME} could not start. Close it and try again.`);
+  app.quit();
 });
 
 app.on("window-all-closed", () => {
@@ -109,8 +144,15 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", () => {
-  if (nextServer) {
-    nextServer.close();
-  }
+app.on("before-quit", (event) => {
+  if (!stopNextServer) return;
+  event.preventDefault();
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopNextServer().catch((error) => {
+    console.error("Could not close the desktop server", error);
+  }).finally(() => {
+    stopNextServer = undefined;
+    app.quit();
+  });
 });

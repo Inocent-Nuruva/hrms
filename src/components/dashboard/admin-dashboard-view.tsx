@@ -7,6 +7,7 @@ import {
 } from "@/lib/session-client";
 
 import * as React from "react";
+import { AppBrandName } from "@/components/app-brand-name";
 import {
   getSessionSnapshot,
   getServerSessionSnapshot,
@@ -1138,11 +1139,17 @@ export default function AdminDashboardView({
   const companyModules = readPublishedCompanyModules();
   const notificationsEnabled = navigationReady && actorSnapshot.scope === "company" &&
     isDashboardRouteEnabledForCompanyModules("/dashboard/notifications", companyModules);
+  // Organization routes resolve their appointments in the organization API.
+  const organizationWorkforceRoute = actorSnapshot.scope === "company" &&
+    /^\/dashboard\/organizations\/[1-9]\d{0,9}\/(workforce|central-hr|portfolio)$/.test(currentPath);
+  const organizationManagementRoute = (actorSnapshot.scope === "company" || actorSnapshot.scope === "platform") &&
+    /^\/dashboard\/organizations\/[1-9]\d{0,9}\/manage(?:\/templates)?$/.test(currentPath);
   const routeAllowed =
     navigationReady &&
     (!isPlatformScopedDashboardRoute(currentPath) || actorSnapshot.scope === "platform") &&
     isDashboardRouteEnabledForCompanyModules(currentPath, companyModules) &&
-    canAccessDashboardRoute(currentPath, effectivePermissionLabels, accessMode) &&
+    (organizationWorkforceRoute || organizationManagementRoute ||
+      canAccessDashboardRoute(currentPath, effectivePermissionLabels, accessMode)) &&
     (!isUsersAdminRoute(currentPath) ||
       canOpenUsersAdminPage({ scope: actorSnapshot.scope, permissionLabels: effectivePermissionLabels }));
   const homeDashboardKind = resolveHomeDashboardKind({
@@ -1532,7 +1539,7 @@ export default function AdminDashboardView({
                   <section className="flex min-w-0 items-center bg-card p-5 sm:p-6">
                     <div className="mx-auto w-full">
                       <div className="mb-4 text-sm font-semibold text-primary">
-                        Alliance HRMS
+                        <AppBrandName />
                       </div>
                       <DialogHeader className="mb-4">
                         <DialogTitle className="text-xl font-semibold tracking-tight text-foreground">

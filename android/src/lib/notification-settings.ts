@@ -48,7 +48,7 @@ export async function ensureNotificationChannelsAsync() {
   if (Platform.OS !== 'android') return;
 
   await Notifications.setNotificationChannelAsync(CHANNEL_IDS['device-default'], {
-    name: 'HRMS alerts (device default)',
+    name: 'Umoja HRMS alerts (device default)',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 240],
     lightColor: '#208AEF',

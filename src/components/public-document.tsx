@@ -8,7 +8,7 @@ import {
   publicDocuments,
   type PublicDocument,
 } from "@/lib/public-documents"
-import { env } from "@/lib/env"
+import { APP_NAME } from "@/lib/brand"
 
 export async function documentMetadata(key: PublicDocument): Promise<Metadata> {
   const { title, description } = publicDocuments[key]
@@ -20,7 +20,7 @@ export async function documentMetadata(key: PublicDocument): Promise<Metadata> {
     url: origin + "/assets/hrms-sharing.png",
     width: 1200,
     height: 630,
-    alt: env.NEXT_PUBLIC_APP_NAME,
+    alt: APP_NAME,
   }
   return {
     title,
@@ -29,7 +29,7 @@ export async function documentMetadata(key: PublicDocument): Promise<Metadata> {
     alternates: { canonical: url },
     openGraph: {
       type: "website",
-      siteName: env.NEXT_PUBLIC_APP_NAME,
+      siteName: APP_NAME,
       url,
       title,
       description,

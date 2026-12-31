@@ -17,6 +17,7 @@ import {
   createSignatory,
   errorMessage,
   getContractSettings,
+  getContractCompanyProfile,
   listContractTemplates,
   listSignatories,
   reactivateSignatory,
@@ -64,18 +65,27 @@ function Section({ title, description, children }: { title: string; description?
 
 // ─────────────────────────── company legal details ───────────────────────────
 
-export function CompanyLegalForm({ token, canEdit }: { token: string; canEdit: boolean }) {
+export function CompanyLegalForm({ token, canEdit, profileOnly = false }: { token: string; canEdit: boolean; profileOnly?: boolean }) {
   const [legal, setLegal] = React.useState<CompanyLegal | null>(null)
   const [branding, setBranding] = React.useState<ContractBranding>({ logo_data_url: null, tagline: null })
   const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState("")
   React.useEffect(() => {
-    getContractSettings(token)
+    let current = true
+    const load = profileOnly ? getContractCompanyProfile : getContractSettings
+    load(token)
       .then((result) => {
+        if (!current) return
         setLegal(result.legal)
+        setError("")
         if (result.contract_branding) setBranding(result.contract_branding)
       })
-      .catch((cause: unknown) => toast.error(errorMessage(cause, "Could not load company details")))
-  }, [token])
+      .catch((cause: unknown) => {
+        if (current) setError(errorMessage(cause, "Could not load company details"))
+      })
+    return () => { current = false }
+  }, [token, profileOnly])
+  if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>
   if (!legal) return <p className="text-sm text-muted-foreground">Loading…</p>
   const pickLogo = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]

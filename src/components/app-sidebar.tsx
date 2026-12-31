@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
+import { AppBrandName } from "@/components/app-brand-name"
+import { APP_NAME } from "@/lib/brand"
 import { usePathname } from "next/navigation"
 
 import { NavMain } from "@/components/nav-main"
-import { UmojaMark } from "@/components/ui/umoja-loader"
+import { UmojaMark } from "@/components/umoja-mark"
 import { HeaderGlobalSearch, type HeaderSearchItem } from "@/components/header-global-search"
 import {
   Sidebar,
@@ -476,6 +478,7 @@ const adminData: SidebarData = {
       url: "/dashboard/structure",
       matchUrls: [
         "/dashboard/structure",
+        "/dashboard/structure/company-profile",
         "/dashboard/structure/cost-centers",
         "/dashboard/structure/grades",
         "/dashboard/structure/numbering",
@@ -999,9 +1002,9 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="offcanvas" className="app-sidebar" {...props}>
       <div className="app-sidebar-header">
-        <div className="app-sidebar-brand" aria-label="Umoja HRMS">
+        <div className="app-sidebar-brand" aria-label={APP_NAME}>
           <span className="app-sidebar-brand-mark"><UmojaMark /></span>
-          <span className="app-sidebar-brand-name">Umoja HRMS</span>
+          <AppBrandName className="app-sidebar-brand-name" />
         </div>
         <button
           type="button"

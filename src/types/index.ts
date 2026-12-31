@@ -30,6 +30,7 @@ export interface AuthTokens {
 export interface LoginRequest {
   email: string;
   password: string;
+  companySlug?: string;
 }
 
 export interface LoginResponse {
@@ -71,6 +72,7 @@ export interface ChangePasswordRequest {
 /** POST /api/auth/forgot-password */
 export interface ForgotPasswordRequest {
   email: string;
+  companySlug?: string;
 }
 
 /** POST /api/auth/reset-password — ResetPasswordDto */

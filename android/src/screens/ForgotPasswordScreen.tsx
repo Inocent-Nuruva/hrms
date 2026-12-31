@@ -8,12 +8,14 @@ import { FluentText as Text } from '../components/ui/fluent-text';
 import { api, type ApiError } from '../lib/api';
 import { AuthScaffold, useAuthColors } from '../components/auth/auth-scaffold';
 import { useAppAccent } from '../hooks/useAppAccent';
+import { useSignInBrand } from '../hooks/useSignInBrand';
 
 const SUCCESS_MESSAGE =
   'If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.';
 
 export function ForgotPasswordScreen() {
   const router = useRouter();
+  const { slug, brand } = useSignInBrand();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const colors = useAuthColors();
   const accent = useAppAccent();
@@ -34,7 +36,7 @@ export function ForgotPasswordScreen() {
     setError('');
     setSuccess('');
     try {
-      await api.forgotPassword(email);
+      await api.forgotPassword(email, slug);
       setSuccess(SUCCESS_MESSAGE);
     } catch (requestError: unknown) {
       const status = (requestError as ApiError)?.status;
@@ -55,13 +57,13 @@ export function ForgotPasswordScreen() {
         {success ? 'Check your inbox' : 'Reset your password'}
       </Text>
       <Text style={[styles.supportingCopy, { color: colors.muted }]}>
-        {success ? SUCCESS_MESSAGE : 'We’ll email a link if this address is on an account.'}
+        {success ? SUCCESS_MESSAGE : brand ? `Request a reset link for your ${brand.name} account.` : 'We’ll email a link if this address is on an account.'}
       </Text>
 
       {success ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.replace('/login')}
+          onPress={() => router.replace({ pathname: '/login', params: slug ? { company: slug } : {} })}
           style={({ pressed }) => [styles.submitButton, styles.successAction, { borderColor: accent, backgroundColor: `${accent}${pressed ? '30' : '18'}` }]}
         >
           <Text style={[styles.submitText, { color: accent }]}>Back to sign in</Text>
@@ -98,7 +100,7 @@ export function ForgotPasswordScreen() {
             {loading ? <ActivityIndicator size="small" color={accent} /> : null}
             <Text style={[styles.submitText, { color: accent }]}>Send reset link</Text>
           </Pressable>
-          <Pressable accessibilityRole="link" onPress={() => router.replace('/login')} style={styles.backLinkButton}>
+          <Pressable accessibilityRole="link" onPress={() => router.replace({ pathname: '/login', params: slug ? { company: slug } : {} })} style={styles.backLinkButton}>
             <Text style={[styles.backLink, { color: colors.muted }]}>Back to sign in</Text>
           </Pressable>
         </View>

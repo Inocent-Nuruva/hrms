@@ -1,5 +1,7 @@
 import * as React from "react"
 import Head from "next/head"
+import { AppBrandName, AppLogo } from "@/components/app-brand-name"
+import { APP_TITLE } from "@/lib/brand"
 import { useRouter } from "next/router"
 import { KeyRoundIcon } from "lucide-react"
 
@@ -10,8 +12,15 @@ import { Toaster } from "@/components/ui/sonner"
 import { authService } from "@/services/authService"
 import { ApiError } from "@/services/api"
 import { IconBadge } from "@/components/ui/icon-badge"
+import type { GetServerSideProps } from "next"
+import { loadSignInBrand, readSignInCompanySlug, type SignInBrand } from "@/lib/server/sign-in-brand"
 
-export default function ForgotPasswordPage() {
+export const getServerSideProps: GetServerSideProps = async ({ query, res }) => {
+  res.setHeader("Cache-Control", "private, no-store")
+  return { props: { brand: await loadSignInBrand(query.company), companySlug: readSignInCompanySlug(query.company) } }
+}
+
+export default function ForgotPasswordPage({ brand, companySlug }: { brand?: SignInBrand | null; companySlug?: string | null }) {
   const router = useRouter()
   const [isLoading, setIsLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -25,7 +34,7 @@ export default function ForgotPasswordPage() {
     setError(null)
     setSuccess(null)
     try {
-      await authService.forgotPassword({ email: payload.email })
+      await authService.forgotPassword({ email: payload.email, companySlug: companySlug ?? undefined })
       // Same message whether or not the email exists (avoid account enumeration).
       setSuccess(
         "If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder."
@@ -54,7 +63,7 @@ export default function ForgotPasswordPage() {
   return (
     <>
       <Head>
-        <title>Forgot password | Alliance HRMS</title>
+        <title>{`Forgot password | ${brand?.name ?? APP_TITLE}`}</title>
       </Head>
 
       <Toaster position="top-right" />
@@ -83,7 +92,7 @@ export default function ForgotPasswordPage() {
               <div className="relative col-span-2 hidden overflow-hidden bg-gradient-to-br from-[#303194] to-[#252882] p-8 text-white md:flex lg:p-10">
                 <div className="relative z-10 flex w-full flex-col">
                   <div className="shrink-0">
-                    <span className="text-sm font-semibold tracking-tight">Alliance HRMS</span>
+                    <span className="text-sm font-semibold tracking-tight">{brand?.name ?? <AppLogo onBrand />}</span>
                   </div>
                   <div className="flex flex-1 flex-col items-center justify-center text-center">
                     <IconBadge size="lg" tone="none" className="mb-5 bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
@@ -95,7 +104,7 @@ export default function ForgotPasswordPage() {
                     </p>
                   </div>
                   <div className="shrink-0 text-center text-xs text-white/60">
-                    © {copyrightYear} Alliance Insurance Corporation Ltd
+                    © {copyrightYear} {brand?.legalName ?? <AppBrandName />}
                   </div>
                 </div>
                 <div className="absolute inset-0 bg-[radial-gradient(#fff_0.8px,transparent_1px)] bg-[length:5px_5px] opacity-10" />
@@ -121,6 +130,7 @@ export default function ForgotPasswordPage() {
                     error={error}
                     success={success}
                     defaultEmail={prefillEmail}
+                    companySlug={companySlug ?? undefined}
                   />
                 </div>
               </div>
@@ -128,7 +138,7 @@ export default function ForgotPasswordPage() {
           </div>
 
           <p className="mt-6 text-center text-[10px] text-muted-foreground md:hidden">
-            © {copyrightYear} Alliance Insurance Corporation Ltd
+            © {copyrightYear} {brand?.legalName ?? <AppBrandName />}
           </p>
         </div>
       </div>

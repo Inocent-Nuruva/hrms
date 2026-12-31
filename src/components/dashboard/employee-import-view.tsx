@@ -38,6 +38,8 @@ import { ResizableTable, type Column } from "@/components/ui/resizable-table";
 import { FormField } from "@/components/ui/form-field";
 import { useFluentToastState } from "@/components/ui/use-fluent-toast-state";
 import { EmployeeImportSignInSheet } from "@/components/dashboard/employee-import-sign-in-sheet";
+import { useDashboardActor } from "@/hooks/use-dashboard-actor";
+import { hasPermission } from "@/lib/dashboard-permissions";
 
 const IMPORT_MODES: Array<{
   value: EmployeeImportMode;
@@ -2035,7 +2037,11 @@ function batchHasRun(batch: BatchDetails): boolean {
   );
 }
 
-export function EmployeeImportView() {
+export function EmployeeImportView({ initialBatchId }: { initialBatchId?: string } = {}) {
+  const actor = useDashboardActor();
+  const canConfirmSavedPreview = hasPermission(actor.permissionLabels, { permissions: ["employee_import:execute"] });
+  const canReadResult = hasPermission(actor.permissionLabels, { permissions: ["employee_import:download-result"] });
+  const openedBatch = React.useRef<string | undefined>(undefined);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const token = React.useSyncExternalStore<string | undefined>(
     subscribeSession,
@@ -2356,14 +2362,17 @@ export function EmployeeImportView() {
           normalizedBatchId,
         );
         setViewedPreviewDetails(extractPreviewDetails(response));
+        const summary = extractBatchDetails(response, { fallbackBatchId: normalizedBatchId });
+        setViewedBatch((current) => current?.batchId === normalizedBatchId ? current : summary);
         setHistoryPreviewStatusFilter("ALL");
-      } catch {
+      } catch (failure) {
         setViewedPreviewDetails(null);
+        if (!canReadResult) setError(failure instanceof Error ? failure.message : "Could not load the company preview.");
       } finally {
         setLoadingPreviewBatchId("");
       }
     },
-    [token],
+    [canReadResult, token],
   );
 
   const openHistoryBatch = React.useCallback(
@@ -2386,11 +2395,30 @@ export function EmployeeImportView() {
       setViewedPreviewDetails(null);
       setHistoryPreviewStatusFilter("ALL");
       setHistoryDialogOpen(true);
-      void inspectBatch(normalizedBatchId, undefined, { asDialog: true });
+      if (canReadResult) void inspectBatch(normalizedBatchId, undefined, { asDialog: true });
       void loadViewedPreview(normalizedBatchId);
     },
-    [historyRows, inspectBatch, loadViewedPreview],
+    [canReadResult, historyRows, inspectBatch, loadViewedPreview],
   );
+
+  React.useEffect(() => {
+    if (!token || !initialBatchId || openedBatch.current === initialBatchId) return;
+    openedBatch.current = initialBatchId;
+    openHistoryBatch(initialBatchId);
+  }, [initialBatchId, openHistoryBatch, token]);
+
+  function reviewSavedPreview(details: PreviewDetails) {
+    setHistoryDialogOpen(false);
+    setLatestBatch(null);
+    setProcessValidRowsOnly(details.processValidRowsOnly ?? true);
+    setPreviewDetails(details);
+    setSelectedPreviewRowIds(details.rows.flatMap((row) =>
+      row.selectable && row.selectedByDefault && row.rowId !== null ? [row.rowId] : [],
+    ));
+    setPreviewStatusFilter("ALL");
+    setWizardStep("review");
+    setFlowDialogOpen(true);
+  }
 
   const fetchResultReport = React.useCallback(
     async (batchId: string, options?: { asDialog?: boolean }) => {
@@ -3463,7 +3491,7 @@ export function EmployeeImportView() {
                               disabled={
                                 confirming ||
                                 !token ||
-                                !previewDetails!.previewToken ||
+                                (!previewDetails!.previewToken && (!previewDetails!.batchId || !canConfirmSavedPreview)) ||
                                 !previewCanProceed
                               }
                               title={
@@ -3648,6 +3676,11 @@ export function EmployeeImportView() {
             >
               Close
             </Button>
+            {canConfirmSavedPreview && viewedPreviewDetails && viewedPreviewDetails.payload?.status === "PREVIEW_READY" && (
+              <Button type="button" size="sm" onClick={() => reviewSavedPreview(viewedPreviewDetails)}>
+                Review for approval
+              </Button>
+            )}
               {viewedBatch?.batchId && viewedBatch.batchId !== "—" ? (
                 <Button
                   type="button"
@@ -3656,7 +3689,7 @@ export function EmployeeImportView() {
                   className="h-8"
                   disabled={checkingResult || !token}
                   onClick={() => {
-                    void inspectBatch(viewedBatch.batchId, undefined, {
+                    if (canReadResult) void inspectBatch(viewedBatch.batchId, undefined, {
                       asDialog: true,
                     });
                     void loadViewedPreview(viewedBatch.batchId);

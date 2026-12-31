@@ -173,6 +173,28 @@ describe("HrLeaveRecordDrawer", () => {
     expect(button("Activate leave").disabled).toBe(true)
   })
 
+  it("asks why when HR activates their own leave", async () => {
+    api.previewHrLeaveRecord.mockResolvedValue({
+      ...preview,
+      own_leave: true,
+      requires_balance_override: false,
+      clock_in_dates: [],
+    })
+    api.activateHrLeaveRecord.mockResolvedValue({ id: 41 })
+    await open("activate")
+    expect(document.body.textContent).toContain("This is your own leave")
+    expect(button("Activate leave").disabled).toBe(true)
+    await typeInto("hr-leave-own-reason", "I am the only HR person")
+    await act(async () => {
+      button("Activate leave").click()
+    })
+    expect(api.activateHrLeaveRecord).toHaveBeenCalledWith(
+      "t",
+      41,
+      expect.objectContaining({ own_leave_reason: "I am the only HR person" }),
+    )
+  })
+
   it("cancels with a reason and no preview", async () => {
     api.cancelHrLeaveRecord.mockResolvedValue({ message: "ok" })
     const onSaved = await open("cancel")

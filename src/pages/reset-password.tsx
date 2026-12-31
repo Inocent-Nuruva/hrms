@@ -1,5 +1,7 @@
 import * as React from "react"
 import Head from "next/head"
+import { AppBrandName, AppLogo } from "@/components/app-brand-name"
+import { APP_TITLE } from "@/lib/brand"
 import { useRouter } from "next/router"
 import { KeyRoundIcon } from "lucide-react"
 
@@ -12,6 +14,13 @@ import { ApiError } from "@/services/api"
 import { showSuccessAlert } from "@/lib/success-alert"
 import { IconBadge } from "@/components/ui/icon-badge"
 import { UmojaLoader } from "@/components/ui/umoja-loader"
+import type { GetServerSideProps } from "next"
+import { loadSignInBrand, type SignInBrand } from "@/lib/server/sign-in-brand"
+
+export const getServerSideProps: GetServerSideProps = async ({ query, res }) => {
+  res.setHeader("Cache-Control", "private, no-store")
+  return { props: { brand: await loadSignInBrand(query.company) } }
+}
 
 function useClientReady() {
   const [ready, setReady] = React.useState(false)
@@ -28,7 +37,7 @@ function readTokenFromQuery(query: Record<string, string | string[] | undefined>
   return ""
 }
 
-export default function ResetPasswordPage() {
+export default function ResetPasswordPage({ brand }: { brand?: SignInBrand | null }) {
   const router = useRouter()
   const clientReady = useClientReady()
   const [isLoading, setIsLoading] = React.useState(false)
@@ -76,7 +85,7 @@ export default function ResetPasswordPage() {
   return (
     <>
       <Head>
-        <title>Reset password | Alliance HRMS</title>
+        <title>{`Reset password | ${brand?.name ?? APP_TITLE}`}</title>
       </Head>
 
       <Toaster position="top-right" />
@@ -105,7 +114,7 @@ export default function ResetPasswordPage() {
               <div className="relative col-span-2 hidden overflow-hidden bg-gradient-to-br from-[#303194] to-[#252882] p-8 text-white md:flex lg:p-10">
                 <div className="relative z-10 flex w-full flex-col">
                   <div className="shrink-0">
-                    <span className="text-sm font-semibold tracking-tight">Alliance HRMS</span>
+                    <span className="text-sm font-semibold tracking-tight">{brand?.name ?? <AppLogo onBrand />}</span>
                   </div>
                   <div className="flex flex-1 flex-col items-center justify-center text-center">
                     <IconBadge size="lg" tone="none" className="mb-5 bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
@@ -117,7 +126,7 @@ export default function ResetPasswordPage() {
                     </p>
                   </div>
                   <div className="shrink-0 text-center text-xs text-white/60">
-                    © {copyrightYear} Alliance Insurance Corporation Ltd
+                    © {copyrightYear} {brand?.legalName ?? <AppBrandName />}
                   </div>
                 </div>
                 <div className="absolute inset-0 bg-[radial-gradient(#fff_0.8px,transparent_1px)] bg-[length:5px_5px] opacity-10" />
@@ -145,6 +154,7 @@ export default function ResetPasswordPage() {
                       loading={isLoading}
                       error={error}
                       success={success}
+                      companySlug={brand?.slug}
                     />
                   ) : (
                     <UmojaLoader variant="content" label="Preparing password reset" className="min-h-40" />
@@ -155,7 +165,7 @@ export default function ResetPasswordPage() {
           </div>
 
           <p className="mt-6 text-center text-[10px] text-muted-foreground md:hidden">
-            © {copyrightYear} Alliance Insurance Corporation Ltd
+            © {copyrightYear} {brand?.legalName ?? <AppBrandName />}
           </p>
         </div>
       </div>

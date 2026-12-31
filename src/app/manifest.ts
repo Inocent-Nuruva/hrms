@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { APP_DESCRIPTION, APP_TITLE } from "@/lib/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "HRMS",
-    short_name: "HRMS",
-    description: "Alliance HRMS for attendance, leave, approvals, and reporting.",
+    name: APP_TITLE,
+    short_name: APP_TITLE,
+    description: APP_DESCRIPTION,
     start_url: "/login",
     scope: "/",
     display: "standalone",
@@ -19,6 +20,8 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: "512x512",
         type: "image/png",
       },
+      { src: "/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       {
         src: "/apple-icon.png",
         sizes: "180x180",

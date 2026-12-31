@@ -1,1 +1,1 @@
-export { default } from "../reset-password"
+export { default, getServerSideProps } from "../reset-password"

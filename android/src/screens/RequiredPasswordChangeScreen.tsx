@@ -39,7 +39,7 @@ export function RequiredPasswordChangeScreen() {
   };
 
   return (
-    <AuthScaffold>
+    <AuthScaffold issuerName={auth.user?.companyName}>
       <Text style={[styles.title, { color: colors.text }]}>Set a new password</Text>
       <Text style={[styles.intro, { color: colors.muted }]}>
         Your account has a temporary password. Change it to continue to your workspace.

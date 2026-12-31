@@ -8297,6 +8297,10 @@ export async function listIntercompanyHandoffs(token: string) {
   return normalizeList(await adminRequest("/api/intercompany-employment-handoffs", { token }));
 }
 
+export async function listIntercompanyReceivingCompanies(token: string) {
+  return normalizeList(await adminRequest("/api/intercompany-employment-handoffs/receiving-companies", { token }));
+}
+
 export async function saveIntercompanyHandoff(token: string, payload: AdminRecord, id?: number) {
   return adminRequest(id ? `/api/intercompany-employment-handoffs/${id}/decisions` : "/api/intercompany-employment-handoffs", { method: "POST", token, body: payload });
 }
@@ -9995,6 +9999,8 @@ export type HrLeaveRecordPreview = {
   excluded_dates: Array<{ date: string; reason: string }>;
   balance_impact: HrLeaveBalanceImpact[];
   requires_balance_override: boolean;
+  /** HR is acting on their own leave; a reason is required. */
+  own_leave?: boolean;
   clock_in_dates: string[];
   manual_adjustment_dates: string[];
   overlap: { leave_no: string; status: string } | null;

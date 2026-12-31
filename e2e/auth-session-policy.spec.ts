@@ -1,4 +1,5 @@
-import { test, expect, type BrowserContext } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { _electron as electron } from "playwright";
 
 const sid = "7a263955-39b8-4498-9ead-fc9e4925859e";
 const user = {
@@ -81,12 +82,13 @@ function deadlines(idle: number) {
   };
 }
 
-test("switches to a second membership from the account menu and loads its grants", async ({ page, context, baseURL }) => {
+async function verifyCompanySwitch(page: Page, context: BrowserContext, baseURL: string) {
   const companies = [{id:1,name:"West office"},{id:2,name:"East office"}]
   const first = {...user,availableCompanies:companies}
   const second = {...first,companyId:2,dashboardType:"employee",roles:["EMPLOYEE"],permissions:["data_scope:self"]}
   let switched = false
-  await signedIn(context,baseURL!,3600,first)
+  let defaultCompanyId = 2
+  await signedIn(context,baseURL,3600,first)
   await context.route("**/api/**",async route => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/auth/switch-company") {
@@ -96,6 +98,23 @@ test("switches to a second membership from the account menu and loads its grants
         companies:companies.map(c=>({companyId:c.id,companyName:c.name})),user:second,
         access_token:token(3600,2),refresh_token:"second-refresh"}})
     }
+    if (path === "/api/auth/companies") {
+      return route.fulfill({json:companies.map(company => ({...company,is_default:company.id === defaultCompanyId}))})
+    }
+    if (path === "/api/auth/company-preference") {
+      expect(route.request().postDataJSON()).toEqual({company_id:1})
+      defaultCompanyId = 1
+      return route.fulfill({json:{company_id:1}})
+    }
+    if (path === "/api/organizations") {
+      return route.fulfill({json:[{id:8,name:"Regional HR",canManageAppointments:false}]})
+    }
+    if (path === "/api/organizations/8/companies") {
+      return route.fulfill({json:[
+        ...companies.map(company => ({...company,slug:"office-"+company.id,canEnter:true})),
+        {id:3,name:"Regional office",slug:"regional-office",canEnter:false},
+      ]})
+    }
     if (path === "/api/users/me")
       return route.fulfill({json:{...(switched?second:first),companies}})
     if (["/api/auth/session","/api/auth/me"].includes(path))
@@ -103,7 +122,7 @@ test("switches to a second membership from the account menu and loads its grants
     if (path === "/api/auth/session-policy") return route.fulfill({json:deadlines(300000)})
     return route.fulfill({json:{data:[]}})
   })
-  await page.goto("/dashboard/settings")
+  await page.goto(new URL("/dashboard/settings", baseURL).href, { waitUntil: "domcontentloaded", timeout: 120_000 })
   // The header can re-render while the session hydrates and close the menu, so
   // reopen it until the membership list is visible.
   const current = page.getByRole("menuitem",{name:"West office (current)"})
@@ -112,16 +131,56 @@ test("switches to a second membership from the account menu and loads its grants
     await expect(current).toBeVisible({timeout:2000})
   }).toPass({timeout:15000})
   await expect(current).toBeDisabled()
+  await page.getByRole("menuitem",{name:"Use current company by default"}).click()
+  await expect.poll(() => defaultCompanyId).toBe(1)
+  await page.getByRole("button",{name:/account menu/i}).click()
+  await page.getByRole("menuitem",{name:"Regional HR"}).click()
+  const directory = page.getByRole("dialog",{name:"Regional HR"})
+  const regionalOffice = directory.getByRole("listitem").filter({hasText:"Regional office"})
+  await expect(regionalOffice.getByText("Directory access")).toBeVisible()
+  await expect(regionalOffice.getByRole("button")).toHaveCount(0)
   await Promise.all([
-    page.waitForURL(url=>url.pathname === "/dashboard",{waitUntil:"domcontentloaded"}),
-    page.getByRole("menuitem",{name:"East office"}).click(),
+    page.waitForURL(url=>url.pathname === "/dashboard",{waitUntil:"domcontentloaded",timeout:120_000}),
+    directory.getByRole("listitem").filter({hasText:"East office"}).getByRole("button",{name:"Switch company"}).click(),
   ])
   expect(switched).toBe(true)
+  expect(defaultCompanyId).toBe(1)
   await expect(async () => {
     const profile=await page.evaluate(()=>JSON.parse(localStorage.getItem("hrms.auth.session.v1")||"{}").user)
     expect(profile).toMatchObject({companyId:2,roles:["EMPLOYEE"],permissions:["data_scope:self"]})
   }).toPass({timeout:15000})
-})
+}
+
+test("switches to a second membership from the account menu and loads its grants", async ({ page, context, baseURL }) => {
+  await verifyCompanySwitch(page, context, baseURL!);
+});
+
+test("Electron switches companies and reloads the selected membership grants", async () => {
+  test.skip(process.env.PLAYWRIGHT_ELECTRON !== "1", "Enable the Electron smoke test with PLAYWRIGHT_ELECTRON=1.");
+  test.setTimeout(420_000);
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  env.NEXT_PUBLIC_API_BASE_URL = "/api";
+  env.INTERNAL_BACKEND_URL = "http://127.0.0.1:38491";
+  env.NEXT_PUBLIC_WEB_COOKIE_SESSION = "false";
+  const desktop = await electron.launch({ args: ["."], env, timeout: 120_000 });
+  try {
+    const page = await desktop.firstWindow({ timeout: 120_000 });
+    await page.waitForURL(url => url.hostname === "127.0.0.1", { timeout: 120_000 });
+    await verifyCompanySwitch(page, page.context(), new URL(page.url()).origin);
+  } finally {
+    const process = desktop.process();
+    const forceClose = setTimeout(() => {
+      if (process.exitCode === null) process.kill();
+    }, 15_000);
+    try {
+      await desktop.context().unrouteAll({ behavior: "ignoreErrors" });
+      await desktop.close();
+    } finally {
+      clearTimeout(forceClose);
+    }
+  }
+});
 
 test("linked company sign-in returns to HRMS for two-factor verification", async ({
   page,

@@ -24,7 +24,6 @@ function normalizeApiBaseUrl(value: string) {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  NEXT_PUBLIC_APP_NAME: z.string().default("HRMS"),
   NEXT_PUBLIC_API_BASE_URL: apiBaseUrlSchema,
   NEXT_PUBLIC_USE_MOCK_AUTH: z
     .string()
@@ -45,7 +44,6 @@ const envSchema = z.object({
 
 const parsed = envSchema.safeParse({
   NODE_ENV: process.env.NODE_ENV,
-  NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME,
   NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
   NEXT_PUBLIC_USE_MOCK_AUTH: process.env.NEXT_PUBLIC_USE_MOCK_AUTH,
   COUNTRIES_API_BASE_URL: process.env.COUNTRIES_API_BASE_URL,

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppBrandName } from "@/components/app-brand-name"
 import * as React from "react";
 import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { useParams } from "next/navigation";
@@ -154,7 +155,7 @@ function MessageCard({
         <p className="mt-2 text-sm leading-6 text-slate-600">{detail}</p>
       </div>
       <p className="mt-6 text-center text-xs text-slate-500">
-        HRMS leave verification
+        <AppBrandName /> leave verification
       </p>
     </Shell>
   );

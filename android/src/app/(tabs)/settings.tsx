@@ -4,6 +4,7 @@ import { AppState, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pr
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 
 import { MobileTopBar } from '../../components/layout/MobileTopBar';
 import { ProfileCardDoodles } from '../../components/ui/profile-card-doodles';
@@ -36,6 +37,7 @@ const CARD_STYLE_QUERY_KEY = ['dashboardCardStyle'];
 
 export default function SettingsTab() {
   const auth = useAuth();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { isDark } = useThemePreference();
   const appAccent = useAppAccent();
@@ -333,6 +335,7 @@ export default function SettingsTab() {
       <ScrollView contentContainerStyle={styles.landingContent}>
         <View style={styles.settingsList}>
           <SettingsListRow title="Personalization" description="Artwork and color" icon="profile" onPress={() => setPersonalizationOpen(true)} />
+          <SettingsListRow title="Company and organization" description={auth.user?.companyName ?? 'Company access'} icon="profile" onPress={() => router.push('/company-workspace')} />
           <SettingsListRow title="Security" description="Password, biometrics and MFA" icon="settings" onPress={() => setSection('security')} />
           <SettingsListRow title="Notifications" description="In-app and push alerts" icon="notifications" onPress={() => setSection('notifications')} last />
         </View>

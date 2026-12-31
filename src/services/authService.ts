@@ -654,6 +654,7 @@ export const authService = {
     const body = {
       email: payload.email,
       password: payload.password,
+      ...(payload.companySlug && { company_slug: payload.companySlug }),
     };
 
     const response = await apiRequest("/api/auth/login", ApiResponseSchema, {
@@ -875,6 +876,20 @@ export const authService = {
     return normalizeSwitchCompanyResponse(response);
   },
 
+  listCompanyChoices(token: string, signal?: AbortSignal) {
+    return apiRequest("/api/auth/companies", z.array(z.object({
+      id: z.number().int().positive(),
+      name: z.string(),
+      is_default: z.boolean(),
+    })), { token, signal });
+  },
+
+  setPreferredCompany(token: string, companyId: number) {
+    return apiRequest("/api/auth/company-preference", z.object({
+      company_id: z.number().int().positive(),
+    }), { method: "PATCH", token, body: { company_id: companyId } });
+  },
+
   async refresh(refreshToken: string): Promise<RefreshTokenResponse> {
     const response = await apiRequest("/api/auth/refresh", ApiResponseSchema, {
       method: "POST",
@@ -913,7 +928,7 @@ export const authService = {
     }
     await apiRequest("/api/auth/forgot-password", ApiResponseSchema, {
       method: "POST",
-      body: { email },
+      body: { email, ...(payload.companySlug && { company_slug: payload.companySlug }) },
     });
   },
 

@@ -5,13 +5,22 @@ import { AppDrawer } from "@/components/ui/app-drawer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDashboardActor } from "@/hooks/use-dashboard-actor";
-import { canPerformPermission } from "@/lib/dashboard-permissions";
+import {
+  canAccessDashboardRoute,
+  canPerformPermission,
+} from "@/lib/dashboard-permissions";
 import {
   listIntercompanyHandoffs,
+  listIntercompanyReceivingCompanies,
   saveIntercompanyHandoff,
   type AdminRecord,
 } from "@/lib/admin-api";
 import { readStoredSessionTokens } from "@/lib/session-client";
+import {
+  getIntercompanyWorkflows,
+  type IntercompanyWorkflows,
+} from "@/services/intercompany-workflows";
+import { IntercompanyEmploymentWorkflows } from "./intercompany-employment-workflows";
 
 const modes = {
   SAME_EMPLOYER: "Same employer",
@@ -25,6 +34,7 @@ const actionLabels: Record<string, string> = {
   CONFIRM_FINANCE: "Confirm finance evidence",
   COMPLETE: "Complete handoff",
   CANCEL: "Cancel case",
+  DECLINE_RECEIVING: "Decline receiving case",
 };
 const labels: Record<string, string> = {
   source_employee_id: "Source employee ID",
@@ -32,34 +42,65 @@ const labels: Record<string, string> = {
   receiving_employee_id: "Receiving employee ID",
   effective_date: "Effective date",
   end_date: "End date",
-  legal_employer_reference: "Verified legal employer reference",
+  legal_employer_reference: "Company registration number",
   evidence_reference: "Supporting evidence reference",
+  evidence_document_id: "Supporting document or movement letter ID (optional)",
+  reason: "Transfer reason",
   source_offboarding_id: "Completed source offboarding ID",
+  receiving_contract_id: "Signed receiving contract ID",
+  leave_disposition: "Leave treatment",
+  loan_advance_disposition: "Loans and advances treatment",
+  wage_hold_disposition: "Wage holds treatment",
+  final_settlement_disposition: "Final settlement decision",
+  payroll_disposition: "Payroll treatment",
 };
+const changesEmployer = (mode: unknown) =>
+  mode === "EMPLOYER_CHANGE" || mode === "SEPARATION_AND_REHIRE";
+
+function record(value: unknown): AdminRecord | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as AdminRecord)
+    : undefined;
+}
 
 export function IntercompanyEmploymentView() {
   const actor = useDashboardActor();
   const canReview = canPerformPermission(
-    actor.permissionLabels,
+    actor.companyWidePermissionLabels ?? [],
     "employee_movements:intercompany-review",
   );
   const canFinance = canPerformPermission(
-    actor.permissionLabels,
+    actor.companyWidePermissionLabels ?? [],
     "employee_movements:intercompany-finance",
   );
   const canRegister = canPerformPermission(
-    actor.companyWidePermissionLabels ?? [], "employees:create",
+    actor.companyWidePermissionLabels ?? [],
+    "employees:create",
   );
   const [rows, setRows] = useState<AdminRecord[]>([]);
+  const [companies, setCompanies] = useState<AdminRecord[]>([]);
   const [selected, setSelected] = useState<AdminRecord | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const drawerOpen = draft !== null;
+  const [workflowRefresh, setWorkflowRefresh] = useState(0);
+  const [workflowResult, setWorkflowResult] = useState<{
+    selection: AdminRecord;
+    actorVersion: number;
+    refresh: number;
+    data?: IntercompanyWorkflows;
+    error?: string;
+  } | null>(null);
   const load = useCallback(async () => {
     if (!canReview && !canFinance) return;
     try {
-      setRows(
-        await listIntercompanyHandoffs(readStoredSessionTokens().accessToken),
+      const next = await listIntercompanyHandoffs(
+        readStoredSessionTokens().accessToken,
+      );
+      setRows(next);
+      setSelected((current) =>
+        current ? (next.find((row) => row.id === current.id) ?? null) : null,
       );
     } catch (failure) {
       setError(
@@ -72,25 +113,90 @@ export function IntercompanyEmploymentView() {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!canFinance || !selected || !drawerOpen) return;
+    const controller = new AbortController();
+    const key = {
+      selection: selected,
+      actorVersion: actor.version,
+      refresh: workflowRefresh,
+    };
+    void getIntercompanyWorkflows(
+      readStoredSessionTokens().accessToken,
+      Number(selected.id),
+      controller.signal,
+    ).then(
+      (data) => {
+        if (!controller.signal.aborted) setWorkflowResult({ ...key, data });
+      },
+      (failure: unknown) => {
+        if (!controller.signal.aborted)
+          setWorkflowResult({
+            ...key,
+            error:
+              failure instanceof Error
+                ? failure.message
+                : "Unable to load company workflow status.",
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [actor.version, canFinance, selected, drawerOpen, workflowRefresh]);
+  const workflowState =
+    workflowResult &&
+    workflowResult.selection === selected &&
+    workflowResult.actorVersion === actor.version &&
+    workflowResult.refresh === workflowRefresh
+      ? workflowResult
+      : null;
 
   const isSource = selected?.side === "SOURCE";
+  const placement = record(selected?.receiving_placement);
+  const placementNames = [
+    record(placement?.branch)?.name,
+    record(placement?.department)?.name,
+    record(placement?.position)?.name,
+  ].filter((name): name is string => typeof name === "string");
+  const decisions = Array.isArray(selected?.decisions)
+    ? selected.decisions.map(record).filter((item) => item !== undefined)
+    : [];
+  const openCase =
+    selected && !["COMPLETED", "CANCELLED"].includes(String(selected.status));
   const actions = selected
     ? [
-        ...(canReview && isSource && selected.status === "SUBMITTED"
-          ? ["APPROVE_SOURCE", "CANCEL"]
+        ...(canReview &&
+        !selected.requires_replacement &&
+        isSource &&
+        selected.status === "SUBMITTED"
+          ? ["APPROVE_SOURCE"]
           : []),
-        ...(canReview && !isSource && selected.status === "SOURCE_APPROVED"
+        ...(canReview &&
+        !selected.requires_replacement &&
+        !isSource &&
+        selected.status === "SOURCE_APPROVED"
           ? ["ACCEPT_RECEIVING"]
           : []),
         ...(canFinance &&
+        !selected.requires_replacement &&
         selected.status === "RECEIVING_APPROVED" &&
         !(isSource
           ? selected.source_finance_confirmed
           : selected.receiving_finance_confirmed)
           ? ["CONFIRM_FINANCE"]
           : []),
-        ...(canFinance && isSource && selected.status === "READY"
+        ...(canFinance &&
+        !selected.requires_replacement &&
+        isSource &&
+        selected.status === "READY" &&
+        workflowState?.data?.can_complete !== false
           ? ["COMPLETE"]
+          : []),
+        ...(canReview && openCase && isSource ? ["CANCEL"] : []),
+        ...(canReview &&
+        openCase &&
+        !isSource &&
+        selected.status !== "SUBMITTED"
+          ? ["DECLINE_RECEIVING"]
           : []),
       ]
     : [];
@@ -106,7 +212,13 @@ export function IntercompanyEmploymentView() {
           .filter(([, value]) => value.trim())
           .map(([key, value]) => [
             key,
-            key === "register_receiving_employee" ? true : key.endsWith("_id") ? Number(value) : value.trim(),
+            ["register_receiving_employee", "verified_same_person"].includes(
+              key,
+            )
+              ? true
+              : key.endsWith("_id")
+                ? Number(value)
+                : value.trim(),
           ]),
       );
       await saveIntercompanyHandoff(
@@ -127,27 +239,61 @@ export function IntercompanyEmploymentView() {
     }
   }
 
+  async function openNew() {
+    setSelected(null);
+    setError("");
+    setBusy(true);
+    try {
+      setCompanies(
+        await listIntercompanyReceivingCompanies(
+          readStoredSessionTokens().accessToken,
+        ),
+      );
+      setDraft({ mode: "SAME_EMPLOYER" });
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "Unable to load receiving companies.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const fields = !selected
     ? [
         "source_employee_id",
-        "receiving_company_id",
         "effective_date",
         ...(draft?.mode === "SECONDMENT" ? ["end_date"] : []),
         "legal_employer_reference",
+        "reason",
         "evidence_reference",
       ]
     : draft?.action === "ACCEPT_RECEIVING"
       ? [
-          ...(draft.register_receiving_employee ? [] : ["receiving_employee_id"]),
+          ...(draft.register_receiving_employee
+            ? []
+            : ["receiving_employee_id"]),
+          ...(selected.mode !== "SECONDMENT" &&
+          !draft.register_receiving_employee
+            ? ["receiving_contract_id"]
+            : []),
           "legal_employer_reference",
           "evidence_reference",
         ]
-      : draft?.action === "CONFIRM_FINANCE" &&
-          isSource &&
-          ["EMPLOYER_CHANGE", "SEPARATION_AND_REHIRE"].includes(
-            String(selected.mode),
-          )
-        ? ["source_offboarding_id", "evidence_reference"]
+      : draft?.action === "CONFIRM_FINANCE"
+        ? [
+            ...(isSource && changesEmployer(selected.mode)
+              ? ["source_offboarding_id"]
+              : []),
+            "leave_disposition",
+            "loan_advance_disposition",
+            "wage_hold_disposition",
+            "final_settlement_disposition",
+            "payroll_disposition",
+            "evidence_reference",
+          ]
         : ["evidence_reference"];
 
   return (
@@ -155,13 +301,7 @@ export function IntercompanyEmploymentView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Intercompany transfers</h1>
         {canReview ? (
-          <Button
-            onClick={() => {
-              setSelected(null);
-              setDraft({ mode: "SAME_EMPLOYER" });
-              setError("");
-            }}
-          >
+          <Button disabled={busy} onClick={() => void openNew()}>
             New handoff
           </Button>
         ) : null}
@@ -241,22 +381,56 @@ export function IntercompanyEmploymentView() {
             onSubmit={(event) => void save(event)}
           >
             {!selected ? (
-              <label className="block space-y-1 text-sm">
-                Transfer mode
-                <select
-                  className="block w-full rounded-md border bg-background p-2"
-                  value={draft.mode}
-                  onChange={(event) =>
-                    setDraft({ ...draft, mode: event.target.value })
-                  }
-                >
-                  {Object.entries(modes).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
+              <>
+                <label className="block space-y-1 text-sm">
+                  Receiving company
+                  <select
+                    required
+                    className="block w-full rounded-md border bg-background p-2"
+                    value={draft.receiving_company_id ?? ""}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        receiving_company_id: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="">
+                      {companies.length
+                        ? "Select company"
+                        : "No receiving companies available"}
                     </option>
-                  ))}
-                </select>
-              </label>
+                    {companies.map((company) => (
+                      <option
+                        key={String(company.id)}
+                        value={String(company.id)}
+                      >
+                        {String(company.name)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1 text-sm">
+                  Transfer mode
+                  <select
+                    className="block w-full rounded-md border bg-background p-2"
+                    value={draft.mode}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        mode: event.target.value,
+                        end_date: "",
+                      })
+                    }
+                  >
+                    {Object.entries(modes).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
             ) : (
               <>
                 <p className="text-sm">
@@ -270,6 +444,35 @@ export function IntercompanyEmploymentView() {
                   <div>
                     Receiving company #{String(selected.receiving_company_id)}
                   </div>
+                  {typeof selected.reason === "string" ? (
+                    <div>Reason: {selected.reason}</div>
+                  ) : null}
+                  {typeof selected.end_date === "string" ? (
+                    <div>End date: {selected.end_date}</div>
+                  ) : null}
+                  {selected.mode === "SECONDMENT" &&
+                  selected.status === "COMPLETED" ? (
+                    <div>
+                      {selected.secondment_active
+                        ? "Secondment in effect"
+                        : "Secondment ended"}
+                    </div>
+                  ) : null}
+                  {typeof placement?.employee_no === "string" ? (
+                    <div>Receiving employee: {placement.employee_no}</div>
+                  ) : null}
+                  {placementNames.length ? (
+                    <div>Receiving placement: {placementNames.join(" / ")}</div>
+                  ) : null}
+                  {typeof selected.receiving_contract_reference === "string" ? (
+                    <div>
+                      Receiving contract:{" "}
+                      {selected.receiving_contract_reference}
+                    </div>
+                  ) : null}
+                  {selected.identity_verified ? (
+                    <div>Employee identity verified</div>
+                  ) : null}
                   <div>
                     Finance reconciliation{" "}
                     {selected.source_finance_confirmed &&
@@ -278,10 +481,84 @@ export function IntercompanyEmploymentView() {
                       : "pending"}
                   </div>
                 </dl>
+                {canFinance && (
+                  <IntercompanyEmploymentWorkflows
+                    data={workflowState?.data}
+                    error={workflowState?.error}
+                    refresh={() => setWorkflowRefresh((current) => current + 1)}
+                    canOpen={(path) =>
+                      canAccessDashboardRoute(
+                        path.split("?")[0],
+                        actor.permissionLabels,
+                        actor.accessMode,
+                      )
+                    }
+                  />
+                )}
+                {decisions.length ? (
+                  <details className="space-y-2 text-sm">
+                    <summary className="cursor-pointer">
+                      Decision history
+                    </summary>
+                    <ul className="space-y-2">
+                      {decisions.map((decision) => {
+                        const disposition = record(
+                          decision.finance_disposition,
+                        );
+                        return (
+                          <li
+                            key={`${String(decision.company_id)}-${String(decision.action)}`}
+                          >
+                            <div>
+                              {actionLabels[String(decision.action)] ??
+                                "Submitted"}{" "}
+                              · Company #{String(decision.company_id)}
+                            </div>
+                            {typeof decision.evidence_reference === "string" ? (
+                              <div>{decision.evidence_reference}</div>
+                            ) : null}
+                            {typeof decision.evidence_document_id ===
+                            "number" ? (
+                              <div>
+                                Supporting document #
+                                {decision.evidence_document_id}
+                              </div>
+                            ) : null}
+                            {disposition ? (
+                              <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-muted-foreground">
+                                <dt>Leave</dt>
+                                <dd>{String(disposition.leave)}</dd>
+                                <dt>Loans and advances</dt>
+                                <dd>{String(disposition.loan_advance)}</dd>
+                                <dt>Wage holds</dt>
+                                <dd>{String(disposition.wage_hold)}</dd>
+                                {typeof disposition.final_settlement ===
+                                  "string" && (
+                                  <>
+                                    <dt>Final settlement</dt>
+                                    <dd>{disposition.final_settlement}</dd>
+                                  </>
+                                )}
+                                <dt>Payroll</dt>
+                                <dd>{String(disposition.payroll)}</dd>
+                              </dl>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
+                ) : null}
+                {selected.requires_replacement ? (
+                  <p className="text-sm">
+                    Cancel this case and submit a verified handoff.
+                  </p>
+                ) : null}
                 {actions.length ? (
                   <label className="block space-y-1 text-sm">
                     Action
                     <select
+                      aria-label="Handoff action"
                       className="block w-full rounded-md border bg-background p-2"
                       value={draft.action ?? ""}
                       onChange={(event) =>
@@ -299,41 +576,108 @@ export function IntercompanyEmploymentView() {
                 ) : null}
               </>
             )}
-            {draft.action === "ACCEPT_RECEIVING" && canRegister ? (
+            {draft.action === "ACCEPT_RECEIVING" &&
+            canRegister &&
+            selected?.mode === "SAME_EMPLOYER" ? (
               <label className="flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={Boolean(draft.register_receiving_employee)}
-                  onChange={(event) => setDraft({
-                    ...draft,
-                    receiving_employee_id: "",
-                    register_receiving_employee: event.target.checked ? "yes" : "",
-                  })}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      receiving_employee_id: "",
+                      verified_same_person: "",
+                      register_receiving_employee: event.target.checked
+                        ? "yes"
+                        : "",
+                    })
+                  }
                 />
-                <span>Register a receiving profile and assign its employee number. The employee needs an active account in the receiving company.</span>
+                <span>
+                  Register a receiving profile and assign its employee number.
+                  The employee needs an active account in the receiving company.
+                </span>
+              </label>
+            ) : null}
+            {draft.action === "ACCEPT_RECEIVING" &&
+            !draft.register_receiving_employee ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.verified_same_person)}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      verified_same_person: event.target.checked ? "yes" : "",
+                    })
+                  }
+                />
+                <span>
+                  I verified that both profiles belong to the same person using
+                  the supporting evidence. Required when the profiles do not
+                  share an active account.
+                </span>
               </label>
             ) : null}
             {!selected || draft.action
-              ? fields.map((field) => (
-                  <label key={field} className="block space-y-1 text-sm">
-                    {labels[field]}
-                    <Input
-                      required
-                      type={
-                        field.endsWith("_date")
-                          ? "date"
-                          : field.endsWith("_id")
-                            ? "number"
-                            : "text"
-                      }
-                      min={field.endsWith("_id") ? 1 : undefined}
-                      value={draft[field] ?? ""}
-                      onChange={(event) =>
-                        setDraft({ ...draft, [field]: event.target.value })
-                      }
-                    />
-                  </label>
-                ))
+              ? [...fields, "evidence_document_id"].map((field) =>
+                  field === "source_offboarding_id" && workflowState?.data ? (
+                    <label key={field} className="block space-y-1 text-sm">
+                      {labels[field]}
+                      <select
+                        aria-label="Completed source offboarding ID"
+                        required
+                        className="block w-full rounded-md border bg-background p-2"
+                        value={draft[field] ?? ""}
+                        onChange={(event) =>
+                          setDraft({ ...draft, [field]: event.target.value })
+                        }
+                      >
+                        <option value="">
+                          {workflowState.data.source_separations.length
+                            ? "Select the completed separation"
+                            : "No eligible completed separation"}
+                        </option>
+                        {workflowState.data.source_separations.map(
+                          (separation) => (
+                            <option key={separation.id} value={separation.id}>
+                              {separation.reference} ·{" "}
+                              {separation.last_working_date}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                  ) : (
+                    <label key={field} className="block space-y-1 text-sm">
+                      {labels[field]}
+                      {field === "receiving_contract_id" &&
+                      !changesEmployer(selected?.mode)
+                        ? " (optional)"
+                        : ""}
+                      <Input
+                        required={
+                          field !== "evidence_document_id" &&
+                          (field !== "receiving_contract_id" ||
+                            changesEmployer(selected?.mode))
+                        }
+                        type={
+                          field.endsWith("_date")
+                            ? "date"
+                            : field.endsWith("_id")
+                              ? "number"
+                              : "text"
+                        }
+                        min={field.endsWith("_id") ? 1 : undefined}
+                        value={draft[field] ?? ""}
+                        onChange={(event) =>
+                          setDraft({ ...draft, [field]: event.target.value })
+                        }
+                      />
+                    </label>
+                  ),
+                )
               : null}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
@@ -341,7 +685,15 @@ export function IntercompanyEmploymentView() {
               </p>
             ) : null}
             {!selected || draft.action ? (
-              <Button type="submit" disabled={busy}>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  (!selected && !companies.length) ||
+                  (draft.action === "COMPLETE" &&
+                    workflowState?.data?.can_complete === false)
+                }
+              >
                 Save handoff
               </Button>
             ) : null}

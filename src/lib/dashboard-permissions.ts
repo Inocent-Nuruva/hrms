@@ -411,6 +411,7 @@ export const STRUCTURE_ROUTE_PERMISSION: PermissionRequirement = {
     ...GRADE_PERMISSIONS,
     "employee_numbering:read",
     "employee_numbering:update",
+    EMPLOYMENT_CONTRACT_MANAGE_PERMISSION,
   ],
   mode: "any",
 }
@@ -852,7 +853,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/employees/all": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
   "/dashboard/assets": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
   "/dashboard/employees/inactive": EMPLOYEE_DIRECTORY_ROUTE_PERMISSION,
-  "/dashboard/employees/registration": EMPLOYEE_REGISTRATION_PERMISSION,
+  "/dashboard/employees/registration": { permissions: [...EMPLOYEE_REGISTRATION_PERMISSION.permissions, "employee_import:read-history"], mode: "any" },
   "/dashboard/employees/invite": "employees:create",
   // Employee Letters module; the old employee-admin access stays as an alternative.
   "/dashboard/employees/letters": {
@@ -1107,6 +1108,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: Record<string, PermissionRequirement |
   "/dashboard/sms/platform": COMPANY_MANAGEMENT_ROUTE_PERMISSION,
   "/dashboard/smtp": SCHEDULED_REPORTING_SMTP_PERMISSION,
   "/dashboard/structure": STRUCTURE_ROUTE_PERMISSION,
+  "/dashboard/structure/company-profile": EMPLOYMENT_CONTRACT_MANAGE_PERMISSION,
   "/dashboard/structure/cost-centers": COST_CENTER_ROUTE_PERMISSION,
   "/dashboard/structure/grades": GRADE_ROUTE_PERMISSION,
   "/dashboard/structure/numbering": NUMBERING_ROUTE_PERMISSION,

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppBrandName } from "@/components/app-brand-name"
 import * as React from "react";
 import { UmojaLoader } from "@/components/ui/umoja-loader";
 import { useParams } from "next/navigation";
@@ -80,7 +81,7 @@ function MessageCard({ icon: Icon, title, detail, tone }: { icon: React.Componen
         <h1 className="mt-4 text-xl font-semibold text-slate-950">{title}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">{detail}</p>
       </div>
-      <p className="mt-6 text-center text-xs text-slate-500">HRMS letter verification</p>
+      <p className="mt-6 text-center text-xs text-slate-500"><AppBrandName /> letter verification</p>
     </Shell>
   );
 }

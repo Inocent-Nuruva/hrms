@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Text, View, StyleSheet, type TextStyle, type ViewStyle, Platform } from 'react-native';
+import { ActivityIndicator, Text, View, StyleSheet, useColorScheme, type TextStyle, type ViewStyle, Platform } from 'react-native';
 import { PaperProvider, MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,7 +15,8 @@ import {
   useFonts,
 } from '@expo-google-fonts/comfortaa';
 
-import { COLORS, setAppAccentColor } from '../lib/config';
+import { APP_NAME, COLORS, setAppAccentColor } from '../lib/config';
+import { AppBrandName, UmojaMark } from '../components/ui/umoja-logo';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
 import { NotificationsProvider } from '../hooks/useNotifications';
 import { ThemePreferenceProvider, useThemePreference } from '../hooks/useThemePreference';
@@ -91,11 +92,14 @@ export default function RootLayout() {
     Comfortaa_700Bold,
   });
 
+  // Same look as the native splash screen, so the hand-over is not noticeable.
+  const systemDark = useColorScheme() === 'dark';
+
   if (!fontsLoaded && !fontError) {
     return (
-      <View style={styles.fontLoader} accessibilityRole="progressbar" accessibilityLabel="Starting HRMS">
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingCopy}>Starting HRMS…</Text>
+      <View style={[styles.fontLoader, { backgroundColor: systemDark ? '#14152E' : '#FFFFFF' }]} accessibilityRole="progressbar" accessibilityLabel={`Starting ${APP_NAME}`}>
+        <UmojaMark size={96} isDark={systemDark} />
+        <AppBrandName systemFont style={[styles.startupName, { color: systemDark ? '#FFFFFF' : '#23245C' }]} />
       </View>
     );
   }
@@ -133,7 +137,7 @@ function PaletteThemedApp({ colorScheme }: { colorScheme: 'light' | 'dark' | nul
         <FluentThemeProvider isDark={colorScheme === 'dark'}>
           <ToastProvider>
             <FluentDialogProvider>
-              <NotificationsProvider>
+              <NotificationsProvider key={`${auth.user?.id ?? 'anonymous'}:${auth.user?.companyId ?? ''}`}>
                 <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
                 <RootNavigator backgroundColor={appTheme.colors.background} />
               </NotificationsProvider>
@@ -154,6 +158,7 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
         <Stack.Screen name="login" />
         <Stack.Screen name="forgot-password" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="company-workspace" />
         <Stack.Screen name="index" />
         <Stack.Screen name="promotions" />
         <Stack.Screen name="shift" />
@@ -176,23 +181,23 @@ function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
         <Stack.Screen name="notifications" />
       </Stack>}
 
-      {auth.isLoading && (
-        <View style={[StyleSheet.absoluteFill, styles.loadingOverlay, { backgroundColor }]} accessibilityRole="progressbar" accessibilityLabel="Checking your session">
+      {(auth.isLoading || auth.isSwitchingCompany) && (
+        <View style={[StyleSheet.absoluteFill, styles.loadingOverlay, { backgroundColor }]} accessibilityRole="progressbar" accessibilityLabel={auth.isSwitchingCompany ? 'Switching company' : 'Checking your session'}>
           <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={[styles.loadingCopy, { color: backgroundColor === COLORS.backgroundDark ? COLORS.onSurfaceDark : COLORS.onSurface }]}>Checking your session…</Text>
+          <Text style={[styles.loadingCopy, { color: backgroundColor === COLORS.backgroundDark ? COLORS.onSurfaceDark : COLORS.onSurface }]}>{auth.isSwitchingCompany ? 'Switching company…' : 'Checking your session…'}</Text>
         </View>
       )}
     </MobileSessionBoundary>
   );
 }
 
-const styles = StyleSheet.create<{ fontLoader: ViewStyle; loadingOverlay: ViewStyle; loadingCopy: TextStyle }>({
+const styles = StyleSheet.create<{ fontLoader: ViewStyle; startupName: TextStyle; loadingOverlay: ViewStyle; loadingCopy: TextStyle }>({
   fontLoader: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.background,
   },
+  startupName: { marginTop: 16, fontSize: 24 },
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

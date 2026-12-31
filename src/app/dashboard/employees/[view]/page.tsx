@@ -32,10 +32,12 @@ interface EmployeesViewPageProps {
   params: Promise<{
     view: string
   }>
+  searchParams?: Promise<{ batch?: string | string[] }>
 }
 
 export default async function EmployeesViewPage({
   params,
+  searchParams,
 }: EmployeesViewPageProps) {
   const { view } = await params
   const normalized = view?.toLowerCase()
@@ -82,7 +84,8 @@ export default async function EmployeesViewPage({
   }
 
   if (normalized === "registration") {
-    return <EmployeeRegistrationView />
+    const batch = (await searchParams)?.batch
+    return <EmployeeRegistrationView initialBatchId={typeof batch === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(batch) ? batch : undefined} />
   }
 
   if (normalized === "onboarding") {

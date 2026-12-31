@@ -86,7 +86,7 @@ export default function FieldScreen() {
     } catch (error) {
       const scope = await getFieldVisitOfflineScope();
       const cached = scope ? await getCachedMyFieldVisits(scope) : null;
-      if (cached) { setQueueMessage('Showing the last synced visit list. Offline actions will be checked by HRMS when connectivity returns.'); return cached; }
+      if (cached) { setQueueMessage('Showing the last synced visit list. Offline actions will be checked by Umoja HRMS when connectivity returns.'); return cached; }
       throw error;
     }
   }, []);
@@ -173,7 +173,7 @@ export default function FieldScreen() {
       const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as { status?: unknown }).status) : undefined;
       if (status && status < 500) throw error;
       const scope = await getFieldVisitOfflineScope();
-      if (!scope) throw new Error('Connect once to HRMS to load your company and employee profile before using offline visits.');
+      if (!scope) throw new Error('Connect once to Umoja HRMS to load your company and employee profile before using offline visits.');
       await enqueueFieldVisitAction(scope, operation, payload);
       await refreshQueue();
       return true;
@@ -294,7 +294,7 @@ export default function FieldScreen() {
           <FluentDateField label="Expected close date" value={expectedCloseDate} onChange={setExpectedCloseDate} clearable />
           <Input label="Source system (optional)" value={sourceSystem} onChangeText={setSourceSystem} />
           <Input label="External reference (optional)" value={externalReference} onChangeText={setExternalReference} />
-          <Text style={styles.hint}>Currency must be allowed by the HRMS company Field Visit policy.</Text>
+          <Text style={styles.hint}>Currency must be allowed by the Umoja HRMS company Field Visit policy.</Text>
         </> : mode === 'checkout' ? <>
           <Input label="Discussion notes" value={notes} onChangeText={setNotes} multiline />
           <Input label="Outcome" value={outcome} onChangeText={setOutcome} />
@@ -313,7 +313,7 @@ export default function FieldScreen() {
           <Input label="Default currency" value={policyDefaultCurrency} onChangeText={setPolicyDefaultCurrency} autoCapitalize="characters" />
           <Input label="Supported currencies (comma separated)" value={policyCurrencies} onChangeText={setPolicyCurrencies} autoCapitalize="characters" />
           <View style={styles.actions}><Action label={allowOpportunityValues ? '✓ Employees may enter forecasts' : 'Employees may enter forecasts'} onPress={() => setAllowOpportunityValues(true)} /><Action label={!allowOpportunityValues ? '✓ Employee forecasts disabled' : 'Disable employee forecasts'} onPress={() => setAllowOpportunityValues(false)} /></View>
-          <Text style={styles.hint}>Changes are company-scoped and recorded in the HRMS audit log.</Text>
+          <Text style={styles.hint}>Changes are company-scoped and recorded in the Umoja HRMS audit log.</Text>
         </>}
         <View style={styles.actions}>
           <Action label="Cancel" onPress={() => setSelected(null)} />

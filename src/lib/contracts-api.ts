@@ -317,6 +317,8 @@ export const uploadSignedContract = (
 ) => post<ContractRow>(token, `${BASE}/${id}/signed-upload`, body)
 
 export const getContractSettings = (token: string) => adminRequest<ContractSettingsResponse>(`${BASE}/settings`, { token })
+export const getContractCompanyProfile = (token: string) =>
+  adminRequest<Pick<ContractSettingsResponse, "company_name" | "legal" | "contract_branding">>(`${BASE}/settings/company-profile`, { token })
 export const updateCompanyLegal = (token: string, body: Partial<CompanyLegal>) =>
   put<ContractSettingsResponse>(token, `${BASE}/settings/legal`, body)
 

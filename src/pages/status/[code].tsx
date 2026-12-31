@@ -1,6 +1,7 @@
 import type { GetServerSideProps } from "next"
 import Head from "next/head"
 import { RequestError } from "@/components/request-error"
+import { APP_TITLE } from "@/lib/brand"
 
 export const getServerSideProps: GetServerSideProps = async ({
   params,
@@ -17,7 +18,7 @@ export default function StatusPage({ code }: { code: number }) {
   return (
     <>
       <Head>
-        <title>{`Request ${code} | HRMS`}</title>
+        <title>{`Request ${code} | ${APP_TITLE}`}</title>
       </Head>
       <RequestError status={code} />
     </>

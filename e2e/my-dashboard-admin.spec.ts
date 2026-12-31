@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 test("linked HR users can open their own dashboard", async ({ page }) => {
-  const user = await installDashboardFixture(page, "company", ["employees:read"], true, true)
+  const user = await installDashboardFixture(page, "company", ["employees:read"], true, { employeeLinked: true })
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (["/api/users/me", "/api/auth/me", "/api/auth/session"].includes(path)) {

@@ -71,7 +71,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       if (!granted) {
         if (Platform.OS === 'android') {
-          console.warn('Android notification permission is not enabled. Allow notifications for HRMS in system settings.');
+          console.warn('Android notification permission is not enabled. Allow notifications for Umoja HRMS in system settings.');
         }
         return;
       }
@@ -127,7 +127,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       );
       if (pushIsPendingOrAccepted) return;
       locallyPresentedNotificationIds.current.add(String(item.id));
-      const title = firstNotificationText(item, ['title', 'subject', 'event_title']) || 'HRMS notification';
+      const title = firstNotificationText(item, ['title', 'subject', 'event_title']) || 'Umoja HRMS notification';
       const body = firstNotificationText(item, ['message', 'body', 'description', 'content']);
       void presentHrmsNotification({
         title,

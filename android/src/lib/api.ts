@@ -35,6 +35,39 @@ export interface AuthUser {
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+let companyContextVersion = 0;
+let companySwitchPending = false;
+
+export function getCompanyContextVersion() {
+  return companyContextVersion;
+}
+
+function assertCompanyContext(version: number) {
+  if (version === companyContextVersion) return;
+  throw cancelledCompanyRequest();
+}
+
+function cancelledCompanyRequest() {
+  const error = new Error('The active company changed.');
+  error.name = 'AbortError';
+  return error;
+}
+
+async function fetchCompanyResource(url: string, options?: RequestInit) {
+  if (companySwitchPending) throw cancelledCompanyRequest();
+  const version = companyContextVersion;
+  const response = await fetch(url, { ...options, cache: 'no-store' });
+  assertCompanyContext(version);
+  return response;
+}
+
+export type CompanyChoice = { id: number; name: string; is_default: boolean };
+export type AuthorizedOrganization = { id: number; name: string; canUseCentralHr: boolean; canViewWorkforceReport: boolean; canManageAppointments?: boolean };
+export type OrganizationWorkforceSettings = { version: string; status: string; workforce_reporting_enabled: boolean };
+export type OrganizationCompany = { id: number; name: string; slug: string; canEnter: boolean };
+export type WorkforceTotals = { closingHeadcount: number; joiners: number; completedExits: number; attendanceDays: number; presentDays: number; approvedLeaveRequests: number };
+export type WorkforceReport = { period: { from: string; to: string }; rows: ({ id: number; name: string } & WorkforceTotals)[]; totals: WorkforceTotals };
+export type SignInBrand = { name: string; legalName: string; logoUrl: string | null; supportEmail: string | null };
 
 function readManifestVersion(): string | undefined {
   const expoConfigVersion = Constants.expoConfig?.version?.trim();
@@ -54,12 +87,13 @@ function readManifestVersion(): string | undefined {
 }
 
 export async function loadTokensFromStorage(): Promise<AuthTokens | null> {
+  const version = companyContextVersion;
   try {
     const [at, rt] = await Promise.all([
       SecureStore.getItemAsync('hrms.accessToken'),
       SecureStore.getItemAsync('hrms.refreshToken'),
     ]);
-    if (at && rt) {
+    if (at && rt && version === companyContextVersion) {
       accessToken = at;
       return { accessToken: at, refreshToken: rt };
     }
@@ -206,6 +240,7 @@ async function getBearerToken(explicitToken?: string) {
 }
 
 async function refreshAccessToken() {
+  if (companySwitchPending) return null;
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -268,11 +303,15 @@ async function request<T>(path: string, options: {
   headers?: Record<string, string>;
   retryOnUnauthorized?: boolean;
   anonymous?: boolean;
+  changingCompany?: boolean;
 } = {}): Promise<T> {
-  const { method = 'GET', body, token, headers, retryOnUnauthorized = true, anonymous = false } = options;
+  const { method = 'GET', body, token, headers, retryOnUnauthorized = true, anonymous = false, changingCompany = false } = options;
+  const version = companyContextVersion;
+  if (companySwitchPending && !anonymous && !changingCompany) throw cancelledCompanyRequest();
 
   const url = path.startsWith('http') ? path : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
   const bearerToken = anonymous ? null : await getBearerToken(token);
+  if (!anonymous) assertCompanyContext(version);
 
   const res = await fetch(url, {
     method,
@@ -283,9 +322,11 @@ async function request<T>(path: string, options: {
       ...(headers || {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
   });
 
   const text = await res.text();
+  if (!anonymous) assertCompanyContext(version);
   let data: unknown = null;
   if (text) {
     try { data = JSON.parse(text); } catch { data = { message: text }; }
@@ -294,8 +335,9 @@ async function request<T>(path: string, options: {
   if (!res.ok) {
     const d = data as Record<string, unknown> | null;
 
-    if (res.status === 401 && retryOnUnauthorized && !token) {
+    if (res.status === 401 && retryOnUnauthorized && !token && !anonymous) {
       const refreshedAccessToken = await refreshAccessToken();
+      assertCompanyContext(version);
       if (refreshedAccessToken) {
         return request<T>(path, {
           ...options,
@@ -323,6 +365,39 @@ async function request<T>(path: string, options: {
 }
 
 export const api = {
+  listCompanies: () => request<CompanyChoice[]>('/api/auth/companies'),
+  listOrganizations: () => request<AuthorizedOrganization[]>('/api/organizations'),
+  listOrganizationCompanies: (id: number) => request<OrganizationCompany[]>(`/api/organizations/${id}/companies`),
+  organizationWorkforceSettings: (id: number) =>
+    request<OrganizationWorkforceSettings>(`/api/organizations/${id}/profile`),
+  updateOrganizationWorkforce: (id: number, body: { version: string; enabled: boolean; reason: string }) =>
+    request<OrganizationWorkforceSettings>(`/api/organizations/${id}/workforce-settings`, { method: 'PATCH', body }),
+  workforceReport: (id: number, from: string, to: string) => request<WorkforceReport>(
+    `/api/organizations/${id}/workforce-report${buildQuery({ date_from: from, date_to: to })}`,
+  ),
+  signInBrand: (slug: string) => request<SignInBrand>(`/api/auth/sign-in-brand/${encodeURIComponent(slug)}`, { anonymous: true }),
+
+  async switchCompany<T>(companyId: number, apply: (payload: unknown, tokens: AuthTokens) => Promise<T>): Promise<T> {
+    if (companySwitchPending) throw new Error('A company switch is already in progress.');
+    companySwitchPending = true;
+    companyContextVersion += 1;
+    try {
+      await refreshPromise;
+      const payload = await request<unknown>('/api/auth/switch-company', {
+        method: 'POST', body: { company_id: companyId }, retryOnUnauthorized: false, changingCompany: true,
+      });
+      try {
+        const tokens = extractAuthTokens(payload);
+        if (!tokens) throw new Error('The company switch did not return a new session.');
+        return await apply(payload, tokens);
+      } catch (error) {
+        await clearTokens();
+        throw error;
+      }
+    } finally {
+      companySwitchPending = false;
+    }
+  },
   startTwoFactorSetup() {
     return request<unknown>('/api/users/2fa/setup', { method: 'POST' });
   },
@@ -352,24 +427,25 @@ export const api = {
       activity ? '/api/auth/sessions/activity' : '/api/auth/session-policy',{method:activity?'POST':'GET'});
   },
   // --- AUTH (user specific) ---
-  async login(email: string, password: string) {
+  async login(email: string, password: string, companySlug?: string) {
     // Exact match for the LoginDto in the OpenAPI spec
     return request<unknown>('/api/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { email, password, ...(companySlug ? { company_slug: companySlug } : {}) },
       anonymous: true,
       retryOnUnauthorized: false,
     });
   },
 
-  async forgotPassword(email: string) {
+  async forgotPassword(email: string, companySlug?: string) {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
       throw new Error('Email is required.');
     }
     return request<void>('/api/auth/forgot-password', {
       method: 'POST',
-      body: { email: normalizedEmail },
+      body: { email: normalizedEmail, ...(companySlug ? { company_slug: companySlug } : {}) },
+      anonymous: true,
       retryOnUnauthorized: false,
     });
   },
@@ -478,7 +554,7 @@ export const api = {
     const bearerToken = await getBearerToken();
     const url = `${API_BASE_URL}/api/me/profile/photo`;
 
-    const res = await fetch(url, {
+    const res = await fetchCompanyResource(url, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -587,7 +663,7 @@ export const api = {
 
   async downloadLeaveApprovalDocument(requestId: string | number, documentId: string | number) {
     const url = `${API_BASE_URL}/api/leave/requests/${encodeURIComponent(String(requestId))}/documents/${encodeURIComponent(String(documentId))}/download`;
-    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const fetchFile = async (token: string | null) => fetchCompanyResource(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     let response = await fetchFile(await getBearerToken());
     if (response.status === 401) {
       const refreshedToken = await refreshAccessToken();
@@ -881,7 +957,7 @@ export const api = {
 
   async downloadMyFinanceSanctionLetter(id: string | number) {
     const url = `${API_BASE_URL}/api/me/finance/applications/${encodeURIComponent(String(id))}/sanction-letter/pdf`;
-    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const fetchFile = async (token: string | null) => fetchCompanyResource(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     let response = await fetchFile(await getBearerToken());
     if (response.status === 401) {
       const refreshedToken = await refreshAccessToken();
@@ -898,7 +974,7 @@ export const api = {
 
   async downloadMyFinanceStatement(id: string | number, format: 'pdf' | 'xlsx') {
     const url = `${API_BASE_URL}/api/me/finance/accounts/${encodeURIComponent(String(id))}/statement/download?format=${format}`;
-    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const fetchFile = async (token: string | null) => fetchCompanyResource(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     let response = await fetchFile(await getBearerToken());
     if (response.status === 401) {
       const refreshedToken = await refreshAccessToken();
@@ -994,7 +1070,7 @@ export const api = {
       const form = new FormData();
       form.append('batchId', String(batchId));
       form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as unknown as Blob);
-      return fetch(`${API_BASE_URL}/api/opening-balances/import`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+      return fetchCompanyResource(`${API_BASE_URL}/api/opening-balances/import`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
     };
     let response = await upload(await getBearerToken());
     if (response.status === 401) response = await upload(await refreshAccessToken());
@@ -1028,7 +1104,7 @@ export const api = {
       form.append('activation_mode', options.activationMode);
       form.append('process_valid_rows_only', String(options.processValidOnly));
       form.append('import_reason', options.reason);
-      return fetch(`${API_BASE_URL}/api/employees/import/preview`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+      return fetchCompanyResource(`${API_BASE_URL}/api/employees/import/preview`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
     };
     let response = await upload(await getBearerToken());
     if (response.status === 401) response = await upload(await refreshAccessToken());
@@ -1199,7 +1275,7 @@ export const api = {
   async downloadMyKpiEvidence(achievementId: number, evidenceId: number, activityId?: number) {
     const part = activityId ? `/activities/${activityId}` : '';
     const url = `${API_BASE_URL}/api/hr/kpi/achievements/${achievementId}${part}/evidence/${evidenceId}`;
-    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const fetchFile = async (token: string | null) => fetchCompanyResource(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     let response = await fetchFile(await getBearerToken());
     if (response.status === 401) {
       const refreshedToken = await refreshAccessToken();
@@ -1229,7 +1305,7 @@ export const api = {
   async downloadMyPayslip(id: string | number) {
     const url = `${API_BASE_URL}/api/me/finance/payslips/${encodeURIComponent(String(id))}/download`;
     const fetchPdf = async (token: string | null) =>
-      fetch(url, {
+      fetchCompanyResource(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
     let response = await fetchPdf(await getBearerToken());
@@ -1334,7 +1410,7 @@ export const api = {
 
   async downloadMyActivityEvidenceDocument(documentId: number | string) {
     const url = `${API_BASE_URL}/api/me/documents/${encodeURIComponent(String(documentId))}/download`;
-    const fetchFile = async (token: string | null) => fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const fetchFile = async (token: string | null) => fetchCompanyResource(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     let response = await fetchFile(await getBearerToken());
     if (response.status === 401) {
       const refreshedToken = await refreshAccessToken();

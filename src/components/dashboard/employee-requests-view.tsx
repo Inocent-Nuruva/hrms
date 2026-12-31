@@ -302,7 +302,7 @@ const PAGE_META: Record<
   },
 }
 
-export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab }) {
+export function EmployeeRequestsView({ activeTab, actionItemId }: { activeTab: RequestsSelfTab; actionItemId?: string }) {
   const leaveIfForbidden = useLeaveIfForbidden()
   const copy = TAB_COPY[activeTab]
   const [actions, setActions] = React.useState<AdminRecord[]>([])
@@ -855,10 +855,13 @@ export function EmployeeRequestsView({ activeTab }: { activeTab: RequestsSelfTab
               {loading ? "Updating…" : `${pendingActions} pending · ${doneActions} completed`}
             </span>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">{refreshButton}</div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actionItemId && <Link className="text-sm underline" href="/dashboard/me/requests/actions">View all company requests</Link>}
+            {refreshButton}
+          </div>
         </header>
         {error ? <ProfileErrorState message={error} onRetry={() => void load()} /> : null}
-        <RequestActionInbox actions={actions} loading={loading} onRefresh={load} />
+        <RequestActionInbox actions={actions} loading={loading} onRefresh={load} actionItemId={actionItemId} />
       </section>
     )
   }
