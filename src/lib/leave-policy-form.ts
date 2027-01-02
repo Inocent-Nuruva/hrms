@@ -316,7 +316,7 @@ export function emptyLeavePolicyForm(): LeavePolicyFormValue {
     applicable_grade_id: "",
     applicable_employment_type: "",
     applicable_confirmation_status: "",
-    max_consecutive_days: "1",
+    max_consecutive_days: "",
     min_service_months: "0",
     allow_during_probation: "true",
     allow_negative_balance: "false",

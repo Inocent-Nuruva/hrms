@@ -9,6 +9,13 @@ import {
 } from "./leave-policy-form"
 
 describe("leavePolicyRecordToForm", () => {
+  it("leaves the consecutive-day cap blank unless the policy sets one", () => {
+    expect(emptyLeavePolicyForm().max_consecutive_days).toBe("")
+    expect(leavePolicyRecordToForm({}).max_consecutive_days).toBe("")
+    expect(leavePolicyRecordToForm({ max_consecutive_days: null }).max_consecutive_days).toBe("")
+    expect(leavePolicyRecordToForm({ max_consecutive_days: 1 }).max_consecutive_days).toBe("1")
+  })
+
   it("defaults new policies to working days and preserves existing counting rules", () => {
     expect(emptyLeavePolicyForm().day_counting_method).toBe("working_days")
     expect(leavePolicyRecordToForm({ day_counting_method: "calendar_days" }).day_counting_method).toBe("calendar_days")

@@ -1271,7 +1271,7 @@ export function LeavePolicyEditorSheet({
                   </p>
 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field label="Longest stretch" hint="The most leave days an employee can take in a row.">
+                    <Field label="Longest stretch" hint="Maximum chargeable days per request. Leave blank for no policy-wide limit.">
                       <Input
                         type="number"
                         min={1}

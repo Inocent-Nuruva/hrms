@@ -1,6 +1,9 @@
 "use client";
 
-import { AttendanceStatusStack } from "@/components/dashboard/attendance-ops-ui"
+import {
+  AttendanceStatusStack,
+  downloadAttendanceCsv,
+} from "@/components/dashboard/attendance-ops-ui";
 import { readAttendanceDimensions } from "@/lib/attendance-status"
 import { FluentLoadingIndicator } from "@/components/common/FluentLoadingIndicator";
 import { DateInput } from "@/components/ui/date-input";
@@ -37,6 +40,11 @@ import {
   useLeaveIfForbidden,
 } from "@/hooks/use-forbidden-route-guard";
 import { canAccessDashboardRoute } from "@/lib/dashboard-permissions";
+import {
+  getServerSessionSnapshot,
+  getSessionSnapshot,
+  subscribeSession,
+} from "@/lib/auth-session-store";
 import { readStoredSessionTokens } from "@/lib/session-client";
 import { FluentSelect } from "@/components/ui/fluent-select";
 import { ResizableTable, type Column } from "@/components/ui/resizable-table";
@@ -105,7 +113,7 @@ const TAB_META: Record<
   },
   attendance: {
     title: "My team attendance",
-    description: "Daily attendance for the people you manage. Pick a date range to narrow it down.",
+    description: "Daily attendance for your department or assigned attendance access. Pick a date range to narrow it down.",
     sectionTitle: "Team attendance",
     empty: "No attendance records for this period.",
     icon: CalendarPerson20Regular,
@@ -147,6 +155,12 @@ function countAttendance(rows: AdminRecord[]) {
 export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
   const actor = useDashboardActor();
   const leaveIfForbidden = useLeaveIfForbidden();
+  const session = React.useSyncExternalStore(
+    subscribeSession,
+    getSessionSnapshot,
+    getServerSessionSnapshot,
+  );
+  const attendanceVersion = activeTab === "attendance" ? session.credentialVersion : "";
   const canAccess = canAccessDashboardRoute(
     `/dashboard/me/team/${activeTab}`,
     actor.permissionLabels,
@@ -155,7 +169,14 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
   useForbiddenRouteGuard(canAccess);
   const [dashboard, setDashboard] = React.useState<AdminRecord | null>(null);
   const [members, setMembers] = React.useState<AdminRecord[]>([]);
-  const [attendance, setAttendance] = React.useState<AdminRecord[]>([]);
+  const [attendanceResult, setAttendanceResult] = React.useState<{
+    version: string;
+    rows: AdminRecord[];
+  } | null>(null);
+  const attendanceRequest = React.useRef<AbortController | null>(null);
+  const attendance = actor.ready && canAccess && attendanceResult?.version === attendanceVersion
+    ? attendanceResult.rows
+    : [];
   const [actions, setActions] = React.useState<AdminRecord[]>([]);
   const [detail, setDetail] = React.useState<AdminRecord | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -196,7 +217,7 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
     // Do not make manager API calls until the current access context is ready.
     // A fast 403 during actor hydration can otherwise be treated as a route
     // denial using an empty permission list and redirect the user to Profile.
-    if (!actor.ready) return;
+    if (!actor.ready || !canAccess) return;
 
     const token = readStoredToken();
     if (!token) {
@@ -207,6 +228,7 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
     setLoading(true);
     setError(null);
     const tasks: Array<Promise<unknown>> = [];
+    let attendanceSignal: AbortSignal | undefined;
     if (activeTab === "overview") {
       tasks.push(
         getManagerDashboard(token, {
@@ -240,17 +262,22 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
       );
     }
     if (activeTab === "attendance") {
+      attendanceRequest.current?.abort();
+      const request = new AbortController();
+      attendanceRequest.current = request;
+      attendanceSignal = request.signal;
+      setAttendanceResult(null);
+      setDetail(null);
       tasks.push(
-        listManagerTeamAttendance(token, {
-          limit: 50,
-          ...(dateFrom ? { date_from: dateFrom } : {}),
-          ...(dateTo ? { date_to: dateTo } : {}),
-        })
-          .then(setAttendance)
-          .catch((errorObject) => {
-            setAttendance([]);
-            throw errorObject;
-          }),
+        listManagerTeamAttendance(
+          token,
+          { limit: 50, date_from: dateFrom, date_to: dateTo },
+          request.signal,
+        ).then((rows) => {
+          if (!request.signal.aborted) {
+            setAttendanceResult({ version: attendanceVersion, rows });
+          }
+        }),
       );
     }
     if (activeTab === "actions") {
@@ -282,6 +309,7 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
       );
     }
     const results = await Promise.allSettled(tasks);
+    if (attendanceSignal?.aborted) return;
     const first = results.find((result) => result.status === "rejected");
     if (first && first.status === "rejected") {
       if (leaveIfForbidden(first.reason)) {
@@ -300,6 +328,8 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
     activeTab,
     activitySummaryPage,
     actor.ready,
+    attendanceVersion,
+    canAccess,
     dateFrom,
     dateTo,
     directOnly,
@@ -309,9 +339,9 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
   ]);
 
   React.useEffect(() => {
-    if (!actor.ready) return;
     void load();
-  }, [actor.ready, load]);
+    return () => attendanceRequest.current?.abort();
+  }, [load]);
 
   const activitySummaryRows = Array.isArray(activitySummary?.data)
     ? activitySummary.data.filter(
@@ -561,12 +591,15 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
     ];
   }, [activeTab]);
 
+  const visibleDetail = activeTab === "attendance" && detail && !attendance.includes(detail)
+    ? null
+    : detail;
   const detailDialog = (
     <RecordDetailsDialog
-      open={Boolean(detail)}
+      open={Boolean(visibleDetail)}
       onOpenChange={(open) => !open && setDetail(null)}
-      title={optionLabel(detail) || employeeLabel(detail)}
-      row={detail}
+      title={optionLabel(visibleDetail) || employeeLabel(visibleDetail)}
+      row={visibleDetail}
     />
   );
 
@@ -692,6 +725,20 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
   const totals = activitySummary?.totals as AdminRecord | null;
   const pagination = activitySummary?.pagination as AdminRecord | null;
 
+  function exportAttendance() {
+    if (attendanceVersion !== getSessionSnapshot().credentialVersion || !filteredRows.length) return;
+    downloadAttendanceCsv("team-attendance.csv", [
+      { label: "Employee", value: employeeLabel },
+      { label: "Employee number", value: (row) => row.employee_no },
+      { label: "Date", value: (row) => row.attendance_date ?? row.date },
+      { label: "Status", value: (row) => row.status },
+      { label: "Check in", value: (row) => row.check_in_at },
+      { label: "Check out", value: (row) => row.check_out_at },
+      { label: "Late minutes", value: (row) => row.late_minutes },
+      { label: "Early departure minutes", value: (row) => row.early_departure_minutes },
+    ], filteredRows);
+  }
+
   return (
     <SelfServicePage
       surface="plain"
@@ -767,6 +814,9 @@ export function ManagerSelfView({ activeTab }: { activeTab: ManagerSelfTab }) {
                 <FormField label="To" className="w-full sm:w-40">
                   <DateInput className="max-w-none" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
                 </FormField>
+                <FluentButton appearance="secondary" onClick={exportAttendance} disabled={loading || !filteredRows.length}>
+                  Export CSV
+                </FluentButton>
               </>
             ) : null}
             {activeTab === "activity-summary" ? (

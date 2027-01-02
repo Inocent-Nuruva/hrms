@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { readFile } from "node:fs/promises"
 import { installDashboardFixture } from "./helpers/dashboard-fixture"
 
 // Every standardized self-service page against a mocked API: the shared
@@ -27,8 +28,8 @@ const employee = {
   position_assignments: [{ id: 5, position: { name: "Senior Accountant" }, status: "active", is_primary: true, start_date: "2024-02-01" }],
 }
 
-async function mockApi(page: Page) {
-  const user = await installDashboardFixture(page, "company", [
+async function mockApi(page: Page, scope: "company" | "employee" = "company") {
+  const user = await installDashboardFixture(page, scope, [
     "team_attendance:read",
     "manager_recommendations:submit",
     "manager_dashboard:read",
@@ -69,10 +70,11 @@ async function mockApi(page: Page) {
         { id: 2, version: 1, referenceNo: "EC-0002", title: "Probation contract", contractType: "FIXED_TERM", startDate: "2023-08-01", endDate: "2024-01-31", status: "SUPERSEDED", validity: "SUPERSEDED" },
       ]
     else if (path === "/api/manager/team/attendance")
-      json = { data: [
-        { id: 1, employee_name: "Neema Mollel", employee_no: "ALL-0021", date: "2026-11-29", status: "PRESENT", check_in_at: "2026-11-29T05:02:00Z", check_out_at: "2026-11-29T14:01:00Z" },
-        { id: 2, employee_name: "Baraka Said", employee_no: "ALL-0030", date: "2026-11-29", status: "LATE", late_minutes: 22, check_in_at: "2026-11-29T05:22:00Z" },
-        { id: 3, employee_name: "Zawadi Ally", employee_no: "ALL-0031", date: "2026-11-29", status: "ABSENT" },
+      json = { scope: { type: "department", department_id: 6 }, data: [
+        { id: 1, department_id: 6, employee_name: "Neema Mollel", employee_no: "ALL-0021", date: "2026-11-29", status: "PRESENT", check_in_at: "2026-11-29T05:02:00Z", check_out_at: "2026-11-29T14:01:00Z" },
+        { id: 2, department_id: 6, employee_name: "Baraka Said", employee_no: "ALL-0030", date: "2026-11-29", status: "LATE", late_minutes: 22, check_in_at: "2026-11-29T05:22:00Z" },
+        { id: 3, department_id: 6, employee_name: "Zawadi Ally", employee_no: "ALL-0031", date: "2026-11-29", status: "ABSENT" },
+        { id: 4, department_id: 7, employee_name: "Outside Department", employee_no: "ALL-0070", date: "2026-11-29", status: "LATE" },
       ] }
     else if (path === "/api/me/team/recommendations/options")
       json = { employees: [{ id: 21, name: "Neema Mollel (ALL-0021)" }], departments: [], branches: [] }
@@ -125,12 +127,26 @@ test("profile change detail shows requested values, HR reason and history", asyn
   await expect(panel.getByText("Approval history")).toBeVisible()
 })
 
-test("team attendance filters by status and switches to cards", async ({ page }) => {
-  await mockApi(page)
+test("team attendance scopes counts, search and exports and preserves the card view", async ({ page }) => {
+  await mockApi(page, "employee")
   await page.goto("/dashboard/me/team/attendance", { waitUntil: "domcontentloaded", timeout: 300_000 })
   await expect(page.getByText("Baraka Said").first()).toBeVisible({ timeout: 60_000 })
-  await page.getByRole("group", { name: "Filter by attendance status" }).getByRole("button", { name: /^Late/ }).click()
+  const lateFilter = page.getByRole("group", { name: "Filter by attendance status" }).getByRole("button", { name: /^Late/ })
+  await expect(lateFilter).toHaveText(/Late\s*1/)
+  await expect(page.getByText("Outside Department")).toHaveCount(0)
+  await page.getByRole("button", { name: "Open search", exact: true }).last().click()
+  const search = page.getByPlaceholder("Search records")
+  await search.fill("Outside Department")
+  const exportButton = page.getByRole("button", { name: "Export CSV" })
+  await expect(exportButton).toBeDisabled()
+  await search.clear()
+
+  await lateFilter.click()
   await expect(page.getByText("Neema Mollel")).toHaveCount(0)
   await page.getByRole("tab", { name: "Card view" }).click()
   await expect(page.getByText("Baraka Said").first()).toBeVisible()
+  const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()])
+  const csv = await readFile(await download.path(), "utf8")
+  expect(csv).toContain("Baraka Said")
+  expect(csv).not.toMatch(/Outside Department|Neema Mollel/)
 })

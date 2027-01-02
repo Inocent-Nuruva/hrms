@@ -21277,13 +21277,23 @@ export async function getManagerTeamMember(
 
 export async function listManagerTeamAttendance(
   token: string,
-  params: Record<string, string | number | undefined> = {},
+  params: TeamAttendanceQueryParams = {},
+  signal?: AbortSignal,
 ) {
-  const payload = await adminRequest<unknown>(
-    `/api/manager/team/attendance${buildRecordQuery(params)}`,
-    { token },
+  const payload = await adminRequest<AdminRecord>(
+    `/api/manager/team/attendance${buildTeamAttendanceQuery(params)}`,
+    { token, signal },
   );
-  return normalizeList(payload);
+  const rows = asArray(payload.data) ?? [];
+  const scope = asRecord(payload.scope);
+  if (scope?.type === "assigned") return rows;
+  if (scope?.type === "department") {
+    const departmentId = scope.department_id;
+    return typeof departmentId === "number"
+      ? rows.filter((row) => row.department_id === departmentId)
+      : [];
+  }
+  throw new Error("Could not verify your Team Attendance scope.");
 }
 
 export async function getSmsGlobalSetting(token: string) {

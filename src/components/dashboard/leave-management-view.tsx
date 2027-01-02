@@ -4085,7 +4085,9 @@ export function LeaveManagementView({
           policyForm.applicable_employment_type || undefined,
         applicable_confirmation_status:
           policyForm.applicable_confirmation_status || undefined,
-        max_consecutive_days: optionalNumber(policyForm.max_consecutive_days),
+        max_consecutive_days: policyForm.max_consecutive_days.trim()
+          ? optionalNumber(policyForm.max_consecutive_days)
+          : null,
         min_service_months: optionalNumber(policyForm.min_service_months) ?? 0,
         allow_during_probation: policyForm.allow_during_probation === "true",
         allow_negative_balance: policyForm.allow_negative_balance === "true",

@@ -504,7 +504,10 @@ export function downloadAttendanceCsv<T>(filename: string, columns: AttendanceEx
         : typeof value === "object"
           ? JSON.stringify(value)
           : String(value)
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+    const safe = typeof value !== "number" && /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(text)
+      ? `'${text}`
+      : text
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }
   const lines = [
     columns.map((column) => cell(column.label)).join(","),
