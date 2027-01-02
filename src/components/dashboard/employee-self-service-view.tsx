@@ -2793,11 +2793,6 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
       return
     }
 
-    if (submit && !requestForm.reason.trim()) {
-      setActionErrorMessage("A reason is required before submitting the request.")
-      return
-    }
-
     if (submit && leaveSubmissionBalanceError) {
       setActionErrorMessage(leaveSubmissionBalanceError)
       return
@@ -2827,7 +2822,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
           ...(requestForm.duration_type === "HALF_DAY" ? { half_day_session: requestForm.half_day_session } : {}),
           ...(requestForm.duration_type === "SHORT_LEAVE" ? { start_time: requestForm.start_time, end_time: requestForm.end_time } : {}),
           ...(selectedLeaveTypeIsFamilyLeave && requestForm.event_date ? { event_date: requestForm.event_date } : {}),
-          reason: requestForm.reason.trim() || "Draft",
+          reason: requestForm.reason.trim(),
         })
         if (leaveAttachmentFile) {
           await uploadMyLeaveRequestDocument(token, requestId, leaveAttachmentFile)
@@ -2868,7 +2863,7 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
         ...(requestForm.duration_type === "HALF_DAY" ? { half_day_session: requestForm.half_day_session } : {}),
         ...(requestForm.duration_type === "SHORT_LEAVE" ? { start_time: requestForm.start_time, end_time: requestForm.end_time } : {}),
         ...(selectedLeaveTypeIsFamilyLeave && requestForm.event_date ? { event_date: requestForm.event_date } : {}),
-        reason: requestForm.reason.trim() || (submit ? "" : "Draft"),
+        reason: requestForm.reason.trim() || undefined,
         submit: submit === true && !leaveAttachmentFile,
       })
 
@@ -3597,9 +3592,10 @@ export function EmployeeSelfServiceLeaveView({ tab }: EmployeeSelfServiceLeaveVi
             <FormField label={`Supporting attachment ${selectedLeaveTypeRequiresAttachment ? (evidenceDayThreshold(selectedLeaveTypeRecord) !== null ? `(needed beyond ${evidenceDayThreshold(selectedLeaveTypeRecord)} day(s), can be uploaded later)` : "(can be uploaded later)") : "(optional)"}`}>
               <FileDropzone file={leaveAttachmentFile} accept=".pdf,.png,.jpg,.jpeg,.webp" hint="PDF or image" onFileChange={setLeaveAttachmentFile} />
             </FormField>
-            <FormField label="Reason" hint={requestForm.reason.trim() ? undefined : "Required to submit"}>
+            <FormField label="Reason (optional)">
               <Textarea
-              formatting={false}
+                formatting={false}
+                maxLength={2000}
                 resize="vertical"
                 rows={4}
                 placeholder="Why are you taking leave?"

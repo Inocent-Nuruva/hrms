@@ -208,7 +208,6 @@ export function HrLeaveRecordDrawer({
   } else {
     if (!ready) problems.push("Choose the employee, leave type and dates.")
     else if (!previewCurrent) problems.push("Checking the leave…")
-    if (!fields.reason.trim()) problems.push("Give the reason for the leave.")
     if (needsOwnReason && ownLeaveReason.trim().length < MIN_REASON)
       problems.push(`Say why you are recording your own leave (at least ${MIN_REASON} characters).`)
     if (needsOverride && overrideReason.trim().length < MIN_REASON)
@@ -401,9 +400,10 @@ export function HrLeaveRecordDrawer({
             </FormField>
           </section>
 
-          <FormField label="Reason" htmlFor="hr-leave-reason" required>
+          <FormField label="Reason (optional)" htmlFor="hr-leave-reason">
             <Textarea
               id="hr-leave-reason"
+              maxLength={2000}
               value={fields.reason}
               onChange={(event) => setFields((prev) => ({ ...prev, reason: event.target.value }))}
               rows={2}

@@ -3291,12 +3291,6 @@ export function LeaveManagementView({
       showErrorAlert(message);
       return;
     }
-    if (!requestForm.reason.trim()) {
-      const message = "Reason is required.";
-      setError(message);
-      showErrorAlert(message);
-      return;
-    }
     if (
       noticeOverrideNeeded &&
       requestForm.notice_override_reason.trim().length < 5
@@ -3316,7 +3310,7 @@ export function LeaveManagementView({
         leave_type_id: Number(requestForm.leave_type_id),
         start_date: requestForm.start_date,
         end_date: requestForm.end_date,
-        reason: requestForm.reason.trim(),
+        reason: requestForm.reason.trim() || undefined,
         ...(noticeOverrideNeeded
           ? { notice_override_reason: requestForm.notice_override_reason.trim() }
           : {}),
@@ -7260,7 +7254,7 @@ export function LeaveManagementView({
                 ? "Choose the employee and the leave type they are taking."
                 : requestDialogStep === "when"
                   ? "Set the start and end dates for this leave."
-                  : "Add a reason, then submit now or save a draft."}
+                  : "Review the request, then submit it or save a draft."}
         footer={
           <>
             {requestDialogStep !== "who" ? (
@@ -7305,7 +7299,7 @@ export function LeaveManagementView({
               <button
                 type="button"
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium !text-white disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={saving || !requestForm.reason.trim()}
+                disabled={saving}
                 onClick={() => void submitRequestForm()}
               >
                 {saving
@@ -7531,11 +7525,12 @@ export function LeaveManagementView({
                   </LeaveTypeField>
                 ) : null}
                 <LeaveTypeField
-                  label="Reason"
+                  label="Reason (optional)"
                   help="Why this leave is needed. Approvers will see this."
                 >
                   <Textarea
                     className="mt-1 min-h-24 rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    maxLength={2000}
                     placeholder="Reason for leave"
                     value={requestForm.reason}
                     onChange={(event) =>

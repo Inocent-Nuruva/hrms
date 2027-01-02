@@ -173,7 +173,7 @@ describe("HrLeaveRecordDrawer", () => {
     expect(button("Activate leave").disabled).toBe(true)
   })
 
-  it("asks why when HR activates their own leave", async () => {
+  it("requires the self-recording explanation even when the leave reason is blank", async () => {
     api.previewHrLeaveRecord.mockResolvedValue({
       ...preview,
       own_leave: true,
@@ -184,14 +184,16 @@ describe("HrLeaveRecordDrawer", () => {
     await open("activate")
     expect(document.body.textContent).toContain("This is your own leave")
     expect(button("Activate leave").disabled).toBe(true)
+    await typeInto("hr-leave-reason", "")
     await typeInto("hr-leave-own-reason", "I am the only HR person")
+    expect(button("Activate leave").disabled).toBe(false)
     await act(async () => {
       button("Activate leave").click()
     })
     expect(api.activateHrLeaveRecord).toHaveBeenCalledWith(
       "t",
       41,
-      expect.objectContaining({ own_leave_reason: "I am the only HR person" }),
+      expect.objectContaining({ reason: "", own_leave_reason: "I am the only HR person" }),
     )
   })
 
