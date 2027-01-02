@@ -22,5 +22,9 @@ test("linked HR users can open their own dashboard", async ({ page }) => {
   await expect(myDashboard).toBeVisible()
   await myDashboard.click()
   await expect(page).toHaveURL(/\/dashboard\/me$/)
+  await page
+    .getByRole("dialog", { name: "Complete your profile" })
+    .getByRole("button", { name: "Finish later" })
+    .click()
   await expect(page.getByRole("button", { name: "Customize employee overview" })).toBeVisible()
 })
